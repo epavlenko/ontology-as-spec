@@ -128,6 +128,8 @@ test("[check.tool-copy.options-documented] a configuration with every key of the
       features: { dir: "f", cover: ["rule"] },
       tests: { dir: "t", match: "\\.test\\.js$", cover: ["rule"], checks: [] },
       testSuites: [{ name: "unit", dir: "u", match: "\\.js$", cover: ["inv"], checks: [] }],
+      testReport: { exclude: ["judged"] },
+      mutate: { survivors: ["inv.x · a → b"] },
       checks: { file: "checks.md", require: ["rule"], axes: ["outcome", { name: "time", values: ["now"], each: ["rule"] }], cannotOccur: "^- No:" },
       tickets: { dir: "issues", match: "\\.md$" },
       docSets: [{ name: "help", dir: "help", match: "\\.md$", cover: [], checks: [], scope: "all" }, { name: "pages", files: ["README.md"] }],

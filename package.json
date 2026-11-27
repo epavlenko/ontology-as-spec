@@ -5,15 +5,17 @@
   "type": "module",
   "engines": { "node": ">=20" },
   "scripts": {
-    "check": "node tools/ont-check/ont-check.mjs --config ont.config.json && node tools/ont-check/ont-check.mjs --config example/ont.config.json --run && node tools/ont-check/ont-check.mjs --config templates/ont.config.json",
+    "check": "node tools/ont-check/ont-check.mjs --config ont.config.json && node tools/ont-check/ont-check.mjs --config example/ont.config.json --run --mutate && node tools/ont-check/ont-check.mjs --config templates/ont.config.json",
     "guard": "node tools/ont-check/guard-decisions.mjs --config ont.config.json --config example/ont.config.json --config templates/ont.config.json",
     "format": "for c in . example templates; do node tools/ont-check/format-ontology.mjs --config $c/ont.config.json || exit 1; done",
     "generate": "node tools/ont-check/gen-approach.mjs --config ont.config.json && node tools/ont-check/gen-contracts.mjs --config ont.config.json && node tools/ont-check/gen-reference.mjs --config ont.config.json && for c in example templates; do node tools/ont-check/gen-glossary.mjs --config $c/ont.config.json && node tools/ont-check/gen-contracts.mjs --config $c/ont.config.json && node tools/ont-check/gen-reference.mjs --config $c/ont.config.json || exit 1; done",
     "gap": "node tools/ont-check/ont-check.mjs --config ont.config.json --gap",
     "next": "node tools/ont-check/ont-check.mjs --config ont.config.json --next",
-    "test:ci": "node --test 'tools/ont-check/test/*.test.mjs' 'example/app/*.test.mjs' 'example/e2e/*.test.mjs' 'example/traces/*.test.mjs'",
-    "test": "npm run check && npm run --silent guard && npm run --silent test:ci",
+    "test:ci": "node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-report.xml 'tools/ont-check/test/*.test.mjs' 'example/app/*.test.mjs' 'example/e2e/*.test.mjs' 'example/traces/*.test.mjs' 'templates/e2e/*.test.mjs'",
+    "test:report": "node tools/ont-check/ont-check.mjs --config ont.config.json --report test-report.xml ${BASE:+--base \"$BASE\"} && node tools/ont-check/ont-check.mjs --config example/ont.config.json --run --mutate --report test-report.xml ${BASE:+--base \"$BASE\"}",
+    "test": "npm run --silent guard && npm run --silent test:ci && npm run --silent test:report && node tools/ont-check/ont-check.mjs --config templates/ont.config.json",
     "test:judged": "node tools/ont-check/judge.mjs --suite example/judged",
+    "test:judged-records": "node tools/ont-check/judge.mjs records --suite example/judged --config example/ont.config.json",
     "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true"
   }
 }

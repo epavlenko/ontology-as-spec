@@ -40,6 +40,7 @@ import {
   keySpans,
   sectionKey,
   tagIds,
+  readTestReport,
   docSetFiles,
   isFile,
   guideSections,
@@ -56,7 +57,7 @@ import { currentRun, parseRuns, recordVerdicts, runStamp } from "./manual-runs.m
 import { renderRounds } from "./review-rounds.mjs";
 import { acceptanceProblems, failedCause, fixesRange, gitEnv, heldByFixes, openWindow, overlaps, overspendProblems, readStatement, readTaskInputs, resolveRecords, snapshotOverspendProblems, spendOf, taskBudget, taskIds, taskNext, taskState, taskView } from "./tasks.mjs";
 import { goalLineProblem } from "./spend.mjs";
-import { compareRules, githubRepo, localRecordNotes, recordDirs, workCommit } from "./merge-gate.mjs";
+import { compareRules, configAt, githubRepo, localRecordNotes, recordDirs, workCommit } from "./merge-gate.mjs";
 import { briefsDir, pendingBriefs } from "./briefs.mjs";
 import { sealed } from "./seal.mjs";
 import { PERFORMERS, outsideRecord as outsideRecordText } from "./manual-runs.mjs";
@@ -520,6 +521,8 @@ const checkById = new Map(checks.map((c) => [c.id, c]));
 const checkConcepts = new Set(checks.flatMap((c) => c.concepts));
 const fullyImplemented = (c) => c.concepts.every((x) => implemented.has(x));
 if (cfg.checks) {
+  // ont: inv.check-row-readable
+  report("rows of the catalogue that look like a check and give no ID of a check in backticks (inv.check-row-readable)", checks.unreadable);
   report(
     "duplicate checks in the catalogue",
     checks.map((c) => c.id).filter((x, i, a) => a.indexOf(x) !== i),
@@ -648,11 +651,16 @@ const checksTested = new Set();
 const suiteName = (t) => (t.name ? `${t.name} ` : "");
 const dupes = cfg.testSuites.map((t) => t.name).filter((n, i, a) => a.indexOf(n) !== i);
 report("test suites with the same name", [...new Set(dupes)].map((n) => n || "(unnamed)"));
+// What a suite has to prove (D-188): an implemented concept of its classes, a check it names of implemented
+// concepts, or, for a suite with no classes, anything implemented; a suite with nothing to prove may have no
+// files yet, as the templates' end-to-end suite.
+const coverOf = (t) => new RegExp(`^(?:${t.cover.join("|")})\\.`);
+const toProve = (t) => (t.cover.length ? [...implemented].some((x) => coverOf(t).test(x)) : implemented.size > 0) || t.checks.some((x) => checkById.has(x) && fullyImplemented(checkById.get(x)));
 for (const t of cfg.testSuites) {
   const files = listFiles(t.dir, t.match);
   report(
     `no ${suiteName(t)}test files found`,
-    files.length ? [] : [relative(cfg.base, t.dir) || "."],
+    files.length || !toProve(t) ? [] : [relative(cfg.base, t.dir) || "."],
   );
   const tags = [...ours(files.flatMap((f) => tagIds(read(f), [...classes, "check"])))];
   const ids = new Set(tags.filter((x) => !x.startsWith("check.")));
@@ -1362,6 +1370,18 @@ if (cfg.manualRuns) {
     due.filter((c) => !current.get(c.id)).map((c) => c.id),
     cfg.manualRuns.require,
   );
+  // A check of run due before a release (D-188): its latest record at its stamp now, carries aside, is
+  // not-run; a run or a reasoned not-applicable clears it, and the release refuses it.
+  // ont: derived.run-due
+  report(
+    "checks of run due before a release: their latest record at their stamp now, carried records aside, is not-run (derived.run-due)",
+    checks
+      .filter((c) => c.proof === "run")
+      .map((c) => [c, runs.filter((r) => r.check === c.id && r.stamp === stampFor(c) && !r.carried).sort((a, b) => a.time.localeCompare(b.time) || a.file.localeCompare(b.file)).at(-1)])
+      .filter(([, r]) => r?.verdict === "not-run")
+      .map(([c, r]) => `${c.id} (${r.file})`),
+    false,
+  );
   report(
     "checks of review or run whose last current record failed",
     due.filter((c) => current.get(c.id)?.verdict === "fail").map((c) => `${c.id} (${current.get(c.id).file})`),
@@ -1704,6 +1724,23 @@ console.log(
     ...cfg.docSets.map((d) => `${d.name || "docs"} ${bySet.get(d.name).size}`),
   ].join(" · "),
 );
+// The traced checks a test of systemTests runs on the code (D-101), which the report must show passed.
+let dueOnCode = [];
+// The names of the tests each file of systemTests registers: node:test reports them at the place of the call
+// to test(), the tool's code-traces.mjs, so the report is read by those names (D-188).
+const systemByFile = new Map();
+const CODE_TRACES = resolve(dirname(fileURLToPath(import.meta.url)), "code-traces.mjs");
+// The base of a pull request, --base REF, whose configuration says which rules of the report and of the
+// baseline of survivors are in force (D-188); null without --base.
+const baseOf = (() => {
+  if (flag("--base") < 0) return null;
+  const ref = process.argv[flag("--base") + 1];
+  if (!ref || ref.startsWith("--")) fail("--base needs a commit, the base of the pull request", 2);
+  const top = spawnSync("git", ["-C", cfg.base, "rev-parse", "--show-toplevel"], { encoding: "utf8", env: gitEnv() }).stdout?.trim();
+  if (!top) fail("--base needs a Git repository", 2);
+  if (spawnSync("git", ["-C", top, "cat-file", "-e", `${ref}^{commit}`], { env: gitEnv() }).status !== 0) fail(`--base: no commit ${ref}`, 2);
+  return { ref, raw: configAt(top, ref, relative(top, cfg.file).split("\\").join("/")) ?? {} };
+})();
 // The oracle (D-93): with "oracle" in the configuration, every derived, rule, invariant, hook and
 // action row has a formal form in its section's folded behavior block, every name of a form is
 // defined, and every check has a trace or a line that says why not; --run runs the traces.
@@ -1747,7 +1784,9 @@ if (cfg.oracle) {
   globalThis.__ontCheck = await import("./code-traces.mjs");
   for (const f of cfg.systemTests) {
     if (!existsSync(f)) { report("files of systemTests that do not exist", [relative(cfg.base, f)]); continue; }
+    const before = reg.tests.length;
     await import(pathToFileURL(f).href);
+    systemByFile.set(resolve(f), reg.tests.slice(before).map((x) => x.name));
   }
   reg.open = false;
   const registered = reg.tests;
@@ -1778,6 +1817,7 @@ if (cfg.oracle) {
     // The tests that run traces on the code are those systemTests registers, apart from the suites, whose
     // tags say what a test implements.
     const named = new Set(registered.filter((t) => t.kind === "check").map((t) => t.check));
+    dueOnCode = due.map((c) => c.id);
     report("traced checks of implemented concepts that no test runs on the code (checkTest)", due.filter((c) => !named.has(c.id)).map((c) => c.id));
   }
   // D-102: --mutate changes one line of a form at a time; a change no trace fails on survives, and a test of
@@ -1787,13 +1827,87 @@ if (cfg.oracle) {
     const results = mutate({ md, rows, sample: tracesRead.sample, traces: tracesRead.traces });
     const survivors = results.filter((m) => !m.killers.length);
     console.log(`MUTATE ${results.length} changes of the forms · ${results.length - survivors.length} failed by a trace · ${survivors.length} survive`);
-    report("changes of the forms that no trace fails on (a case the catalogue does not hold, or a change that alters nothing)", survivors.map((m) => `line ${m.line}: ${m.from} → ${m.to}`), false);
+    // The baseline of survivors (D-188): each survivor by the concept of its form and the change, read from
+    // the base where it has one, else from the configuration; a survivor beyond it fails.
+    // ont: concept.mutation-baseline, inv.no-new-survivor
+    const mdLines = md.split("\n");
+    const conceptAt = (line) => {
+      for (let i = line - 1; i >= 0; i--) {
+        if (/^```/.test(mdLines[i].trim())) break;
+        const id = !/^\s/.test(mdLines[i]) && mdLines[i].match(/^([a-z]+\.[a-z0-9.-]*[a-z0-9])/)?.[1];
+        if (id) return id;
+      }
+      return "(no concept)";
+    };
+    const keyOf = (m) => `${conceptAt(m.line)} · ${m.from} → ${m.to}`;
+    const baseline = baseOf?.raw?.mutate?.survivors ?? cfg.mutate?.survivors ?? null;
+    if (!baseline) report("changes of the forms that no trace fails on (a case the catalogue does not hold, or a change that alters nothing)", survivors.map((m) => `line ${m.line}: ${m.from} → ${m.to}`), false);
+    else {
+      const kept = new Set(baseline);
+      const keys = new Set(survivors.map(keyOf));
+      report(`changes of the forms that no trace fails on, in the baseline of survivors ${baseOf?.raw?.mutate?.survivors ? `of the base ${baseOf.ref}` : "of the configuration"}`, survivors.filter((m) => kept.has(keyOf(m))).map((m) => `line ${m.line}: ${keyOf(m)}`), false);
+      report("MUTANT_SURVIVED · changes of the forms that no trace fails on, beyond the baseline of survivors (inv.no-new-survivor; a case the catalogue does not hold, or a change that alters nothing, which goes into mutate.survivors only with its reason)", survivors.filter((m) => !kept.has(keyOf(m))).map((m) => `line ${m.line}: ${keyOf(m)}`));
+      report("changes of the baseline of survivors that a trace now fails on, or that the forms no longer give (take them out of mutate.survivors)", baseline.filter((k) => !keys.has(k)), false);
+    }
     const empty = emptyTests({ results, tests: registered.filter((t) => t.kind === "check" || t.kind === "custom"), rows, sample: tracesRead.sample });
     report("tests of checks that pass on a change of the forms their check's trace fails on (empty tests)", empty.map((e) => `${e.name}: ${e.missed.slice(0, 3).join("; ")}${e.missed.length > 3 ? ` and ${e.missed.length - 3} more` : ""}`));
   }
 } else {
   if (flag("--run") > 0) fail('--run needs "oracle": true in the configuration');
   if (flag("--mutate") > 0) fail('--mutate needs "oracle": true in the configuration');
+}
+
+// The report of a run of the tests (D-188): with --report FILE, what a test must prove counts only by a test
+// with its tag that ran and passed in the report, in a file of a suite the report covers, or, for a trace on
+// the code, of systemTests. In force where the configuration at the base, --base, or else this one, sets
+// testReport; before that, what it would refuse is information, without the codes.
+// ont: ent.test-report, field.test-report.exclude, edge.test-report.suites, derived.report-proven, inv.report-proves, inv.report-file-ran, inv.report-classes-kept, inv.report-given
+if (flag("--report") > 0) {
+  const given = process.argv[flag("--report") + 1];
+  const file = given && !given.startsWith("--") ? resolve(process.cwd(), given) : "";
+  const inForce = baseOf ? Boolean(baseOf.raw.testReport) : Boolean(cfg.testReport);
+  const left = new Set(cfg.testReport?.exclude ?? []);
+  const covered = cfg.testSuites.filter((t) => !left.has(t.name));
+  const gate = (code, label, items) => (inForce ? report(`${code} · ${label}`, items) : report(`not yet in force, the configuration at the base sets no testReport: ${label}`, items, false));
+  const autoNeed = cfg.checks && cfg.testSuites.length ? checks.filter((c) => c.proof === "auto" && fullyImplemented(c)).map((c) => c.id) : [];
+  const classNeed = covered.map((t) => ({ t, ids: t.cover.length ? [...implemented].filter((x) => coverOf(t).test(x)).sort() : [], checks: t.checks.filter((x) => checkById.has(x) && fullyImplemented(checkById.get(x))) }));
+  const need = autoNeed.length || dueOnCode.length || classNeed.some((x) => x.ids.length || x.checks.length);
+  const text = file && existsSync(file) && statSync(file).isFile() ? read(file) : null;
+  // node --test reports a file that holds no test, or fails before any, as a test named by its own path:
+  // that is no test of the file.
+  const ownCase = (c) => Boolean(c.file) && (c.file === c.name || c.file.endsWith(`/${c.name}`) || c.file.endsWith(`\\${c.name}`));
+  const cases = text === null ? null : readTestReport(text)?.filter((c) => !ownCase(c)) ?? null;
+  if (!need) console.log("REPORT nothing implemented needs a test: no report is needed");
+  else if (!cases) gate("REPORT_MISSING", "no report of the run of the tests, though implemented concepts need a test (inv.report-given)", [!file ? "no report is given: --report names no file (set the report's file, such as ONT_REPORT in the workflow)" : text === null ? `${relative(process.cwd(), file)} is not there` : `${relative(process.cwd(), file)} is no JUnit report of node --test`]);
+  else {
+    console.log(`REPORT ${cases.length} tests · ${cases.filter((c) => c.state === "pass").length} passed · ${cases.filter((c) => c.state === "fail").length} failed · ${cases.filter((c) => c.state === "skip" || c.state === "todo").length} skipped or todo`);
+    const filesOf = new Map(covered.map((t) => [t.name, new Set(listFiles(t.dir, t.match).map((x) => resolve(x)))]));
+    const tagsOf = (c) => tagIds(c.suite && c.suite !== "test" ? `${c.suite} ${c.name}` : c.name, [...classes, "check"]);
+    const passedIn = (files) => cases.filter((c) => c.state === "pass" && files.has(resolve(c.file))).flatMap(tagsOf);
+    const allCovered = new Set(covered.flatMap((t) => [...filesOf.get(t.name)]));
+    const passedAll = new Set(passedIn(allCovered));
+    const unproven = autoNeed.filter((x) => !passedAll.has(x)).map((x) => `${x}: no test with its tag ran and passed`);
+    for (const { t, ids, checks: named } of classNeed) {
+      const tags = passedIn(filesOf.get(t.name));
+      const proven = new Set([...tags.filter((x) => !x.startsWith("check.")), ...tags.filter((x) => x.startsWith("check.")).flatMap((x) => checkById.get(x)?.concepts ?? [])]);
+      unproven.push(...ids.filter((x) => !proven.has(x)).map((x) => `${x}: no test of the ${t.name || "unnamed"} suite that names it, or a check of it, ran and passed`));
+      unproven.push(...named.filter((x) => !tags.includes(x)).map((x) => `${x}: named by the ${t.name || "unnamed"} suite, and no test of it with its tag ran and passed`));
+    }
+    const systemFiles = new Set(cfg.systemTests.map((x) => resolve(x)));
+    const registeredNames = new Set([...systemByFile.values()].flat());
+    const ranOnCode = new Set(cases.filter((c) => c.state === "pass" && (systemFiles.has(resolve(c.file)) || (resolve(c.file) === CODE_TRACES && registeredNames.has(c.name)))).map((c) => c.name.match(/^\[(check\.[a-z0-9.-]+)\]/)?.[1]).filter(Boolean));
+    unproven.push(...dueOnCode.filter((x) => !ranOnCode.has(x)).map((x) => `${x}: no test of systemTests that runs its trace on the code ran and passed`));
+    gate("TEST_UNPROVEN", "what a test must prove and no test of the report ran and passed: a tag in a file, a skipped test, a todo or a failed one proves nothing (inv.report-proves)", unproven);
+    // A file of systemTests ran when a test it registers is in the report, at its own place or at the tool's.
+    const ofSystem = (c) => systemFiles.has(resolve(c.file)) || resolve(c.file) === CODE_TRACES;
+    const ran = new Set([...cases.map((c) => resolve(c.file)), ...[...systemByFile].filter(([, names]) => cases.some((c) => ofSystem(c) && names.includes(c.name))).map(([x]) => x)]);
+    gate("SUITE_EMPTY", "files of a suite the report covers with no test in it (inv.report-file-ran)", covered.flatMap((t) => [...filesOf.get(t.name)].filter((x) => !ran.has(x)).map((x) => `${relative(cfg.base, x)} (${t.name || "unnamed"} suite)`)));
+  }
+  if (baseOf) {
+    const was = (baseOf.raw.testSuites ?? []).filter((t) => !(baseOf.raw.testReport?.exclude ?? []).includes(t.name ?? ""));
+    const now = new Set(covered.flatMap((t) => t.cover));
+    gate("SUITE_MISSING", `classes a covered suite of the configuration at the base ${baseOf.ref} covers, and no suite the report covers covers now (inv.report-classes-kept)`, [...new Set(was.flatMap((t) => (t.cover ?? []).filter((x) => !now.has(x)).map((x) => `${x}, covered at the base by the ${t.name || "unnamed"} suite`)))]);
+  }
 }
 
 if (errors.length) {

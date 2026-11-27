@@ -55,6 +55,9 @@
       "cover": []
     }
   ],
+  "testReport": {
+    "exclude": []
+  },
   "external": [
     {
       "ontology": "example/ontology.md",
@@ -161,7 +164,8 @@
         "RULES_DRIFT",
         "RULES_UNREAD"
       ],
-      "enforcement-verdicts-tests": ["VERDICT_MISSING", "VERDICT_FAILED", "VERDICT_UNREASONED", "VERDICT_NOT_OF_CHANGE", "ISSUE_MISSING", "FIX_UNTESTED"]
+      "enforcement-verdicts-tests": ["VERDICT_MISSING", "VERDICT_FAILED", "VERDICT_UNREASONED", "VERDICT_NOT_OF_CHANGE", "ISSUE_MISSING", "FIX_UNTESTED"],
+      "enforcement-tests-evidence": ["TEST_UNPROVEN", "SUITE_EMPTY", "SUITE_MISSING", "REPORT_MISSING", "MUTANT_SURVIVED"]
     },
     "taskState": true,
     "verdicts": true

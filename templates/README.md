@@ -27,6 +27,8 @@ A project records its releases, and its deployments if it has any, by naming `re
 
 The templates leave the [oracle](../docs/parts/oracle.md) off (part 10). A project turns it on with `"oracle": true` once its rules have settled: a behavior block under each table with the formal forms of its rows, and a traces block in each section of `checks.md`, written as in [the example](../example/ontology.md); `ont-check.mjs --run` runs the traces.
 
+`ont.config.json` names one suite, `end-to-end`, for `action` and `view`, and sets `testReport` (D-188). While nothing is implemented the suite needs no file and the check passes. Once an action or a view is implemented, the workflow's last step reads the JUnit report of the project's tests, `ONT_REPORT`, which the test command writes with `node --test --test-reporter=junit --test-reporter-destination=<file>`: with `ONT_REPORT` empty, or naming a file that is not there, the check fails with `REPORT_MISSING`; a tagged end-to-end test that did not run and pass fails it with `TEST_UNPROVEN`, and a file of the suite with no test in the report with `SUITE_EMPTY`. The step runs whatever the tests ended with, so that the codes are in its output.
+
 After editing a definition row, regenerate the tooltips, the contracts and the reference pages:
 
 ```bash
