@@ -47,7 +47,7 @@ The tool reads tags anywhere in a test file, not only in titles, because it cann
 
 Some checks are held by a validator: a program that refuses bad files or data, such as this tool or a project's own check of its records. A test of such a check gives the validator an input that passes and one broken in that check's way, and asserts that the validator reports that check's error. A test that feeds only good input passes even when the validator refuses nothing. The tool's own tests work this way: each breaks the example in one way and expects one message. A check that a person or a model judges has no broken input, and the rule does not apply to it.
 
-<!-- ont: ent.test-suite@6bf22e, inv.suite-covers-classes@39e870, inv.suite-names-unique@f69f85, inv.suite-not-empty@2cd076 -->
+<!-- ont: ent.test-suite@6bf22e, inv.suite-covers-classes@39e870, inv.suite-names-unique@f69f85, inv.suite-not-empty@635787 -->
 
 ## Test suites
 
@@ -74,6 +74,14 @@ The suites themselves, how to run them and what they cost, belong to the team's 
 | `action.renew`           | 3            | yes  | yes        |
 | `edge.loan.item`         |              |      |            |
 ```
+
+<!-- ont: ent.test-report@80d410, inv.report-proves@534682, inv.report-file-ran@0ea94b, inv.report-classes-kept@d649c0, inv.report-given@69982e -->
+
+## The report of a run
+
+A tag in a file says what a test means to prove; only a run says that it proved it. The test command writes the report of its run with the reporter `node --test` has built in, `--test-reporter=junit --test-reporter-destination=test-report.xml`, beside the one for people, and `ont-check --report test-report.xml` reads it after the tests, whatever they ended with (D-191). Where the configuration sets `testReport`, at the base of the pull request that `--base` names, an automatic check, a concept of a suite's classes, a check a suite names and a traced check run on the code count as tested only by a test with the tag that ran and passed in a file of a suite the report covers: a tag in a comment, a skipped test, a todo or a failed test proves nothing, and the check names each with `TEST_UNPROVEN`. The report covers every suite but those `testReport.exclude` leaves out by name, such as a judged suite, which runs apart and is neither read nor empty, and it covers the files of `systemTests` apart from the suites.
+
+A file of a covered suite with no test in the report is `SUITE_EMPTY`. A class that a covered suite of the base's configuration covers, and no covered suite covers now, is `SUITE_MISSING`, so that taking the end-to-end suite out of the configuration does not take its classes out of the proof. Where something implemented needs a test and no report is given, or its file is not there, the check fails with `REPORT_MISSING`; while nothing is implemented, no report is needed, which is how the templates' end-to-end suite passes before the first action. A pull request that brings `testReport` is not held by it: before the base sets the key, what the report would refuse is listed as information.
 
 <!-- ont: edge.test-suite.checks@44582d, inv.suite-implements-checks@a2592f -->
 
@@ -103,6 +111,12 @@ test("[check.member.limit-refusal-explained] a refusal at the borrow limit says 
 The judge reads the check's case and the product's output, never the code, the test or an expected text, so that it judges the product and not the implementation; `judge.mjs` builds exactly that prompt and runs the command in `JUDGE`, which the project chooses. The verdict is kept outside the repository, named by the check and the date, like the evidence of a manual check: the helper writes it where `JUDGE_VERDICTS` points, and a later run of the same day is added to the file rather than replacing it. The judge answers with PASS or FAIL, in capitals, as its first word; an answer that starts otherwise, or whose first line holds both words, fails the test as an error rather than counting as either. Nothing in a product's ontology tells a generated value from another, so the suite that runs judged checks names them, and the check fails on a judged check of implemented concepts that no suite names. Judged checks are automatic, so they count wherever automatic ones do: in the gap, in a finished slice and in a check a ticket waits for. Each run costs a call to a model, so a project may keep their suite apart and run it on purpose, and a test may skip itself when no judge is set.
 
 A screen is judged the same way, one state at a time: the test sets the state up, takes the screen as text, keeps it for the owner with `keepScreen`, and the judge says whether it shows what the screen's note records for that state ([profile Interface](../profiles.md#interface)).
+<!-- ont: action.record-judged-runs@578029, inv.judged-runs-recorded@dc66fc -->
+
+## Records of judged runs
+
+The judged suite runs on the executor's machine, never in CI (D-187), so its evidence is a record. `npm run --silent test:judged` keeps the report of its run where `JUDGE_VERDICTS` points, with the commit, the files that differed from it and the screens the run kept. `node tools/ont-check/judge.mjs record --suite example/judged --config example/ont.config.json` then writes one sealed record `Origin: judged` for each judged check the suite names, and refuses when there is no report of the commit, when a check is missing, skipped or failed in it, when the working tree differed outside the records, or when a judged check of a view kept no screen of that view (D-191). `npm run --silent test:judged-records` reads those records from the clone `JUDGE_RECORDS` names, since a temporary tree of the commit holds none written after it, and fails unless each judged check has a record with a valid seal at its stamp now, on the commit or on one from which nothing outside the records changed. A release consumes them.
+
 <!-- ont: concept.completeness-axis@a17be3, inv.axis-values-covered@3a3db0, rule.check-not-redundant@2f43b8, action.derive-blind@73594f -->
 
 ## When the catalogue is complete
@@ -123,13 +137,15 @@ More checks are not better. Two checks whose cases differ only in the data, anot
 
 Whether the catalogue suffices is tested by deriving blind. The owner writes cases the catalogue does not hold as judged checks in a file outside the repository, with the answer the owner expects as their THEN. A model gets the ontology, the catalogue and a case's GIVEN and WHEN, and nothing else, through `blindPrompt` in `judge.mjs`, and says what should happen; `judge` compares its answer with the owner's. A match means the case follows from what is written. A mismatch means a check is missing, or that the owner does not know the answer either, which is an open question. A reviewer, who sees the code, cannot run this test: it needs a reader who has not seen how the product is built.
 
-<!-- ont: inv.check-ids-unique@31d42a, inv.check-in-its-section@03fc5e, inv.section-keys-match@f8649b, inv.check-well-formed@bf51db, inv.auto-check-tested@5246eb, rule.check-in-product-terms@e5b72b, rule.unreachable-reported@a515e3, rule.manual-evidence-kept@a1eca3, inv.test-does-what-check-says@2b7515, rule.chosen-value-checked@ca73cc -->
+<!-- ont: inv.check-ids-unique@31d42a, inv.check-in-its-section@03fc5e, inv.section-keys-match@f8649b, inv.check-well-formed@bf51db, inv.check-row-readable@d5526e, inv.auto-check-tested@5246eb, rule.check-in-product-terms@e5b72b, rule.unreachable-reported@a515e3, rule.manual-evidence-kept@a1eca3, inv.test-does-what-check-says@2b7515, rule.chosen-value-checked@ca73cc -->
 
 ## Reference
 
 The fields of a check, a test and a test suite, their rules and the checks that hold them are in the reference: [Check](../reference.md#check), [Test](../reference.md#test) and [Test suite](../reference.md#test-suite). A check's ID has the form `check.<section>.<name>`. The section is the key of the catalogue heading: the code span in it when there is one, ``## Préstamo `loan` ``, and otherwise the heading's Latin letters and digits in lowercase, joined by hyphens. A heading with other letters, accented ones included, therefore needs a code span, and the ontology's section of the same entity carries the same key; the tool fails when a catalogue key names no ontology section, or two ontology sections share one. Its cases use concrete data from a fixed sample and the product's words, never a function, a command or a selector.
 
-The tool reads tags; the test command runs the tests. So the tool cannot tell whether the tests pass, whether a tagged test does what its check says, or whether anyone gave a check of review or run its verdict. A check of review or run that could not be carried out is reported as not run, and the evidence of those that were is kept outside the repository, named by check and date.
+The tool reads tags, and with the report of a run it knows which tests ran and passed; it still cannot tell whether a tagged test does what its check says, or whether anyone gave a check of review or run its verdict. A check of review or run that could not be carried out is reported as not run, and the evidence of those that were is kept outside the repository, named by check and date.
+
+A row of a table of the catalogue that starts like a check, its first cell opening with `check.` or a backtick, and gives no ID of a check in backticks fails the check, so that a row with a broken ID is never skipped in silence (D-191).
 
 A value that a decision chose, or a target that is a requirement on the product, is held by an automatic check; without one, a later edit can move the product away from what was decided while every test passes. A model whose results inform people, such as a business model, is different. Its assumptions are held by a snapshot of its base scenario: a check that records what the default values produce, so that an unintended change fails and an intended one updates the snapshot together with an entry in the log ([part 2](decision-log.md#reference)). No check requires the model to reach its goal. Whether it does is what the model is for, and a test that demands it would turn an honest gap into a failure that tuning the assumptions makes go away.
 

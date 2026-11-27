@@ -80,6 +80,11 @@ A comparison on random sequences finds where the code and the oracle part; a tra
 
 `ont-check --mutate` changes one line of a form at a time, a number by one, a comparison turned, and and or swapped, a not dropped, true and false swapped, and runs every trace on the oracle with it (D-102). A change that no trace fails on survives and is listed: either the catalogue does not hold that case, as when no check tells a member at the limit from one above it, or the change alters nothing that can be observed, which only a reader can tell. A test of a check written against a system, listed under `systemTests`, then runs on the oracle with each change its check's trace fails on; a test that passes there is empty, and the check fails. This is mutation testing, as [Stryker](https://stryker-mutator.io/docs/mutation-testing-elements/mutant-states-and-metrics/) applies it to code, applied to the forms of the ontology; the code is not changed.
 
+<!-- ont: concept.mutation-baseline@3a718c, inv.no-new-survivor@caa4be -->
+## The baseline of survivors
+
+A survivor the project has looked at and kept is written in its configuration, `mutate.survivors`, as the concept of its form and the change, `inv.within-limit · refuse when … and … → refuse when … or …`, with no line number, so that an edit above it does not move it. With `--mutate --base <base>` the baseline is read from the base of the pull request, and from the pull request only where the base has none; a survivor outside it fails the check with `MUTANT_SURVIVED`, and one of the baseline that a trace now fails on is listed for taking out (D-191). The baseline is a list and not a number, so that a new survivor in the place of one a new trace killed does not pass. Stryker compares a run with an earlier one in its [incremental mode](https://stryker-mutator.io/docs/stryker-js/incremental/), and PIT by its [history of analysis](https://pitest.org/quickstart/incremental_analysis/).
+
 <!-- ont: -->
 ## How it fails
 
