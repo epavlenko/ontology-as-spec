@@ -672,6 +672,7 @@ import { availableParallelism } from "node:os";
 import { outsideRecord } from "../manual-runs.mjs";
 import { isGatePath } from "../merge-gate.mjs";
 import { sealed } from "../seal.mjs";
+import { testNames as testNamesOf } from "../lib.mjs";
 
 const AUDIT = JSON.parse(readFileSync(join(TOOLS, "test/audit-selection.json"), "utf8"));
 const COMMANDS = { a: "the root's --review and the guard", b: "the required full ont-check", c: "ont-check --report", d: "ont-check --mutate" };
@@ -945,7 +946,7 @@ test("[check.agent-rules.audit-rows-held] the table of the audit rows: its IDs a
     for (const m of row.marks ?? [])
       for (const ref of m.tests) {
         const [file, name] = ref.split(" :: ");
-        assert.ok(readFileSync(join(TOP, file), "utf8").includes(JSON.stringify(name).slice(1, -1)), `${row.id}: no test ${ref}`);
+        assert.ok(testNamesOf(readFileSync(join(TOP, file), "utf8"))(name) !== null, `${row.id}: no test ${ref}`);
       }
   }
   // The gaps are the audit's own text, verbatim; the audit writes "file:line" as a word, which the check of

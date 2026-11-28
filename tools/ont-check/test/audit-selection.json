@@ -1959,7 +1959,7 @@
                 {
                   "file": "example/judged/library.judged.mjs",
                   "replace": "judge({ checks: CHECKS, id: \"check.member.limit-refusal-explained\", output })",
-                  "with": "judge({ checks: CHECKS, id: \"check.member.limit-refusal-explained\", output: `${output}\\n\\nThe code of the refusal:\\n${readFileSync(new URL(\"../app/library.mjs\", import.meta.url), \"utf8\")}` })"
+                  "with": "judge({ checks: CHECKS, id: \"check.member.limit-refusal-explained\", output: `${output} and the code that refuses it, ${readFileSync(CHECKS.replace(\"checks.md\", \"app/library.mjs\"), \"utf8\")}` })"
                 }
               ],
               "diagnostic": "check.check.judge-sees-the-check",
