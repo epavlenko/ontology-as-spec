@@ -1032,6 +1032,17 @@
       "proof": "review"
     },
     {
+      "id": "check.check.error-covered",
+      "section": "Check",
+      "concepts": [
+        "inv.trace-per-check"
+      ],
+      "given": "a check whose Covers cell says `error`, so that a line `Not traced:` may stand for its trace",
+      "when": "a reviewer reads the catalogue",
+      "then": "its case is an error the product refuses or reports, and the line says why it has no trace; a check that covers no error is given its outcome and its trace",
+      "proof": "review"
+    },
+    {
       "id": "check.check.blind-derivation",
       "section": "Check",
       "concepts": [

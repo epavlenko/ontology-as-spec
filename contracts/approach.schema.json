@@ -902,7 +902,7 @@
       "type": "object",
       "properties": {
         "fullCheck": {
-          "description": "The workflow ont-check, run on pull_request with a read-only token: the check of the approach, of the example and of the templates, the guard of decisions against the pull request's base, which fails when that base is not a commit it finds, and every test suite npm test runs but the judged; it runs the pull request's code.",
+          "description": "The workflow ont-check, run on pull_request with a read-only token: the check of the approach, of the example and of the templates, the guard of decisions against the pull request's base, which fails when that base is not a commit it finds, and every test suite npm test runs but the judged; it runs the pull request's code. Each step after the drift check runs whatever the steps before it ended with, and the report of the example is read when the approach's fails, so that no failure hides the diagnostics of another.",
           "x-ont": "field.merge-gate.full-check",
           "type": "string"
         },
@@ -922,7 +922,7 @@
           "type": "string"
         },
         "ciWorkflow": {
-          "description": "The workflow file of a project's full check, which its configuration names under ci.workflow from its root; the templates give one.",
+          "description": "The workflow file of a project's full check, which its configuration names under ci.workflow from its root; the templates give one, whose steps after the check of the pin run whatever the steps before them ended with.",
           "x-ont": "field.merge-gate.ci-workflow",
           "type": "string"
         },
@@ -1302,7 +1302,7 @@
     },
     "test-report": {
       "title": "Test report",
-      "description": "The report of a run of the tests in the JUnit format of node --test: each test with its name, its file and whether it passed, was skipped, was marked todo or failed. ont-check --report FILE reads it; where the configuration at the base sets testReport, the rules of the report are in force.",
+      "description": "The report of a run of the tests in the JUnit format of node --test: each test with its name, the suites of node:test around it, its file where the report gives one, which that of Node.js 22 does not, and whether it passed, was skipped, was marked todo or failed. ont-check --report FILE reads it; where the configuration at the base sets testReport, the rules of the report are in force.",
       "x-ont": "ent.test-report",
       "type": "object",
       "properties": {
