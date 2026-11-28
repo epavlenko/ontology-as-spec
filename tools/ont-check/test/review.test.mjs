@@ -2,7 +2,7 @@
 // repository of its own, commits it, changes one artifact and asks which checks a reviewer must run.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -10,6 +10,10 @@ import { fileURLToPath } from "node:url";
 
 const TOOLS = fileURLToPath(new URL("../", import.meta.url));
 const EXAMPLE = fileURLToPath(new URL("../../../example/", import.meta.url));
+// A record of a judged run, which judge.mjs record writes into the example's directory of verdicts on the
+// executor's machine (D-195): it names a commit of this repository, which a copy has not, so the copies
+// here leave such records out, committed or not (D-196).
+const judgedRecord = (src) => src.endsWith(".md") && src.includes(join("verify", "runs")) && /^Origin: judged$/m.test(readFileSync(src, "utf8"));
 const ENV = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
 
 const patch = (dir, file, from, to) => {
@@ -23,7 +27,7 @@ const patch = (dir, file, from, to) => {
 const review = ({ before, after } = {}) => {
   const dir = mkdtempSync(join(tmpdir(), "ont-review-"));
   try {
-    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) });
+    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     before?.(dir);
     const git = (...args) => spawnSync("git", ["-C", dir, ...args], { encoding: "utf8", env: ENV });
     git("init", "-q");
@@ -234,7 +238,7 @@ const CAUSE_CHECK = "check.review-round.redesign-after-stagnation";
 const reviewAndRecord = ({ before, cause }) => {
   const dir = mkdtempSync(join(tmpdir(), "ont-review-cause-"));
   try {
-    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) });
+    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     before?.(dir);
     const git = (...args) => spawnSync("git", ["-C", dir, ...args], { encoding: "utf8", env: ENV });
     git("init", "-q");
@@ -315,7 +319,7 @@ const TOP = fileURLToPath(new URL("../../../", import.meta.url));
 const rootReview = (after) => {
   const dir = mkdtempSync(join(tmpdir(), "ont-review-root-"));
   try {
-    const files = spawnSync("git", ["-C", TOP, "ls-files", "--cached", "--others", "--exclude-standard"], { encoding: "utf8", maxBuffer: 1 << 26 }).stdout.split("\n").filter((f) => f && !f.startsWith("reviews/"));
+    const files = spawnSync("git", ["-C", TOP, "ls-files", "--cached", "--others", "--exclude-standard"], { encoding: "utf8", maxBuffer: 1 << 26 }).stdout.split("\n").filter((f) => f && !f.startsWith("reviews/") && !(existsSync(join(TOP, f)) && judgedRecord(join(TOP, f))));
     for (const f of files) {
       try {
         mkdirSync(join(dir, f, ".."), { recursive: true });

@@ -1303,10 +1303,14 @@ test("[check.review-round.payoff-by-identity] the payoff sums the tokens of each
 // ── A run outside a review ────────────────────────────────────────────────────────────────────────
 
 const EXAMPLE = join(TOP, "example");
+// A record of a judged run, which judge.mjs record writes into the example's directory of verdicts on the
+// executor's machine (D-195): it names a commit of this repository, which a copy has not, so the copies
+// here leave such records out, committed or not (D-196).
+const judgedRecord = (src) => src.endsWith(".md") && src.includes(join("verify", "runs")) && /^Origin: judged$/m.test(readFileSync(src, "utf8"));
 const RUN_CHECK = "check.loan.overdue-in-real-time";
 function exampleCopy() {
   const dir = temp("ont-example-");
-  cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) });
+  cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
   const git = (...a) => spawnSync("git", ["-C", dir, ...a], { encoding: "utf8", env: GIT_ENV }).stdout.trim();
   git("init", "-q", "-b", "main");
   git("add", "-A");

@@ -13,6 +13,10 @@ import { parseRounds } from "../review-rounds.mjs";
 
 const TOOLS = fileURLToPath(new URL("../", import.meta.url));
 const EXAMPLE = fileURLToPath(new URL("../../../example/", import.meta.url));
+// A record of a judged run, which judge.mjs record writes into the example's directory of verdicts on the
+// executor's machine (D-195): it names a commit of this repository, which a copy has not, so the copies
+// here leave such records out, committed or not (D-196).
+const judgedRecord = (src) => src.endsWith(".md") && src.includes(join("verify", "runs")) && /^Origin: judged$/m.test(readFileSync(src, "utf8"));
 const CHECK = "check.loan.overdue-in-real-time";
 
 const patch = (dir, file, from, to) => {
@@ -45,7 +49,7 @@ const record = (dir, name, fields) => {
 const run = (edit) => {
   const dir = mkdtempSync(join(tmpdir(), "ont-runs-"));
   try {
-    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) });
+    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     gitIn(dir, "init", "-q", "-b", "main");
     gitIn(dir, "commit", "-q", "--allow-empty", "-m", "the copy");
     edit?.(dir);
@@ -90,7 +94,7 @@ test("[check.manual-run.stale] lists a check whose run was stamped before its co
 test("[check.manual-run.fixes-range] a verdict given in the range of fixes after a narrow round stays current when a fix changes its stamp, and not once a change outside the records follows the record of done", () => {
   const dir = mkdtempSync(join(tmpdir(), "ont-runs-fixes-"));
   try {
-    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) });
+    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     patch(dir, "ont.config.json", '"verdicts": { "dir": "verify/runs" },', '"verdicts": { "dir": "verify/runs" }, "reviewRounds": { "dir": "reviews/rounds" }, "taskRecords": { "dir": "reviews/tasks" },');
     gitIn(dir, "init", "-q", "-b", "main");
     gitIn(dir, "add", "-A");

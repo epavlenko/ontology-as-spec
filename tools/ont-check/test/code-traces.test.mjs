@@ -16,13 +16,17 @@ import { readForms, readTraces } from "../oracle.mjs";
 
 const TOOLS = fileURLToPath(new URL("../", import.meta.url));
 const EXAMPLE = fileURLToPath(new URL("../../../example/", import.meta.url));
+// A record of a judged run, which judge.mjs record writes into the example's directory of verdicts on the
+// executor's machine (D-195): it names a commit of this repository, which a copy has not, so the copies
+// here leave such records out, committed or not (D-196).
+const judgedRecord = (src) => src.endsWith(".md") && src.includes(join("verify", "runs")) && /^Origin: judged$/m.test(readFileSync(src, "utf8"));
 
 const check = (edit, ...args) => {
   // The copy sits where the example does, beside the tools, which its tests import.
   const root = mkdtempSync(join(tmpdir(), "code-traces-"));
   const dir = join(root, "example");
   try {
-    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) });
+    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     symlinkSync(join(TOOLS, ".."), join(root, "tools"));
     edit?.(dir);
     const r = spawnSync("node", [join(TOOLS, "ont-check.mjs"), "--config", join(dir, "ont.config.json"), ...args], { encoding: "utf8" });
@@ -149,7 +153,7 @@ test("[check.trace.runs-on-code] a registered test runs: a runner passed to skip
   const root = mkdtempSync(join(tmpdir(), "code-traces-skip-"));
   const dir = join(root, "example");
   try {
-    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) });
+    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     symlinkSync(join(TOOLS, ".."), join(root, "tools"));
     patch(dir, "traces/traces.test.mjs", "adapter });", "adapter, test: (await import(\"node:test\")).test.skip });");
     // A run of node:test of its own, not a subtest of this one.

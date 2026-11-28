@@ -18,6 +18,8 @@ const PKG = JSON.parse(readFileSync(join(TOP, "package.json"), "utf8"));
 const GIT_ENV = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.org", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.org" };
 for (const k of ["NODE_TEST_CONTEXT", "JUDGE", "JUDGE_VERDICTS", "JUDGE_SCREENS", "JUDGE_RECORDS", "BASE"]) delete GIT_ENV[k];
 
+// A record of a judged run, which names a commit of this repository's history (D-195, D-196).
+const judgedRecordOf = (src) => src.endsWith(".md") && src.includes(join("verify", "runs")) && /^Origin: judged$/m.test(readFileSync(src, "utf8"));
 const temps = [];
 after(() => temps.forEach((d) => rmSync(d, { recursive: true, force: true })));
 const temp = (name = "ont-evidence-") => {
@@ -31,8 +33,7 @@ const temp = (name = "ont-evidence-") => {
 function copy(kind) {
   const dir = temp(`ont-evidence-${kind}-`);
   // The repository's own records of judged runs stay out of the copy: each test makes the runs it reads.
-  const judgedRecord = (src) => src.endsWith(".md") && src.includes(join("verify", "runs")) && /^Origin: judged$/m.test(readFileSync(src, "utf8"));
-  if (kind === "example") cpSync(join(TOP, "example"), join(dir, "example"), { recursive: true, filter: (src) => !judgedRecord(src) });
+  if (kind === "example") cpSync(join(TOP, "example"), join(dir, "example"), { recursive: true, filter: (src) => !judgedRecordOf(src) });
   else cpSync(join(TOP, "templates"), dir, { recursive: true });
   cpSync(TOOLS, join(dir, "tools/ont-check"), { recursive: true, filter: (src) => !src.includes(join("tools", "ont-check", "test")) });
   const cfgPath = kind === "example" ? "example/ont.config.json" : "ont.config.json";
@@ -292,13 +293,13 @@ test("[check.test-report.unproven] the approach's workflow, its drift check and 
   // A copy of this repository but its records, its own suite of one test, so that the approach's checks lack
   // their tests: the drift check and the report of the approach fail.
   const dir = temp("ont-evidence-root-");
-  const files = spawnSync("git", ["-C", TOP, "ls-files", "--cached", "--others", "--exclude-standard"], { encoding: "utf8", env: GIT_ENV, maxBuffer: 1 << 26 }).stdout.split("\n").filter((f) => f && !f.startsWith("reviews/") && !f.startsWith("tools/ont-check/test/") && !f.startsWith("example/verify/runs/"));
+  const files = spawnSync("git", ["-C", TOP, "ls-files", "--cached", "--others", "--exclude-standard"], { encoding: "utf8", env: GIT_ENV, maxBuffer: 1 << 26 }).stdout.split("\n").filter((f) => f && !f.startsWith("reviews/") && !f.startsWith("tools/ont-check/test/"));
   for (const f of files) {
-    if (!existsSync(join(TOP, f))) continue;
+    if (!existsSync(join(TOP, f)) || judgedRecordOf(join(TOP, f))) continue;
     mkdirSync(dirname(join(dir, f)), { recursive: true });
     cpSync(join(TOP, f), join(dir, f));
   }
-  for (const d of ["reviews/rounds", "reviews/tasks", "reviews/runs", "example/verify/runs"]) {
+  for (const d of ["reviews/rounds", "reviews/tasks", "reviews/runs"]) {
     mkdirSync(join(dir, d), { recursive: true });
     writeFileSync(join(dir, d, ".keep"), "");
   }
@@ -767,7 +768,8 @@ const approvedRoot = () =>
     const dir = temp("ont-audit-root-");
     const files = spawnSync("git", ["-C", TOP, "ls-files", "--cached", "--others", "--exclude-standard"], { encoding: "utf8", env: GIT_ENV, maxBuffer: 1 << 26 }).stdout.split("\n").filter((f) => f && !f.startsWith("reviews/"));
     for (const f of files) {
-      if (!existsSync(join(TOP, f))) continue;
+      // The repository's own records of judged runs name commits of its history, which the copy has not.
+      if (!existsSync(join(TOP, f)) || judgedRecordOf(join(TOP, f))) continue;
       mkdirSync(dirname(join(dir, f)), { recursive: true });
       cpSync(join(TOP, f), join(dir, f));
     }
