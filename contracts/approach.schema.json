@@ -815,7 +815,7 @@
           "type": "string"
         },
         "fixTests": {
-          "description": "The block Fix-tests: of a record of done that ends a range of fixes: each test a record of fixes of the range names, run by done.mjs on the commit of done alone, apart from the commands of done, with passed; a test not found, skipped, marked todo or failed writes no record. The guard counts a decision by a test only by this block of the record of done that ended the range (D-187).",
+          "description": "The block Fix-tests: of a record of done that ends a range of fixes: each test a record of fixes of the range names, by its file and the part of a test's name the record gives (D-187), run by done.mjs on the commit of done alone, apart from the commands of done, by that part, unanchored, or, where no test of that run holds it, by a run of the whole file, and credited by the rule of the report (derived.report-proven): a test that passed with the part in its name, or in the name of a passed test around it; written - file · part · passed; a test not found, skipped, marked todo or failed writes no record. The guard counts a decision by a test only by this block of the record of done that ended the range (D-187, D-199).",
           "x-ont": "field.task-result.fix-tests",
           "type": "string"
         },

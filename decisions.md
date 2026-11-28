@@ -2079,6 +2079,16 @@ The approach applied to itself: decisions about how the approach is described an
 - Rejected (the executor's choice): a baseline of mutations by their number (a new survivor in the place of one killed passes); judged tests in CI with the model's key in its secrets (answer 1042 b left that as option a); one JUnit report, or one for each suite (no file of a test on Node.js 22, no parent's own state); a test placed by its title (titles collide); a reporter of the tool's own (the built-in TAP reporter gives each test with its parents' states); the state of a screen read from the check's ID (the catalogue does not give it); a shell `||` around each step of the workflows in place of the status functions of GitHub Actions (each step's own result would no longer show).
 - Concepts: `ent.test-report`, `field.test-report.exclude`, `derived.report-proven`, `inv.report-proves`, `inv.report-file-ran`, `inv.report-classes-kept`, `inv.report-given`, `action.run-suites`, `concept.mutation-baseline`, `inv.no-new-survivor`, `action.record-judged-runs`, `field.test-suite.screens`, `inv.judged-runs-recorded`, `derived.run-due`, `action.record-gate-proof`, `inv.check-row-readable`, `derived.review-checks`, `inv.writes-in-type`, `inv.trace-per-check`, `field.merge-gate.full-check`, `field.merge-gate.ci-workflow`
 
+### D-199 · done.mjs runs and credits the test of a fix by the part of its name its record gives
+
+- Date: 2026-11-28 · Status: tentative
+- Why tentative: the executor's choice under the approved statement of task enforcement-tests-evidence, version 6 (e78af958720285d37b1ffe9af840b8a37d457cc6c6643344355896b9860bdfbf), item 2, which allows this one change of `tools/ont-check/done.mjs`; the thread accepts or changes it at the review of the result.
+- Course: adds to D-198.
+  - `done.mjs` runs each test a record of fixes of the narrow round names alone on the commit of done by the part of its name the record gives, escaped and unanchored, `node --test --test-reporter=tap --test-name-pattern=<part> <file>`, and credits it by one function of `lib.mjs`, `fixTestState`, which the report gate reads too: a test of the TAP report that passed with the part in its name, or in the name of a passed test around it. A part that no test of that run holds, as a subtest's, whose parent `node --test` does not run when the parent's name lacks the pattern, is looked for again in a run of the whole file. Not found, skipped, marked todo or failed, it writes no record of done; passed, `- file · part · passed` under `Fix-tests:`.
+- Why: the record of fixes names a part of a test's name, as `round.mjs fixes` writes it, and `done.mjs` ran and matched the whole name, so that a record written by the writer could never pass through done (finding "Fix tests bypass the report gate" of round 3 of the review of the result).
+- Rejected (the executor's choice): a run of the whole file for every test of a fix (slower, and the statement asks for the run by the part); a second rule in `done.mjs` beside the report's (the two would drift).
+- Concepts: `field.task-result.fix-tests`, `derived.report-proven`
+
 ## Open questions
 
 ## History
