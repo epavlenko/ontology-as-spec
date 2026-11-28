@@ -921,6 +921,19 @@ export const renderGlossary = (ONT, sourceName) =>
 window.ONT = ${JSON.stringify(ONT, null, 1)};
 `;
 
+// The state of the test a record of fixes names in the tests of the report of its file (D-187, D-198, D-199):
+// the record gives a part of a test's name; the test is passed when a test whose own state is passed has the
+// part in its name, or in the name of a test around it when each of those passed too; otherwise the state of
+// a test that has the part in its name or around it, failed before skipped before todo, or absent when none
+// has it. The report gate and done.mjs read it alike.
+// ont: derived.report-proven, field.task-result.fix-tests
+export function fixTestState(cases, part) {
+  const names = (c) => [c.name, ...(c.suites ?? [])];
+  if (cases.some((c) => c.state === "pass" && [c.name, ...(c.passedAround ? c.suites ?? [] : [])].some((n) => n.includes(part)))) return "pass";
+  const held = cases.filter((c) => names(c).some((n) => n.includes(part)));
+  return ["fail", "skip", "todo"].find((x) => held.some((c) => c.state === x)) ?? (held.length ? "fail" : "absent");
+}
+
 // The report of the run of one file of tests (D-198): the TAP report that node --test writes with its
 // built-in reporter, --test-reporter=tap. Each test, at any depth, with its name, the names of the tests
 // around it, outermost first, its own state, pass, fail, skip or todo, and whether each test around it

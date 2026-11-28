@@ -47,6 +47,7 @@ import {
   sectionKey,
   tagIds,
   readTestReport,
+  fixTestState,
   docSetFiles,
   isFile,
   guideSections,
@@ -2091,7 +2092,7 @@ if (flag("--report") > 0) {
       const cases = byFile.get(t.path) ?? systemByTap.get(t.path);
       if (!allCovered.has(t.path) && !systemFiles.has(t.path)) unproven.push(`${t.file} · ${t.test}: the test of a fix of ${t.record}, in a file of no suite a report of any configuration covers, nor of systemTests`);
       else if (!existsSync(t.path) || !read(t.path).includes(t.test)) unproven.push(`${t.file} · ${t.test}: the test of a fix of ${t.record}, whose file does not hold that name`);
-      else if (!(cases ?? []).some((c) => namesOf(c).some((n) => n.includes(t.test)))) unproven.push(`${t.file} · ${t.test}: the test of a fix of ${t.record}, which did not run and pass in the report of its file`);
+      else if (fixTestState(cases ?? [], t.test) !== "pass") unproven.push(`${t.file} · ${t.test}: the test of a fix of ${t.record}, which did not run and pass in the report of its file`);
     }
     gate("TEST_UNPROVEN", "what a test must prove and no test of the report ran and passed: a tag in a file, a skipped test, a todo, a failed one, a test whose parent failed, or one of a run of no covered suite proves nothing (inv.report-proves)", unproven);
     gate("SUITE_EMPTY", "files of a suite the report covers with no test in the report of their run (inv.report-file-ran)", empty);

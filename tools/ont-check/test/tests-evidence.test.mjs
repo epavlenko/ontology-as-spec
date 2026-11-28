@@ -932,6 +932,116 @@ test("[check.manual-run.run-due] a not-applicable with its reason clears a check
   assert.equal(due(), "");
 });
 
+// ── The tests of the fixes through done.mjs (item 2, version 6 of the statement, D-199) ───────────────
+// A task t of a goal g, its statement approved by a clean round, on the templates with the tool; its work,
+// done and the verdicts of its list; round C with a finding and the condition confirmed, its fix, done and
+// its verdicts; the narrow round with the finding "a slip"; its fix; and the one issue of verdicts with the
+// record of fixes round.mjs fixes writes from the lines given, as verdicts-gate.test.mjs builds it.
+const FIX_FILE = 'import { test } from "node:test";\ntest("[check.thing.close] the fix of the slip holds", () => {});\ntest.skip("a skipped fix of the slip", () => {});\ntest("a failing fix of the slip", () => { throw new Error("fails on purpose"); });\ntest("a parent of the fix", async (t) => {\n  await t.test("the subtest of the slip holds", () => {});\n});\n';
+function narrowedTask(tests) {
+  const dir = temp("ont-done-");
+  cpSync(join(TOP, "templates"), dir, { recursive: true });
+  cpSync(TOOLS, join(dir, "tools/ont-check"), { recursive: true, filter: (src) => !src.includes(join("tools", "ont-check", "test")) });
+  const put = (f, text) => {
+    mkdirSync(dirname(join(dir, f)), { recursive: true });
+    writeFileSync(join(dir, f), text);
+  };
+  const git = (...a) => {
+    const r = spawnSync("git", ["-C", dir, ...a], { encoding: "utf8", env: GIT_ENV });
+    assert.equal(r.status, 0, `git ${a.join(" ")}: ${r.stderr}`);
+    return r.stdout.trim();
+  };
+  const commit = (m) => (git("add", "-A"), git("commit", "-q", "--allow-empty", "-m", m), git("rev-parse", "HEAD"));
+  const tool = (script, args, env = {}) => {
+    const r = spawnSync(process.execPath, [join(dir, "tools/ont-check", script), ...args, "--config", join(dir, "ont.config.json")], { cwd: dir, encoding: "utf8", env: { ...GIT_ENV, ...env } });
+    return { code: r.status, out: `${r.stdout}${r.stderr}` };
+  };
+  const fileOf = (text) => {
+    const f = join(temp("ont-done-file-"), "f.txt");
+    writeFileSync(f, text);
+    return f;
+  };
+  const cfg = JSON.parse(readFileSync(join(dir, "ont.config.json"), "utf8"));
+  Object.assign(cfg, { reviewRounds: { dir: "reviews/rounds" }, taskRecords: { dir: "reviews/tasks" }, verdicts: { dir: "reviews/runs" }, records: { latinOnly: true, sealsFrom: true }, spend: { fromLogs: false }, goals: { g: ["t"] }, statements: { todoHeadings: ["What to do"] } });
+  put("ont.config.json", JSON.stringify(cfg, null, 2));
+  for (const d of ["reviews/rounds", "reviews/tasks", "reviews/runs"]) put(`${d}/.keep`, "");
+  put("app/work.mjs", "// ont: ent.thing\nexport const work = 1;\n");
+  put("app/fix.test.mjs", FIX_FILE);
+  git("init", "-q", "-b", "main");
+  commit("main");
+  git("checkout", "-q", "-b", "task");
+  const st = join(temp("ont-done-statement-"), "statement.md");
+  writeFileSync(st, "# A statement\n\n## What to do\n\n1. one\n\nGate-paths: tools/ont-check/\nDone-when: true\nGoal: g\nBudget-new-input: 100000000\nBudget-output: 100000000\nBudget-reserve: 1.5\n");
+  const brief = (out) => out.split("\n").filter((l) => /^(Task|Step|Narrow|Number|Statement-hash|Goal|Budget-new-input|Budget-output|Budget-reserve|Gate-paths|Commits|Done|Cause|Round-checks|Brief-time): /.test(l)).join("\n");
+  const verdicts = (from) => {
+    const r = tool("ont-check.mjs", ["--review", from, "--json"]);
+    const ids = JSON.parse(r.out.split("\n").find((l) => l.startsWith("REVIEW_JSON ")).slice(12)).checks.map((c) => c.id);
+    const w = tool("ont-check.mjs", ["--review", from, "--record", fileOf(`By: reviewer (other)\n\n${ids.map((id) => `| ${id} | pass | read the change |`).join("\n")}\n`)]);
+    assert.equal(w.code, 0, w.out);
+  };
+  const round = (step, rest, triage = null) => {
+    const b = tool("round.mjs", ["brief", "t", "--step", step, "--statement", st]);
+    assert.equal(b.code, 0, b.out);
+    if (/^Round-checks: /m.test(b.out)) verdicts("main");
+    const r = tool("round.mjs", ["record", "t", "--from", fileOf(`${brief(b.out)}\n${rest}\n`), ...(triage ? ["--triage", fileOf(triage)] : [])]);
+    assert.equal(r.code, 0, r.out);
+    return commit(`a round of the ${step}`);
+  };
+  const work = (line) => (put("app/work.mjs", `${readFileSync(join(dir, "app/work.mjs"), "utf8")}${line}`), commit("the work"));
+  const done = () => {
+    const d = tool("done.mjs", ["t", "--statement", st]);
+    assert.equal(d.code, 0, d.out);
+    commit("done");
+  };
+  round("statement", "By: m (p)");
+  work("export const more = 1;\n");
+  done();
+  verdicts("main");
+  commit("the verdicts");
+  round("result", "By: m (p)\n\n| a gap | important | change |\n\nCondition: holds\nAcceptance: clean", "a gap · usual path: the work\n");
+  work("export const gapFixed = 1;\n");
+  done();
+  verdicts("main");
+  commit("the verdicts of the fix");
+  round("result", "By: m (p)\n\n| a slip | important | change |\n\nCondition: holds\nAcceptance: clean", "a slip · usual path: the work\n");
+  work("export const slipFixed = 1;\n");
+  const narrowFile = readdirSync(join(dir, "reviews/rounds")).find((f) => /-t-result-narrow-1\.md$/.test(f));
+  const narrow = readFileSync(join(dir, "reviews/rounds", narrowFile), "utf8").match(/^Commits: (?:\S+\.\.)?(\S+)$/m)[1];
+  verdicts(narrow);
+  const issue = git("rev-parse", "HEAD");
+  commit("the issue of verdicts");
+  const fx = tool("round.mjs", ["fixes", "t", "--round", narrowFile, "--issue", issue, "--from", fileOf(tests)]);
+  return { dir, st, tool, fx };
+}
+
+// The test a record of fixes names by a part of its name, as round.mjs fixes writes it, through done.mjs
+// (D-199): skipped or failed, done refuses and writes no record; passed, done is written with it under
+// Fix-tests:, as is a passed subtest whose name alone holds the part; the report gate takes the same rule.
+test("[check.task-result.fix-tests] done.mjs runs the test a record of fixes names by a part of its name: a part whose test is skipped or fails is refused, and the same part of a passing test, or of a passing subtest, writes done", () => {
+  for (const [part, why] of [["skipped fix of the slip", /skipped fix of the slip: skipped/], ["failing fix of the slip", /failing fix of the slip: failed/], ["fix that is not there", /fix that is not there: /]]) {
+    const { st, tool, fx, dir } = narrowedTask(`a slip · app/fix.test.mjs · ${part}\n`);
+    if (part === "fix that is not there") {
+      // round.mjs fixes refuses a part its file does not hold: no record of fixes, done refuses for the issue.
+      assert.notEqual(fx.code, 0, fx.out);
+      continue;
+    }
+    assert.equal(fx.code, 0, fx.out);
+    const d = tool("done.mjs", ["t", "--statement", st]);
+    assert.notEqual(d.code, 0, d.out);
+    assert.match(d.out, why);
+    assert.ok(!readdirSync(join(dir, "reviews/tasks")).filter((f) => /-done/.test(f)).some((f) => /Fix-tests:/.test(readFileSync(join(dir, "reviews/tasks", f), "utf8"))));
+  }
+  for (const part of ["fix of the slip holds", "subtest of the slip holds"]) {
+    const { st, tool, fx, dir } = narrowedTask(`a slip · app/fix.test.mjs · ${part}\n`);
+    assert.equal(fx.code, 0, fx.out);
+    assert.match(readFileSync(join(dir, "reviews/tasks", readdirSync(join(dir, "reviews/tasks")).find((f) => /-fixes\.md$/.test(f))), "utf8"), new RegExp(`- a slip · app/fix\\.test\\.mjs · ${part}$`, "m"));
+    const d = tool("done.mjs", ["t", "--statement", st]);
+    assert.equal(d.code, 0, d.out);
+    const record = readFileSync(join(dir, "reviews/tasks", readdirSync(join(dir, "reviews/tasks")).filter((f) => /-done/.test(f)).sort().at(-1)), "utf8");
+    assert.match(record, new RegExp(`^Fix-tests:\n- app/fix\\.test\\.mjs · ${part} · passed$`, "m"), d.out);
+  }
+});
+
 // ── The table of the audit rows (item 8) ─────────────────────────────────────────────────────────────
 // audit-selection.json holds a row for each of the 105 audit rows that issue 0022 names: its gap verbatim,
 // each usual trigger of the gap with its fixtures, and the marks and waits of the rest. Each fixture is

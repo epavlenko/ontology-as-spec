@@ -16,7 +16,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { pendingBriefs } from "./briefs.mjs";
-import { loadConfig } from "./lib.mjs";
+import { fixTestState, loadConfig, readTestReport } from "./lib.mjs";
 import { workCommit } from "./merge-gate.mjs";
 import { outsideRecord } from "./manual-runs.mjs";
 import { TASK_NAME } from "./review-rounds.mjs";
@@ -105,27 +105,35 @@ if (failed.length) {
   for (const f of failed) console.log(`FAIL ${f.command}\n${f.output.split("\n").slice(-15).join("\n")}`);
   refuse(`${failed.length} of ${run.results.length} commands of done failed on ${commit.slice(0, 7)}`);
 }
-// The tests of the fixes (field.task-result.fix-tests, D-187): where this record ends a range of fixes,
-// each test a record of fixes of the narrow round names is run alone on the commit, apart from the commands
-// of done, by its name, and must have run and passed: one not found, skipped, marked todo or failed writes
-// no record. The guard counts a decision by a test only by this block.
+// The tests of the fixes (field.task-result.fix-tests, D-187, D-199): where this record ends a range of fixes,
+// each test a record of fixes of the narrow round names, by its file and the part of its name the record
+// gives, as round.mjs fixes writes it, is run alone on the commit, apart from the commands of done, by that
+// part, unanchored, and must have run and passed by the rule of the report gate (fixTestState of lib.mjs): a
+// test that passed with the part in its name, or in a passed parent's; one not found, skipped, marked todo or
+// failed writes no record. The guard counts a decision by a test only by this block.
 // ont: field.task-result.fix-tests, rule.one-issue-after-narrow
 const fixTests = [];
 if (range?.from && !range.done) {
   const named = (records.fixes ?? []).filter((f) => f.task === task && f.round === range.narrow.file).flatMap((f) => f.tests);
   const seen = new Set();
   const quote = (x) => `'${String(x).replaceAll("'", "'\\''")}'`;
-  const pattern = (x) => `^${String(x).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`;
+  const pattern = (x) => String(x).replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
   const tests = named.filter((t) => !seen.has(`${t.file} · ${t.test}`) && seen.add(`${t.file} · ${t.test}`));
   const ran = runAtCommit({ top, commit, dir: "", commands: tests.map((t) => `node --test --test-reporter=tap --test-name-pattern=${quote(pattern(t.test))} ${quote(t.file)}`) });
   if (ran.error) refuse(ran.error);
+  // node --test runs no subtest whose parent's name lacks the pattern: a part only a subtest's name holds is
+  // looked for again in a run of the whole file, read by the same rule.
+  const whole = tests.map((t, i) => (fixTestState(readTestReport(ran.results[i]?.output ?? "") ?? [], t.test) === "absent" ? t : null));
+  const again = whole.some(Boolean) ? runAtCommit({ top, commit, dir: "", commands: whole.filter(Boolean).map((t) => `node --test --test-reporter=tap ${quote(t.file)}`) }) : { results: [] };
+  if (again.error) refuse(again.error);
   const not = [];
+  let k = 0;
   tests.forEach((t, i) => {
-    const out = ran.results[i]?.output ?? "";
-    const line = out.split("\n").map((l) => l.trim()).find((l) => /^(not )?ok \d+ - /.test(l) && l.replace(/^(not )?ok \d+ - /, "").replace(/\s+#\s*(SKIP|TODO)\b.*$/i, "") === t.test);
-    if (!line) not.push(`${t.file} · ${t.test}: not found in a run of its file`);
-    else if (/^not ok/.test(line) || ran.results[i].result !== "pass") not.push(`${t.file} · ${t.test}: failed`);
-    else if (/#\s*(SKIP|TODO)\b/i.test(line)) not.push(`${t.file} · ${t.test}: ${/#\s*SKIP/i.test(line) ? "skipped" : "marked todo"}`);
+    const output = whole[i] ? again.results[k++]?.output ?? "" : ran.results[i]?.output ?? "";
+    const state = fixTestState(readTestReport(output) ?? [], t.test);
+    if (state === "absent") not.push(`${t.file} · ${t.test}: not found in a run of its file`);
+    else if (state === "fail") not.push(`${t.file} · ${t.test}: failed`);
+    else if (state !== "pass") not.push(`${t.file} · ${t.test}: ${state === "skip" ? "skipped" : "marked todo"}`);
     else fixTests.push(`- ${t.file} · ${t.test} · passed`);
   });
   if (not.length) refuse(`the tests of the fixes of ${range.narrow.file} did not all run and pass on ${commit.slice(0, 7)}: ${not.join("; ")}`);
