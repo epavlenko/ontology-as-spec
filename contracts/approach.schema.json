@@ -815,7 +815,7 @@
           "type": "string"
         },
         "fixTests": {
-          "description": "The block Fix-tests: of a record of done that ends a range of fixes: each test a record of fixes of the range names, by its file and the part of a test's name the record gives (D-187), decided by done.mjs on the commit of done, apart from the commands of done, from one run of the whole file alone with the TAP reporter, by the rule of the report (derived.report-proven) and its one function: a test that passed with the part in its name, or in the name of a passed test around it; written - file · part · passed; a test not found, skipped, marked todo or failed writes no record. The guard counts a decision by a test only by this block of the record of done that ended the range (D-187, D-200).",
+          "description": "The block Fix-tests: of a record of done that ends a range of fixes: each test a record of fixes of the range names, by its file and the part of a test's name the record gives (D-187), decided by done.mjs on the commit of done, apart from the commands of done, from one run of the whole file alone with the TAP reporter, its tests as the one reader of the report gives them and by the one function of the report's rule (derived.report-proven): a test that passed with the part in its name, or in the name of a passed test around it; the name of the file alone holds no test; written - file · part · passed; a test not found, skipped, marked todo or failed writes no record. The guard counts a decision by a test only by this block of the record of done that ended the range (D-187, D-201).",
           "x-ont": "field.task-result.fix-tests",
           "type": "string"
         },
@@ -1288,6 +1288,11 @@
           "description": "For a judged suite, the state of the screen of each judged check of a view it names, { \"<check>\": \"<state>\" }: the writer of judged records asks for a capture of that view in that state, the screen of the check's own state.",
           "x-ont": "field.test-suite.screens",
           "type": "string"
+        },
+        "proofByChecks": {
+          "description": "A suite whose classes are proven only by a passing test tagged with a check of their concept, never by the concept's own tag; the templates' end-to-end suite sets it, so that an action or a view of a project made from them is proven by its check (item 5 of task enforcement-tests-evidence).",
+          "x-ont": "field.test-suite.proof-by-checks",
+          "type": "boolean"
         },
         "checks": {
           "description": "Checks the suite must implement, such as a key scenario end to end or the checks a judge decides.",

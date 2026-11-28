@@ -4,7 +4,7 @@ description: Reviews a change before it is merged, in a project that uses the On
 license: MIT
 ---
 
-<!-- ont: rule.reviewed-before-merge@8f811c, derived.review-checks@8a55ba, rule.run-recorded@23e83d, rule.value-checked-against-source@52bea9, rule.code-reviewed-for-errors@e80716 -->
+<!-- ont: rule.reviewed-before-merge@8f811c, derived.review-checks@c4c1f4, rule.run-recorded@23e83d, rule.value-checked-against-source@52bea9, rule.code-reviewed-for-errors@e80716 -->
 
 # Change review
 
@@ -12,14 +12,14 @@ You review a change you did not write, before it is merged. The approach behind 
 
 You read and report. You do not edit files, commit, push or merge, and you do not message anyone on the author's behalf. The one exception is the records of step 4.
 
-<!-- ont: derived.review-checks@8a55ba -->
+<!-- ont: derived.review-checks@c4c1f4 -->
 ## What you get
 
 - The base of the change: a branch, a tag or a commit, such as `main`.
 - The change itself: the working tree or the branch checked out against that base.
 - The IDs the change claims to touch, if the author gave them. Do not ask for the author's summary or conclusions, and do not rely on one if it is in front of you: a reviewer handed the author's conclusions tends to confirm them.
 
-<!-- ont: derived.review-checks@8a55ba -->
+<!-- ont: derived.review-checks@c4c1f4 -->
 ## 1. List the checks
 
 From the directory with `ont.config.json`:
