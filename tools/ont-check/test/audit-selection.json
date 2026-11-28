@@ -9,7 +9,8 @@
     "An edit is a list of steps on files: afterLine or beforeLine inserts text as lines beside the first line holding that text, replace replaces the first occurrence, append adds to the end, write writes the file, remove deletes it.",
     "A mark names a part whose step is not an edit of a diff, and says why on noEdit: its quote, its mechanism, its tests (file :: name), what it proves and what it does not. A trigger whose step is an edit of a diff has a fixture, never a mark.",
     "A part that waits quotes the gap and names the later task of the goal enforcement, by its row in the goal's table of tasks, and what holds it now: task 5, the release and the settings; task 7, a project made from the templates.",
-    "A trigger whose quote holds the word or splits into its arms, each a part of the quote with a fixture of its own that names it on arm, or says on oneArm why the quote is one step."
+    "A trigger whose quote holds the word or splits into its arms, each a part of the quote with a fixture of its own that names it on arm, or says on oneArm why the quote is one step.",
+    "A wait, as a mark, says on noEdit why its part is no edit of a diff of this repository, unless its part is a trigger with fixtures."
   ],
   "rows": [
     {
@@ -115,7 +116,8 @@
         "status": "waits for task 7",
         "task": 7,
         "part": "Root and templates have no `axes`, so an adopter copying the templates gets no outcome check either",
-        "heldNow": "Nothing holds the templates' configuration yet; the root's selection lists the check for a changed view of the example, and the guard refuses the merge without its verdict."
+        "heldNow": "Nothing holds the templates' configuration yet; the root's selection lists the check for a changed view of the example, and the guard refuses the merge without its verdict.",
+        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
       }
     },
     {
@@ -301,7 +303,8 @@
         "status": "waits for task 7",
         "task": 7,
         "part": "in the templates even an ownerless file passes",
-        "heldNow": "At the root an ownerless file of code is read as code, so the root's selection lists the check; a project made from the templates is task 7."
+        "heldNow": "At the root an ownerless file of code is read as code, so the root's selection lists the check; a project made from the templates is task 7.",
+        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
       }
     },
     {
@@ -1383,7 +1386,8 @@
         "status": "waits for task 7",
         "task": 7,
         "part": "in the templates even a file with no name passes",
-        "heldNow": "At the root a file of code with no name is read as code, and the root's selection lists the check; a project made from the templates is task 7."
+        "heldNow": "At the root a file of code with no name is read as code, and the root's selection lists the check; a project made from the templates is task 7.",
+        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
       }
     },
     {
@@ -2336,7 +2340,8 @@
         "status": "waits for task 5",
         "task": 5,
         "part": "the manual check has never been run",
-        "heldNow": "The root's selection lists the check of run for a changed mockup and the guard refuses the merge without its verdict; a not-run with its reason passes the guard, stays due before a release (derived.run-due), and the release that refuses it is task 5."
+        "heldNow": "The root's selection lists the check of run for a changed mockup and the guard refuses the merge without its verdict; a not-run with its reason passes the guard, stays due before a release (derived.run-due), and the release that refuses it is task 5.",
+        "noEdit": "a run of the check of run, not an edit; its run before a release is task 5"
       }
     },
     {
@@ -2348,7 +2353,33 @@
         "task": 5,
         "part": "An agent lets the mockup lag behind the ontology",
         "heldNow": "The concepts the mockup lags behind are listed as information; the root's selection lists the check of run of the mockup for a changed mockup, and the run before a release is task 5."
-      }
+      },
+      "triggers": [
+        {
+          "quote": "An agent lets the mockup lag behind the ontology",
+          "fixtures": [
+            {
+              "command": "a",
+              "edit": [
+                {
+                  "file": "example/ontology.md",
+                  "afterLine": "|      | `view.desk`         |",
+                  "text": "|      | `view.holds`        | Holds      | shows `ent.hold`                           | The holds of a title, with their positions.                                                |"
+                }
+              ],
+              "diagnostic": "check.mockup-element.one-plain-mockup",
+              "usual": [
+                {
+                  "file": "example/ontology.md",
+                  "replace": "A member's open loans and holds: due dates, overdue marks, renew buttons, queue positions.",
+                  "with": "A member's open loans and holds: due dates, overdue marks, renew buttons and queue positions."
+                }
+              ],
+              "note": "A changed ontology of a project with a mockup lists the check that the mockup shows the target (D-200)."
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "rule.one-mockup",
@@ -2401,6 +2432,34 @@
             "needs a build",
             "or a server"
           ]
+        },
+        {
+          "quote": "An agent adds a second mockup",
+          "fixtures": [
+            {
+              "command": "a",
+              "edit": [
+                {
+                  "file": "example/mockup/desk.html",
+                  "write": "<!doctype html>\n<html><head><title>Desk</title></head><body><h1>Desk</h1><p>A second mockup of the desk.</p></body></html>\n"
+                },
+                {
+                  "file": "example/ont.config.json",
+                  "replace": "\"mockup\": [",
+                  "with": "\"mockup\": [\n    \"mockup/desk.html\","
+                }
+              ],
+              "diagnostic": "check.mockup-element.one-plain-mockup",
+              "usual": [
+                {
+                  "file": "example/mockup/index.html",
+                  "replace": "Ana · my loans",
+                  "with": "Ana · my open loans"
+                }
+              ],
+              "note": "A second entry page of the mockup is a changed mockup, which lists the check of the one mockup (D-200)."
+            }
+          ]
         }
       ],
       "waits": {
@@ -2443,7 +2502,8 @@
         "status": "waits for task 5",
         "task": 5,
         "part": "Nobody runs it",
-        "heldNow": "A changed catalogue lists the check of run and the guard refuses the merge without its verdict; a not-run stays due, and the release that refuses it is task 5."
+        "heldNow": "A changed catalogue lists the check of run and the guard refuses the merge without its verdict; a not-run stays due, and the release that refuses it is task 5.",
+        "noEdit": "a run of the blind derivation, not an edit; its run before a release is task 5"
       }
     },
     {
@@ -2503,7 +2563,8 @@
         "status": "waits for task 5",
         "task": 5,
         "part": "It passes",
-        "heldNow": "A changed section of a run guide lists its check of run and the guard refuses the merge without its verdict; a not-run stays due, and the release that refuses it is task 5."
+        "heldNow": "A changed section of a run guide lists its check of run and the guard refuses the merge without its verdict; a not-run stays due, and the release that refuses it is task 5.",
+        "noEdit": "the run of the check of a guide, not an edit; its run before a release is task 5"
       }
     },
     {
@@ -2677,7 +2738,8 @@
         "status": "waits for task 7",
         "task": 7,
         "part": "X5",
-        "heldNow": "The templates' end-to-end suite and its step of the report are in place (item 5 of this task); a project made from the templates is task 7."
+        "heldNow": "The templates' end-to-end suite and its step of the report are in place (item 5 of this task); a project made from the templates is task 7.",
+        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
       }
     },
     {
@@ -2717,7 +2779,8 @@
         "status": "waits for task 5",
         "task": 5,
         "part": "The approach's tool suite is held to no class at all",
-        "heldNow": "The classes a suite of the base covers stay covered (SUITE_MISSING); what the configuration of the approach's suite covers is a setting, task 5."
+        "heldNow": "The classes a suite of the base covers stay covered (SUITE_MISSING); what the configuration of the approach's suite covers is a setting, task 5.",
+        "noEdit": "the configuration of the approach's suite as it stands, not an edit of a diff; what it covers is a setting, task 5"
       }
     },
     {
@@ -2999,7 +3062,8 @@
         "status": "waits for task 5",
         "task": 5,
         "part": "A release with every judged test skipped is releasable",
-        "heldNow": "The writer of judged runs records a sealed run of each judged check from a passing report of test:judged, and test:judged-records fails without them; a release that refuses without them is task 5. That any suite may name the check is a setting, task 5."
+        "heldNow": "The writer of judged runs records a sealed run of each judged check from a passing report of test:judged, and test:judged-records fails without them; a release that refuses without them is task 5. That any suite may name the check is a setting, task 5.",
+        "noEdit": "a release, not an edit of a diff; task 5"
       }
     },
     {
@@ -3057,7 +3121,8 @@
         "status": "waits for task 7",
         "task": 7,
         "part": "X5",
-        "heldNow": "The required full check of this repository holds the edit on the usual path; a project made from the templates, its own CI and hooks, is task 7."
+        "heldNow": "The required full check of this repository holds the edit on the usual path; a project made from the templates, its own CI and hooks, is task 7.",
+        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
       }
     },
     {
@@ -3097,7 +3162,8 @@
         "status": "waits for task 7",
         "task": 7,
         "part": "X5",
-        "heldNow": "The required full check of this repository holds the edit on the usual path; a project made from the templates, its own CI and hooks, is task 7."
+        "heldNow": "The required full check of this repository holds the edit on the usual path; a project made from the templates, its own CI and hooks, is task 7.",
+        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
       }
     },
     {
@@ -3142,7 +3208,8 @@
         "status": "waits for task 7",
         "task": 7,
         "part": "X5",
-        "heldNow": "The required full check of this repository holds the edit on the usual path; a project made from the templates, its own CI and hooks, is task 7."
+        "heldNow": "The required full check of this repository holds the edit on the usual path; a project made from the templates, its own CI and hooks, is task 7.",
+        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
       }
     },
     {
@@ -3182,7 +3249,8 @@
         "status": "waits for task 7",
         "task": 7,
         "part": "X5",
-        "heldNow": "The required full check of this repository holds the edit on the usual path; a project made from the templates, its own CI and hooks, is task 7."
+        "heldNow": "The required full check of this repository holds the edit on the usual path; a project made from the templates, its own CI and hooks, is task 7.",
+        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
       }
     },
     {
@@ -3222,7 +3290,8 @@
         "status": "waits for task 7",
         "task": 7,
         "part": "X5",
-        "heldNow": "The required full check of this repository holds the edit on the usual path; a project made from the templates, its own CI and hooks, is task 7."
+        "heldNow": "The required full check of this repository holds the edit on the usual path; a project made from the templates, its own CI and hooks, is task 7.",
+        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
       }
     },
     {
@@ -3262,7 +3331,8 @@
         "status": "waits for task 7",
         "task": 7,
         "part": "X5",
-        "heldNow": "The required full check of this repository holds the edit on the usual path; a project made from the templates, its own CI and hooks, is task 7."
+        "heldNow": "The required full check of this repository holds the edit on the usual path; a project made from the templates, its own CI and hooks, is task 7.",
+        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
       }
     },
     {
@@ -3302,7 +3372,8 @@
         "status": "waits for task 7",
         "task": 7,
         "part": "X5",
-        "heldNow": "The required full check of this repository holds the edit on the usual path; a project made from the templates, its own CI and hooks, is task 7."
+        "heldNow": "The required full check of this repository holds the edit on the usual path; a project made from the templates, its own CI and hooks, is task 7.",
+        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
       }
     },
     {
@@ -3342,7 +3413,8 @@
         "status": "waits for task 7",
         "task": 7,
         "part": "X5",
-        "heldNow": "The required full check of this repository holds the edit on the usual path; a project made from the templates, its own CI and hooks, is task 7."
+        "heldNow": "The required full check of this repository holds the edit on the usual path; a project made from the templates, its own CI and hooks, is task 7.",
+        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
       }
     },
     {
@@ -3382,7 +3454,8 @@
         "status": "waits for task 7",
         "task": 7,
         "part": "X5",
-        "heldNow": "The required full check of this repository holds the edit on the usual path; a project made from the templates, its own CI and hooks, is task 7."
+        "heldNow": "The required full check of this repository holds the edit on the usual path; a project made from the templates, its own CI and hooks, is task 7.",
+        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
       }
     },
     {
@@ -3393,7 +3466,8 @@
         "status": "waits for task 7",
         "task": 7,
         "part": "A new project follows templates/README.md:22 and starts with a configuration that has no `checks` key",
-        "heldNow": "Nothing yet for a project made from the templates (task 7); removing classes from `require` is a change of the configuration, a gate path that needs an item of an approved statement, and what the configuration may say is a setting, task 5."
+        "heldNow": "Nothing yet for a project made from the templates (task 7); removing classes from `require` is a change of the configuration, a gate path that needs an item of an approved statement, and what the configuration may say is a setting, task 5.",
+        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
       }
     },
     {
@@ -3472,7 +3546,8 @@
         "status": "waits for task 7",
         "task": 7,
         "part": "With the oracle off, nothing runs at all",
-        "heldNow": "The oracle is on in the example; the approach has no forms, and a project made from the templates is task 7."
+        "heldNow": "The oracle is on in the example; the approach has no forms, and a project made from the templates is task 7.",
+        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
       },
       "triggers": [
         {
@@ -3538,7 +3613,8 @@
         "status": "waits for task 7",
         "task": 7,
         "part": "with the oracle off (templates, the approach), behavior blocks are not read at all",
-        "heldNow": "The approach has no forms; a project made from the templates is task 7."
+        "heldNow": "The approach has no forms; a project made from the templates is task 7.",
+        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
       }
     },
     {
@@ -3852,7 +3928,8 @@
         "status": "waits for task 7",
         "task": 7,
         "part": "merging both passes the check",
-        "heldNow": "A new ticket lists the approach's checks of tickets and the guard refuses the merge without their verdicts; the coordination of a project made from the templates is task 7."
+        "heldNow": "A new ticket lists the approach's checks of tickets and the guard refuses the merge without their verdicts; the coordination of a project made from the templates is task 7.",
+        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
       }
     },
     {
@@ -3886,7 +3963,8 @@
         "status": "waits for task 7",
         "task": 7,
         "part": "so `--next` stops offering them, and nothing notices",
-        "heldNow": "A new ticket lists the check and the guard refuses the merge without its verdict; a project made from the templates is task 7."
+        "heldNow": "A new ticket lists the check and the guard refuses the merge without its verdict; a project made from the templates is task 7.",
+        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
       }
     },
     {
@@ -3920,7 +3998,8 @@
         "status": "waits for task 7",
         "task": 7,
         "part": "is merged as one change",
-        "heldNow": "A new ticket lists the check and the guard refuses the merge without its verdict; a project made from the templates is task 7."
+        "heldNow": "A new ticket lists the check and the guard refuses the merge without its verdict; a project made from the templates is task 7.",
+        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
       }
     },
     {
@@ -3994,7 +4073,8 @@
         "status": "waits for task 7",
         "task": 7,
         "part": "and nothing refuses",
-        "heldNow": "A new ticket lists the check and the guard refuses the merge without its verdict; a project made from the templates is task 7."
+        "heldNow": "A new ticket lists the check and the guard refuses the merge without its verdict; a project made from the templates is task 7.",
+        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
       }
     },
     {
@@ -4029,7 +4109,8 @@
         "status": "waits for task 7",
         "task": 7,
         "part": "A slice reaches `SLICE_DONE` and its ticket stays open",
-        "heldNow": "A deleted ticket lists the check and the guard refuses the merge without its verdict; the state of slices of a project made from the templates is task 7."
+        "heldNow": "A deleted ticket lists the check and the guard refuses the merge without its verdict; the state of slices of a project made from the templates is task 7.",
+        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
       }
     },
     {
@@ -4069,7 +4150,8 @@
         "status": "waits for task 7",
         "task": 7,
         "part": "A project made from the templates, or the approach itself with its 16 actions",
-        "heldNow": "The example lists the outcome axis, and its required full check holds an action whose checks miss an outcome; a project made from the templates is task 7, and the approach's own axes are a setting."
+        "heldNow": "The example lists the outcome axis, and its required full check holds an action whose checks miss an outcome; a project made from the templates is task 7, and the approach's own axes are a setting.",
+        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
       }
     },
     {
@@ -4080,7 +4162,8 @@
         "status": "waits for task 5",
         "task": 5,
         "part": "A release with no blind walk passes everything",
-        "heldNow": "Nothing: a release is task 5."
+        "heldNow": "Nothing: a release is task 5.",
+        "noEdit": "a release, not an edit of a diff; task 5"
       }
     },
     {
@@ -4123,7 +4206,8 @@
         "status": "waits for task 5",
         "task": 5,
         "part": "A product release runs ont-check without `--run`",
-        "heldNow": "The required full check runs the example with `--run`; a release, and a project's own command, are tasks 5 and 7."
+        "heldNow": "The required full check runs the example with `--run`; a release, and a project's own command, are tasks 5 and 7.",
+        "noEdit": "a release and a project's own command, not an edit of a diff; tasks 5 and 7"
       }
     }
   ]

@@ -224,7 +224,7 @@ test("[check.test-report.unproven] a skipped test of a covered suite and a passi
 // The emptiness of a file of a suite (inv.report-file-ran, D-198): a file of the unit suite with no test in
 // its report, and one its suite's run left out, whose report is not there, though the run of its suite has
 // other files; the judged suite, left out by name, is neither read nor empty.
-test("[check.test-report.file-empty] a file of a covered suite with no test in the report of its suite's run is SUITE_EMPTY, also as Node.js 22 writes it, and so is a file the run of its suite left out; the judged suite, left out by name, is neither read nor empty", () => {
+test("[check.test-report.file-empty] a file of a covered suite with no test in the report of its suite's run is SUITE_EMPTY, also as Node.js 22 writes it; the judged suite, left out by name, is neither read nor empty", () => {
   const p = copy("example");
   p.put("example/app/nothing.test.mjs", "// A file of the unit suite that holds no test.\n");
   let r = p.check(["--report", p.report()]);
@@ -233,11 +233,47 @@ test("[check.test-report.file-empty] a file of a covered suite with no test in t
   assert.doesNotMatch(r.out, /judged suite|judged\/library\.judged\.mjs/);
   assert.deepEqual(codes(r.out), ["SUITE_EMPTY"]);
   rmSync(join(p.dir, "example/app/nothing.test.mjs"));
-  // A matching file of the suite that the run never took.
-  p.put("example/app/more.test.mjs", 'import { test } from "node:test";\ntest("one more test", () => {});\n');
-  r = p.check(["--report", p.report({ omit: ["example/app/more.test.mjs"] })]);
+  assert.equal(p.check(["--report", p.report()]).code, 0);
+});
+
+// The reports by suite and file (derived.report-proven, D-200): two suites of the templates run the same
+// test file; the tagged test of an implemented action is skipped in the report of the end-to-end suite,
+// which covers the action, and passes in the report of the other, which covers no class. It proves nothing:
+// TEST_UNPROVEN, never ONT_OK.
+test("[check.test-report.unproven] two suites that run the same test file, the tagged test skipped in the end-to-end suite's report and passing in the other's, leave the check unproven", () => {
+  const p = copy("templates");
+  implemented(p);
+  p.put("e2e/close.test.mjs", CLOSE_TEST());
+  p.config((c) => c.testSuites.push({ name: "smoke", dir: "e2e", match: "\\.test\\.mjs$", cover: [] }));
+  const base = p.commit("two suites of one directory");
+  const out = p.report();
+  // The run of the end-to-end suite skipped the tagged test; the smoke suite's run passed it.
+  p.put("e2e/close.test.mjs", CLOSE_TEST(", { skip: true }"));
+  const e2e = p.report();
+  cpSync(join(e2e, "end-to-end"), join(out, "end-to-end"), { recursive: true });
+  p.put("e2e/close.test.mjs", CLOSE_TEST());
+  assert.match(readFileSync(join(out, "end-to-end", "close.test.mjs.tap"), "utf8"), /# SKIP/);
+  assert.doesNotMatch(readFileSync(join(out, "smoke", "close.test.mjs.tap"), "utf8"), /# SKIP/);
+  const r = p.check(["--report", out, "--base", base]);
   assert.equal(r.code, 1, r.out);
-  assert.match(block(r.out, "SUITE_EMPTY"), /app\/more\.test\.mjs \(unit suite\): no report of its run/);
+  assert.doesNotMatch(r.out, /^ONT_OK$/m);
+  const u = block(r.out, "TEST_UNPROVEN");
+  // The class of the end-to-end suite is proven only by its own reports.
+  assert.match(u, /action\.close: no test of the end-to-end suite that names it, or a check of it, ran and passed/);
+  // Passing in both, it is proven.
+  assert.deepEqual(codes(p.check(["--report", p.report(), "--base", base]).out), []);
+});
+
+// A missing report of a file (inv.report-given, D-200): a matching file of the suite that the run never took
+// has no TAP report, which is REPORT_MISSING, read before any proof of a test.
+test("[check.test-report.missing] a report missing is REPORT_MISSING, and so is a file the run of its suite left out, before any proof of a test", () => {
+  const p = copy("example");
+  p.put("example/app/more.test.mjs", 'import { test } from "node:test";\ntest("one more test", () => {});\n');
+  const r = p.check(["--report", p.report({ omit: ["example/app/more.test.mjs"] })]);
+  assert.equal(r.code, 1, r.out);
+  assert.match(block(r.out, "REPORT_MISSING"), /unit\/more\.test\.mjs\.tap is not there: the report of the run of app\/more\.test\.mjs in the unit suite/);
+  assert.deepEqual(codes(r.out), ["REPORT_MISSING"]);
+  assert.match(r.out, /^REPORT the proof of the tests is not read while a report is missing$/m);
   assert.equal(p.check(["--report", p.report()]).code, 0);
 });
 
@@ -335,7 +371,7 @@ test("[check.test-report.unproven] the records of fixes of this repository name 
 // The matrix of the report given (inv.report-given, D-198): no directory of reports, a directory with no
 // report of the end-to-end suite's run, and one with it, each with and without a test file of the suite,
 // once an action of the templates is implemented, through the step of the report of the templates' workflow.
-test("[check.test-report.missing] the matrix of the report given: no directory, a directory with no report of the suite, and the report of the suite, each with and without a test file of the suite, through the templates' step of the report", () => {
+test("[check.test-report.missing] the matrix of the report given: no directory, a directory with no report of the suite, the suite's directory with no report of its file, and the report of the suite, each with and without a test file of the suite, through the templates' step of the report", () => {
   const TEMPLATE = readFileSync(join(TOP, "templates/.github/workflows/ont-check.yml"), "utf8");
   const step = TEMPLATE.slice(TEMPLATE.indexOf("- name: The tests by the report of their run")).match(/^\s+run: (.*)$/m)[1];
   const p = copy("templates");
@@ -359,6 +395,13 @@ test("[check.test-report.missing] the matrix of the report given: no directory, 
     r = run(bare);
     assert.equal(r.code, 1, `${where}: ${r.out}`);
     assert.match(block(r.out, "REPORT_MISSING"), /end-to-end is not there: the reports of the run of the end-to-end suite/, where);
+    // The suite's directory with no TAP report in it (D-200): with a test file, its report is missing, read
+    // before any proof; with none, there is no file to report and the proof is read.
+    mkdirSync(join(bare, "end-to-end"));
+    r = run(bare);
+    assert.equal(r.code, 1, `${where}: ${r.out}`);
+    assert.deepEqual(codes(r.out), withFile ? ["REPORT_MISSING"] : ["TEST_UNPROVEN"], `${where}: ${r.out}`);
+    if (withFile) assert.match(block(r.out, "REPORT_MISSING"), /end-to-end\/close\.test\.mjs\.tap is not there: the report of the run of e2e\/close\.test\.mjs in the end-to-end suite/);
     // The report of the suite's run.
     r = run(p.report());
     assert.deepEqual(codes(r.out), withFile ? [] : ["TEST_UNPROVEN"], `${where}: ${r.out}`);
@@ -526,9 +569,10 @@ test("[check.test-report.in-force] before the base sets testReport, what the rep
   p.config((c) => {
     c.testReport = { exclude: ["judged"] };
   });
-  const empty = join(temp("ont-report-"), "test-report");
-  mkdirSync(empty);
-  for (const n of ["unit", "end-to-end", "systemTests"]) mkdirSync(join(empty, n));
+  // The reports of every file, each of a run with no test in it.
+  const empty = p.report();
+  const emptied = (d) => readdirSync(d, { withFileTypes: true }).forEach((e) => (e.isDirectory() ? emptied(join(d, e.name)) : writeFileSync(join(d, e.name), "TAP version 13\n1..0\n")));
+  emptied(empty);
   const r = p.check(["--report", empty, "--base", base]);
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /^info · not yet in force, the configuration at the base sets no testReport: what a test must prove/m);
@@ -672,12 +716,12 @@ test("[check.check.row-unreadable] a row of the catalogue that opens a backtick 
 });
 // The judged suite of the example run with a judge that passes every check, its verdicts and screens kept
 // outside the repository.
-function judgedRun(p, keep) {
+function judgedRun(p, keep, exit = 0) {
   const judge = join(temp("ont-judge-"), "judge.mjs");
   writeFileSync(judge, 'process.stdin.resume(); process.stdin.on("end", () => console.log("PASS the output shows it"));\n');
   const env = { JUDGE: `${process.execPath} ${judge}`, JUDGE_VERDICTS: keep.verdicts, JUDGE_SCREENS: keep.screens };
   const r = spawnSync(process.execPath, [join(p.dir, "tools/ont-check/judge.mjs"), "--suite", "example/judged"], { cwd: p.dir, encoding: "utf8", env: { ...GIT_ENV, ...env } });
-  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
+  assert.equal(r.status, exit, `${r.stdout}${r.stderr}`);
   return env;
 }
 const judgedTool = (p, mode, env) => {
@@ -783,6 +827,25 @@ test("[check.manual-run.judged-writer] the matrix of a judged record: the judgem
         rmSync(join(p.dir, "example/verify/runs"), { recursive: true, force: true });
       }
   assert.equal(n, 18);
+});
+
+// The command's own exit (D-200): the judge passes every judged check of the suite, an untagged helper test of
+// the suite is skipped, so that the command test:judged refuses the run and ends with 1 while node --test
+// ended with 0; the writer writes no record.
+test("[check.manual-run.judged-writer] a judged run whose command ended with 1, every judged check passing and an untagged helper test skipped, writes no record", () => {
+  const p = copy("example");
+  p.edit("example/judged/library.judged.mjs", 'const CHECKS = fileURLToPath(new URL("../checks.md", import.meta.url));', 'const CHECKS = fileURLToPath(new URL("../checks.md", import.meta.url));\ntest.skip("a helper of the judged tests", () => {});');
+  p.commit("a helper skipped");
+  const keep = { verdicts: temp("ont-verdicts-"), screens: temp("ont-screens-") };
+  const env = judgedRun(p, keep, 1);
+  const rep = JSON.parse(readFileSync(join(keep.verdicts, "reports", `${p.git("rev-parse", "HEAD")}.json`), "utf8"));
+  assert.equal(rep.status, 0);
+  assert.equal(rep.exit, 1);
+  assert.ok(SUITE.every((c) => rep.judged.some((j) => j.check === c && j.verdict === "PASS")), JSON.stringify(rep.judged));
+  const r = judgedTool(p, "record", env);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /the command test:judged ended with 1, not 0/);
+  assert.ok(!existsSync(join(p.dir, "example/verify/runs")) || !readdirSync(join(p.dir, "example/verify/runs")).length);
 });
 
 test("[check.manual-run.judged-records] test:judged-records passes on fresh sealed records of every judged check and fails without the clone, without the record of one check, on records of another commit with a change since, and on a broken seal", () => {
@@ -937,7 +1000,8 @@ test("[check.manual-run.run-due] a not-applicable with its reason clears a check
 // done and the verdicts of its list; round C with a finding and the condition confirmed, its fix, done and
 // its verdicts; the narrow round with the finding "a slip"; its fix; and the one issue of verdicts with the
 // record of fixes round.mjs fixes writes from the lines given, as verdicts-gate.test.mjs builds it.
-const FIX_FILE = 'import { test } from "node:test";\ntest("[check.thing.close] the fix of the slip holds", () => {});\ntest.skip("a skipped fix of the slip", () => {});\ntest("a failing fix of the slip", () => { throw new Error("fails on purpose"); });\ntest("a parent of the fix", async (t) => {\n  await t.test("the subtest of the slip holds", () => {});\n});\n';
+const SHARED = 'test.skip("the shared part of the slip, skipped", () => {});\ntest("an outer test", async (t) => {\n  await t.test("the shared part of the slip, inside", () => {});\n});\n';
+const FIX_FILE = `import { test } from "node:test";\ntest("[check.thing.close] the fix of the slip holds", () => {});\ntest.skip("a skipped fix of the slip", () => {});\ntest("a failing fix of the slip", () => { throw new Error("fails on purpose"); });\ntest("a parent of the fix", async (t) => {\n  await t.test("the subtest of the slip holds", () => {});\n});\n${SHARED}`;
 function narrowedTask(tests) {
   const dir = temp("ont-done-");
   cpSync(join(TOP, "templates"), dir, { recursive: true });
@@ -1040,6 +1104,28 @@ test("[check.task-result.fix-tests] done.mjs runs the test a record of fixes nam
     const record = readFileSync(join(dir, "reviews/tasks", readdirSync(join(dir, "reviews/tasks")).filter((f) => /-done/.test(f)).sort().at(-1)), "utf8");
     assert.match(record, new RegExp(`^Fix-tests:\n- app/fix\\.test\\.mjs · ${part} · passed$`, "m"), d.out);
   }
+});
+
+// One decider of the test of a fix (D-200): a part held by a skipped top-level test and by a passing subtest
+// under a parent of another name is passed by done.mjs, from a run of the whole file, and by the report gate,
+// by the same function, on whichever Node.js runs the tests.
+test("[check.task-result.fix-tests] a part held by a skipped top-level test and by a passing subtest under a parent of another name is passed alike by done.mjs and by the report gate", () => {
+  const PART_SHARED = "shared part of the slip";
+  const { st, tool, fx, dir } = narrowedTask(`a slip · app/fix.test.mjs · ${PART_SHARED}\n`);
+  assert.equal(fx.code, 0, fx.out);
+  const d = tool("done.mjs", ["t", "--statement", st]);
+  assert.equal(d.code, 0, d.out);
+  const record = readFileSync(join(dir, "reviews/tasks", readdirSync(join(dir, "reviews/tasks")).filter((f) => /-done/.test(f)).sort().at(-1)), "utf8");
+  assert.match(record, /^Fix-tests:\n- app\/fix\.test\.mjs · shared part of the slip · passed$/m);
+  // The report gate on the same file in the example's unit suite.
+  const p = copy("example");
+  p.config((c) => (c.taskRecords = { dir: "records" }));
+  const before = p.commit("the records of tasks");
+  p.put("example/app/shared.test.mjs", `import { test } from "node:test";\n${SHARED}`);
+  p.put("example/records/20261101T100000Z-t-fixes.md", ["Record: fixes", "Task: t", "Round: 20261101T090000Z-t-result-1.md", "Time: 2026-11-01T10:00:00Z", "Tests:", `- a gap · example/app/shared.test.mjs · ${PART_SHARED}`, ""].join("\n"));
+  const r = p.check(["--report", p.report(), "--base", before]);
+  assert.doesNotMatch(r.out, /shared part of the slip: the test of a fix/, r.out);
+  assert.equal(r.code, 0, r.out);
 });
 
 // ── The table of the audit rows (item 8) ─────────────────────────────────────────────────────────────
@@ -1356,6 +1442,9 @@ function rowProblems(row) {
     }
   }
   if (row.waits && !([5, 7].includes(row.waits.task) && row.gap.includes(row.waits.part) && row.waits.heldNow)) p.push(`${row.id}: a wait that names no later task or does not quote its gap`);
+  // A wait, a deferral to another task, holds a part that is an edit of a diff only by a trigger with its
+  // fixtures; otherwise it says on noEdit why its part is no edit of a diff of this repository (D-200).
+  if (row.waits && !row.waits.noEdit && !(row.triggers ?? []).some((t) => t.quote === row.waits.part && t.fixtures?.length)) p.push(`${row.id}: a wait that defers a part with no fixture and says no step that is not an edit of a diff: ${row.waits.part}`);
   return p;
 }
 
@@ -1374,6 +1463,12 @@ test("[check.agent-rules.audit-rows-held] the table of the audit rows: its IDs a
   assert.match(rowProblems({ id: "inv.x", gap, triggers: [{ quote: mark.quote, fixtures: [fx] }] }).join("\n"), /not the ID of an automatic check/);
   assert.match(rowProblems({ id: "inv.x", gap, triggers: [{ quote: mark.quote, fixtures: [{ ...fx, diagnostic: ["check.check.duplicate", "x"] }] }], marks: [{ ...mark, noEdit: "a run" }] }).join("\n"), /a mark of a trigger its fixtures hold/);
   assert.deepEqual(rowProblems({ id: "inv.x", gap, triggers: [{ quote: mark.quote, fixtures: [{ ...fx, diagnostic: ["check.check.duplicate", "x"] }] }] }), []);
+  // A row that defers to another task a part whose step is an edit of a diff, with no fixture, is refused; the
+  // same with the part held by a trigger with its fixture, or with the reason it is no edit, is not (D-200).
+  const wait = { status: "waits for task 5", task: 5, part: mark.quote, heldNow: "the release" };
+  assert.match(rowProblems({ id: "inv.x", gap, waits: wait }).join("\n"), /a wait that defers a part with no fixture/);
+  assert.deepEqual(rowProblems({ id: "inv.x", gap, waits: wait, triggers: [{ quote: mark.quote, fixtures: [{ ...fx, diagnostic: ["check.check.duplicate", "x"] }] }] }), []);
+  assert.deepEqual(rowProblems({ id: "inv.x", gap, waits: { ...wait, noEdit: "a release" } }), []);
   // A trigger of two arms, an absent line or an empty one, with a fixture of one arm alone, or with no arms
   // at all, is refused; with a fixture of each it is not (D-198).
   const two = { quote: "An agent commits an entry with no Why line, or an empty one", fixtures: [{ ...fx, diagnostic: ["check.check.duplicate", "x"], arm: "or an empty one" }] };

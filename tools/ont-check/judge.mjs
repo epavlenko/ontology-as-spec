@@ -236,6 +236,9 @@ export function recordJudged({ cfg, dir, env = process.env, now = () => timeAfte
   if (rep.commit !== commit) return { error: `the report is of ${String(rep.commit).slice(0, 12)}, not of ${commit.slice(0, 12)}` };
   // The run itself passed: node --test ended with 0, whatever the tests of the checks did (D-196).
   if (rep.status !== 0) return { error: `the run of test:judged ended with ${rep.status ?? "no status"}, not 0: a test or a file of the suite failed` };
+  // The command itself ended with 0 (D-200): its exit, taken after its own refusal of a skipped, todo or
+  // failed test, which a run of node --test that ended with 0 can still have.
+  if (rep.exit !== 0) return { error: `the command test:judged ended with ${rep.exit ?? "no exit"}, not 0: it refused a test of the suite that was skipped, todo or failed` };
   const dirs = recordDirsOf(cfg, top);
   const then = outside(rep.changed ?? [], dirs);
   if (then.length) return { error: `the working tree differed from the commit outside the records during the run: ${then.join(", ")}` };
@@ -375,12 +378,14 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       return [];
     }
   });
-  // The report of the run, for the writer of the records of judged runs (D-195).
-  const out = reportPath(process.env.JUDGE_VERDICTS, commit);
-  mkdirSync(dirname(out), { recursive: true });
-  writeFileSync(out, `${JSON.stringify({ commit, changed, time: new Date().toISOString(), status: r.status, tests: tapTests(r.stdout ?? ""), judged: judged.filter((j) => j.check), captures: judged.filter((j) => j.capture) }, null, 2)}\n`);
   const rep = judgedReport(r.stdout ?? "");
   const problems = [...rep.failed.map((l) => `failed: ${l}`), ...rep.skipped.map((l) => `skipped or todo: ${l}`), ...(r.status !== 0 && !rep.failed.length ? [`node --test ended with ${r.status}: ${(r.stderr ?? "").trim().split("\n").slice(-3).join(" / ")}`] : []), ...(!rep.passed ? ["no judged test passed"] : [])];
+  // The report of the run, for the writer of the records of judged runs (D-195, D-200): with the exit of this
+  // command itself, taken after its own refusals, so that a run the command fails, a skipped helper test
+  // among them, qualifies for no record.
+  const out = reportPath(process.env.JUDGE_VERDICTS, commit);
+  mkdirSync(dirname(out), { recursive: true });
+  writeFileSync(out, `${JSON.stringify({ commit, changed, time: new Date().toISOString(), status: r.status, exit: problems.length ? 1 : 0, tests: tapTests(r.stdout ?? ""), judged: judged.filter((j) => j.check), captures: judged.filter((j) => j.capture) }, null, 2)}\n`);
   if (problems.length) {
     console.log(`ERROR · the judged tests (${problems.length}):\n${problems.map((p) => `  ${p}`).join("\n")}`);
     process.exit(1);

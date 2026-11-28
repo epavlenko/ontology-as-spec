@@ -48,6 +48,7 @@ const DIVERGENCE_CHECKS = ["check.divergence.only-contradictions", "check.diverg
 const ONTOLOGY_DECISION_CHECKS = ["check.decision.cited-where-arbitrary", "check.decision.deferral-returns", "check.decision.number-by-role"];
 const TICKET_DECISION_CHECKS = ["check.decision.deferral-returns"];
 const PROFILE_CHECKS = ["check.profile.requires-checkable"];
+const MOCKUP_TARGET_CHECKS = ["check.mockup-element.one-plain-mockup"];
 const ORACLE_CHECKS = ["check.formal-form.code-compared", "check.formal-form.not-the-product", "check.formal-form.writes-reviewed"];
 const CODE_FILE = /\.(?:[cm]?[jt]sx?|py|rb|go|rs|java|kt|sh)$/;
 // The check whose verdict the reviewer of a round briefed after stagnation gives on the analysis (D-184).
@@ -182,6 +183,9 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
       add(changedKeys(signatures(before(f)), signatures(now(f))));
       nameAll(ONTOLOGY_DECISION_CHECKS);
       if (cfg.oracle) nameAll(ORACLE_CHECKS);
+      // A project with a mockup: the check that it shows the target, which a changed ontology can leave behind
+      // (rule.mockup-shows-target, D-200).
+      if (cfg.mockup?.length) nameAll(MOCKUP_TARGET_CHECKS);
       const [was, is] = [before(f), now(f)];
       const div = (t) => under(t, cfg.headings.divergences);
       const lines = (t) => div(t).split("\n").filter((l) => /^- /.test(l)).join("\n");

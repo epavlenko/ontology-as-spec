@@ -2044,15 +2044,28 @@ if (flag("--report") > 0) {
   if (!need) console.log("REPORT nothing implemented needs a test: no report is needed");
   else if (!isDir) gate("REPORT_MISSING", "no report of the run of the tests, though implemented concepts need a test (inv.report-given)", [!dir ? "no directory of reports is given: --report names none (set it, such as ONT_REPORT in the workflow)" : !existsSync(dir) ? `${shown(dir)} is not there` : `${shown(dir)} is no directory of reports, one directory for each suite`]);
   else {
-    // The report of each suite's run: its directory, given whether or not the suite has a file yet.
-    const absent = covered.filter((t) => !existsSync(suiteDir(t))).map((t) => `${shown(suiteDir(t))} is not there: the reports of the run of the ${t.name || "unnamed"} suite`);
-    if (dueOnCode.length && !existsSync(join(dir, SYSTEM))) absent.push(`${shown(join(dir, SYSTEM))} is not there: the reports of the run of the files of systemTests`);
+    // The reports given (inv.report-given, D-200), read first: the directory of each covered suite's run,
+    // whether or not the suite has a file yet, the TAP report of each file of the suite in it, and those of
+    // systemTests where a trace is due. While one is missing, no proof of a test is read.
+    const absent = [];
+    for (const t of covered) {
+      if (!existsSync(suiteDir(t))) absent.push(`${shown(suiteDir(t))} is not there: the reports of the run of the ${t.name || "unnamed"} suite`);
+      else for (const f of filesOf.get(t.name)) if (!existsSync(tapOf(t, f))) absent.push(`${shown(tapOf(t, f))} is not there: the report of the run of ${relative(cfg.base, f)} in the ${t.name || "unnamed"} suite`);
+    }
+    if (dueOnCode.length) {
+      if (!existsSync(join(dir, SYSTEM))) absent.push(`${shown(join(dir, SYSTEM))} is not there: the reports of the run of the files of systemTests`);
+      else for (const f of systemFiles) if (!existsSync(systemTap(f))) absent.push(`${shown(systemTap(f))} is not there: the report of the run of ${relative(cfg.base, f)} of systemTests`);
+    }
     gate("REPORT_MISSING", "reports of the runs of the suites that are not given, though implemented concepts need a test (inv.report-given)", absent);
-    // The tests of the report of one file, or why it has none: no report, the run took no such file, or a
-    // report that names the file itself as its only test, as node --test does for a file with no test.
+    if (absent.length) {
+      console.log("REPORT the proof of the tests is not read while a report is missing");
+    } else {
+    // The tests of the report of one file of one suite, or why it has none: a report that is no TAP report,
+    // or one that names the file itself as its only test, as node --test does for a file with no test.
     const empty = [];
+    const basenameOf = (f) => f.split(/[\\/]/).at(-1);
     const testsOfFile = (tap, f, label) => {
-      if (!existsSync(tap)) return empty.push(`${relative(cfg.base, f)} (${label}): no report of its run, ${shown(tap)}`), [];
+      if (!existsSync(tap)) return [];
       const cases = readTestReport(read(tap));
       if (!cases) return empty.push(`${relative(cfg.base, f)} (${label}): ${shown(tap)} is no TAP report of node --test`), [];
       const own = (c) => !c.suites.length && (resolve(process.cwd(), c.name) === f || c.name === basenameOf(f));
@@ -2060,23 +2073,25 @@ if (flag("--report") > 0) {
       if (!tests.length) empty.push(`${relative(cfg.base, f)} (${label})`);
       return tests;
     };
-    const basenameOf = (f) => f.split(/[\\/]/).at(-1);
-    const byFile = new Map();
-    for (const t of covered) if (existsSync(suiteDir(t))) for (const f of filesOf.get(t.name)) byFile.set(f, testsOfFile(tapOf(t, f), f, `${t.name || "unnamed"} suite`));
+    // The reports by suite and file (D-200): a second suite running the same file has reports of its own.
+    const bySuite = new Map(covered.map((t) => [t.name, new Map([...filesOf.get(t.name)].map((f) => [f, testsOfFile(tapOf(t, f), f, `${t.name || "unnamed"} suite`)]))]));
     const systemByTap = new Map();
     if (existsSync(join(dir, SYSTEM))) for (const f of systemFiles) systemByTap.set(f, testsOfFile(systemTap(f), f, SYSTEM));
-    const all = [...byFile.values(), ...systemByTap.values()].flat();
+    const all = [...[...bySuite.values()].flatMap((m) => [...m.values()]), ...systemByTap.values()].flat();
     console.log(`REPORT ${all.length} tests · ${all.filter((c) => c.state === "pass").length} passed · ${all.filter((c) => c.state === "fail").length} failed · ${all.filter((c) => c.state === "skip" || c.state === "todo").length} skipped or todo`);
     // A test proves by its own state only: passed, with the tags of its name, and of the tests around it
     // when they passed too; a test whose parent failed takes none of the parent's.
     const CLASSES = [...classes, "check"];
     const namesOf = (c) => (c.state !== "pass" ? [] : [c.name, ...(c.passedAround ? c.suites : [])]);
     const tagsOf = (c) => tagIds(namesOf(c).join(" "), CLASSES);
-    const tagsIn = (files) => [...files].flatMap((f) => (byFile.get(f) ?? []).flatMap(tagsOf));
-    const passedAll = new Set(tagsIn(allCovered));
+    const tagsInSuite = (t) => [...bySuite.get(t.name).values()].flatMap((cs) => cs.flatMap(tagsOf));
+    // An automatic check is proven in the reports of any suite the report covers (item 2); a class, and a check
+    // a suite names, only in that suite's own reports (D-200), so that a second suite running the same file
+    // proves nothing for the first.
+    const passedAll = new Set(covered.flatMap(tagsInSuite));
     const unproven = autoNeed.filter((x) => !passedAll.has(x)).map((x) => `${x}: no test with its tag ran and passed`);
     for (const { t, ids, checks: named } of classNeed) {
-      const tags = tagsIn(filesOf.get(t.name));
+      const tags = tagsInSuite(t);
       const proven = new Set([...tags.filter((x) => !x.startsWith("check.")), ...tags.filter((x) => x.startsWith("check.")).flatMap((x) => checkById.get(x)?.concepts ?? [])]);
       unproven.push(...ids.filter((x) => !proven.has(x)).map((x) => `${x}: no test of the ${t.name || "unnamed"} suite that names it, or a check of it, ran and passed`));
       unproven.push(...named.filter((x) => !tags.includes(x)).map((x) => `${x}: named by the ${t.name || "unnamed"} suite, and no test of it with its tag ran and passed`));
@@ -2085,17 +2100,18 @@ if (flag("--report") > 0) {
     // names that file registers, in the report of its own run.
     const ranOnCode = new Set([...systemByTap].flatMap(([f, cs]) => cs.filter((c) => c.state === "pass" && (systemByFile.get(f) ?? []).includes(c.name)).map((c) => c.name.match(/^\[(check\.[a-z0-9.-]+)\]/)?.[1])).filter(Boolean));
     unproven.push(...dueOnCode.filter((x) => !ranOnCode.has(x)).map((x) => `${x}: no test of systemTests that runs its trace on the code ran and passed`));
-    // The test of a fix, by the record's own rule (D-198): a test of the report of its own file, of a covered
-    // suite or of systemTests, that passed, whose name, or the name of a passed test around it, holds the
-    // part of a name the record gives, its file holding that part.
+    // The test of a fix, by the record's own rule (D-198, D-200): in the report of its own file, in each
+    // covered suite whose files hold it, or of systemTests, a test that passed, whose name, or the name of a
+    // passed test around it, holds the part of a name the record gives, its file holding that part.
     for (const t of ownFix) {
-      const cases = byFile.get(t.path) ?? systemByTap.get(t.path);
+      const reports = [...covered.filter((x) => filesOf.get(x.name).has(t.path)).map((x) => bySuite.get(x.name).get(t.path)), ...(systemByTap.has(t.path) ? [systemByTap.get(t.path)] : [])];
       if (!allCovered.has(t.path) && !systemFiles.has(t.path)) unproven.push(`${t.file} · ${t.test}: the test of a fix of ${t.record}, in a file of no suite a report of any configuration covers, nor of systemTests`);
       else if (!existsSync(t.path) || !read(t.path).includes(t.test)) unproven.push(`${t.file} · ${t.test}: the test of a fix of ${t.record}, whose file does not hold that name`);
-      else if (fixTestState(cases ?? [], t.test) !== "pass") unproven.push(`${t.file} · ${t.test}: the test of a fix of ${t.record}, which did not run and pass in the report of its file`);
+      else if (!reports.length || reports.some((cs) => fixTestState(cs ?? [], t.test) !== "pass")) unproven.push(`${t.file} · ${t.test}: the test of a fix of ${t.record}, which did not run and pass in the report of its file`);
     }
     gate("TEST_UNPROVEN", "what a test must prove and no test of the report ran and passed: a tag in a file, a skipped test, a todo, a failed one, a test whose parent failed, or one of a run of no covered suite proves nothing (inv.report-proves)", unproven);
     gate("SUITE_EMPTY", "files of a suite the report covers with no test in the report of their run (inv.report-file-ran)", empty);
+    }
   }
   if (baseOf) {
     const was = (baseOf.raw.testSuites ?? []).filter((t) => !(baseOf.raw.testReport?.exclude ?? []).includes(t.name ?? ""));
