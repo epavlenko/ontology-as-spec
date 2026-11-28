@@ -7,6 +7,8 @@
 #   ONT_REPORT: test-report.xml
 # Until an action or a view is implemented no report is needed; after that, an empty ONT_REPORT, a file that
 # is not there, or a report where a tagged end-to-end test did not run and pass fails the check.
+# Each step after the pin runs whatever the steps before it ended with, so that the drift check failing on a
+# test that lost its tag still runs the tests and reads their report (D-196).
 # It runs on the pull request's own code with a read-only token, as the approach's own full check does.
 # ont: rule.copy-verified-in-ci, field.merge-gate.ci-workflow, field.merge-gate.full-check, ent.test-report, inv.report-given
 name: ont-check
@@ -39,12 +41,15 @@ jobs:
       - name: The copy of the tool matches its pin
         run: if [ -n "$ONT_PIN" ]; then node "$ONT_TOOL/pin.mjs" verify --pin "$ONT_PIN"; else echo "No pin is named; the copy is not verified."; fi
       - name: Drift check of the project
+        if: ${{ !cancelled() }}
         run: node "$ONT_TOOL/ont-check.mjs" --config "$ONT_CONFIG"
       - name: Accepted decisions are not edited
+        if: ${{ !cancelled() }}
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: node "$ONT_TOOL/guard-decisions.mjs" --config "$ONT_CONFIG" --base "$BASE"
       - name: The project's tests
+        if: ${{ !cancelled() }}
         run: $ONT_TEST
       - name: The tests by the report of their run
         if: ${{ !cancelled() }}

@@ -3,7 +3,9 @@
 # guards accepted decisions against the pull request's base, which must be a commit it finds, and runs
 # every test suite npm test runs but the judged, which CI never runs (D-158). After the tests, whatever they
 # ended with, it reads the report of their run, and runs the mutations of the example against the baseline
-# of the base, so that the codes of those gates are in its output when a test failed (D-195).
+# of the base, so that the codes of those gates are in its output when a test failed (D-195). Each step after
+# the drift check runs whatever the steps before it ended with, and test:report checks the example when the
+# approach's report fails, so that one step's failure hides no other's diagnostics (D-196).
 # ont: field.merge-gate.full-check, ent.merge-gate, ent.test-report, inv.no-new-survivor
 name: ont-check
 
@@ -28,10 +30,12 @@ jobs:
       - name: Drift check on the approach, the example and the templates
         run: npm run check
       - name: Accepted decisions are not edited
+        if: ${{ !cancelled() }}
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: npm run --silent guard -- --base "$BASE"
       - name: Tests of every suite but the judged
+        if: ${{ !cancelled() }}
         run: npm run --silent test:ci
       - name: The tests by the report of their run, and the survivors of the mutations, against the base
         if: ${{ !cancelled() }}

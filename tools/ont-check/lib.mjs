@@ -909,22 +909,138 @@ window.ONT = ${JSON.stringify(ONT, null, 1)};
 `;
 
 // The report of a run of the tests (D-195): the JUnit report that node --test writes with its built-in
-// reporter, --test-reporter=junit. Each test case with its name, the name of the suite of node:test it is in
-// (its classname, "test" outside any), its file, as an absolute path, and its state: pass, fail, skip or
-// todo. A text that holds no testsuites element is no report, and null is returned.
+// reporter, --test-reporter=junit. Each test case with its name, the names of the suites of node:test it is
+// in, outermost first (the testsuite elements around it), its file, as an absolute path, where the report
+// gives one, and its state: pass, fail, skip or todo. Node.js 22 gives no file and no classname of a test
+// (D-196): its file is then "", and the check places the test in a file by its name. A text that holds no
+// testsuites element is no report, and null is returned. Node's reporter leaves > unescaped in a value and
+// escapes the & of its own &quot; again, which are read as it writes them.
 // ont: ent.test-report
 const XML_ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
-const unXml = (s) => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => (e[0] === "#" ? String.fromCodePoint(e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : XML_ENTITIES[e] ?? m));
+const unXml = (s) =>
+  s
+    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => (e[0] === "#" ? String.fromCodePoint(e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : XML_ENTITIES[e] ?? m))
+    .replaceAll("&quot;", '"');
 export function readTestReport(xml) {
   if (typeof xml !== "string" || !/<testsuites\b/.test(xml)) return null;
   const cases = [];
-  for (const m of xml.matchAll(/<testcase\b([^>]*?)(\/>|>([\s\S]*?)<\/testcase>)/g)) {
-    const attrs = Object.fromEntries([...m[1].matchAll(/([a-zA-Z_:][\w:.-]*)="([^"]*)"/g)].map((a) => [a[1], unXml(a[2])]));
-    const body = m[3] ?? "";
+  const suites = [];
+  const attrsOf = (raw) => Object.fromEntries([...raw.matchAll(/([a-zA-Z_:][\w:.-]*)="([^"]*)"/g)].map((a) => [a[1], unXml(a[2])]));
+  const tag = /<(\/?)(testsuites|testsuite|testcase)\b((?:\s+[a-zA-Z_:][\w:.-]*="[^"]*")*)\s*(\/?)>/g;
+  for (let m; (m = tag.exec(xml)); ) {
+    const [, close, kind, raw, self] = m;
+    if (kind === "testsuites") continue;
+    if (kind === "testsuite") {
+      if (close) suites.pop();
+      else if (!self) suites.push(attrsOf(raw).name ?? "");
+      continue;
+    }
+    if (close) continue;
+    const attrs = attrsOf(raw);
+    let body = "";
+    if (!self) {
+      const end = xml.indexOf("</testcase>", tag.lastIndex);
+      body = xml.slice(tag.lastIndex, end < 0 ? undefined : end);
+      tag.lastIndex = end < 0 ? xml.length : end + "</testcase>".length;
+    }
     const state = /<skipped\b[^>]*\btype="todo"/.test(body) ? "todo" : /<skipped\b/.test(body) ? "skip" : /<(failure|error)\b/.test(body) || attrs.failure !== undefined ? "fail" : "pass";
-    cases.push({ name: attrs.name ?? "", suite: attrs.classname ?? "test", file: attrs.file ?? "", state });
+    cases.push({ name: attrs.name ?? "", suites: [...suites], file: attrs.file ?? "", state });
   }
   return cases;
+}
+
+// The names of tests a file of JavaScript can give (D-196), for a report that gives no file of a test: each
+// string literal and template literal of its text outside comments, a template read with any text in the
+// place of each of its expressions. testNames(text) gives a function of a name: the text of the literal it
+// matches, its fixed parts alone for a template, or null; its literals are the texts of them all. A template whose fixed parts hold fewer than three
+// characters that are not spaces names nothing, since it would match almost any name.
+// ont: derived.report-proven
+export function testNames(src) {
+  const exact = new Set();
+  const templates = [];
+  const n = src.length;
+  const ESC = { n: "\n", t: "\t", r: "\r", b: "\b", f: "\f", v: "\v", 0: "\0" };
+  const cook = (s) =>
+    s.replace(/\\(u\{[0-9a-fA-F]+\}|u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|\r?\n|[\s\S])/g, (m, e) =>
+      e[0] === "u" && e.length > 1 ? String.fromCodePoint(parseInt(e[1] === "{" ? e.slice(2, -1) : e.slice(1), 16)) : e[0] === "x" && e.length === 3 ? String.fromCharCode(parseInt(e.slice(1), 16)) : /^\r?\n$/.test(e) ? "" : ESC[e] ?? e,
+    );
+  // A quoted string from j, at its quote: the index after it; one cut by the end of a line is no string.
+  const quoted = (j) => {
+    const q = src[j];
+    let k = j + 1;
+    while (k < n && src[k] !== q && src[k] !== "\n") k += src[k] === "\\" ? 2 : 1;
+    if (src[k] === q) exact.add(cook(src.slice(j + 1, k)));
+    return k + 1;
+  };
+  // An expression of a template from j, after its ${: the index after its closing brace.
+  const expression = (j) => {
+    let depth = 1;
+    while (j < n) {
+      const c = src[j];
+      if (c === "`") j = template(j);
+      else if (c === '"' || c === "'") j = quoted(j);
+      else {
+        if (c === "{") depth++;
+        else if (c === "}" && --depth === 0) return j + 1;
+        j++;
+      }
+    }
+    return j;
+  };
+  // A template from j, at its backtick: the index after its closing one.
+  const template = (j) => {
+    const parts = [];
+    let k = j + 1;
+    let from = k;
+    while (k < n && src[k] !== "`") {
+      if (src[k] === "\\") k += 2;
+      else if (src[k] === "$" && src[k + 1] === "{") {
+        parts.push(src.slice(from, k));
+        k = expression(k + 2);
+        from = k;
+      } else k++;
+    }
+    parts.push(src.slice(from, k));
+    const cooked = parts.map(cook);
+    if (cooked.length === 1) exact.add(cooked[0]);
+    else if (cooked.join("").replace(/\s/g, "").length >= 3)
+      templates.push({ head: cooked[0], tail: cooked.at(-1), text: cooked.join(""), re: new RegExp(`^${cooked.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[\\s\\S]*?")}$`) });
+    return k + 1;
+  };
+  // A slash where a value may start opens a regular expression, read to its closing slash.
+  const regex = (j) => {
+    let k = j + 1;
+    let cls = false;
+    while (k < n && src[k] !== "\n") {
+      if (src[k] === "\\") k++;
+      else if (src[k] === "[") cls = true;
+      else if (src[k] === "]") cls = false;
+      else if (src[k] === "/" && !cls) return k + 1;
+      k++;
+    }
+    return k;
+  };
+  let last = "";
+  for (let i = 0; i < n; ) {
+    const c = src[i];
+    if (c === "/" && src[i + 1] === "/") i = src.indexOf("\n", i) < 0 ? n : src.indexOf("\n", i);
+    else if (c === "/" && src[i + 1] === "*") i = src.indexOf("*/", i + 2) < 0 ? n : src.indexOf("*/", i + 2) + 2;
+    else if (c === "`") (i = template(i)), (last = "`");
+    else if (c === '"' || c === "'") (i = quoted(i)), (last = c);
+    else if (c === "/" && (!last || /[(,=:[!&|?{};+\-*%<>~^]/.test(last) || /\b(?:return|typeof|case|in|of)$/.test(src.slice(Math.max(0, i - 8), i).trimEnd()))) (i = regex(i)), (last = "/");
+    else {
+      if (!/\s/.test(c)) last = c;
+      i++;
+    }
+  }
+  const named = (name) => {
+    if (exact.has(name)) return name;
+    const t = templates.find((x) => name.startsWith(x.head) && name.endsWith(x.tail) && x.re.test(name));
+    return t ? t.text : null;
+  };
+  // Every literal's text, a template's fixed parts alone, where a name built from it at run time is read.
+  named.literals = [...exact, ...templates.map((t) => t.text)];
+  return named;
 }
 
 // ── The boundary of the reads of the checker the guard runs (derived.change-list, D-188, D-190, D-191) ─────

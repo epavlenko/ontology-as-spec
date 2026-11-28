@@ -15,7 +15,8 @@
 // gh api (the command ONT_GH_CMD names, gh by default): a refusal counts only when the check given is red
 // on the head, its output holds a code of this gate's (mergeGate.codes) and no code of another gate, every
 // other required check is green on that head or red with at least one code, each a code of a gate whose
-// refusal a gate proof on main proves (the owner's answer 1091 a, D-195), and GitHub's answer, --response, refuses the merge; a pass,
+// refusal a gate proof on main proves (the owner's answer 1091 a, D-195), and GitHub's answer, --response,
+// refuses the merge; a code counts only on a line of diagnostics of a log, never in a test's name (D-196); a pass,
 // when the pull request was merged and the check was green. The base is the one the checks ran on, never
 // the base read back after the merge (field.gate-proof.base, D-180): of a pass, the first parent of the
 // merge commit, refused when the merge's second parent is not the head or that parent is not an ancestor
@@ -104,20 +105,34 @@ function changeMode({ cfg, argv, value, refuse, git, top }) {
   return 0;
 }
 
+// The codes of gates a log of a job gives on its lines of diagnostics alone (D-196): a line "CODE <code>" of
+// the guard, or "ERROR · <code> · …" of ont-check, at the start of the line after the time GitHub puts before
+// it; a code in a test's name, in a passing test the log lists, or in the output of a failed test, indented
+// under it, is no diagnostic.
+export function diagnosticCodes(log, codes) {
+  const found = new Set();
+  for (const raw of String(log ?? "").split("\n")) {
+    const line = raw.replace(/\x1b\[[0-9;]*m/g, "").replace(/^\uFEFF?\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z ?/, "").replace(/\r$/, "");
+    const m = line.match(/^CODE ([A-Z][A-Z0-9_]*)\s*$/) ?? line.match(/^ERROR · ([A-Z][A-Z0-9_]*) · /);
+    if (m && codes.includes(m[1])) found.add(m[1]);
+  }
+  return codes.filter((c) => found.has(c));
+}
+
 // Why a probe proves nothing of the gate, or null (D-170): the codes in the output of the check, the state
 // of the required checks on the head and GitHub's answer.
 export function proofWrong({ kind, check, run, log, others, response, gateCodes, allCodes, merged, otherLogs = {}, provenCodes = new Set() }) {
   if (!run) return `the check ${check} did not run on the head`;
   if (kind === "refusal") {
     if (run.conclusion !== "failure") return `the check ${check} ended ${run.conclusion ?? "with no conclusion"} on the head, not failure: a check that passed proves no refusal`;
-    const found = allCodes.filter((c) => new RegExp(`\\b${c}\\b`).test(log));
+    const found = diagnosticCodes(log, allCodes);
     if (!found.some((c) => gateCodes.includes(c))) return `the output of ${check} holds no code of this gate (${gateCodes.join(", ") || "none is set under mergeGate.codes"})`;
     const foreign = found.filter((c) => !gateCodes.includes(c));
     if (foreign.length) return `the output of ${check} holds ${foreign.join(", ")}, a code of another rule: the refusal is not of this gate alone`;
     // Another required check may be red only by gates already proved (answer 1091 a, D-195): with at least
     // one code in its output, each a code of a gate that a gate proof of a refusal on main proves.
     for (const o of others.filter((x) => x.conclusion !== "success")) {
-      const codes = allCodes.filter((c) => new RegExp(`\\b${c}\\b`).test(otherLogs[o.name] ?? ""));
+      const codes = diagnosticCodes(otherLogs[o.name], allCodes);
       if (!codes.length) return `the other required checks are not all green on the head: ${o.name} ${o.conclusion ?? "missing"}, with no code of a gate in its output`;
       const unproven = codes.filter((c) => !provenCodes.has(c));
       if (unproven.length) return `the other required checks are not all green on the head: ${o.name} ${o.conclusion ?? "missing"} holds ${unproven.join(", ")}, a code of a gate whose refusal no gate proof on main proves`;

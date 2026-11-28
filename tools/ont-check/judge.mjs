@@ -65,6 +65,9 @@ export const verdictOf = (answer) => {
 // The screens of a view's judged checks (D-83): the snapshot of each state, and its image when the
 // product took one, in the directory JUDGE_SCREENS names, by date, view and state, for the owner to
 // judge layout and style on. Returns the files written; nothing without JUDGE_SCREENS.
+// The screens kept since the last call of judge() in this process, which the next one names as its check's
+// (D-196).
+let keptForJudge = [];
 // ont: rule.screens-kept
 export function keepScreen({ view, state, text, image, screens = process.env.JUDGE_SCREENS, date = new Date().toISOString().slice(0, 10) }) {
   if (!screens) return [];
@@ -80,6 +83,7 @@ export function keepScreen({ view, state, text, image, screens = process.env.JUD
     copyFileSync(image, to);
     written.push(to);
   }
+  keptForJudge.push(...written.map((w) => basename(w)));
   return written;
 }
 
@@ -107,6 +111,10 @@ export function judge({
     appendFileSync(file, `\n## Run at ${new Date().toISOString()}\n\n${verdict}\n\n### Output\n\n${output}\n`);
   }
   const word = verdictOf(verdict);
+  // In a run of test:judged, which names a file in JUDGE_RUN, each judgement is kept there with the screens
+  // its test kept before it, so that the writer of the records reads each check's own screens (D-196).
+  if (process.env.JUDGE_RUN) appendFileSync(process.env.JUDGE_RUN, `${JSON.stringify({ check: id, verdict: word, screens: keptForJudge })}\n`);
+  keptForJudge = [];
   if (!word) throw new Error(`the judge did not answer with PASS or FAIL first: ${verdict.split("\n")[0]}`);
   return { pass: word === "PASS", verdict };
 }
@@ -223,6 +231,8 @@ export function recordJudged({ cfg, dir, env = process.env, now = () => timeAfte
     return { error: `${file} is no report of test:judged` };
   }
   if (rep.commit !== commit) return { error: `the report is of ${String(rep.commit).slice(0, 12)}, not of ${commit.slice(0, 12)}` };
+  // The run itself passed: node --test ended with 0, whatever the tests of the checks did (D-196).
+  if (rep.status !== 0) return { error: `the run of test:judged ended with ${rep.status ?? "no status"}, not 0: a test or a file of the suite failed` };
   const dirs = recordDirsOf(cfg, top);
   const then = outside(rep.changed ?? [], dirs);
   if (then.length) return { error: `the working tree differed from the commit outside the records during the run: ${then.join(", ")}` };
@@ -234,9 +244,11 @@ export function recordJudged({ cfg, dir, env = process.env, now = () => timeAfte
     if (!tests.length) wrong.push(`${c.id}: no test of it in the report`);
     else if (tests.some((x) => x.state === "skip" || x.state === "todo")) wrong.push(`${c.id}: skipped or marked todo in the report`);
     else if (tests.some((x) => x.state !== "pass")) wrong.push(`${c.id}: failed in the report`);
-    // A judged check of a view keeps the screen of that view (rule.screens-kept).
+    // A judged check of a view keeps the screen of that view in its own state (rule.screens-kept, D-196): a
+    // judgement of the check in the run, after a screen of the view its test kept, in JUDGE_SCREENS.
+    const own = (rep.judged ?? []).filter((j) => j.check === c.id);
     for (const v of c.concepts.filter((x) => x.startsWith("view.")))
-      if (!(rep.screens ?? []).some((n) => n.includes(`-${v}-`))) wrong.push(`${c.id}: the run kept no screen of ${v} in JUDGE_SCREENS`);
+      if (!own.some((j) => (j.screens ?? []).some((n) => n.includes(`-${v}-`) && (rep.screens ?? []).includes(n)))) wrong.push(`${c.id}: its test kept no screen of ${v} in JUDGE_SCREENS before its judgement`);
   }
   if (wrong.length) return { error: `the report of the run does not prove every judged check of the suite: ${wrong.join("; ")}` };
   const time = now();
@@ -333,12 +345,24 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const commit = spawnSync("git", ["-C", root, "rev-parse", "--verify", "HEAD"], { encoding: "utf8", env: gitEnv() }).stdout?.trim() || "unknown";
   const changed = treeChanges(root);
   const start = Date.now() - 1000;
+  // Where the judgements of the run are kept, each with its check and the screens its test kept (D-196).
+  const judgedFile = `${reportPath(process.env.JUDGE_VERDICTS, commit)}.judged`;
+  mkdirSync(dirname(judgedFile), { recursive: true });
+  writeFileSync(judgedFile, "");
+  env.JUDGE_RUN = judgedFile;
   const r = spawnSync(process.execPath, ["--test", "--test-reporter=tap", ...files], { encoding: "utf8", env, maxBuffer: 1 << 26 });
+  const judged = readFileSync(judgedFile, "utf8").split("\n").filter(Boolean).flatMap((l) => {
+    try {
+      return [JSON.parse(l)];
+    } catch {
+      return [];
+    }
+  });
   // The report of the run, for the writer of the records of judged runs (D-195).
   const kept = process.env.JUDGE_SCREENS && existsSync(process.env.JUDGE_SCREENS) ? readdirSync(process.env.JUDGE_SCREENS).filter((n) => statSync(join(process.env.JUDGE_SCREENS, n)).mtimeMs >= start) : [];
   const out = reportPath(process.env.JUDGE_VERDICTS, commit);
   mkdirSync(dirname(out), { recursive: true });
-  writeFileSync(out, `${JSON.stringify({ commit, changed, time: new Date().toISOString(), status: r.status, tests: tapTests(r.stdout ?? ""), screens: kept }, null, 2)}\n`);
+  writeFileSync(out, `${JSON.stringify({ commit, changed, time: new Date().toISOString(), status: r.status, tests: tapTests(r.stdout ?? ""), screens: kept, judged }, null, 2)}\n`);
   const rep = judgedReport(r.stdout ?? "");
   const problems = [...rep.failed.map((l) => `failed: ${l}`), ...rep.skipped.map((l) => `skipped or todo: ${l}`), ...(r.status !== 0 && !rep.failed.length ? [`node --test ended with ${r.status}: ${(r.stderr ?? "").trim().split("\n").slice(-3).join(" / ")}`] : []), ...(!rep.passed ? ["no judged test passed"] : [])];
   if (problems.length) {

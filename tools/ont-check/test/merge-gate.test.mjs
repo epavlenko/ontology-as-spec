@@ -72,7 +72,11 @@ test("[check.merge-gate.full-check-steps] the full check runs on pull requests w
   assert.match(reportStep, /BASE: \$\{\{ github\.event\.pull_request\.base\.sha \}\}/);
   assert.match(PKG.scripts["test:report"], /--config ont\.config\.json --report test-report\.xml \$\{BASE:\+--base "\$BASE"\}/);
   assert.match(PKG.scripts["test:report"], /--config example\/ont\.config\.json --run --mutate --report test-report\.xml \$\{BASE:\+--base "\$BASE"\}/);
-  assert.match(PKG.scripts.test, /npm run --silent test:ci && npm run --silent test:report/);
+  // test:report checks the example when the approach's report fails, and npm test reads the report when a
+  // test failed; the steps before the report run whatever the steps before them ended with (D-196).
+  assert.match(PKG.scripts["test:report"], /^s=0; node [^;]*--config ont\.config\.json [^;]* \|\| s=1; node [^;]*--config example\/ont\.config\.json [^;]* \|\| s=1; exit \$s$/);
+  assert.match(PKG.scripts.test, /\(s=0; npm run --silent test:ci \|\| s=1; npm run --silent test:report \|\| s=1; exit \$s\)/);
+  for (const step of ["Accepted decisions are not edited", "Tests of every suite but the judged"]) assert.match(stepBlock(FULL, step), /^ {8}if: \$\{\{ !cancelled\(\) \}\}$/m, step);
   // Every suite of the three configurations, and the example's system tests, is in test:ci but the judged,
   // and npm test runs test:ci, and test:judged the judged.
   const globs = [...PKG.scripts["test:ci"].matchAll(/'([^']+)'/g)].map((m) => m[1]);
@@ -586,7 +590,7 @@ test("[check.tool-copy.template-workflow] the templates' workflow runs as the ap
   // The project's tests, then the report of their run, whatever they ended with (D-195).
   assert.equal(commands.at(-2), "$ONT_TEST");
   assert.equal(commands.at(-1), 'node "$ONT_TOOL/ont-check.mjs" --config "$ONT_CONFIG" --report "$ONT_REPORT" --base "$BASE"');
-  assert.match(stepBlock(TEMPLATE, "The tests by the report of their run"), /^ {8}if: \$\{\{ !cancelled\(\) \}\}$/m);
+  for (const step of ["Drift check of the project", "Accepted decisions are not edited", "The project's tests", "The tests by the report of their run"]) assert.match(stepBlock(TEMPLATE, step), /^ {8}if: \$\{\{ !cancelled\(\) \}\}$/m, step);
   assert.match(TEMPLATE, /^ {2}ONT_REPORT: ""$/m);
   // The guard of the templates fails on a base that is not found, as the approach's does.
   const missing = spawnSync("sh", ["-c", guardStep], { cwd: TOP, encoding: "utf8", env: { ...GIT_ENV, ONT_TOOL: "tools/ont-check", ONT_CONFIG: "templates/ont.config.json", BASE: "0123456789abcdef0123456789abcdef01234567" } });

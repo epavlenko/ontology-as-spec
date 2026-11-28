@@ -1802,3 +1802,28 @@ test("[check.gate-proof.writer] a refusal with another required check red only w
   assert.match(proof("t", answers("CODE SEAL_MISSING", "CODE GATE_PATH_UNAPPROVED\nCODE SEAL_WRONG")).out, /holds SEAL_WRONG, a code of a gate whose refusal no gate proof on main proves/);
   assert.deepEqual(inputsOf(p).records.malformed, []);
 });
+
+// The codes of a job's log are read on its lines of diagnostics alone (D-196): a passing test whose name holds
+// a code of another gate, the output of a failed test indented under it, and a line of prose are none.
+test("[check.gate-proof.writer] the writer of gate proofs reads the codes of a log on its lines of diagnostics, CODE of the guard and ERROR · <code> · of ont-check, never in the names of tests", async () => {
+  const { diagnosticCodes, proofWrong } = await import("../gate-record.mjs");
+  const ALL = ["TEST_UNPROVEN", "SUITE_EMPTY", "VERDICT_MISSING", "SEAL_MISSING", "TASK_UNNAMED"];
+  const log = [
+    "2026-11-28T06:00:00.1234567Z ✔ [check.gate-proof.writer] the guard refuses a merge with VERDICT_MISSING without a verdict (12.3ms)",
+    "2026-11-28T06:00:00.2234567Z ok 3 - a log line that names SEAL_MISSING",
+    "2026-11-28T06:00:00.3234567Z     ERROR · SUITE_EMPTY · the output of a failed test, indented under it",
+    "2026-11-28T06:00:01.1234567Z ERROR · TEST_UNPROVEN · what a test must prove and no test of the report ran and passed (1):",
+    "2026-11-28T06:00:01.2234567Z   check.loan.renew-twice: no test with its tag ran and passed",
+  ].join("\n");
+  assert.deepEqual(diagnosticCodes(log, ALL), ["TEST_UNPROVEN"]);
+  assert.deepEqual(diagnosticCodes("CODE TASK_UNNAMED\nGATE_REFUSED\n", ALL), ["TASK_UNNAMED"]);
+  // A refusal of the gate of the report, its check's log naming a code of another gate only in a test's name,
+  // the guard red only with TASK_UNNAMED, a gate proved on main: it proves the refusal.
+  const args = { kind: "refusal", check: "ont-check", run: { conclusion: "failure" }, log, response: { message: "refused" }, gateCodes: ["TEST_UNPROVEN", "SUITE_EMPTY"], allCodes: ALL, merged: false };
+  const others = [{ name: "ont-gate-guard", conclusion: "failure" }];
+  assert.equal(proofWrong({ ...args, others, otherLogs: { "ont-gate-guard": "2026-11-28T06:00:02.0000000Z ✔ names SEAL_MISSING\n2026-11-28T06:00:02.1000000Z CODE TASK_UNNAMED" }, provenCodes: new Set(["TASK_UNNAMED"]) }), null);
+  // The guard whose only code is in a test's name holds no code of a gate.
+  assert.match(proofWrong({ ...args, others, otherLogs: { "ont-gate-guard": "✔ names TASK_UNNAMED" }, provenCodes: new Set(["TASK_UNNAMED"]) }), /with no code of a gate in its output/);
+  // A code of another gate on a line of diagnostics of the named check is still foreign.
+  assert.match(proofWrong({ ...args, log: `${log}\nCODE VERDICT_MISSING`, others: [] }), /holds VERDICT_MISSING, a code of another rule/);
+});

@@ -12,8 +12,8 @@
     "gap": "node tools/ont-check/ont-check.mjs --config ont.config.json --gap",
     "next": "node tools/ont-check/ont-check.mjs --config ont.config.json --next",
     "test:ci": "node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-report.xml 'tools/ont-check/test/*.test.mjs' 'example/app/*.test.mjs' 'example/e2e/*.test.mjs' 'example/traces/*.test.mjs' 'templates/e2e/*.test.mjs'",
-    "test:report": "node tools/ont-check/ont-check.mjs --config ont.config.json --report test-report.xml ${BASE:+--base \"$BASE\"} && node tools/ont-check/ont-check.mjs --config example/ont.config.json --run --mutate --report test-report.xml ${BASE:+--base \"$BASE\"}",
-    "test": "npm run --silent guard && npm run --silent test:ci && npm run --silent test:report && node tools/ont-check/ont-check.mjs --config templates/ont.config.json",
+    "test:report": "s=0; node tools/ont-check/ont-check.mjs --config ont.config.json --report test-report.xml ${BASE:+--base \"$BASE\"} || s=1; node tools/ont-check/ont-check.mjs --config example/ont.config.json --run --mutate --report test-report.xml ${BASE:+--base \"$BASE\"} || s=1; exit $s",
+    "test": "npm run --silent guard && (s=0; npm run --silent test:ci || s=1; npm run --silent test:report || s=1; exit $s) && node tools/ont-check/ont-check.mjs --config templates/ont.config.json",
     "test:judged": "node tools/ont-check/judge.mjs --suite example/judged",
     "test:judged-records": "node tools/ont-check/judge.mjs records --suite example/judged --config example/ont.config.json",
     "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true"

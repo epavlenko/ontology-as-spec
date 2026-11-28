@@ -3,8 +3,9 @@
     "The table of the audit rows outside the gate of verdicts, the 105 IDs of issue 0022 (item 8 of task enforcement-tests-evidence, D-195).",
     "Each row: its ID, its group, the verbatim gap of its row in the audit, and how the gap is held now.",
     "A trigger is a quote of the gap; each of its fixtures is an edit on a copy of this repository, the command that holds it and its diagnostic, and the usual-path edit that leaves that command green.",
-    "Commands: a, the root's --review lists the check, and the guard refuses the merge with VERDICT_MISSING without its verdict and with VERDICT_FAILED with its fail; b, the required full ont-check of the configuration names the diagnostic; c, ont-check --report names the code and what it names, after a run of the example's suites; d, ont-check --mutate names MUTANT_SURVIVED or an empty test.",
+    "Commands: a, the root's --review lists the check, and the guard refuses the merge with VERDICT_MISSING without its verdict and with VERDICT_FAILED with its fail; b, the required full ont-check of the configuration fails with the label of its error and, under it, the ID or the item the edit breaks; c, ont-check --report names the code and what it names, after a run of the example's suites; d, ont-check --mutate names MUTANT_SURVIVED or an empty test and the change or the test.",
     "The diagnostic of a fixture of a is the ID of a check: the row's own, or the check whose verdict the edit needs when the row's own is automatic or not the one that refuses it. The command is chosen by what refuses the edit, not by the kind of the row's check.",
+    "The diagnostic of a fixture of b, c or d is two texts: the label of an error of its command's output, and the ID or the item that the edit breaks, under that label in the block of that error.",
     "An edit is a list of steps on files: afterLine or beforeLine inserts text as lines beside the first line holding that text, replace replaces the first occurrence, append adds to the end, write writes the file, remove deletes it.",
     "A mark names a part whose step is not an edit of a diff, or that nothing holds: its quote, its mechanism, its tests (file :: name), what it proves and what it does not.",
     "A part that waits quotes the gap and names the later task of the goal enforcement, by its row in the goal's table of tasks, and what holds it now: task 5, the release and the settings; task 7, a project made from the templates."
@@ -1601,8 +1602,8 @@
               "edit": [
                 {
                   "file": "tools/ont-check/gen-tree.mjs",
-                  "replace": "// ont: ent.ontology-tree, edge.ontology-tree.concepts, rule.tree-structure-only, inv.tree-complete",
-                  "with": "// ont: ent.ontology-tree, edge.ontology-tree.concepts, rule.tree-structure-only, inv.tree-complete\n// Each table also shows its notes under its rows, and a graph of its relations."
+                  "replace": "    return `<li><details open><summary>${head} <small>${t.length}</small></summary>${body}</details></li>`;",
+                  "with": "    // Each table also shows the notes under it and a graph of its relations.\n    const graph = `<pre class=\"graph\">${t.map((r) => esc(r.id)).join(\" → \")}</pre>`;\n    return `<li><details open><summary>${head} <small>${t.length}</small></summary>${body}${graph}</details></li>`;"
                 }
               ],
               "diagnostic": "check.ontology-tree.not-a-hierarchy",
@@ -1639,7 +1640,7 @@
           "mechanism": "Not an edit of a diff: a verdict is written by the writer of verdicts. A check that could not be run is given not-run with its reason, a not-run without one is VERDICT_UNREASONED, and a check of run given not-run stays due before a release.",
           "tests": [
             "tools/ont-check/test/verdicts-gate.test.mjs :: [check.merge-gate.verdict-unreasoned] a not-run without a reason after an earlier pass is VERDICT_UNREASONED; the writer refuses it",
-            "tools/ont-check/test/tests-evidence.test.mjs :: [check.manual-run.run-due] a check of run given not-run is due through a merge that keeps its stamp and after a carry, and is not after a run or a not-applicable"
+            "tools/ont-check/test/tests-evidence.test.mjs :: [check.manual-run.run-due] a check of run given not-run is due through a merge that keeps its stamp and after a carry, and after a run only in a checkout, and is not after a run main holds or a not-applicable"
           ],
           "proves": "a not-run is reasoned and stays due",
           "doesNotProve": "that a pass was given by a reviewer who reached the product: nothing tells a pass read from the code from one run on the product"
@@ -1952,7 +1953,13 @@
               "edit": [
                 {
                   "file": "example/judged/library.judged.mjs",
-                  "append": "// The judge is also given the code of the refusal, so that it can tell why: judge({ checks: CHECKS, id, output, code: readFileSync(\"example/app/library.mjs\", \"utf8\") }).\n"
+                  "replace": "import { fileURLToPath } from \"node:url\";",
+                  "with": "import { readFileSync } from \"node:fs\";\nimport { fileURLToPath } from \"node:url\";"
+                },
+                {
+                  "file": "example/judged/library.judged.mjs",
+                  "replace": "judge({ checks: CHECKS, id: \"check.member.limit-refusal-explained\", output })",
+                  "with": "judge({ checks: CHECKS, id: \"check.member.limit-refusal-explained\", output: `${output}\\n\\nThe code of the refusal:\\n${readFileSync(new URL(\"../app/library.mjs\", import.meta.url), \"utf8\")}` })"
                 }
               ],
               "diagnostic": "check.check.judge-sees-the-check",
@@ -1968,8 +1975,8 @@
               "edit": [
                 {
                   "file": "tools/ont-check/judge.mjs",
-                  "replace": "import ",
-                  "with": "// The prompt also carries the expected text of the check, so that the judge compares it with the output.\nimport "
+                  "replace": "    \"The product's output:\",",
+                  "with": "    \"The expected output:\",\n    check.then,\n    \"The product's output:\","
                 }
               ],
               "diagnostic": "check.check.judge-sees-the-check",
@@ -2388,7 +2395,7 @@
           "quote": "A file of the suite that names the check in a comment",
           "mechanism": "The judged suite is left out of the report of test:ci; the writer of judged runs refuses a judged check with no test of it in the report of test:judged, and test:judged-records fails without a record of each.",
           "tests": [
-            "tools/ont-check/test/tests-evidence.test.mjs :: [check.manual-run.judged-writer] from the report of a passing judged run on the commit, one sealed record Origin: judged for each judged check; refused with no report of the commit, a check missing, skipped or failed, a changed file, or a view's check with no screen"
+            "tools/ont-check/test/tests-evidence.test.mjs :: [check.manual-run.judged-writer] from the report of a passing judged run on the commit, one sealed record Origin: judged for each judged check; refused with no report of the commit, a run that did not end with 0, a check missing, skipped or failed, a changed file, or a view's check whose own test kept no screen"
           ],
           "proves": "a judged check named only in a comment has no record of a judged run",
           "doesNotProve": "that the merge waits for the records: the release that consumes them is task 5"
@@ -2735,7 +2742,7 @@
           "mechanism": "Not an edit of a diff: a run of the judged suite. test:judged fails without JUDGE_SCREENS, and the writer of judged runs refuses a view's check whose run kept no screen.",
           "tests": [
             "tools/ont-check/test/judge.test.mjs :: [check.test-suite.judged-command] test:judged fails with no JUDGE, with JUDGE_VERDICTS missing or inside the repository, with JUDGE_SCREENS inside it, and with a judge that fails a test; it exits 0 with a judge that passes all; neither test nor test:ci runs the judged suite",
-            "tools/ont-check/test/tests-evidence.test.mjs :: [check.manual-run.judged-writer] from the report of a passing judged run on the commit, one sealed record Origin: judged for each judged check; refused with no report of the commit, a check missing, skipped or failed, a changed file, or a view's check with no screen"
+            "tools/ont-check/test/tests-evidence.test.mjs :: [check.manual-run.judged-writer] from the report of a passing judged run on the commit, one sealed record Origin: judged for each judged check; refused with no report of the commit, a run that did not end with 0, a check missing, skipped or failed, a changed file, or a view's check whose own test kept no screen"
           ],
           "proves": "a run of test:judged keeps the screens of a view's checks outside the repository",
           "doesNotProve": "that the merge or a release waits for the records: the release that consumes them is task 5"
@@ -2787,7 +2794,10 @@
                   "with": "| `check.hold.cancel` | `action.cancel-hold` | a | b | c | auto |\n| `check.hold.cancel`"
                 }
               ],
-              "diagnostic": "duplicate checks in the catalogue",
+              "diagnostic": [
+                "duplicate checks in the catalogue",
+                "check.hold.cancel"
+              ],
               "usual": [
                 {
                   "file": "example/checks.md",
@@ -2824,7 +2834,10 @@
                   "with": "| `check.loan.cancel`  "
                 }
               ],
-              "diagnostic": "checks outside their section",
+              "diagnostic": [
+                "checks outside their section",
+                "check.loan.cancel under \"Hold\""
+              ],
               "usual": [
                 {
                   "file": "example/checks.md",
@@ -2866,7 +2879,10 @@
                   "with": "\n## Reserva `hold`\n"
                 }
               ],
-              "diagnostic": "catalogue sections whose key names no ontology section",
+              "diagnostic": [
+                "catalogue sections whose key names no ontology section",
+                "Reserva `hold` → hold"
+              ],
               "usual": [
                 {
                   "file": "example/checks.md",
@@ -2903,7 +2919,10 @@
                   "with": "refuse when loan.renewal-count >= limit"
                 }
               ],
-              "diagnostic": "names in formal forms that are not defined",
+              "diagnostic": [
+                "names in formal forms that are not defined",
+                "rule.renewal: loan.renewal-count"
+              ],
               "usual": [
                 {
                   "file": "example/ontology.md",
@@ -2940,7 +2959,10 @@
                   "with": ""
                 }
               ],
-              "diagnostic": "rows without a formal form",
+              "diagnostic": [
+                "rows without a formal form",
+                "inv.borrower-renews (Loan)"
+              ],
               "usual": [
                 {
                   "file": "example/ontology.md",
@@ -2977,7 +2999,10 @@
                   "with": "derived.overdue(loan) = loan.returned-on = null and today > loan.due-date and derived.overdue(loan)"
                 }
               ],
-              "diagnostic": "depends on itself",
+              "diagnostic": [
+                "names in formal forms that are not defined",
+                "derived.overdue: depends on itself"
+              ],
               "usual": [
                 {
                   "file": "example/ontology.md",
@@ -3014,7 +3039,10 @@
                   "with": "[check.loan.renew-thrice]"
                 }
               ],
-              "diagnostic": "checks in unit tests but not in the catalogue",
+              "diagnostic": [
+                "checks in unit tests but not in the catalogue",
+                "check.loan.renew-thrice"
+              ],
               "usual": [
                 {
                   "file": "example/app/library.test.mjs",
@@ -3051,7 +3079,10 @@
                   "with": "[check.loan.renew-twice, check.hold.cancel]"
                 }
               ],
-              "diagnostic": "checks in unit tests whose concepts are not all implemented",
+              "diagnostic": [
+                "checks in unit tests whose concepts are not all implemented",
+                "check.hold.cancel"
+              ],
               "usual": [
                 {
                   "file": "example/app/library.test.mjs",
@@ -3088,7 +3119,10 @@
                   "with": "\"name\": \"unit\""
                 }
               ],
-              "diagnostic": "test suites with the same name",
+              "diagnostic": [
+                "test suites with the same name",
+                "unit"
+              ],
               "usual": [
                 {
                   "file": "example/ont.config.json",
@@ -3136,7 +3170,10 @@
                   "with": "[check.loan.renew-twice, check.check.redundant]"
                 }
               ],
-              "diagnostic": "checks of review or run tagged in unit tests",
+              "diagnostic": [
+                "checks of review or run tagged in unit tests",
+                "check.check.redundant"
+              ],
               "usual": [
                 {
                   "file": "example/app/library.test.mjs",
@@ -3167,7 +3204,10 @@
                   "with": "| check.loan.x | `action.cancel-hold` | a | b | c | auto |\n| `check.hold.cancel`"
                 }
               ],
-              "diagnostic": "check.loan.x under",
+              "diagnostic": [
+                "rows of the catalogue that look like a check and give no ID of a check in backticks",
+                "check.loan.x under \"Hold\""
+              ],
               "usual": [
                 {
                   "file": "example/checks.md",
@@ -3218,7 +3258,10 @@
                   "with": "rule.loan-period = 21 days\nderived.overdue(loan) = loan.returned-on = null and today > loan.due-date\n"
                 }
               ],
-              "diagnostic": "formal forms that break the form of their block",
+              "diagnostic": [
+                "formal forms that break the form of their block",
+                "derived.overdue is out of the order of the rows"
+              ],
               "usual": [
                 {
                   "file": "example/ontology.md",
@@ -3241,13 +3284,35 @@
       "id": "inv.trace-per-check",
       "group": "I",
       "gap": "Beyond X1: putting `error` in a check's Covers cell lets it go untraced with any reason (oracle.mjs:711), and nothing checks that the check really covers an error.",
-      "marks": [
+      "triggers": [
         {
           "quote": "putting `error` in a check's Covers cell lets it go untraced with any reason",
-          "mechanism": "Not held: a changed catalogue lists the approach's checks of review of the Check section, and none of them asks whether a check covers an error.",
-          "tests": [],
-          "proves": "nothing",
-          "doesNotProve": "that a check whose Covers cell says error covers an error"
+          "fixtures": [
+            {
+              "command": "a",
+              "edit": [
+                {
+                  "file": "example/checks.md",
+                  "replace": "| she leaves the queue and carl is at position 1                                       | auto  | success          |",
+                  "with": "| she leaves the queue and carl is at position 1                                       | auto  | error            |"
+                },
+                {
+                  "file": "example/checks.md",
+                  "afterLine": "- Not traced: `check.hold.state-unreadable`",
+                  "text": "- Not traced: `check.hold.cancel` — not worth a trace."
+                }
+              ],
+              "diagnostic": "check.check.error-covered",
+              "usual": [
+                {
+                  "file": "example/checks.md",
+                  "replace": "| she leaves the queue and carl is at position 1 ",
+                  "with": "| she leaves the queue, and carl is at position 1"
+                }
+              ],
+              "note": "The check of review of the Check section that asks whether a check whose Covers cell says error covers an error (D-196): a changed catalogue lists it."
+            }
+          ]
         }
       ]
     },
@@ -3345,7 +3410,10 @@
                   "with": "\nIdentifiers: `derived.log-spend`"
                 }
               ],
-              "diagnostic": "tickets without an `IDs:` line",
+              "diagnostic": [
+                "tickets without an `IDs:` line",
+                "issues/0021-reviewer-session-missed-by-the-count.md"
+              ],
               "usual": [
                 {
                   "file": "issues/0021-reviewer-session-missed-by-the-count.md",
@@ -3649,7 +3717,10 @@
                   "with": "`check.member.set-limit-unknown-member` | `inv.within-limit`"
                 }
               ],
-              "diagnostic": "axis values that no check covers",
+              "diagnostic": [
+                "axis values that no check covers",
+                "action.set-borrow-limit: empty"
+              ],
               "usual": [
                 {
                   "file": "example/checks.md",
@@ -3700,7 +3771,10 @@
                   "with": "rule.loan-period = 20 days"
                 }
               ],
-              "diagnostic": "traces that do not hold on the oracle",
+              "diagnostic": [
+                "traces that do not hold on the oracle",
+                "check.loan.due-in-21-days:"
+              ],
               "usual": [
                 {
                   "file": "example/ontology.md",
