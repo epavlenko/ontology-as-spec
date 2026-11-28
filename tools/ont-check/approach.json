@@ -1417,6 +1417,17 @@
       }
     },
     {
+      "id": "check.formal-form.writes-reviewed",
+      "section": "Formal form",
+      "concepts": [
+        "inv.writes-in-type"
+      ],
+      "given": "a changed form of an action or of a hook that writes a field, on a path a trace may not take",
+      "when": "a reviewer reads the form",
+      "then": "each value it writes is of the field's type and each relation it sets names a record of its entity",
+      "proof": "review"
+    },
+    {
       "id": "check.formal-form.not-the-product",
       "section": "Formal form",
       "concepts": [
