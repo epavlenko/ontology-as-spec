@@ -16,7 +16,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { pendingBriefs } from "./briefs.mjs";
-import { fixTestState, loadConfig, readTestReport } from "./lib.mjs";
+import { fixTestState, loadConfig, reportTests } from "./lib.mjs";
 import { workCommit } from "./merge-gate.mjs";
 import { outsideRecord } from "./manual-runs.mjs";
 import { TASK_NAME } from "./review-rounds.mjs";
@@ -108,8 +108,8 @@ if (failed.length) {
 // The tests of the fixes (field.task-result.fix-tests, D-187, D-200): where this record ends a range of fixes,
 // each test a record of fixes of the narrow round names, by its file and the part of its name the record
 // gives, as round.mjs fixes writes it, is decided from one run of its whole file alone on the commit, apart
-// from the commands of done, with the TAP reporter, by the one rule of the report gate, fixTestState of
-// lib.mjs: a test that passed with the part in its name, or in a passed parent's; one not found, skipped,
+// from the commands of done, with the TAP reporter, by the one reader of a report, reportTests of lib.mjs, and the one
+// rule of the report gate, fixTestState: a test that passed with the part in its name, or in a passed parent's; one not found, skipped,
 // marked todo or failed writes no record. A file several tests name runs once. The guard counts a decision
 // by a test only by this block.
 // ont: field.task-result.fix-tests, rule.one-issue-after-narrow
@@ -122,7 +122,8 @@ if (range?.from && !range.done) {
   const files = [...new Set(tests.map((t) => t.file))];
   const ran = runAtCommit({ top, commit, dir: "", commands: files.map((f) => `node --test --test-reporter=tap ${quote(f)}`) });
   if (ran.error) refuse(ran.error);
-  const casesOf = new Map(files.map((f, i) => [f, readTestReport(ran.results[i]?.output ?? "") ?? []]));
+  // The tests of each file's report, by the one reader of lib.mjs, which drops the case of the file itself.
+  const casesOf = new Map(files.map((f, i) => [f, reportTests(ran.results[i]?.output ?? "", f, top)]));
   const not = [];
   for (const t of tests) {
     const state = fixTestState(casesOf.get(t.file), t.test);

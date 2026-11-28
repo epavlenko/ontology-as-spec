@@ -53,7 +53,8 @@
       "cover": [
         "action",
         "view"
-      ]
+      ],
+      "proofByChecks": true
     }
   ],
   "testReport": {

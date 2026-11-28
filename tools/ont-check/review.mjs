@@ -49,6 +49,7 @@ const ONTOLOGY_DECISION_CHECKS = ["check.decision.cited-where-arbitrary", "check
 const TICKET_DECISION_CHECKS = ["check.decision.deferral-returns"];
 const PROFILE_CHECKS = ["check.profile.requires-checkable"];
 const MOCKUP_TARGET_CHECKS = ["check.mockup-element.one-plain-mockup"];
+const VALUE_CHECKS = ["check.agent-rules.value-checked-against-source"];
 const ORACLE_CHECKS = ["check.formal-form.code-compared", "check.formal-form.not-the-product", "check.formal-form.writes-reviewed"];
 const CODE_FILE = /\.(?:[cm]?[jt]sx?|py|rb|go|rs|java|kt|sh)$/;
 // The check whose verdict the reviewer of a round briefed after stagnation gives on the analysis (D-184).
@@ -213,7 +214,8 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
     }
     if (cfg.testSuites.some((s) => inDir(f, s.dir) && s.match.test(relative(s.dir, f)))) kinds.add("tests");
     // Data files carry no ont: names; reviewPaths says which concepts a change of them touches (D-80).
-    for (const p of cfg.reviewPaths) if (inDir(f, p.dir)) add(p.concepts);
+    // A changed file of sourced values lists the check of a value against its source too (D-201).
+    for (const p of cfg.reviewPaths) if (inDir(f, p.dir)) add(p.concepts), nameAll(VALUE_CHECKS);
     // A page a set names one by one may also be code or agent instructions, so it is read as those too (D-96).
     const sets = cfg.docSets.filter((d) => (d.files ? d.files.includes(f) : inDir(f, d.dir)));
     const docDir = sets.some((d) => !d.files);

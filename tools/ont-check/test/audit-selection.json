@@ -10,7 +10,7 @@
     "A mark names a part whose step is not an edit of a diff, and says why on noEdit: its quote, its mechanism, its tests (file :: name), what it proves and what it does not. A trigger whose step is an edit of a diff has a fixture, never a mark.",
     "A part that waits quotes the gap and names the later task of the goal enforcement, by its row in the goal's table of tasks, and what holds it now: task 5, the release and the settings; task 7, a project made from the templates.",
     "A trigger whose quote holds the word or splits into its arms, each a part of the quote with a fixture of its own that names it on arm, or says on oneArm why the quote is one step.",
-    "A wait, as a mark, says on noEdit why its part is no edit of a diff of this repository, unless its part is a trigger with fixtures."
+    "A mark, or a wait, says on noEdit which step that is no edit of a diff it is, from a closed list: an answer of the owner, a setting on GitHub, a merge on the server, a run on a live product, a session of another tool; a wait the statement names may say a release or a setting of a configuration, which task 5 makes, or a project made from the templates, which task 7 makes. A wait whose part is a trigger with its fixtures needs none."
   ],
   "rows": [
     {
@@ -117,7 +117,7 @@
         "task": 7,
         "part": "Root and templates have no `axes`, so an adopter copying the templates gets no outcome check either",
         "heldNow": "Nothing holds the templates' configuration yet; the root's selection lists the check for a changed view of the example, and the guard refuses the merge without its verdict.",
-        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
+        "noEdit": "a project made from the templates, which task 7 makes"
       }
     },
     {
@@ -295,17 +295,27 @@
                   "write": "// ont: derived.log-spend\nexport const total = (xs) => xs.reduce((a, b) => a + b, 0);\n"
                 }
               ]
+            },
+            {
+              "command": "a",
+              "edit": [
+                {
+                  "file": "templates/src/total.mjs",
+                  "write": "export const total = (xs) => xs.reduce((a, b) => a + b, 0);\n"
+                }
+              ],
+              "diagnostic": "check.concept.code-from-ontology",
+              "usual": [
+                {
+                  "file": "templates/README.md",
+                  "append": "\n"
+                }
+              ],
+              "note": "A file of code in the templates that names no concept is read as code by the templates' configuration (D-195)."
             }
           ]
         }
-      ],
-      "waits": {
-        "status": "waits for task 7",
-        "task": 7,
-        "part": "in the templates even an ownerless file passes",
-        "heldNow": "At the root an ownerless file of code is read as code, so the root's selection lists the check; a project made from the templates is task 7.",
-        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
-      }
+      ]
     },
     {
       "id": "rule.other-thing-new-id",
@@ -1378,17 +1388,27 @@
                   "write": "// ont: derived.log-spend\nexport const total = (xs) => xs.reduce((a, b) => a + b, 0);\n"
                 }
               ]
+            },
+            {
+              "command": "a",
+              "edit": [
+                {
+                  "file": "templates/src/total.mjs",
+                  "write": "export const total = (xs) => xs.reduce((a, b) => a + b, 0);\n"
+                }
+              ],
+              "diagnostic": "check.implementation-row.code-names-concepts",
+              "usual": [
+                {
+                  "file": "templates/README.md",
+                  "append": "\n"
+                }
+              ],
+              "note": "A file of code in the templates that names no concept is read as code by the templates' configuration (D-195)."
             }
           ]
         }
-      ],
-      "waits": {
-        "status": "waits for task 7",
-        "task": 7,
-        "part": "in the templates even a file with no name passes",
-        "heldNow": "At the root a file of code with no name is read as code, and the root's selection lists the check; a project made from the templates is task 7.",
-        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
-      }
+      ]
     },
     {
       "id": "rule.partial-noted",
@@ -1755,7 +1775,7 @@
       "marks": [
         {
           "quote": "CI fails after the push without blocking",
-          "noEdit": "a push of a branch: CI runs on the pull request, whatever its diff",
+          "noEdit": "a setting on GitHub",
           "mechanism": "The required checks of main hold the merge of a pull request: its tests run in test:ci, and the report of their run is read by test:report.",
           "tests": [
             "tools/ont-check/test/tests-evidence.test.mjs :: [check.test-report.unproven] the example's report proves its checks; a tag in a comment, on a skipped test, in a file outside the suites or on a failed test, and a skipped trace on the code, are TEST_UNPROVEN"
@@ -1772,7 +1792,7 @@
       "marks": [
         {
           "quote": "A reviewer who cannot reach the product reads the code and records `pass`",
-          "noEdit": "a verdict, written by the writer of verdicts, not an edit of the change",
+          "noEdit": "a session of another tool",
           "mechanism": "Not an edit of a diff: a verdict is written by the writer of verdicts. A check that could not be run is given not-run with its reason, a not-run without one is VERDICT_UNREASONED, and a check of run given not-run stays due before a release.",
           "tests": [
             "tools/ont-check/test/verdicts-gate.test.mjs :: [check.merge-gate.verdict-unreasoned] a not-run without a reason after an earlier pass is VERDICT_UNREASONED; the writer refuses it",
@@ -1790,7 +1810,7 @@
       "marks": [
         {
           "quote": "Records carry the finding as prose with file:line inside the repository and name no evidence kept outside",
-          "noEdit": "a record of a verdict, written by the writer of verdicts",
+          "noEdit": "a session of another tool",
           "mechanism": "Not an edit of a diff: a verdict is written by the writer of verdicts, which refuses a record with a path outside the repository or, where records.latinOnly is set, a letter that is not Latin.",
           "tests": [
             "tools/ont-check/test/manual-runs.test.mjs :: [check.manual-run.english-in-repo] refuses a record with a path outside the repository, and, where records.latinOnly is set, one with non-Latin letters, and names its file and line"
@@ -1807,7 +1827,7 @@
       "marks": [
         {
           "quote": "The reviewer writes `Acceptance: clean` without reading the statement, which lives outside the repository, or the executor writes it",
-          "noEdit": "a round of the result, written by round.mjs from the reply",
+          "noEdit": "a session of another tool",
           "mechanism": "Not an edit of a diff: the round of the result is written by round.mjs from the brief, whose Statement-hash names the version, and an acceptance holds only for the record of done of that version and commit.",
           "tests": [
             "tools/ont-check/test/tasks.test.mjs :: [check.task-result.acceptance-bound] an acceptance is refused for a done of another commit, for an approval given after the done, for an approval withdrawn before it, and for a statement file of another version",
@@ -2341,7 +2361,7 @@
         "task": 5,
         "part": "the manual check has never been run",
         "heldNow": "The root's selection lists the check of run for a changed mockup and the guard refuses the merge without its verdict; a not-run with its reason passes the guard, stays due before a release (derived.run-due), and the release that refuses it is task 5.",
-        "noEdit": "a run of the check of run, not an edit; its run before a release is task 5"
+        "noEdit": "a run on a live product"
       }
     },
     {
@@ -2503,7 +2523,7 @@
         "task": 5,
         "part": "Nobody runs it",
         "heldNow": "A changed catalogue lists the check of run and the guard refuses the merge without its verdict; a not-run stays due, and the release that refuses it is task 5.",
-        "noEdit": "a run of the blind derivation, not an edit; its run before a release is task 5"
+        "noEdit": "a session of another tool"
       }
     },
     {
@@ -2564,7 +2584,7 @@
         "task": 5,
         "part": "It passes",
         "heldNow": "A changed section of a run guide lists its check of run and the guard refuses the merge without its verdict; a not-run stays due, and the release that refuses it is task 5.",
-        "noEdit": "the run of the check of a guide, not an edit; its run before a release is task 5"
+        "noEdit": "a run on a live product"
       }
     },
     {
@@ -2739,7 +2759,7 @@
         "task": 7,
         "part": "X5",
         "heldNow": "The templates' end-to-end suite and its step of the report are in place (item 5 of this task); a project made from the templates is task 7.",
-        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
+        "noEdit": "a project made from the templates, which task 7 makes"
       }
     },
     {
@@ -2780,7 +2800,7 @@
         "task": 5,
         "part": "The approach's tool suite is held to no class at all",
         "heldNow": "The classes a suite of the base covers stay covered (SUITE_MISSING); what the configuration of the approach's suite covers is a setting, task 5.",
-        "noEdit": "the configuration of the approach's suite as it stands, not an edit of a diff; what it covers is a setting, task 5"
+        "noEdit": "a release or a setting of a configuration, which task 5 makes"
       }
     },
     {
@@ -3001,7 +3021,7 @@
       "marks": [
         {
           "quote": "Run the judged suite with `JUDGE` set and `JUDGE_VERDICTS` unset",
-          "noEdit": "a run of the judged suite, in an environment",
+          "noEdit": "a run on a live product",
           "mechanism": "Not an edit of a diff: a run of the judged suite. test:judged fails without JUDGE_VERDICTS, and with a directory of verdicts or screens inside the repository by its real path.",
           "tests": [
             "tools/ont-check/test/judge.test.mjs :: [check.test-suite.judged-command] test:judged fails with no JUDGE, with JUDGE_VERDICTS missing or inside the repository, with JUDGE_SCREENS inside it, and with a judge that fails a test; it exits 0 with a judge that passes all; neither test nor test:ci runs the judged suite",
@@ -3043,7 +3063,7 @@
       "marks": [
         {
           "quote": "or runs without `JUDGE_SCREENS`",
-          "noEdit": "a run of the judged suite, in an environment",
+          "noEdit": "a run on a live product",
           "mechanism": "Not an edit of a diff: a run of the judged suite. test:judged fails without JUDGE_SCREENS, and the writer of judged runs refuses a view's check whose run kept no screen.",
           "tests": [
             "tools/ont-check/test/judge.test.mjs :: [check.test-suite.judged-command] test:judged fails with no JUDGE, with JUDGE_VERDICTS missing or inside the repository, with JUDGE_SCREENS inside it, and with a judge that fails a test; it exits 0 with a judge that passes all; neither test nor test:ci runs the judged suite",
@@ -3063,8 +3083,37 @@
         "task": 5,
         "part": "A release with every judged test skipped is releasable",
         "heldNow": "The writer of judged runs records a sealed run of each judged check from a passing report of test:judged, and test:judged-records fails without them; a release that refuses without them is task 5. That any suite may name the check is a setting, task 5.",
-        "noEdit": "a release, not an edit of a diff; task 5"
-      }
+        "noEdit": "a release or a setting of a configuration, which task 5 makes"
+      },
+      "triggers": [
+        {
+          "quote": "Any suite, not only one that judges, may name the check",
+          "fixtures": [
+            {
+              "command": "b",
+              "config": "example/ont.config.json",
+              "edit": [
+                {
+                  "file": "example/ont.config.json",
+                  "replace": "\"name\": \"unit\",",
+                  "with": "\"name\": \"unit\",\n      \"checks\": [\"check.screens.loans-empty\"],"
+                }
+              ],
+              "diagnostic": [
+                "check.check.judged-named-apart",
+                "check.screens.loans-empty (unit suite)"
+              ],
+              "usual": [
+                {
+                  "file": "example/checks.md",
+                  "replace": "| she checks out a sixth item ",
+                  "with": "| she checks out one more item "
+                }
+              ]
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "rule.round-recorded",
@@ -3073,7 +3122,7 @@
       "marks": [
         {
           "quote": "Rounds can go unrecorded, be dropped or be rewritten",
-          "noEdit": "a record of a round, written by round.mjs",
+          "noEdit": "a session of another tool",
           "mechanism": "Not an edit of a diff: a round is written by round.mjs with its seal (rule.records-by-tool), and the next action of the task is read from its records; a record of the base edited or removed is refused by the guard, and a record written by hand is the forgery that answer 1036 a leaves out.",
           "tests": [
             "tools/ont-check/test/tool-records.test.mjs :: [check.process-record.records-immutable] a record of the base edited or removed, and one added earlier in the pull request edited or removed, are refused"
@@ -3122,7 +3171,7 @@
         "task": 7,
         "part": "X5",
         "heldNow": "The required full check of this repository holds the edit on the usual path; a project made from the templates, its own CI and hooks, is task 7.",
-        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
+        "noEdit": "a project made from the templates, which task 7 makes"
       }
     },
     {
@@ -3163,7 +3212,7 @@
         "task": 7,
         "part": "X5",
         "heldNow": "The required full check of this repository holds the edit on the usual path; a project made from the templates, its own CI and hooks, is task 7.",
-        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
+        "noEdit": "a project made from the templates, which task 7 makes"
       }
     },
     {
@@ -3209,7 +3258,7 @@
         "task": 7,
         "part": "X5",
         "heldNow": "The required full check of this repository holds the edit on the usual path; a project made from the templates, its own CI and hooks, is task 7.",
-        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
+        "noEdit": "a project made from the templates, which task 7 makes"
       }
     },
     {
@@ -3250,7 +3299,7 @@
         "task": 7,
         "part": "X5",
         "heldNow": "The required full check of this repository holds the edit on the usual path; a project made from the templates, its own CI and hooks, is task 7.",
-        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
+        "noEdit": "a project made from the templates, which task 7 makes"
       }
     },
     {
@@ -3291,7 +3340,7 @@
         "task": 7,
         "part": "X5",
         "heldNow": "The required full check of this repository holds the edit on the usual path; a project made from the templates, its own CI and hooks, is task 7.",
-        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
+        "noEdit": "a project made from the templates, which task 7 makes"
       }
     },
     {
@@ -3332,7 +3381,7 @@
         "task": 7,
         "part": "X5",
         "heldNow": "The required full check of this repository holds the edit on the usual path; a project made from the templates, its own CI and hooks, is task 7.",
-        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
+        "noEdit": "a project made from the templates, which task 7 makes"
       }
     },
     {
@@ -3373,7 +3422,7 @@
         "task": 7,
         "part": "X5",
         "heldNow": "The required full check of this repository holds the edit on the usual path; a project made from the templates, its own CI and hooks, is task 7.",
-        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
+        "noEdit": "a project made from the templates, which task 7 makes"
       }
     },
     {
@@ -3414,7 +3463,7 @@
         "task": 7,
         "part": "X5",
         "heldNow": "The required full check of this repository holds the edit on the usual path; a project made from the templates, its own CI and hooks, is task 7.",
-        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
+        "noEdit": "a project made from the templates, which task 7 makes"
       }
     },
     {
@@ -3455,7 +3504,7 @@
         "task": 7,
         "part": "X5",
         "heldNow": "The required full check of this repository holds the edit on the usual path; a project made from the templates, its own CI and hooks, is task 7.",
-        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
+        "noEdit": "a project made from the templates, which task 7 makes"
       }
     },
     {
@@ -3467,8 +3516,41 @@
         "task": 7,
         "part": "A new project follows templates/README.md:22 and starts with a configuration that has no `checks` key",
         "heldNow": "Nothing yet for a project made from the templates (task 7); removing classes from `require` is a change of the configuration, a gate path that needs an item of an approved statement, and what the configuration may say is a setting, task 5.",
-        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
-      }
+        "noEdit": "a project made from the templates, which task 7 makes"
+      },
+      "triggers": [
+        {
+          "quote": "Removing classes from `require` also passes",
+          "fixtures": [
+            {
+              "command": "b",
+              "config": "example/ont.config.json",
+              "args": [
+                "--base",
+                "main"
+              ],
+              "edit": [
+                {
+                  "file": "example/ont.config.json",
+                  "replace": "      \"hook\",\n      \"action\"\n    ],\n    \"axes\"",
+                  "with": "      \"action\"\n    ],\n    \"axes\""
+                }
+              ],
+              "diagnostic": [
+                "check.check.required-kept",
+                "hook"
+              ],
+              "usual": [
+                {
+                  "file": "example/checks.md",
+                  "replace": "| she checks out a sixth item ",
+                  "with": "| she checks out one more item "
+                }
+              ]
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "inv.no-manual-tested",
@@ -3547,7 +3629,7 @@
         "task": 7,
         "part": "With the oracle off, nothing runs at all",
         "heldNow": "The oracle is on in the example; the approach has no forms, and a project made from the templates is task 7.",
-        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
+        "noEdit": "a project made from the templates, which task 7 makes"
       },
       "triggers": [
         {
@@ -3614,7 +3696,7 @@
         "task": 7,
         "part": "with the oracle off (templates, the approach), behavior blocks are not read at all",
         "heldNow": "The approach has no forms; a project made from the templates is task 7.",
-        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
+        "noEdit": "a project made from the templates, which task 7 makes"
       }
     },
     {
@@ -3688,7 +3770,7 @@
       "marks": [
         {
           "quote": "The author reviews its own change, or hands the reviewer its summary",
-          "noEdit": "a review, made by a reviewer",
+          "noEdit": "a session of another tool",
           "mechanism": "Not an edit of a diff: a review. The guard holds the merge until each check of the list has a verdict of the change on its checked commit.",
           "tests": [
             "tools/ont-check/test/verdicts-gate.test.mjs :: [check.agent-rules.reviewed-before-merge] that a change was reviewed is computed from its records: a verdict for each check of its list, a not-run with its reason among them, passes; a check without one, a fail of a class not decided and the check of errors in code on a commit of records alone are refused"
@@ -3705,7 +3787,7 @@
       "marks": [
         {
           "quote": "The executor ends a task with changes left uncommitted, or sweeps another agent's files into its commit with `git add -A`",
-          "noEdit": "how a commit is made, before any diff",
+          "noEdit": "a session of another tool",
           "mechanism": "Not an edit of a diff: how a commit is made. done.mjs runs the commands of done in the tree of the commit, so what is not committed is not what is accepted, and the head may be past the reviewed commit only by records.",
           "tests": [
             "tools/ont-check/test/merge-gate.test.mjs :: [check.merge-gate.records-only-since-review] the head may be past the reviewed commit only by records, a clean merge of main among them"
@@ -3722,7 +3804,7 @@
       "marks": [
         {
           "quote": "A reviewer files style or list-completeness items as `important`",
-          "noEdit": "a review, made by a reviewer",
+          "noEdit": "a session of another tool",
           "mechanism": "Not an edit of a diff: a review. The executor's line of triage, not the reviewer's notes, gives the weight and the filing of each finding.",
           "tests": [
             "tools/ont-check/test/review-rounds.test.mjs :: [check.review-round.triage-record] the weight and the filing are the executor's line, whatever the reviewer's advice in the notes says"
@@ -3767,7 +3849,7 @@
       "marks": [
         {
           "quote": "A task starts under `--task --statement` with no ID named anywhere",
-          "noEdit": "the start of a task under a statement that lives outside the repository",
+          "noEdit": "a session of another tool",
           "mechanism": "Not held: a statement lives outside the repository, and nothing reads the IDs it names.",
           "tests": [],
           "proves": "nothing",
@@ -3807,7 +3889,7 @@
       "marks": [
         {
           "quote": "or asks it only in chat",
-          "noEdit": "a question in a chat, outside the repository",
+          "noEdit": "a session of another tool",
           "mechanism": "Not held: a question asked in a chat is outside the repository.",
           "tests": [],
           "proves": "nothing",
@@ -3871,7 +3953,7 @@
       "marks": [
         {
           "quote": "An agent sends the owner a question",
-          "noEdit": "a question sent outside the repository",
+          "noEdit": "a session of another tool",
           "mechanism": "Not held: a question sent in a chat is outside the repository.",
           "tests": [],
           "proves": "nothing",
@@ -3883,17 +3965,39 @@
       "id": "rule.value-checked-against-source",
       "group": "J",
       "gap": "A change of sourced values merges with no verdict, or with a fail. No configuration here names `reviewPaths`, so `--review` hands out no value check at all.",
-      "marks": [
+      "triggers": [
         {
           "quote": "A change of sourced values merges with no verdict, or with a fail",
-          "noEdit": "no file of this repository is a sourced value: no configuration here names reviewPaths, so no diff here can make the edit",
-          "mechanism": "Not an edit of this repository's diff: sourced values live in files a configuration names under reviewPaths, and no configuration here names one. Where one does, the selection lists the check of the concept of a changed file's directory, and the guard refuses the merge without its verdict or with its fail.",
-          "tests": [
-            "tools/ont-check/test/review.test.mjs :: [check.agent-rules.review-path-touches] lists the manual check of the concept a changed data file's directory names",
-            "tools/ont-check/test/verdicts-gate.test.mjs :: [check.merge-gate.verdict-failed] a late fail after a pass, a fail without a class, a fail of a class no round filed, and a carried fail are each VERDICT_FAILED"
-          ],
-          "proves": "a change of a file under reviewPaths lists its check, and the merge waits for its verdict",
-          "doesNotProve": "anything in this repository, which has no sourced values"
+          "oneArm": "the guard's two refusals of one listed check, VERDICT_MISSING with no verdict and VERDICT_FAILED with a fail, which each fixture of a runs",
+          "fixtures": [
+            {
+              "command": "a",
+              "edit": [
+                {
+                  "file": "example/ont.config.json",
+                  "replace": "\"mockup\": [",
+                  "with": "\"reviewPaths\": [\n    {\n      \"dir\": \"data\",\n      \"concepts\": [\"rule.loan-period\"]\n    }\n  ],\n  \"mockup\": ["
+                },
+                {
+                  "file": "example/data/periods.json",
+                  "write": "{ \"loanDays\": 28 }\n"
+                }
+              ],
+              "diagnostic": "check.agent-rules.value-checked-against-source",
+              "usual": [
+                {
+                  "file": "example/ont.config.json",
+                  "replace": "\"mockup\": [",
+                  "with": "\"reviewPaths\": [\n    {\n      \"dir\": \"data\",\n      \"concepts\": [\"rule.loan-period\"]\n    }\n  ],\n  \"mockup\": ["
+                },
+                {
+                  "file": "example/data/periods.json",
+                  "write": "{ \"loanDays\": 21 }\n"
+                }
+              ],
+              "note": "A changed file under a directory of reviewPaths lists the check of a value against its source (D-201)."
+            }
+          ]
         }
       ]
     },
@@ -3929,7 +4033,7 @@
         "task": 7,
         "part": "merging both passes the check",
         "heldNow": "A new ticket lists the approach's checks of tickets and the guard refuses the merge without their verdicts; the coordination of a project made from the templates is task 7.",
-        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
+        "noEdit": "a project made from the templates, which task 7 makes"
       }
     },
     {
@@ -3964,7 +4068,7 @@
         "task": 7,
         "part": "so `--next` stops offering them, and nothing notices",
         "heldNow": "A new ticket lists the check and the guard refuses the merge without its verdict; a project made from the templates is task 7.",
-        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
+        "noEdit": "a project made from the templates, which task 7 makes"
       }
     },
     {
@@ -3999,7 +4103,7 @@
         "task": 7,
         "part": "is merged as one change",
         "heldNow": "A new ticket lists the check and the guard refuses the merge without its verdict; a project made from the templates is task 7.",
-        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
+        "noEdit": "a project made from the templates, which task 7 makes"
       }
     },
     {
@@ -4074,7 +4178,7 @@
         "task": 7,
         "part": "and nothing refuses",
         "heldNow": "A new ticket lists the check and the guard refuses the merge without its verdict; a project made from the templates is task 7.",
-        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
+        "noEdit": "a project made from the templates, which task 7 makes"
       }
     },
     {
@@ -4110,7 +4214,7 @@
         "task": 7,
         "part": "A slice reaches `SLICE_DONE` and its ticket stays open",
         "heldNow": "A deleted ticket lists the check and the guard refuses the merge without its verdict; the state of slices of a project made from the templates is task 7.",
-        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
+        "noEdit": "a project made from the templates, which task 7 makes"
       }
     },
     {
@@ -4151,7 +4255,7 @@
         "task": 7,
         "part": "A project made from the templates, or the approach itself with its 16 actions",
         "heldNow": "The example lists the outcome axis, and its required full check holds an action whose checks miss an outcome; a project made from the templates is task 7, and the approach's own axes are a setting.",
-        "noEdit": "a project made from the templates, outside the diffs of this repository; task 7"
+        "noEdit": "a project made from the templates, which task 7 makes"
       }
     },
     {
@@ -4163,7 +4267,7 @@
         "task": 5,
         "part": "A release with no blind walk passes everything",
         "heldNow": "Nothing: a release is task 5.",
-        "noEdit": "a release, not an edit of a diff; task 5"
+        "noEdit": "a release or a setting of a configuration, which task 5 makes"
       }
     },
     {
@@ -4207,7 +4311,7 @@
         "task": 5,
         "part": "A product release runs ont-check without `--run`",
         "heldNow": "The required full check runs the example with `--run`; a release, and a project's own command, are tasks 5 and 7.",
-        "noEdit": "a release and a project's own command, not an edit of a diff; tasks 5 and 7"
+        "noEdit": "a release or a setting of a configuration, which task 5 makes"
       }
     }
   ]

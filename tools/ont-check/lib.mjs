@@ -196,7 +196,7 @@ export const CONFIG_KEYS = [
   "manualRuns.dir", "manualRuns.require", "verdicts.dir", "verdicts.require", "records.latinOnly", "records.sealsFrom", "spend.fromLogs", "goals", "statements.todoHeadings", "reviewRounds.dir", "reviewRounds.gatesFrom", "taskRecords.dir", "mergeGate.paths", "mergeGate.rules", "mergeGate.codes", "mergeGate.taskState", "mergeGate.verdicts", "ci.workflow", "budget.newInput", "budget.output", "budget.reserve", "protocolReleases.file", "releases.dir", "releases.pin", "releases.tool", "codeNames.require", "codeNames.owner", "approachIds.out",
   "contracts.out", "contracts.classes", "contracts.propertyCase", "map.file", "map.idColumn", "features.dir", "features.cover",
   "tests.dir", "tests.match", "tests.cover", "tests.checks",
-  "testSuites[].name", "testSuites[].dir", "testSuites[].match", "testSuites[].cover", "testSuites[].checks", "testSuites[].screens", "testReport.exclude", "mutate.survivors",
+  "testSuites[].name", "testSuites[].dir", "testSuites[].match", "testSuites[].cover", "testSuites[].checks", "testSuites[].screens", "testSuites[].proofByChecks", "testReport.exclude", "mutate.survivors",
   "checks.file", "checks.require", "checks.axes[].name", "checks.axes[].values", "checks.axes[].each", "checks.cannotOccur",
   "tickets.dir", "tickets.match",
   "docSets[].name", "docSets[].dir", "docSets[].match", "docSets[].files", "docSets[].cover", "docSets[].checks", "docSets[].scope",
@@ -394,6 +394,9 @@ export function loadConfig(configPath, text) {
         // The state of the screen of each judged check of a view the suite names (D-198).
         // ont: field.test-suite.screens
         screens: t.screens ?? {},
+        // A suite whose classes are proven only by a check of their concept (D-201).
+        // ont: field.test-suite.proof-by-checks
+        proofByChecks: t.proofByChecks === true,
       }),
     ),
     checks: raw.checks && {
@@ -921,13 +924,27 @@ export const renderGlossary = (ONT, sourceName) =>
 window.ONT = ${JSON.stringify(ONT, null, 1)};
 `;
 
-// The state of the test a record of fixes names in the tests of the report of its file (D-187, D-198, D-199):
-// the record gives a part of a test's name; the test is passed when a test whose own state is passed has the
-// part in its name, or in the name of a test around it when each of those passed too; otherwise the state of
-// a test that has the part in its name or around it, failed before skipped before todo, or absent when none
-// has it. The report gate and done.mjs read it alike.
+// The tests of the report of one file (D-201): the one reader of a report every consumer calls. From the text of
+// the TAP report of one file and the file, its tests, the test node --test names after the file itself
+// dropped, as it writes one for a file with no test or one that fails before any; { report: false } where
+// the text is no report. A file with no test gives { report: true, tests: [] }.
 // ont: derived.report-proven, field.task-result.fix-tests
-export function fixTestState(cases, part) {
+export function reportTests(text, file, cwd = process.cwd()) {
+  const cases = typeof text === "string" ? readTestReport(text) : null;
+  if (!cases) return { report: false, tests: [] };
+  const abs = resolve(cwd, file);
+  const own = (c) => !(c.suites ?? []).length && (resolve(cwd, c.name) === abs || c.name === file || c.name === abs.split(/[\\/]/).at(-1));
+  return { report: true, tests: cases.filter((c) => !own(c)) };
+}
+
+// The state of the test a record of fixes names in what reportTests gives of the report of its file (D-187,
+// D-198, D-201): the record gives a part of a test's name; the test is passed when a test whose own state is
+// passed has the part in its name, or in the name of a test around it when each of those passed too;
+// otherwise the state of a test that has the part in its name or around it, failed before skipped before
+// todo, or absent when none has it or there is no report. The report gate and done.mjs read it alike.
+// ont: derived.report-proven, field.task-result.fix-tests
+export function fixTestState(given, part) {
+  const cases = given?.report ? given.tests : [];
   const names = (c) => [c.name, ...(c.suites ?? [])];
   if (cases.some((c) => c.state === "pass" && [c.name, ...(c.passedAround ? c.suites ?? [] : [])].some((n) => n.includes(part)))) return "pass";
   const held = cases.filter((c) => names(c).some((n) => n.includes(part)));
