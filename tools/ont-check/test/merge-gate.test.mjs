@@ -33,6 +33,13 @@ const stepRun = (yml, name) => {
   assert.ok(at >= 0, `the step ${name}`);
   return yml.slice(at).match(/^\s+run: (.*)$/m)[1];
 };
+// The block of a step, from its name to the next step.
+const stepBlock = (yml, name) => {
+  const at = yml.indexOf(`- name: ${name}`);
+  assert.ok(at >= 0, `the step ${name}`);
+  const next = yml.indexOf("\n      - ", at + 1);
+  return yml.slice(at, next < 0 ? undefined : next);
+};
 const onBlock = (yml) => yml.match(/^on:\n((?: {2}.*\n|\n)*)/m)[1];
 const jobs = (yml) => [...yml.slice(yml.indexOf("\njobs:\n")).matchAll(/^ {2}([a-z][a-z-]*):$/gm)].map((m) => m[1]);
 const permissions = (yml) => yml.match(/^permissions:\n((?: {2}.*\n)*)/m)[1].trim().split("\n").map((l) => l.trim());
@@ -54,6 +61,18 @@ test("[check.merge-gate.full-check-steps] the full check runs on pull requests w
   assert.ok(commands.includes('npm run --silent guard -- --base "$BASE"'));
   assert.match(FULL, /BASE: \$\{\{ github\.event\.pull_request\.base\.sha \}\}/);
   assert.ok(commands.includes("npm run --silent test:ci"));
+  // test:ci writes the JUnit report of its run, and the step after it reads it for the approach and the
+  // example, with the mutations of the example, against the base, whatever the tests ended with (D-195).
+  assert.match(PKG.scripts["test:ci"], /--test-reporter=junit --test-reporter-destination=test-report\.xml/);
+  assert.match(PKG.scripts["test:ci"], /--test-reporter=spec --test-reporter-destination=stdout/);
+  assert.equal(commands.at(-1), "npm run --silent test:report");
+  assert.ok(commands.indexOf("npm run --silent test:ci") < commands.indexOf("npm run --silent test:report"));
+  const reportStep = stepBlock(FULL, "The tests by the report of their run");
+  assert.match(reportStep, /^ {8}if: \$\{\{ !cancelled\(\) \}\}$/m);
+  assert.match(reportStep, /BASE: \$\{\{ github\.event\.pull_request\.base\.sha \}\}/);
+  assert.match(PKG.scripts["test:report"], /--config ont\.config\.json --report test-report\.xml \$\{BASE:\+--base "\$BASE"\}/);
+  assert.match(PKG.scripts["test:report"], /--config example\/ont\.config\.json --run --mutate --report test-report\.xml \$\{BASE:\+--base "\$BASE"\}/);
+  assert.match(PKG.scripts.test, /npm run --silent test:ci && npm run --silent test:report/);
   // Every suite of the three configurations, and the example's system tests, is in test:ci but the judged,
   // and npm test runs test:ci, and test:judged the judged.
   const globs = [...PKG.scripts["test:ci"].matchAll(/'([^']+)'/g)].map((m) => m[1]);
@@ -564,7 +583,11 @@ test("[check.tool-copy.template-workflow] the templates' workflow runs as the ap
   assert.ok(commands.includes('node "$ONT_TOOL/ont-check.mjs" --config "$ONT_CONFIG"'));
   const guardStep = stepRun(TEMPLATE, "Accepted decisions are not edited");
   assert.equal(guardStep, 'node "$ONT_TOOL/guard-decisions.mjs" --config "$ONT_CONFIG" --base "$BASE"');
-  assert.equal(commands.at(-1), "$ONT_TEST");
+  // The project's tests, then the report of their run, whatever they ended with (D-195).
+  assert.equal(commands.at(-2), "$ONT_TEST");
+  assert.equal(commands.at(-1), 'node "$ONT_TOOL/ont-check.mjs" --config "$ONT_CONFIG" --report "$ONT_REPORT" --base "$BASE"');
+  assert.match(stepBlock(TEMPLATE, "The tests by the report of their run"), /^ {8}if: \$\{\{ !cancelled\(\) \}\}$/m);
+  assert.match(TEMPLATE, /^ {2}ONT_REPORT: ""$/m);
   // The guard of the templates fails on a base that is not found, as the approach's does.
   const missing = spawnSync("sh", ["-c", guardStep], { cwd: TOP, encoding: "utf8", env: { ...GIT_ENV, ONT_TOOL: "tools/ont-check", ONT_CONFIG: "templates/ont.config.json", BASE: "0123456789abcdef0123456789abcdef01234567" } });
   assert.notEqual(missing.status, 0, missing.stdout);

@@ -1763,3 +1763,42 @@ test("[check.fixes-record.issue-read] every record of fixes of the repository, t
   assert.deepEqual(malformed.filter((m) => /-fixes(-\d+)?\.md:/.test(m)), []);
   assert.equal(fixes.length, files.length);
 });
+
+// The owner's answer 1091 a (D-195): another required check may be red when it holds codes only of gates a
+// gate proof of a refusal on main proves; red with no code, or with a code of a gate no proof on main proves,
+// it is refused as before.
+test("[check.gate-proof.writer] a refusal with another required check red only with the codes of a gate proved on main is written; red with no code or with a code of a gate not proved is refused", () => {
+  const { p, st } = approved();
+  const c = p.git("rev-parse", "HEAD");
+  doneRecord(p, c, st, at(10));
+  p.commit("done");
+  const H = "c".repeat(40);
+  const answers = (guardLog, checkLog) => ({
+    "pulls/8": { head: { sha: H }, base: { sha: "d".repeat(40) }, merged: false },
+    "check-runs": { check_runs: [{ name: "ont-gate-guard", conclusion: "failure", id: 21 }, { name: "ont-check", conclusion: "failure", id: 22 }] },
+    "actions/runs": { workflow_runs: [{ name: "ont-gate-guard", id: 98, html_url: "https://github.com/o/r/actions/runs/98" }] },
+    "jobs/21/logs": guardLog,
+    ...(checkLog === null ? {} : { "jobs/22/logs": checkLog }),
+  });
+  const response = writeFile(JSON.stringify({ message: "Repository rule violations found. Required status check \"ont-gate-guard\" is failing." }));
+  const proof = (gate, a, check = "ont-gate-guard") => p.tool("gate-record.mjs", ["proof", "t", "--gate", gate, "--check", check, "--pr", "8", "--kind", "refusal", "--repo", "o/r", "--response", response], { ONT_GH_CMD: ghStub(a) });
+  // ont-check red with no code in its output, and with a log that cannot be read.
+  assert.match(proof("t", answers("CODE SEAL_MISSING", "ERROR · something")).out, /not all green on the head: ont-check failure, with no code of a gate/);
+  assert.match(proof("t", answers("CODE SEAL_MISSING", null)).out, /not all green on the head: ont-check failure, with no code of a gate/);
+  // ont-check red with the code of the gate other, which no proof on main proves yet.
+  assert.match(proof("t", answers("CODE SEAL_MISSING", "CODE GATE_PATH_UNAPPROVED")).out, /holds GATE_PATH_UNAPPROVED, a code of a gate whose refusal no gate proof on main proves/);
+  // A proof of a refusal of the gate other, on main: the guard red with its code alone, ont-check green.
+  const otherProof = p.tool("gate-record.mjs", ["proof", "t", "--gate", "other", "--check", "ont-gate-guard", "--pr", "8", "--kind", "refusal", "--repo", "o/r", "--response", response], {
+    ONT_GH_CMD: ghStub({ ...answers("CODE GATE_PATH_UNAPPROVED", ""), "check-runs": { check_runs: [{ name: "ont-gate-guard", conclusion: "failure", id: 21 }, { name: "ont-check", conclusion: "success", id: 22 }] } }),
+  });
+  assert.equal(otherProof.code, 0, otherProof.out);
+  // Written but not yet on main: still refused.
+  assert.match(proof("t", answers("CODE SEAL_MISSING", "CODE GATE_PATH_UNAPPROVED")).out, /no gate proof on main proves/);
+  p.commit("the proof of the gate other");
+  const ok = proof("t", answers("CODE SEAL_MISSING", "CODE GATE_PATH_UNAPPROVED"));
+  assert.equal(ok.code, 0, ok.out);
+  assert.equal(readdirSync(join(p.dir, "reviews/tasks")).filter((x) => x.endsWith("-t-gate-proof.md")).length, 1);
+  // A code of this gate's in the output of the other check is still a code of a gate not proved on main.
+  assert.match(proof("t", answers("CODE SEAL_MISSING", "CODE GATE_PATH_UNAPPROVED\nCODE SEAL_WRONG")).out, /holds SEAL_WRONG, a code of a gate whose refusal no gate proof on main proves/);
+  assert.deepEqual(inputsOf(p).records.malformed, []);
+});

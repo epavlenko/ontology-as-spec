@@ -305,3 +305,79 @@ test("[check.agent-rules.review-cause-listed] where the project's catalogue has 
   assert.match(r.record.out, /RECORDED \d+ verdicts/);
   assert.equal(r.records.length, 1, r.record.out);
 });
+
+// The selection of the table of the audit rows (D-195): a project named under external with its own
+// configuration beside its ontology, read by that configuration, and the checks listed by name for the part
+// of an artifact a change touches.
+const TOP = fileURLToPath(new URL("../../../", import.meta.url));
+// A repository of this repository's files but its records, committed; after edits the working tree, and the
+// output of the root's --review HEAD is returned.
+const rootReview = (after) => {
+  const dir = mkdtempSync(join(tmpdir(), "ont-review-root-"));
+  try {
+    const files = spawnSync("git", ["-C", TOP, "ls-files", "--cached", "--others", "--exclude-standard"], { encoding: "utf8", maxBuffer: 1 << 26 }).stdout.split("\n").filter((f) => f && !f.startsWith("reviews/"));
+    for (const f of files) {
+      try {
+        mkdirSync(join(dir, f, ".."), { recursive: true });
+        cpSync(join(TOP, f), join(dir, f));
+      } catch {}
+    }
+    const git = (...args) => spawnSync("git", ["-C", dir, ...args], { encoding: "utf8", env: ENV });
+    git("init", "-q");
+    git("add", "-A");
+    git("commit", "-q", "-m", "base");
+    after(dir);
+    const r = spawnSync("node", [join(dir, "tools/ont-check/ont-check.mjs"), "--config", join(dir, "ont.config.json"), "--review", "HEAD"], { encoding: "utf8", maxBuffer: 1 << 26 });
+    return r.stdout + r.stderr;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+const all = (out) => [...listed(out, "approach"), ...listed(out, "approach", "run"), ...listed(out, "project"), ...listed(out, "project", "run")];
+
+test("[check.agent-rules.audit-rows-held] at the root, a changed map, mockup or catalogue of the example, a project the root names under external, lists the approach's checks for those kinds by the example's configuration", () => {
+  const map = rootReview((dir) => patch(dir, "example/mockup/ontology-map.md", "| renews the loan ", "| renews the loan; never offered to staff "));
+  assert.match(map, /Kinds of artifact: [^\n]*mockup/);
+  for (const id of ["check.map-row.by-screen", "check.map-row.limits-in-ontology", "check.mockup-element.fictional-data"]) assert.ok(all(map).includes(id), `${id}\n${map}`);
+  assert.ok(listed(map, "approach", "run").includes("check.mockup-element.label-is-true"), map);
+  const catalogue = rootReview((dir) => patch(dir, "example/checks.md", "| she checks out a sixth item ", "| checkout(item, member) is called "));
+  assert.ok(all(catalogue).includes("check.check.product-terms"), catalogue);
+  // The root's own files are not read by the example's configuration: a change of the approach's ticket
+  // lists the checks of tickets, and none of the mockup.
+  const ticket = rootReview((dir) => appendFileSync(join(dir, "issues/0021-reviewer-session-missed-by-the-count.md"), "\nA note.\n"));
+  assert.ok(all(ticket).includes("check.ticket.no-behavior"), ticket);
+  assert.ok(!all(ticket).some((id) => id.startsWith("check.mockup-element.") || id.startsWith("check.map-row.")), ticket);
+});
+
+test("[check.agent-rules.audit-rows-held] a changed implementation table or a changed line of known divergences lists their checks by name, and a change of an ontology lists the checks of a reason, a deferral and a value; a ticket the check of a deferral", () => {
+  const table = review({ after: (dir) => patch(dir, "ontology.md", "| placement only; nothing serves the queue until `hook.hold-ready` |", "| placement only; the queue is not served yet                      |") });
+  for (const id of ["check.implementation-row.true", "check.implementation-row.updated-with-code"]) assert.ok(listed(table, "approach").includes(id), `${id}\n${table}`);
+  assert.ok(!listed(table, "approach").includes("check.divergence.only-contradictions"), table);
+  const divergence = review({ after: (dir) => patch(dir, "ontology.md", "- **Loan.** Renewal does not know who renews", "- **Hold.** The expiry of a reservation is not built yet (`hook.hold-expire`).\n- **Loan.** Renewal does not know who renews") });
+  for (const id of ["check.divergence.only-contradictions", "check.divergence.becomes-work"]) assert.ok(listed(divergence, "approach").includes(id), `${id}\n${divergence}`);
+  assert.ok(!listed(divergence, "approach").includes("check.implementation-row.true"), divergence);
+  const note = review({ after: (dir) => patch(dir, "ontology.md", "- `rule.loan-period` is the same for every title (D-01).", "- `rule.loan-period` is the same for every title and every member (D-01).") });
+  for (const id of ["check.decision.cited-where-arbitrary", "check.decision.deferral-returns", "check.decision.number-by-role"]) assert.ok(listed(note, "approach").includes(id), `${id}\n${note}`);
+  assert.ok(!listed(note, "approach").includes("check.implementation-row.true") && !listed(note, "approach").includes("check.divergence.becomes-work"), note);
+  const ticket = review({ after: (dir) => appendFileSync(join(dir, "issues/0003-serve-the-hold-queue.md"), "\n- out of scope: holds on a specific item.\n") });
+  assert.ok(listed(ticket, "approach").includes("check.decision.deferral-returns"), ticket);
+  assert.ok(!listed(ticket, "approach").includes("check.decision.cited-where-arbitrary"), ticket);
+});
+
+test("[check.agent-rules.audit-rows-held] where the oracle is on, a changed adapter or a test that registers a comparison lists the checks of the formal forms; code that names neither does not", () => {
+  const adapter = review({ after: (dir) => patch(dir, "app/adapter.mjs", "export const diverges = {};", 'export const diverges = { "check.loan.renew-twice": { ticket: "#5 Only the borrower renews a loan", allows: () => true } };') });
+  const compare = review({ after: (dir) => appendFileSync(join(dir, "app/oracle.test.mjs"), `\ncompareTest("[check.formal-form.${"code-compared"}] compares nothing", () => {});\n`) });
+  for (const out of [adapter, compare]) for (const id of ["check.formal-form.code-compared", "check.formal-form.not-the-product"]) assert.ok(listed(out, "approach").includes(id), `${id}\n${out}`);
+  const code = review({ after: (dir) => appendFileSync(join(dir, "app/library.mjs"), "// a change\n") });
+  assert.ok(!listed(code, "approach").some((id) => id.startsWith("check.formal-form.")), code);
+});
+
+test("[check.agent-rules.audit-rows-held] at the root, a changed section of the page of profiles lists the check of profiles, and a file of code that names no concept is read as code", () => {
+  const profile = rootReview((dir) => patch(dir, "docs/profiles.md", "For a product in which a model writes values that people read", "For a product in which a model writes values that people read. Required, and checked by the tool: a person reads each one"));
+  assert.ok(all(profile).includes("check.profile.requires-checkable"), profile);
+  const other = rootReview((dir) => patch(dir, "docs/principles.md", "Renaming a term changes the text of its row. The ID stays.", "Renaming a term changes the text of its row; the ID stays."));
+  assert.ok(!all(other).includes("check.profile.requires-checkable"), other);
+  const ownerless = rootReview((dir) => writeFileSync(join(dir, "tools/spend-total.mjs"), "export const total = (xs) => xs.reduce((a, b) => a + b, 0);\n"));
+  assert.match(ownerless, /Kinds of artifact: code\n/);
+  for (const id of ["check.concept.code-from-ontology", "check.implementation-row.code-names-concepts"]) assert.ok(all(ownerless).includes(id), `${id}\n${ownerless}`);
+});

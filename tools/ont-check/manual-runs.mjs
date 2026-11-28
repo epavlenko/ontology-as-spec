@@ -11,9 +11,10 @@ import { stampOf } from "./docs.mjs";
 import { sealed } from "./seal.mjs";
 
 // Who wrote a verdict record (D-171): the reviewer, by --review --record, or the run of a check of run
-// outside a review, by --run-record; a record without the line is the reviewer's, as before.
+// outside a review, by --run-record; a record without the line is the reviewer's, as before. A judged run
+// of a judged check, written by judge.mjs record from the report of test:judged, is judged (D-195).
 // ont: field.manual-run.origin
-export const ORIGINS = ["review", "run"];
+export const ORIGINS = ["review", "run", "judged"];
 
 export const VERDICTS = ["pass", "fail", "not-run", "not-applicable"];
 // Who carried a check out (D-157), given on a pass or a fail only.
@@ -149,7 +150,8 @@ export function parseRuns(dir, known, opts = {}) {
       // ont: inv.manual-runs-well-formed
       fields.performer !== undefined && VERDICTS.includes(fields.verdict) && fields.verdict !== "pass" && fields.verdict !== "fail" && `a performer is given on a pass or a fail only, not on ${fields.verdict}`,
       fields.performer === "person" && !fields.evidence && "performer person without the evidence that names the person",
-      fields.origin !== undefined && !ORIGINS.includes(fields.origin) && `origin ${fields.origin || "(none)"} is not review or run`,
+      fields.origin !== undefined && !ORIGINS.includes(fields.origin) && `origin ${fields.origin || "(none)"} is not review, run or judged`,
+      fields.origin === "judged" && !/^[0-9a-f]{40}$/.test(fields.commit ?? "") && `a record of a judged run names the commit ${fields.commit ?? "(none)"}, not a full commit: a judged run is made on a committed state`,
       fields.origin === "run" && !/^[0-9a-f]{7,40}$/.test(fields.commit ?? "") && `a record of a run outside a review names the commit ${fields.commit ?? "(none)"}, not a commit: a run is made on a committed state`,
       !named && "the name is not <UTC time>-<check>-<4 characters>.md, such as 20261105T143000Z-check.loan.overdue-in-real-time-k3f9.md",
       named && (named[2] !== fields.check || named[1] !== compact(fields.time)) && "the name does not match the record's check and time",

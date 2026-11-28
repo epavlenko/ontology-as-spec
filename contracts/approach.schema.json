@@ -402,11 +402,12 @@
           "type": "string"
         },
         "origin": {
-          "description": "Who wrote the record: review, the reviewer's verdict by --review --record, or run, a run of a check of run outside a review by --run-record; a record without the line is the reviewer's, as before.",
+          "description": "Who wrote the record: review, the reviewer's verdict by --review --record, run, a run of a check of run outside a review by --run-record, or judged, a judged run of a judged check that judge.mjs record writes from the report of test:judged; a record without the line is the reviewer's, as before.",
           "x-ont": "field.manual-run.origin",
           "enum": [
             "review",
-            "run"
+            "run",
+            "judged"
           ]
         },
         "class": {
@@ -1279,7 +1280,7 @@
           "type": "string"
         },
         "judgedCommand": {
-          "description": "npm run --silent test:judged: runs the judged suite of the example with the judge JUDGE names, and fails when JUDGE is not set, when JUDGE_VERDICTS, or for the judged checks of views JUDGE_SCREENS, is not set or is inside the repository, and when a test is skipped or does not pass. CI does not run it and npm test no longer runs the judged suite; the executor runs it on changes that touch what it judges and before a release (answer 1042 b, D-187).",
+          "description": "npm run --silent test:judged: runs the judged suite of the example with the judge JUDGE names, and fails when JUDGE is not set, when JUDGE_VERDICTS, or for the judged checks of views JUDGE_SCREENS, is not set or is inside the repository, and when a test is skipped or does not pass; it keeps the report of its run, with the commit, the state of the working tree and the screens written, where JUDGE_VERDICTS points. CI does not run it and npm test no longer runs the judged suite; the executor runs it on changes that touch what it judges and before a release (answer 1042 b, D-187).",
           "x-ont": "field.test-suite.judged-command",
           "type": "string"
         },
@@ -1297,6 +1298,31 @@
         "name",
         "cover",
         "judgedCommand"
+      ]
+    },
+    "test-report": {
+      "title": "Test report",
+      "description": "The report of a run of the tests in the JUnit format of node --test: each test with its name, its file and whether it passed, was skipped, was marked todo or failed. ont-check --report FILE reads it; where the configuration at the base sets testReport, the rules of the report are in force.",
+      "x-ont": "ent.test-report",
+      "type": "object",
+      "properties": {
+        "exclude": {
+          "description": "The suites, by name, that the report does not cover, such as the judged suite, run apart: they are neither read in it nor empty. It covers every other suite and, apart from them, the files of systemTests.",
+          "x-ont": "field.test-report.exclude",
+          "type": "string"
+        },
+        "suites": {
+          "description": "The suites whose tests the report holds: every suite of the configuration but those it leaves out.",
+          "x-ont": "edge.test-report.suites",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-ont-ref": "ent.test-suite"
+          }
+        }
+      },
+      "required": [
+        "suites"
       ]
     },
     "ticket": {

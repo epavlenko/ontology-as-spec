@@ -8,10 +8,13 @@
 // first line holds both words, is not a verdict: judge() fails rather than guess.
 // ont: rule.judge-sees-the-check, rule.verdict-kept
 import { spawnSync } from "node:child_process";
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { gitEnv, parseChecks, read } from "./lib.mjs";
+import { createHash } from "node:crypto";
+import { gitEnv, loadConfig, parseChecks, parseGlossary, read } from "./lib.mjs";
+import { parseRuns, runStamp } from "./manual-runs.mjs";
+import { sealState, sealed, timeAfter } from "./seal.mjs";
 
 export const judgePrompt = (check, output) =>
   [
@@ -142,6 +145,28 @@ export function judgedRunProblems({ env = process.env, root, files, screens }) {
   if (!files.length) wrong.push("the judged suite has no file");
   return wrong;
 }
+// Each test of a TAP report of node --test, at any depth, with its name and its state: pass, fail, skip or
+// todo (D-195).
+export function tapTests(tap) {
+  return tap
+    .split("\n")
+    .map((l) => l.trim().match(/^(not )?ok \d+ - (.*)$/))
+    .filter(Boolean)
+    .map((m) => {
+      const dir = m[2].match(/\s+#\s*(SKIP|TODO)\b.*$/i);
+      const name = dir ? m[2].slice(0, dir.index) : m[2];
+      return { name, state: m[1] ? "fail" : !dir ? "pass" : /^SKIP$/i.test(dir[1]) ? "skip" : "todo" };
+    });
+}
+
+// The report of a run of the judged suite (D-195): the commit, the paths the working tree had changed, the
+// tests with their states and the screens the run kept, by their names in JUDGE_SCREENS; kept outside the
+// repository, where JUDGE_VERDICTS points, as reports/<commit>.json, for judge.mjs record.
+export const reportPath = (verdicts, commit) => join(verdicts, "reports", `${commit}.json`);
+const gitIn = (dir, ...a) => spawnSync("git", ["-C", dir, ...a], { encoding: "utf8", env: gitEnv(), maxBuffer: 1 << 26 });
+// The paths that differ from HEAD in the working tree, untracked ones included.
+export const treeChanges = (top) => gitIn(top, "status", "--porcelain", "-z", "--untracked-files=all").stdout.split("\0").filter(Boolean).map((l) => l.slice(3));
+
 // The tests a TAP report of node --test failed, skipped or left todo, and how many passed.
 export function judgedReport(tap) {
   const lines = tap.split("\n").map((l) => l.trim()).filter((l) => /^(not )?ok \d+ - /.test(l));
@@ -151,7 +176,144 @@ export function judgedReport(tap) {
     passed: lines.filter((l) => l.startsWith("ok") && !/#\s*(SKIP|TODO)\b/i.test(l)).length,
   };
 }
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// The directories of records of the process, of the configuration and of the repository's own at its top,
+// whose changes a judged run does not count (D-171).
+function recordDirsOf(cfg, top) {
+  const own = [cfg.manualRuns?.dir, cfg.reviewRounds?.dir, cfg.taskRecords?.dir];
+  let root = null;
+  try {
+    root = existsSync(join(top, "ont.config.json")) ? loadConfig(join(top, "ont.config.json")) : null;
+  } catch {}
+  return [...own, root?.manualRuns?.dir, root?.reviewRounds?.dir, root?.taskRecords?.dir].filter(Boolean).map((d) => relative(top, d).split(sep).join("/"));
+}
+const outside = (paths, dirs) => paths.filter((p) => !dirs.some((d) => p === d || p.startsWith(`${d}/`)));
+
+// The judged suite of a configuration, its checks with their cases and their stamps now.
+function judgedSuite(cfg, dir) {
+  const suite = cfg.testSuites.find((s) => resolve(s.dir) === resolve(dir));
+  if (!suite) return { error: `${dir} is the directory of no test suite of ${cfg.file}` };
+  if (!suite.checks.length) return { error: `the suite ${suite.name || "(unnamed)"} names no judged checks` };
+  const md = read(cfg.ontology);
+  const { ONT, rows, notes } = parseGlossary(md);
+  const all = parseChecks(read(cfg.checks.file));
+  const byId = new Map(all.map((c) => [c.id, c]));
+  const missing = suite.checks.filter((x) => !byId.has(x));
+  if (missing.length) return { error: `the catalogue has no ${missing.join(", ")}` };
+  return { suite, checks: suite.checks.map((x) => ({ ...byId.get(x), stamp: runStamp(byId.get(x), ONT, rows, byId, notes) })) };
+}
+
+// The writer of the records of judged runs (D-195): from the report of test:judged on HEAD, one sealed
+// record Origin: judged for each judged check the suite names, in the configuration's directory of verdicts.
+//   node tools/ont-check/judge.mjs record --suite example/judged --config example/ont.config.json
+// ont: action.record-judged-runs, field.manual-run.origin, rule.screens-kept
+export function recordJudged({ cfg, dir, env = process.env, now = () => timeAfter() }) {
+  const top = gitIn(cfg.base, "rev-parse", "--show-toplevel").stdout?.trim();
+  if (!top) return { error: "not in a Git repository" };
+  if (!cfg.manualRuns) return { error: `${cfg.file} names no directory of verdicts` };
+  if (!env.JUDGE_VERDICTS) return { error: "JUDGE_VERDICTS is not set: it names where test:judged kept the report of its run" };
+  const s = judgedSuite(cfg, dir);
+  if (s.error) return s;
+  const commit = gitIn(top, "rev-parse", "--verify", "HEAD").stdout.trim();
+  const file = reportPath(env.JUDGE_VERDICTS, commit);
+  if (!existsSync(file)) return { error: `no report of a run of test:judged on ${commit.slice(0, 12)} in ${env.JUDGE_VERDICTS}: run it on this commit first` };
+  let rep;
+  try {
+    rep = JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    return { error: `${file} is no report of test:judged` };
+  }
+  if (rep.commit !== commit) return { error: `the report is of ${String(rep.commit).slice(0, 12)}, not of ${commit.slice(0, 12)}` };
+  const dirs = recordDirsOf(cfg, top);
+  const then = outside(rep.changed ?? [], dirs);
+  if (then.length) return { error: `the working tree differed from the commit outside the records during the run: ${then.join(", ")}` };
+  const nowChanged = outside(treeChanges(top), dirs);
+  if (nowChanged.length) return { error: `the working tree differs from the commit outside the records: ${nowChanged.join(", ")}` };
+  const wrong = [];
+  for (const c of s.checks) {
+    const tests = (rep.tests ?? []).filter((x) => x.name.startsWith(`[${c.id}]`));
+    if (!tests.length) wrong.push(`${c.id}: no test of it in the report`);
+    else if (tests.some((x) => x.state === "skip" || x.state === "todo")) wrong.push(`${c.id}: skipped or marked todo in the report`);
+    else if (tests.some((x) => x.state !== "pass")) wrong.push(`${c.id}: failed in the report`);
+    // A judged check of a view keeps the screen of that view (rule.screens-kept).
+    for (const v of c.concepts.filter((x) => x.startsWith("view.")))
+      if (!(rep.screens ?? []).some((n) => n.includes(`-${v}-`))) wrong.push(`${c.id}: the run kept no screen of ${v} in JUDGE_SCREENS`);
+  }
+  if (wrong.length) return { error: `the report of the run does not prove every judged check of the suite: ${wrong.join("; ")}` };
+  const time = now();
+  mkdirSync(cfg.manualRuns.dir, { recursive: true });
+  const written = s.checks.map((c) => {
+    const tail = createHash("sha256").update(`${c.id}|${time}|judged`).digest("hex").replace(/[^a-z]/g, "").slice(0, 4).padEnd(4, "x");
+    const name = `${time.replace(/[-:]/g, "")}-${c.id}-${tail}.md`;
+    const passed = (rep.tests ?? []).filter((x) => x.state === "pass").length;
+    writeFileSync(join(cfg.manualRuns.dir, name), sealed([`Check: ${c.id}`, `Time: ${time}`, `Commit: ${commit}`, `Stamp: ${c.stamp}`, "Verdict: pass", "By: the judge of test:judged", "Performer: model", `Evidence: the report of test:judged on ${commit.slice(0, 12)}, ${passed} tests passed, none skipped; the verdicts and the screens are kept outside the repository`, "Origin: judged", ""].join("\n")), { flag: "wx" });
+    return name;
+  });
+  return { written, dir: cfg.manualRuns.dir };
+}
+
+// The check of the records of judged runs (D-195), test:judged-records: on the commit it runs on, each judged
+// check of the suite has a record Origin: judged with a valid seal, at its stamp now, whose commit is this
+// one or one from which nothing outside the records changed (D-171), read from the clone JUDGE_RECORDS
+// names, since a temporary tree of the commit holds none written after it.
+//   JUDGE_RECORDS=<clone> node tools/ont-check/judge.mjs records --suite example/judged --config example/ont.config.json
+// ont: inv.judged-runs-recorded
+export function judgedRecordsProblems({ cfg, dir, env = process.env }) {
+  if (!env.JUDGE_RECORDS) return ["JUDGE_RECORDS is not set: it names the clone that holds the records of judged runs"];
+  if (!existsSync(env.JUDGE_RECORDS) || !statSync(env.JUDGE_RECORDS).isDirectory()) return [`JUDGE_RECORDS is ${env.JUDGE_RECORDS}, which is no directory`];
+  if (!cfg.manualRuns) return [`${cfg.file} names no directory of verdicts`];
+  const s = judgedSuite(cfg, dir);
+  if (s.error) return [s.error];
+  const top = gitIn(cfg.base, "rev-parse", "--show-toplevel").stdout?.trim();
+  if (!top) return ["not in a Git repository"];
+  const commit = gitIn(top, "rev-parse", "--verify", "HEAD").stdout.trim();
+  const clone = resolve(env.JUDGE_RECORDS);
+  const runsDir = join(clone, relative(top, cfg.manualRuns.dir));
+  const { runs } = existsSync(runsDir) ? parseRuns(runsDir, { has: () => true }) : { runs: [] };
+  const dirs = recordDirsOf(cfg, top);
+  const fresh = (c) => {
+    if (c === commit) return true;
+    if (!/^[0-9a-f]{7,40}$/.test(c) || gitIn(clone, "merge-base", "--is-ancestor", c, commit).status !== 0) return false;
+    const d = gitIn(clone, "diff", "--no-renames", "--name-only", "-z", c, commit);
+    return d.status === 0 && !outside(d.stdout.split("\0").filter(Boolean), dirs).length;
+  };
+  const problems = [];
+  for (const c of s.checks) {
+    const own = runs.filter((r) => r.check === c.id && r.origin === "judged");
+    const at = own.filter((r) => r.stamp === c.stamp && r.verdict === "pass").sort((a, b) => a.time.localeCompare(b.time) || a.file.localeCompare(b.file));
+    if (!own.length) { problems.push(`${c.id}: no record of a judged run`); continue; }
+    if (!at.length) { problems.push(`${c.id}: no record of a passing judged run at its stamp now, ${c.stamp}`); continue; }
+    const r = at.at(-1);
+    const seal = sealState(readFileSync(join(runsDir, r.file), "utf8"));
+    if (seal.state !== "valid") problems.push(`${c.id}: ${r.file} has no valid seal: ${seal.why}`);
+    else if (!fresh(r.commit)) problems.push(`${c.id}: ${r.file} is of the commit ${r.commit.slice(0, 12)}, and files outside the records changed from it to ${commit.slice(0, 12)}`);
+  }
+  return problems;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url) && ["record", "records"].includes(process.argv[2])) {
+  const value = (k) => (process.argv.includes(k) ? process.argv[process.argv.indexOf(k) + 1] : undefined);
+  const dir = value("--suite");
+  if (!dir || !existsSync(dir)) {
+    console.log(`ERROR · give the judged suite with --suite DIR: ${dir ?? "(none)"} is no directory`);
+    process.exit(2);
+  }
+  const cfg = loadConfig(value("--config") ?? "ont.config.json");
+  if (process.argv[2] === "record") {
+    const r = recordJudged({ cfg, dir });
+    if (r.error) {
+      console.log(`ERROR · no record of a judged run written: ${r.error}`);
+      process.exit(1);
+    }
+    for (const w of r.written) console.log(`RECORDED ${relative(process.cwd(), join(r.dir, w))}`);
+  } else {
+    const problems = judgedRecordsProblems({ cfg, dir });
+    if (problems.length) {
+      console.log(`ERROR · the records of judged runs do not hold (${problems.length}):\n${problems.map((p) => `  ${p}`).join("\n")}`);
+      process.exit(1);
+    }
+    console.log(`JUDGED_RECORDS every judged check of the suite has a fresh sealed record of a judged run`);
+  }
+} else if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const at = process.argv.indexOf("--suite");
   const dir = at > 0 ? process.argv[at + 1] : null;
   if (!dir || !existsSync(dir)) {
@@ -168,7 +330,15 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   }
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
+  const commit = spawnSync("git", ["-C", root, "rev-parse", "--verify", "HEAD"], { encoding: "utf8", env: gitEnv() }).stdout?.trim() || "unknown";
+  const changed = treeChanges(root);
+  const start = Date.now() - 1000;
   const r = spawnSync(process.execPath, ["--test", "--test-reporter=tap", ...files], { encoding: "utf8", env, maxBuffer: 1 << 26 });
+  // The report of the run, for the writer of the records of judged runs (D-195).
+  const kept = process.env.JUDGE_SCREENS && existsSync(process.env.JUDGE_SCREENS) ? readdirSync(process.env.JUDGE_SCREENS).filter((n) => statSync(join(process.env.JUDGE_SCREENS, n)).mtimeMs >= start) : [];
+  const out = reportPath(process.env.JUDGE_VERDICTS, commit);
+  mkdirSync(dirname(out), { recursive: true });
+  writeFileSync(out, `${JSON.stringify({ commit, changed, time: new Date().toISOString(), status: r.status, tests: tapTests(r.stdout ?? ""), screens: kept }, null, 2)}\n`);
   const rep = judgedReport(r.stdout ?? "");
   const problems = [...rep.failed.map((l) => `failed: ${l}`), ...rep.skipped.map((l) => `skipped or todo: ${l}`), ...(r.status !== 0 && !rep.failed.length ? [`node --test ended with ${r.status}: ${(r.stderr ?? "").trim().split("\n").slice(-3).join(" / ")}`] : []), ...(!rep.passed ? ["no judged test passed"] : [])];
   if (problems.length) {
