@@ -30,7 +30,9 @@ const temp = (name = "ont-evidence-") => {
 // on main.
 function copy(kind) {
   const dir = temp(`ont-evidence-${kind}-`);
-  if (kind === "example") cpSync(join(TOP, "example"), join(dir, "example"), { recursive: true });
+  // The repository's own records of judged runs stay out of the copy: each test makes the runs it reads.
+  const judgedRecord = (src) => src.endsWith(".md") && src.includes(join("verify", "runs")) && /^Origin: judged$/m.test(readFileSync(src, "utf8"));
+  if (kind === "example") cpSync(join(TOP, "example"), join(dir, "example"), { recursive: true, filter: (src) => !judgedRecord(src) });
   else cpSync(join(TOP, "templates"), dir, { recursive: true });
   cpSync(TOOLS, join(dir, "tools/ont-check"), { recursive: true, filter: (src) => !src.includes(join("tools", "ont-check", "test")) });
   const cfgPath = kind === "example" ? "example/ont.config.json" : "ont.config.json";
