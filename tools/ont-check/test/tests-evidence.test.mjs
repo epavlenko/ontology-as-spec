@@ -387,9 +387,11 @@ test("[check.manual-run.judged-records] test:judged-records passes on fresh seal
   assert.match(records().out, /JUDGE_RECORDS is not set/);
   // The record of one check removed.
   const dir = join(p.dir, "example/verify/runs");
-  const one = readdirSync(dir).find((f) => f.includes("check.screens.loans-empty"));
+  // Every record of the check goes, the repository's own committed ones too, so that none is left to prove it.
+  const all = readdirSync(dir).filter((f) => f.includes("check.screens.loans-empty")).sort();
+  const one = all.at(-1);
   const text = readFileSync(join(dir, one), "utf8");
-  rmSync(join(dir, one));
+  for (const f of all) rmSync(join(dir, f));
   assert.match(records({ JUDGE_RECORDS: p.dir }).out, /check\.screens\.loans-empty: no record of a judged run/);
   // A broken seal.
   writeFileSync(join(dir, one), text.replace("Verdict: pass", "Verdict: pass "));
