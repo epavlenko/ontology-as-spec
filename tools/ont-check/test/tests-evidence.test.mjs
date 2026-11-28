@@ -73,15 +73,21 @@ function copy(kind) {
     const r = spawnSync(process.execPath, [join(dir, "tools/ont-check/ont-check.mjs"), "--config", join(dir, cfgPath), ...args], { cwd: dir, encoding: "utf8", env: { ...GIT_ENV, ...env } });
     return { code: r.status, out: `${r.stdout}${r.stderr}` };
   };
-  // A run of the example's suites but the judged, and of its system tests, with the JUnit report of node
-  // --test, as test:ci writes it; more files and node's options may be given. With noFile, the report as
-  // Node.js 22 writes it, the version CI runs: no file and no classname of a test.
-  const report = ({ files = [], options = [], noFile = false } = {}) => {
-    const out = join(temp("ont-report-"), "test-report.xml");
-    const globs = kind === "example" ? ["example/app/*.test.mjs", "example/e2e/*.test.mjs", "example/traces/*.test.mjs", ...files] : ["e2e/*.test.mjs", ...files];
-    const r = spawnSync("sh", ["-c", `node --test --test-reporter=junit --test-reporter-destination=${out} ${options.join(" ")} ${globs.map((g) => `'${g}'`).join(" ")}`], { cwd: dir, encoding: "utf8", env: GIT_ENV });
-    assert.ok(readFileSync(out, "utf8").includes("<testsuites"), `${r.stdout}${r.stderr}`);
-    if (noFile) writeFileSync(out, asNode22(readFileSync(out, "utf8")));
+  // The runs of the example's suites but the judged, each apart, and of its system tests, with the JUnit
+  // report of each run in one directory, as test:ci writes them (D-197); more runs, with their own reports,
+  // and node's options may be given. With noFile, the reports as Node.js 22 writes them, the version CI runs:
+  // no file and no classname of a test.
+  const report = ({ files = [], options = [], noFile = false, runs = null } = {}) => {
+    const out = join(temp("ont-report-"), "test-report");
+    mkdirSync(out, { recursive: true });
+    const own = runs ?? (kind === "example" ? { unit: ["example/app/*.test.mjs"], "end-to-end": ["example/e2e/*.test.mjs"], systemTests: ["example/traces/*.test.mjs", "example/app/oracle.test.mjs"] } : { "end-to-end": ["e2e/*.test.mjs"] });
+    const all = { ...own, ...(files.length ? { other: files } : {}) };
+    for (const [name, globs] of Object.entries(all)) {
+      const xml = join(out, `${name}.xml`);
+      const r = spawnSync("sh", ["-c", `node --test --test-reporter=junit --test-reporter-destination=${xml} ${options.join(" ")} ${globs.map((g) => `'${g}'`).join(" ")}`], { cwd: dir, encoding: "utf8", env: GIT_ENV });
+      assert.ok(readFileSync(xml, "utf8").includes("<testsuites"), `${r.stdout}${r.stderr}`);
+      if (noFile) writeFileSync(xml, asNode22(readFileSync(xml, "utf8")));
+    }
     return out;
   };
   git("init", "-q", "-b", "main");
@@ -102,10 +108,10 @@ const block = (out, label) => {
 
 const RENEW = 'test("[check.loan.renew-twice] renewal adds 14 days, at most twice", () => {';
 
-// Each on the report as node writes it here, and as Node.js 22, the version CI runs, writes it, with no file
-// of a test (D-196).
-for (const noFile of [false, true])
-test(`[check.test-report.unproven] the example's report${noFile ? ", with no file of a test as Node.js 22 writes it," : ""} proves its checks; a tag in a comment, on a skipped test, in a file outside the suites or on a failed test, and a skipped trace on the code, are TEST_UNPROVEN`, () => {
+// Each on the reports as node writes them here, and as Node.js 22, the version CI runs, writes them, with no
+// file of a test (D-196, D-197).
+test("[check.test-report.unproven] the example's report proves its checks; a tag in a comment, on a skipped test, in a file outside the suites or on a failed test, and a skipped trace on the code, are TEST_UNPROVEN, also with no file of a test as Node.js 22 writes it", () => {
+  for (const noFile of [false, true]) {
   const p = copy("example");
   const base = p.report;
   p.report = (o = {}) => base({ ...o, noFile });
@@ -151,10 +157,31 @@ test(`[check.test-report.unproven] the example's report${noFile ? ", with no fil
   assert.equal(r.code, 1, r.out);
   assert.match(unproven(r.out), /check\.item\.one-open-loan: no test of systemTests that runs its trace on the code ran and passed/);
   assert.doesNotMatch(unproven(r.out), /check\.loan\.renew-twice/);
+  }
 });
 
-for (const noFile of [false, true])
-test(`[check.test-report.file-empty] a file of a covered suite with no test in the report${noFile ? ", with no file of a test as Node.js 22 writes it," : ""} is SUITE_EMPTY; the judged suite, left out by name, is neither read nor empty`, () => {
+// Membership by the run (D-197): a test of the unit suite skipped, and a test of the same title in a file
+// outside every suite passing in a run of its own, as Node.js 22 writes the reports, with no file of a test:
+// the passing one is of no covered suite's run and proves nothing.
+test("[check.test-report.unproven] a skipped test of a covered suite and a passing test of the same title outside every suite, as Node.js 22 writes the reports, leave the check unproven; the same test passing in the suite proves it", () => {
+  const p = copy("example");
+  p.put("example/outside.test.mjs", `import { test } from "node:test";\ntest("[check.loan.renew-twice] renewal adds 14 days, at most twice", () => {});\n`);
+  p.edit("example/app/library.test.mjs", RENEW, RENEW.replace(", () => {", ", { skip: true }, () => {"));
+  const dirOf = p.report({ files: ["example/outside.test.mjs"], noFile: true });
+  const other = readFileSync(join(dirOf, "other.xml"), "utf8");
+  assert.match(other, /<testcase name="\[check\.loan\.renew-twice\] renewal adds 14 days, at most twice"[^>]*classname="test"\/>/);
+  assert.doesNotMatch(other, / file="/);
+  assert.match(readFileSync(join(dirOf, "unit.xml"), "utf8"), /<testcase name="\[check\.loan\.renew-twice\] renewal adds 14 days, at most twice"[^>]*>\s*<skipped/);
+  const r = p.check(["--report", dirOf]);
+  assert.equal(r.code, 1, r.out);
+  assert.match(block(r.out, "TEST_UNPROVEN"), /check\.loan\.renew-twice: no test with its tag ran and passed/);
+  p.git("checkout", "--", "example/app/library.test.mjs");
+  const ok = p.check(["--report", p.report({ files: ["example/outside.test.mjs"], noFile: true })]);
+  assert.equal(ok.code, 0, ok.out);
+});
+
+test("[check.test-report.file-empty] a file of a covered suite with no test in the report of its suite's run is SUITE_EMPTY, also as Node.js 22 writes it; the judged suite, left out by name, is neither read nor empty", () => {
+  for (const noFile of [false, true]) {
   const p = copy("example");
   p.put("example/app/nothing.test.mjs", "// A file of the unit suite that holds no test.\n");
   const r = p.check(["--report", p.report({ noFile })]);
@@ -162,6 +189,12 @@ test(`[check.test-report.file-empty] a file of a covered suite with no test in t
   assert.match(block(r.out, "SUITE_EMPTY"), /app\/nothing\.test\.mjs \(unit suite\)/);
   assert.doesNotMatch(r.out, /judged suite|judged\/library\.judged\.mjs/);
   assert.deepEqual(codes(r.out), ["SUITE_EMPTY"]);
+  }
+  // A covered suite with files whose run wrote no report.
+  const p = copy("example");
+  const r = p.check(["--report", p.report({ runs: { unit: ["example/app/*.test.mjs"], systemTests: ["example/traces/*.test.mjs", "example/app/oracle.test.mjs"] } })]);
+  assert.equal(r.code, 1, r.out);
+  assert.match(block(r.out, "REPORT_MISSING"), /end-to-end\.xml is not there: the report of the run of the end-to-end suite/);
 });
 
 test("[check.test-report.suite-missing] the end-to-end suite taken out of the example's configuration, no other covered suite covering action and view, is SUITE_MISSING against the base", () => {
@@ -185,62 +218,73 @@ test("[check.test-report.suite-missing] the end-to-end suite taken out of the ex
 // The reader of the report and the names of tests a file gives (D-196): a > left unescaped in a value, the
 // &quot; Node.js 22 escapes again, the suites around a test; a literal in a comment names no test, a template
 // names those its fixed parts allow.
-test("[check.test-report.unproven] the report is read as node --test writes it, a test with the suites around it, and a file gives the names of its literals outside comments", async () => {
-  const { readTestReport, testNames } = await import("../lib.mjs");
+test("[check.test-report.unproven] the report is read as node --test writes it, a test with the suites around it", async () => {
+  const { readTestReport } = await import("../lib.mjs");
   const xml = '<?xml version="1.0" encoding="utf-8"?>\n<testsuites>\n\t<testcase name="a > b &amp;quot;q&amp;quot;" time="0.1" classname="test"/>\n\t<testsuite name="a suite" tests="2">\n\t\t<testcase name="inner" time="0.1" classname="test"/>\n\t\t<testcase name="sk" time="0.1" classname="test">\n\t\t\t<skipped type="skipped" message="true"/>\n\t\t</testcase>\n\t</testsuite>\n</testsuites>\n';
   assert.deepEqual(readTestReport(xml), [
     { name: 'a > b "q"', suites: [], file: "", state: "pass" },
     { name: "inner", suites: ["a suite"], file: "", state: "pass" },
     { name: "sk", suites: ["a suite"], file: "", state: "skip" },
   ]);
-  const names = testNames('// test("named in a comment")\n/* "named in a comment too" */\ntest("a name", () => {});\nconst re = /"/;\ntest(`a name of ${x} and ${y}`, () => {});\n');
-  assert.equal(names("named in a comment"), null);
-  assert.equal(names("named in a comment too"), null);
-  assert.equal(names("a name"), "a name");
-  assert.equal(names("a name of one and two"), "a name of  and ");
-  assert.equal(names("a name of one"), null);
-  assert.ok(!names.literals.some((l) => l.includes("named in a comment")));
 });
 
-// The tests the records of fixes of the pull request name (D-196): each is proven only by its own test, run
-// and passed in the report, in a file of a covered suite or of systemTests; a record the base holds is not read.
-test("[check.test-report.unproven] the test a record of fixes names counts only by the report: outside every suite, skipped or absent it is TEST_UNPROVEN, in a covered suite and passing it is proven", () => {
+// The tests the records of fixes of the pull request name (D-196, D-197), by the record's own rule, the one
+// round.mjs fixes writes: a file and a part of a test's name that file holds. Each is proven only by a test
+// of the run of its file's suite, or of systemTests, that ran and passed and whose name holds that part; a
+// record the base holds is not read.
+test("[check.test-report.unproven] the test a record of fixes names counts only by the report, by a part of its name: outside every suite, held only in a comment, absent from its file or skipped it is TEST_UNPROVEN, in a covered suite and passing it is proven", () => {
   const p = copy("example");
   p.config((c) => (c.taskRecords = { dir: "records" }));
   const before = p.commit("the records of tasks");
-  const fixes = (file, name) =>
-    p.put("example/records/20261101T100000Z-t-fixes.md", ["Record: fixes", "Task: t", "Round: 20261101T090000Z-t-result-1.md", "Time: 2026-11-01T10:00:00Z", "Tests:", `- a gap · ${file} · ${name}`, ""].join("\n"));
-  const NAME = "[check.loan.renew-twice] renewal adds 14 days, at most twice";
+  const fixes = (...tests) =>
+    p.put("example/records/20261101T100000Z-t-fixes.md", ["Record: fixes", "Task: t", "Round: 20261101T090000Z-t-result-1.md", "Time: 2026-11-01T10:00:00Z", "Tests:", ...tests.map(([file, name]) => `- a gap · ${file} · ${name}`), ""].join("\n"));
+  const PART = "renewal adds 14 days";
   const unproven = (r) => block(r.out, "TEST_UNPROVEN");
   for (const noFile of [false, true]) {
-    // The usual path: the test of the fix passed in the unit suite.
-    fixes("example/app/library.test.mjs", NAME);
+    // The usual path: the test whose name holds the part passed in the unit suite, and the whole name too.
+    fixes(["example/app/library.test.mjs", PART], ["example/app/library.test.mjs", "[check.loan.renew-twice] renewal adds 14 days, at most twice"]);
     let r = p.check(["--report", p.report({ noFile }), "--base", before]);
     assert.equal(r.code, 0, r.out);
     // Its file outside every suite, run beside them.
     p.put("example/fix.test.mjs", `import { test } from "node:test";\ntest("the fix holds", () => {});\n`);
-    fixes("example/fix.test.mjs", "the fix holds");
+    fixes(["example/fix.test.mjs", "fix holds"]);
     r = p.check(["--report", p.report({ files: ["example/fix.test.mjs"], noFile }), "--base", before]);
     assert.equal(r.code, 1, r.out);
-    assert.match(unproven(r), /example\/fix\.test\.mjs · the fix holds: the test of a fix of 20261101T100000Z-t-fixes\.md, in a file of no suite the report covers, nor of systemTests/);
+    assert.match(unproven(r), /example\/fix\.test\.mjs · fix holds: the test of a fix of 20261101T100000Z-t-fixes\.md, in a file of no suite the report covers, nor of systemTests/);
     rmSync(join(p.dir, "example/fix.test.mjs"));
-    // A name no test of its file has.
-    fixes("example/app/library.test.mjs", "a test that is not there");
+    // A part its file does not hold.
+    fixes(["example/app/library.test.mjs", "a test that is not there"]);
     r = p.check(["--report", p.report({ noFile }), "--base", before]);
     assert.equal(r.code, 1, r.out);
-    assert.match(unproven(r), /example\/app\/library\.test\.mjs · a test that is not there: the test of a fix of .*, which did not run and pass in the report/);
+    assert.match(unproven(r), /example\/app\/library\.test\.mjs · a test that is not there: the test of a fix of .*, whose file does not hold that name/);
+    // A part its file holds only in a comment: no test of the run has it in its name.
+    p.edit("example/app/library.test.mjs", RENEW, `// the fix of the limit is held here\n${RENEW}`);
+    fixes(["example/app/library.test.mjs", "the fix of the limit"]);
+    r = p.check(["--report", p.report({ noFile }), "--base", before]);
+    assert.equal(r.code, 1, r.out);
+    assert.match(unproven(r), /the fix of the limit: the test of a fix of .*, which did not run and pass in the report of the run of its suite/);
+    p.git("checkout", "--", "example/app/library.test.mjs");
     // Skipped.
-    fixes("example/app/library.test.mjs", NAME);
+    fixes(["example/app/library.test.mjs", PART]);
     p.edit("example/app/library.test.mjs", RENEW, RENEW.replace(", () => {", ", { skip: true }, () => {"));
     r = p.check(["--report", p.report({ noFile }), "--base", before]);
     assert.equal(r.code, 1, r.out);
-    assert.match(unproven(r), /renewal adds 14 days, at most twice: the test of a fix of .*, which did not run and pass in the report/);
+    assert.match(unproven(r), /renewal adds 14 days: the test of a fix of .*, which did not run and pass in the report of the run of its suite/);
     p.git("checkout", "--", "example/app/library.test.mjs");
   }
   // A record of fixes the base holds is not the pull request's: not read.
-  fixes("example/app/library.test.mjs", "a test that is not there");
+  fixes(["example/app/library.test.mjs", "a test that is not there"]);
   const held = p.commit("a record of fixes on the base");
   assert.doesNotMatch(p.check(["--report", p.report(), "--base", held]).out, /a test that is not there/);
+});
+
+// The repository's own records of fixes of this task, the parts of names they give, are proven by the report
+// of this repository's own run, as test:report reads it (D-197): each part is held by its file and is in the
+// name of a test of the root's suite.
+test("[check.test-report.unproven] the records of fixes of this repository name tests by parts of their names that their files hold", () => {
+  const dir = join(TOP, "reviews/tasks");
+  const { fixes } = parseTaskRecordsOf(dir, { latinOnly: true });
+  for (const f of fixes) for (const t of f.tests) if (existsSync(join(TOP, t.file))) assert.ok(readFileSync(join(TOP, t.file), "utf8").includes(t.test) || f.task !== "enforcement-tests-evidence", `${f.file}: ${t.file} · ${t.test}`);
 });
 
 // The steps of a workflow, as GitHub Actions runs them (D-196): a step with no if runs only after every step
@@ -276,7 +320,10 @@ test("[check.test-report.unproven] the templates' workflow, its drift check fail
   implemented(p);
   p.put("e2e/close.test.mjs", CLOSE_TEST().replace("[check.thing.close] ", ""));
   const base = p.commit("an action implemented, its test without its tag");
-  const env = { ONT_TOOL: "tools/ont-check", ONT_CONFIG: "ont.config.json", ONT_PIN: "", ONT_TEST: "node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-report.xml e2e/*.test.mjs", ONT_REPORT: "test-report.xml" };
+  // The project's test command runs its end-to-end suite and writes the report of that run in the directory
+  // of reports (D-197).
+  mkdirSync(join(p.dir, "test-report"));
+  const env = { ONT_TOOL: "tools/ont-check", ONT_CONFIG: "ont.config.json", ONT_PIN: "", ONT_TEST: "node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-report/end-to-end.xml e2e/*.test.mjs", ONT_REPORT: "test-report" };
   const r = runWorkflow(TEMPLATE, { cwd: p.dir, env, base });
   assert.ok(r.failed, r.out);
   assert.deepEqual(r.outcomes, ["The copy of the tool matches its pin: success", "Drift check of the project: failure", "Accepted decisions are not edited: success", "The project's tests: success", "The tests by the report of their run: failure"]);
@@ -339,8 +386,9 @@ test("[check.test-report.in-force] before the base sets testReport, what the rep
   p.config((c) => {
     c.testReport = { exclude: ["judged"] };
   });
-  const empty = join(temp("ont-report-"), "test-report.xml");
-  writeFileSync(empty, '<?xml version="1.0" encoding="utf-8"?>\n<testsuites>\n</testsuites>\n');
+  const empty = join(temp("ont-report-"), "test-report");
+  mkdirSync(empty);
+  for (const n of ["unit", "end-to-end", "systemTests"]) writeFileSync(join(empty, `${n}.xml`), '<?xml version="1.0" encoding="utf-8"?>\n<testsuites>\n</testsuites>\n');
   const r = p.check(["--report", empty, "--base", base]);
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /^info · not yet in force, the configuration at the base sets no testReport: what a test must prove/m);
@@ -371,7 +419,7 @@ test("[check.test-report.missing] the templates' step of the report passes while
   p.put("e2e/close.test.mjs", CLOSE_TEST().replace("[check.thing.close] ", ""));
   const passing = p.report();
   rmSync(join(p.dir, "e2e"), { recursive: true });
-  for (const given of ["", join(p.dir, "missing.xml"), passing]) {
+  for (const given of ["", join(p.dir, "missing"), passing]) {
     const r = run(given);
     assert.equal(r.code, 0, r.out);
     assert.match(r.out, /^REPORT nothing implemented needs a test: no report is needed$/m);
@@ -384,10 +432,10 @@ test("[check.test-report.missing] the templates' step of the report passes while
   // No report given, and a report that is not there.
   let r = run("");
   assert.equal(r.code, 1, r.out);
-  assert.match(block(r.out, "REPORT_MISSING"), /no report is given/);
-  r = run(join(p.dir, "missing.xml"));
+  assert.match(block(r.out, "REPORT_MISSING"), /no directory of reports is given/);
+  r = run(join(p.dir, "missing"));
   assert.equal(r.code, 1, r.out);
-  assert.match(block(r.out, "REPORT_MISSING"), /missing\.xml is not there/);
+  assert.match(block(r.out, "REPORT_MISSING"), /missing is not there/);
   // A report where its tagged end-to-end test passed.
   r = run(p.report());
   assert.equal(r.code, 0, r.out);
@@ -448,15 +496,23 @@ test("[check.trace.survivor-beyond-baseline] a survivor outside the baseline rea
   assert.ok(block(r.out, "changes of the baseline of survivors that a trace now fails on").includes(killed));
 });
 
-test("[check.check.row-unreadable] a row of the catalogue that opens a backtick before a check's ID and never closes it, and one with no backticks, are named, never skipped", () => {
+test("[check.check.row-unreadable] a row of the catalogue that opens a backtick before a check's ID and never closes it, one with no backticks, one indented before its first pipe and one with no final pipe, are named, never skipped", async () => {
   const p = copy("templates");
   const tick = "`";
-  p.edit("checks.md", "| `check.thing.close-is-clear`", `| ${tick}check.thing.broken | \`action.close\` | an open thing | its owner closes it | it is closed | auto |\n| check.thing.bare | \`action.close\` | an open thing | its owner closes it | it is closed | auto |\n| \`check.thing.close-is-clear\``);
+  p.edit("checks.md", "| `check.thing.close-is-clear`", `| ${tick}check.thing.broken | \`action.close\` | an open thing | its owner closes it | it is closed | auto |\n| check.thing.bare | \`action.close\` | an open thing | its owner closes it | it is closed | auto |\n  | \`check.thing.indented\` | \`action.close\` | an open thing | its owner closes it | it is closed | auto |\n| \`check.thing.open-end\` | \`action.close\` | an open thing | its owner closes it | it is closed | auto\n| \`check.thing.close-is-clear\``);
   const r = p.check();
   assert.equal(r.code, 1, r.out);
   const named = block(r.out, "rows of the catalogue that look like a check and give no ID of a check in backticks");
   assert.match(named, /`check\.thing\.broken under/);
   assert.match(named, /check\.thing\.bare under/);
+  // The two layouts the reader used to drop before it read the first cell (D-197).
+  assert.match(named, /`check\.thing\.indented` under "[^"]*", indented before its first pipe/);
+  assert.match(named, /`check\.thing\.open-end` under "[^"]*", with no final pipe/);
+  assert.match(r.out, /^CHECK check\.check\.row-unreadable$/m);
+  // The reader itself, on each layout: a broken ID, with and without its final pipe, indented or not.
+  const { parseChecks } = await import("../lib.mjs");
+  for (const line of ["| `check.a.b | x |", "| `check.a.b | x", "   | `check.a.b | x |", "\t| check.a.b | x"]) assert.equal(parseChecks(`## A\n\n${line}\n`).unreadable.length, 1, line);
+  assert.equal(parseChecks("## A\n\n| `check.a.b` | `x.y` | g | w | t | auto |\n").length, 1);
 });
 
 // The judged suite of the example run with a judge that passes every check, its verdicts and screens kept
@@ -475,7 +531,7 @@ const judgedTool = (p, mode, env) => {
 };
 const SUITE = ["check.member.limit-refusal-explained", "check.screens.loans-shown", "check.screens.loans-renew-held", "check.screens.loans-renew-exhausted", "check.screens.loans-empty"];
 
-test("[check.manual-run.judged-writer] from the report of a passing judged run on the commit, one sealed record Origin: judged for each judged check; refused with no report of the commit, a run that did not end with 0, a check missing, skipped or failed, a changed file, or a view's check whose own test kept no screen", () => {
+test("[check.manual-run.judged-writer] from the report of a passing judged run on the commit, one sealed record Origin: judged for each judged check; refused with no report of the commit, a run that did not end with 0, a check missing, skipped or failed, a changed file, or a view's check whose own test kept no screen, no judgement of the judge, a FAIL its test ignored, or a screen of another state", () => {
   const p = copy("example");
   const keep = { verdicts: temp("ont-verdicts-"), screens: temp("ont-screens-") };
   const env = judgedRun(p, keep);
@@ -499,19 +555,26 @@ test("[check.manual-run.judged-writer] from the report of a passing judged run o
   withReport((r) => r.tests.forEach((t) => t.name.startsWith("[check.screens.loans-shown]") && (t.state = "fail")));
   assert.match(judgedTool(p, "record", env).out, /check\.screens\.loans-shown: failed in the report/);
   withReport((r) => (r.screens = []));
-  assert.match(judgedTool(p, "record", env).out, /check\.screens\.loans-shown: its test kept no screen of view\.member\.loans/);
-  // The four checks of the view each with the screen of its own state: one state's screen missing, the
-  // others kept, refuses that check alone (D-196).
-  assert.deepEqual(rep.judged.filter((j) => j.check.startsWith("check.screens.")).map((j) => [j.check, j.screens.map((n) => n.replace(/^\d{4}-\d\d-\d\d-/, ""))]).sort(), [
-    ["check.screens.loans-empty", ["view.member.loans-empty.txt"]],
-    ["check.screens.loans-renew-exhausted", ["view.member.loans-renew-exhausted.txt"]],
-    ["check.screens.loans-renew-held", ["view.member.loans-renew-held.txt"]],
-    ["check.screens.loans-shown", ["view.member.loans-loans.txt"]],
-  ]);
-  withReport((r) => r.judged.forEach((j) => j.check === "check.screens.loans-renew-held" && (j.screens = [])));
-  const oneState = judgedTool(p, "record", env).out;
-  assert.match(oneState, /check\.screens\.loans-renew-held: its test kept no screen of view\.member\.loans/);
-  assert.doesNotMatch(oneState, /check\.screens\.loans-(shown|empty|renew-exhausted): its test kept no screen/);
+  assert.match(judgedTool(p, "record", env).out, /check\.screens\.loans-shown: no screen of view\.member\.loans kept in the run in JUDGE_SCREENS shows the output its judge judged/);
+  // The judge's own verdict (D-197): a check with no judgement in the run, and one whose judge answered FAIL
+  // though its test passed, are refused, the others written.
+  assert.deepEqual(rep.judged.map((j) => j.check).sort(), [...SUITE].sort());
+  assert.ok(rep.judged.every((j) => j.verdict === "PASS" && /^[0-9a-f]{64}$/.test(j.output)), JSON.stringify(rep.judged));
+  withReport((r) => (r.judged = r.judged.filter((j) => j.check !== "check.member.limit-refusal-explained")));
+  let out = judgedTool(p, "record", env).out;
+  assert.match(out, /check\.member\.limit-refusal-explained: no judgement of the judge in the run/);
+  assert.doesNotMatch(out, /check\.screens\.[a-z-]+: no judgement/);
+  withReport((r) => r.judged.forEach((j) => j.check === "check.screens.loans-empty" && (j.verdict = "FAIL")));
+  assert.match(judgedTool(p, "record", env).out, /check\.screens\.loans-empty: the judge answered FAIL in the run/);
+  // The four checks of the view each with the screen of its own state, the one whose snapshot is the output
+  // its judge judged: the screen of renew-held showing another state's snapshot refuses that check alone.
+  const screenOf = (state) => join(keep.screens, rep.screens.find((n) => n.endsWith(`-view.member.loans-${state}.txt`)));
+  const held = readFileSync(screenOf("renew-held"), "utf8");
+  writeFileSync(screenOf("renew-held"), readFileSync(screenOf("empty"), "utf8"));
+  out = judgedTool(p, "record", env).out;
+  assert.match(out, /check\.screens\.loans-renew-held: no screen of view\.member\.loans kept in the run in JUDGE_SCREENS shows the output its judge judged, the screen of its own state/);
+  assert.doesNotMatch(out, /check\.screens\.loans-(shown|empty|renew-exhausted): no screen/);
+  writeFileSync(screenOf("renew-held"), held);
   // A run whose suite failed elsewhere, every named test passing: its exit status refuses it.
   withReport((r) => (r.status = 1));
   assert.match(judgedTool(p, "record", env).out, /the run of test:judged ended with 1, not 0/);
@@ -646,6 +709,32 @@ test("[check.manual-run.run-due] a check of run given not-run is due through a m
   assert.equal(due(), "");
 });
 
+// The records of the debt are read from the tree of main's commit, whatever the checkout holds (D-197): a
+// checkout behind main, which lacks the not-run main holds, shows it due; one that holds the not-run but
+// lacks the run that cleared it on main shows nothing due.
+test("[check.manual-run.run-due] a checkout that lacks a not-run merged on main shows it due, and one that lacks the run that cleared it on main shows nothing due", () => {
+  const { p, base, record, due, define } = runDue();
+  define("Close a thing. It cannot be reopened.", "Close a thing; it cannot be reopened.");
+  const defined = p.commit("the definition of the action");
+  record(base, { [RUN_CHECK]: ["not run", "no product to run it on yet"] });
+  const putOff = p.commit("the verdicts");
+  const behind = (commit) => {
+    const tree = join(temp("ont-behind-"), "t");
+    p.git("worktree", "add", "-q", "--detach", tree, commit);
+    const r = spawnSync(process.execPath, [join(tree, "tools/ont-check/ont-check.mjs"), "--config", join(tree, "ont.config.json")], { cwd: tree, encoding: "utf8", env: GIT_ENV });
+    return block(`${r.stdout}${r.stderr}`, "checks of run due before a release");
+  };
+  // Main holds the not-run; the checkout of the definition's commit has no record of it.
+  assert.ok(behind(defined).includes(RUN_CHECK), "a not-run merged on main counts though the checkout lacks it");
+  // Main then holds the run that clears it; the checkout of the not-run's commit lacks that run.
+  assert.equal(p.check(["--run-start", RUN_CHECK]).code, 0);
+  const ran = p.check(["--run-record", RUN_CHECK, "--verdict", "pass", "--performer", "agent", "--by", "an agent", "--evidence", "run by its guide"]);
+  assert.equal(ran.code, 0, ran.out);
+  p.commit("the run");
+  assert.equal(due(), "");
+  assert.equal(behind(putOff), "", "the run main holds clears the debt though the checkout lacks it");
+});
+
 test("[check.manual-run.run-due] a not-applicable with its reason clears a check of run put off", () => {
   const { p, base, record, due, define } = runDue();
   define("Close a thing. It cannot be reopened.", "Close a thing; it cannot be reopened.");
@@ -672,11 +761,14 @@ import { availableParallelism } from "node:os";
 import { outsideRecord } from "../manual-runs.mjs";
 import { isGatePath } from "../merge-gate.mjs";
 import { sealed } from "../seal.mjs";
-import { testNames as testNamesOf } from "../lib.mjs";
+import { parseTaskRecords as parseTaskRecordsOf } from "../tasks.mjs";
 
 const AUDIT = JSON.parse(readFileSync(join(TOOLS, "test/audit-selection.json"), "utf8"));
 const COMMANDS = { a: "the root's --review and the guard", b: "the required full ont-check", c: "ont-check --report", d: "ont-check --mutate" };
 const ROOT_PATHS = JSON.parse(readFileSync(join(TOP, "ont.config.json"), "utf8")).mergeGate.paths;
+// The automatic checks of the approach's catalogue, which the full check names on its lines CHECK (D-197).
+const ROOT_CHECKS = readFileSync(join(TOP, "checks.md"), "utf8").split("\n").map((l) => l.match(/^\|\s*`(check\.[a-z0-9.-]+)`\s*\|.*\|\s*(auto|judged|review|run)\s*\|/)).filter(Boolean);
+const ROOT_AUTO = new Set(ROOT_CHECKS.filter((m) => m[2] === "auto").map((m) => m[1]));
 
 // At most as many processes at once as the machine has cores.
 let running = 0;
@@ -854,13 +946,17 @@ async function edited(steps) {
 const ontCheck = (dir, config, args) => run(process.execPath, [join(dir, "tools/ont-check/ont-check.mjs"), "--config", join(dir, config), ...args], { cwd: dir });
 // The example's suites but the judged, and its system tests, with the JUnit report test:ci writes.
 async function exampleReport(dir) {
-  const out = join(temp("ont-audit-report-"), "test-report.xml");
-  const r = await run("sh", ["-c", `node --test --test-reporter=junit --test-reporter-destination=${out} 'example/app/*.test.mjs' 'example/e2e/*.test.mjs' 'example/traces/*.test.mjs'`], { cwd: dir });
-  assert.ok(existsSync(out) && readFileSync(out, "utf8").includes("<testsuites"), r.out);
+  const out = join(temp("ont-audit-report-"), "test-report");
+  mkdirSync(out);
+  for (const [name, globs] of Object.entries({ unit: ["example/app/*.test.mjs"], "end-to-end": ["example/e2e/*.test.mjs"], systemTests: ["example/traces/*.test.mjs", "example/app/oracle.test.mjs"] })) {
+    const xml = join(out, `${name}.xml`);
+    const r = await run("sh", ["-c", `node --test --test-reporter=junit --test-reporter-destination=${xml} ${globs.map((g) => `'${g}'`).join(" ")}`], { cwd: dir });
+    assert.ok(existsSync(xml) && readFileSync(xml, "utf8").includes("<testsuites"), r.out);
+  }
   return out;
 }
 // The blocks of errors of an output, for the message of a failure.
-const errorsOf = (out) => out.split("\n").filter((l, i, a) => /^(ERROR|CODE|GATE_)/.test(l) || (/^ {2}\S/.test(l) && a.slice(0, i).reverse().find((x) => !/^ {2}/.test(x))?.startsWith("ERROR"))).join("\n");
+const errorsOf = (out) => out.split("\n").filter((l, i, a) => /^(ERROR|CODE|CHECK|GATE_)/.test(l) || (/^ {2}\S/.test(l) && a.slice(0, i).reverse().find((x) => !/^ {2}/.test(x))?.startsWith("ERROR"))).join("\n");
 const lineOf = (out, code, check) => out.split("\n").find((l) => l.includes(`${code}: ${check}:`));
 
 // What a command says on an edit, by the command the fixture names; a fixture whose command is none of
@@ -886,15 +982,25 @@ async function held(fx) {
       : fx.command === "c"
         ? await ontCheck(dir, fx.config, ["--report", await exampleReport(dir), "--base", "main"])
         : await ontCheck(dir, fx.config, ["--mutate", "--base", "main"]);
-  // The label of an error of the output, and the ID or the item the edit breaks under it, in its block
-  // (D-196): a text anywhere in the output is not the diagnostic.
+  // Of b, the ID of the approach's check that holds the edit, on a line CHECK <id> after an error of the
+  // output, and the ID or the item the edit breaks in the block of that error (D-197); of c and d, the code of
+  // the error and what it names in its block (D-196): a text anywhere in the output is not the diagnostic.
   const [label, item] = Array.isArray(fx.diagnostic) && fx.diagnostic.length === 2 ? fx.diagnostic : [];
   if (!label || !item) throw new Error(`the diagnostic of a fixture of ${fx.command} is not the label of an error and the ID or the item under it: ${JSON.stringify(fx.diagnostic)}`);
+  if (fx.command === "b" && !ROOT_AUTO.has(label)) throw new Error(`the diagnostic of a fixture of b names ${label}, not an automatic check of the approach's catalogue`);
   const lines = r.out.split("\n");
-  const at = lines.findIndex((l) => l.startsWith("ERROR · ") && l.includes(label));
-  if (r.code === 0 || at < 0) throw new Error(`${COMMANDS[fx.command]} on the edit does not fail with ${label}:\n${errorsOf(r.out) || r.out.slice(-1500)}`);
-  const end = lines.findIndex((l, i) => i > at && !l.startsWith("  "));
-  if (!lines.slice(at + 1, end < 0 ? undefined : end).some((l) => l.includes(item))) throw new Error(`${label} does not name ${item}:\n${errorsOf(r.out)}`);
+  // The blocks of the errors: the line ERROR, its items, and the CHECK lines after them.
+  const blocks = lines.flatMap((l, at) => {
+    if (!l.startsWith("ERROR · ")) return [];
+    let end = at + 1;
+    while (end < lines.length && lines[end].startsWith("  ")) end++;
+    let to = end;
+    while (to < lines.length && lines[to].startsWith("CHECK ")) to++;
+    return [{ head: l, items: lines.slice(at + 1, end), checks: lines.slice(end, to).map((x) => x.slice(6).trim()) }];
+  });
+  const of = blocks.filter((b) => (fx.command === "b" ? b.checks.includes(label) : b.head.includes(label)));
+  if (r.code === 0 || !of.length) throw new Error(`${COMMANDS[fx.command]} on the edit does not fail with ${label}:\n${errorsOf(r.out) || r.out.slice(-1500)}`);
+  if (!of.some((b) => b.items.some((l) => l.includes(item)))) throw new Error(`${label} does not name ${item}:\n${errorsOf(r.out)}`);
   return r;
 }
 // The usual-path edit of one fixture, on a copy of its own: its command is green. For a, the guard passes once
@@ -923,32 +1029,57 @@ const ticketIds = () => {
 const strings = (x) => (typeof x === "string" ? [x] : Array.isArray(x) ? x.flatMap(strings) : x && typeof x === "object" ? Object.values(x).flatMap(strings) : []);
 const fixtures = AUDIT.rows.flatMap((row) => (row.triggers ?? []).flatMap((t) => t.fixtures.map((fx, i) => ({ row, trigger: t, fx, i }))));
 
-test("[check.agent-rules.audit-rows-held] the table of the audit rows: its IDs are the 105 of issue 0022, each trigger is a quote of its gap held by its fixtures, each mark and wait quotes its gap, and its texts are English with no path of a machine", () => {
+// What is wrong with one row of the table (D-196, D-197): a trigger that quotes no part of its gap or has no
+// fixture, a fixture without its command, edit, usual path or diagnostic in the form of its command, a mark
+// that says no step that is no edit of a diff, or that quotes a trigger, a wait for no later task, and a
+// test a mark names that its file does not hold.
+function rowProblems(row) {
+  const p = [];
+  if (!(row.triggers?.length || row.marks?.length || row.waits)) p.push(`${row.id}: no trigger, mark or wait`);
+  for (const t of row.triggers ?? []) {
+    if (!row.gap.includes(t.quote)) p.push(`${row.id}: the trigger is not a quote of its gap: ${t.quote}`);
+    if (!t.fixtures?.length) p.push(`${row.id}: the trigger has no fixture: ${t.quote}`);
+    for (const fx of t.fixtures ?? []) {
+      if (!Object.hasOwn(COMMANDS, fx.command)) p.push(`${row.id}: no command of a to d`);
+      if (!(fx.edit?.length && fx.usual?.length && fx.diagnostic)) p.push(`${row.id}: a fixture without its edit, its usual path or its diagnostic`);
+      // a names the ID of a check of review or run; b the ID of the automatic check that holds the edit and
+      // the ID or the item under its error; c and d the code of the error and what it names.
+      if (fx.command === "a" && !/^check\.[a-z0-9.-]+$/.test(fx.diagnostic ?? "")) p.push(`${row.id}: the diagnostic of a fixture of a is not the ID of a check`);
+      if (fx.command !== "a" && !(Array.isArray(fx.diagnostic) && fx.diagnostic.length === 2 && fx.diagnostic.every((x) => typeof x === "string" && x))) p.push(`${row.id}: the diagnostic of a fixture of ${fx.command} is not two texts`);
+      if (fx.command === "b" && !ROOT_AUTO.has(fx.diagnostic?.[0])) p.push(`${row.id}: the diagnostic of a fixture of b is not the ID of an automatic check of the approach's catalogue: ${fx.diagnostic?.[0]}`);
+    }
+  }
+  for (const m of row.marks ?? []) {
+    if (!(row.gap.includes(m.quote) && m.mechanism && m.proves && m.doesNotProve)) p.push(`${row.id}: a mark that does not quote its gap or say what it proves: ${m.quote}`);
+    // A mark is only for a step that is no edit of a diff, which it names; a trigger whose step is an edit has
+    // a fixture.
+    if (!m.noEdit) p.push(`${row.id}: a mark that says no step that is not an edit of a diff, which a fixture must hold instead: ${m.quote}`);
+    if ((row.triggers ?? []).some((t) => t.quote === m.quote)) p.push(`${row.id}: a mark of a trigger its fixtures hold: ${m.quote}`);
+    for (const ref of m.tests ?? []) {
+      const [file, name] = ref.split(" :: ");
+      const text = existsSync(join(TOP, file)) ? readFileSync(join(TOP, file), "utf8") : "";
+      if (!text.includes(name) && !text.includes(JSON.stringify(name).slice(1, -1))) p.push(`${row.id}: no test ${ref}`);
+    }
+  }
+  if (row.waits && !([5, 7].includes(row.waits.task) && row.gap.includes(row.waits.part) && row.waits.heldNow)) p.push(`${row.id}: a wait that names no later task or does not quote its gap`);
+  return p;
+}
+
+test("[check.agent-rules.audit-rows-held] the table of the audit rows: its IDs are the 105 of issue 0022, each trigger is a quote of its gap held by its fixtures, each mark and wait quotes its gap, and its texts are English with no path of a machine; a mark of a step that is an edit of a diff is refused", () => {
   const ids = ticketIds();
   assert.equal(ids.length, 105);
   assert.deepEqual(AUDIT.rows.map((r) => r.id).sort(), [...ids].sort());
-  for (const row of AUDIT.rows) {
-    assert.ok(row.triggers?.length || row.marks?.length || row.waits, `${row.id}: no trigger, mark or wait`);
-    for (const t of row.triggers ?? []) {
-      assert.ok(row.gap.includes(t.quote), `${row.id}: the trigger is not a quote of its gap: ${t.quote}`);
-      assert.ok(t.fixtures.length, `${row.id}: the trigger has no fixture: ${t.quote}`);
-      for (const fx of t.fixtures) {
-        assert.ok(Object.hasOwn(COMMANDS, fx.command), `${row.id}: no command of a to d`);
-        assert.ok(fx.edit.length && fx.usual.length && fx.diagnostic, `${row.id}: a fixture without its edit, its usual path or its diagnostic`);
-        // a names the ID of a check; b, c and d the label of an error and the ID or the item under it (D-196).
-        if (fx.command === "a") assert.match(fx.diagnostic, /^check\.[a-z0-9.-]+$/, `${row.id}: the diagnostic of a fixture of a is not the ID of a check`);
-        else assert.ok(Array.isArray(fx.diagnostic) && fx.diagnostic.length === 2 && fx.diagnostic.every((x) => typeof x === "string" && x), `${row.id}: the diagnostic of a fixture of ${fx.command} is not a label and the ID or the item under it`);
-      }
-    }
-    for (const m of row.marks ?? []) assert.ok(row.gap.includes(m.quote) && m.mechanism && m.proves && m.doesNotProve, `${row.id}: a mark that does not quote its gap or say what it proves: ${m.quote}`);
-    if (row.waits) assert.ok([5, 7].includes(row.waits.task) && row.gap.includes(row.waits.part) && row.waits.heldNow, `${row.id}: a wait that names no later task or does not quote its gap`);
-    // A test a mark names exists, by its file and its name.
-    for (const m of row.marks ?? [])
-      for (const ref of m.tests) {
-        const [file, name] = ref.split(" :: ");
-        assert.ok(testNamesOf(readFileSync(join(TOP, file), "utf8"))(name) !== null, `${row.id}: no test ${ref}`);
-      }
-  }
+  assert.deepEqual(AUDIT.rows.flatMap(rowProblems), []);
+  // A row whose usual trigger, an edit of a diff, has a mark and no fixture is refused, as the write out of
+  // type and the shipped vocabulary were before (D-197); so are a fixture of b that names the label of its
+  // error, not its check, and a mark of a trigger that has fixtures.
+  const gap = "A form writes out of type on a path that no trace takes.";
+  const mark = { quote: "A form writes out of type on a path that no trace takes", mechanism: "Not held.", tests: [], proves: "nothing", doesNotProve: "that a form writes in type" };
+  assert.match(rowProblems({ id: "inv.x", gap, marks: [mark] }).join("\n"), /a mark that says no step that is not an edit of a diff/);
+  const fx = { command: "b", config: "example/ont.config.json", edit: [{ file: "x", append: "y" }], usual: [{ file: "x", append: "z" }], diagnostic: ["duplicate checks in the catalogue", "check.hold.cancel"] };
+  assert.match(rowProblems({ id: "inv.x", gap, triggers: [{ quote: mark.quote, fixtures: [fx] }] }).join("\n"), /not the ID of an automatic check/);
+  assert.match(rowProblems({ id: "inv.x", gap, triggers: [{ quote: mark.quote, fixtures: [{ ...fx, diagnostic: ["check.check.duplicate", "x"] }] }], marks: [{ ...mark, noEdit: "a run" }] }).join("\n"), /a mark of a trigger its fixtures hold/);
+  assert.deepEqual(rowProblems({ id: "inv.x", gap, triggers: [{ quote: mark.quote, fixtures: [{ ...fx, diagnostic: ["check.check.duplicate", "x"] }] }] }), []);
   // The gaps are the audit's own text, verbatim; the audit writes "file:line" as a word, which the check of
   // records reads as a scheme, in the gap of rule.manual-evidence-kept alone.
   for (const row of AUDIT.rows)
@@ -976,9 +1107,10 @@ test("[check.agent-rules.audit-rows-held] each fixture of the table is held by i
   // The refusals of the table's test, each proved with a fixture broken on purpose.
   const dup = { file: "example/checks.md", replace: "| `check.hold.cancel`", with: "| `check.hold.cancel` | `action.cancel-hold` | a | b | c | auto |\n| `check.hold.cancel`" };
   runs.push(t.test("a fixture that names no command of a to d is refused", () => assert.rejects(held({ command: "e", edit: [dup], diagnostic: "duplicate checks in the catalogue", usual: [dup] }), /no command of a to d/)));
-  runs.push(t.test("a fixture whose diagnostic is not in the output of its command is refused", () => assert.rejects(held({ command: "b", config: "example/ont.config.json", edit: [dup], diagnostic: ["a diagnostic the check never prints", "check.hold.cancel"], usual: [dup] }), /does not fail with a diagnostic the check never prints/)));
-  runs.push(t.test("a fixture of b whose diagnostic is a text alone, with no ID or item under its label, is refused", () => assert.rejects(held({ command: "b", config: "example/ont.config.json", edit: [dup], diagnostic: "duplicate checks in the catalogue", usual: [dup] }), /is not the label of an error and the ID or the item under it/)));
-  runs.push(t.test("a fixture of b whose ID is not under its label, though it is elsewhere in the output, is refused", () => assert.rejects(held({ command: "b", config: "example/ont.config.json", edit: [dup], diagnostic: ["duplicate checks in the catalogue", "check.screens.refusal-understandable"], usual: [dup] }), /duplicate checks in the catalogue does not name check\.screens\.refusal-understandable/)));
+  runs.push(t.test("a fixture whose diagnostic is not in the output of its command is refused", () => assert.rejects(held({ command: "b", config: "example/ont.config.json", edit: [dup], diagnostic: ["check.check.wrong-section", "check.hold.cancel"], usual: [dup] }), /does not fail with check\.check\.wrong-section/)));
+  runs.push(t.test("a fixture of b whose diagnostic is the label of the error, not the ID of the check that holds it, is refused", () => assert.rejects(held({ command: "b", config: "example/ont.config.json", edit: [dup], diagnostic: ["duplicate checks in the catalogue", "check.hold.cancel"], usual: [dup] }), /not an automatic check of the approach's catalogue/)));
+  runs.push(t.test("a fixture of b whose diagnostic is a text alone, with no ID or item under its error, is refused", () => assert.rejects(held({ command: "b", config: "example/ont.config.json", edit: [dup], diagnostic: "check.check.duplicate", usual: [dup] }), /is not the label of an error and the ID or the item under it/)));
+  runs.push(t.test("a fixture of b whose ID is not under its error, though it is elsewhere in the output, is refused", () => assert.rejects(held({ command: "b", config: "example/ont.config.json", edit: [dup], diagnostic: ["check.check.duplicate", "check.screens.refusal-understandable"], usual: [dup] }), /check\.check\.duplicate does not name check\.screens\.refusal-understandable/)));
   runs.push(t.test("a fixture of a whose check the list of --review does not hold is refused", () => assert.rejects(held({ command: "a", edit: [{ file: "AGENTS.md", append: "\n" }], diagnostic: "check.ticket.no-behavior", usual: [] }), /is not in the list of --review/)));
   await Promise.all(runs);
   t.diagnostic(`the fixtures ran in ${Math.round((Date.now() - started) / 1000)} s`);

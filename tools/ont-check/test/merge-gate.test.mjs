@@ -61,17 +61,25 @@ test("[check.merge-gate.full-check-steps] the full check runs on pull requests w
   assert.ok(commands.includes('npm run --silent guard -- --base "$BASE"'));
   assert.match(FULL, /BASE: \$\{\{ github\.event\.pull_request\.base\.sha \}\}/);
   assert.ok(commands.includes("npm run --silent test:ci"));
-  // test:ci writes the JUnit report of its run, and the step after it reads it for the approach and the
-  // example, with the mutations of the example, against the base, whatever the tests ended with (D-195).
-  assert.match(PKG.scripts["test:ci"], /--test-reporter=junit --test-reporter-destination=test-report\.xml/);
-  assert.match(PKG.scripts["test:ci"], /--test-reporter=spec --test-reporter-destination=stdout/);
+  // test:ci runs each suite apart and writes the JUnit report of each run in the directory of its
+  // configuration's reports, and the step after it reads them for the approach and the example, with the
+  // mutations of the example, against the base, whatever the tests ended with (D-195, D-197).
+  const runsOf = [...PKG.scripts["test:ci"].matchAll(/node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-report\/([a-z]+)\/([A-Za-z-]+)\.xml ((?:'[^']+' ?)+) \|\| s=1;/g)].map((m) => [`${m[1]}/${m[2]}`, [...m[3].matchAll(/'([^']+)'/g)].map((g) => g[1])]);
+  assert.deepEqual(runsOf.map(([r]) => r), ["root/tool", "example/unit", "example/end-to-end", "example/systemTests", "templates/end-to-end"]);
+  for (const c of ["ont.config.json", "example/ont.config.json", "templates/ont.config.json"]) {
+    const j = JSON.parse(read(c));
+    const at = { "ont.config.json": "root", "example/ont.config.json": "example", "templates/ont.config.json": "templates" }[c];
+    const base = dirname(c) === "." ? "" : `${dirname(c)}/`;
+    for (const t of (j.testSuites ?? []).filter((t) => !(j.testReport?.exclude ?? []).includes(t.name))) assert.deepEqual(runsOf.find(([r]) => r === `${at}/${t.name}`)?.[1], [`${base}${t.dir}/*.test.mjs`], `${c}: the run of ${t.name}`);
+    if (j.systemTests?.length) assert.deepEqual(new Set(runsOf.find(([r]) => r === `${at}/systemTests`)?.[1]), new Set(j.systemTests.map((f) => (f.includes("traces/") ? `${base}${dirname(f)}/*.test.mjs` : `${base}${f}`))), `${c}: the run of systemTests`);
+  }
   assert.equal(commands.at(-1), "npm run --silent test:report");
   assert.ok(commands.indexOf("npm run --silent test:ci") < commands.indexOf("npm run --silent test:report"));
   const reportStep = stepBlock(FULL, "The tests by the report of their run");
   assert.match(reportStep, /^ {8}if: \$\{\{ !cancelled\(\) \}\}$/m);
   assert.match(reportStep, /BASE: \$\{\{ github\.event\.pull_request\.base\.sha \}\}/);
-  assert.match(PKG.scripts["test:report"], /--config ont\.config\.json --report test-report\.xml \$\{BASE:\+--base "\$BASE"\}/);
-  assert.match(PKG.scripts["test:report"], /--config example\/ont\.config\.json --run --mutate --report test-report\.xml \$\{BASE:\+--base "\$BASE"\}/);
+  assert.match(PKG.scripts["test:report"], /--config ont\.config\.json --report test-report\/root \$\{BASE:\+--base "\$BASE"\}/);
+  assert.match(PKG.scripts["test:report"], /--config example\/ont\.config\.json --run --mutate --report test-report\/example \$\{BASE:\+--base "\$BASE"\}/);
   // test:report checks the example when the approach's report fails, and npm test reads the report when a
   // test failed; the steps before the report run whatever the steps before them ended with (D-196).
   assert.match(PKG.scripts["test:report"], /^s=0; node [^;]*--config ont\.config\.json [^;]* \|\| s=1; node [^;]*--config example\/ont\.config\.json [^;]* \|\| s=1; exit \$s$/);

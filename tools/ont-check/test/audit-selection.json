@@ -3,11 +3,11 @@
     "The table of the audit rows outside the gate of verdicts, the 105 IDs of issue 0022 (item 8 of task enforcement-tests-evidence, D-195).",
     "Each row: its ID, its group, the verbatim gap of its row in the audit, and how the gap is held now.",
     "A trigger is a quote of the gap; each of its fixtures is an edit on a copy of this repository, the command that holds it and its diagnostic, and the usual-path edit that leaves that command green.",
-    "Commands: a, the root's --review lists the check, and the guard refuses the merge with VERDICT_MISSING without its verdict and with VERDICT_FAILED with its fail; b, the required full ont-check of the configuration fails with the label of its error and, under it, the ID or the item the edit breaks; c, ont-check --report names the code and what it names, after a run of the example's suites; d, ont-check --mutate names MUTANT_SURVIVED or an empty test and the change or the test.",
+    "Commands: a, the root's --review lists the check, and the guard refuses the merge with VERDICT_MISSING without its verdict and with VERDICT_FAILED with its fail; b, the required full ont-check of the configuration fails with the error of the approach's check that holds the edit, naming the ID or the item the edit breaks; c, ont-check --report names the code and what it names, after a run of the example's suites; d, ont-check --mutate names MUTANT_SURVIVED or an empty test and the change or the test.",
     "The diagnostic of a fixture of a is the ID of a check: the row's own, or the check whose verdict the edit needs when the row's own is automatic or not the one that refuses it. The command is chosen by what refuses the edit, not by the kind of the row's check.",
-    "The diagnostic of a fixture of b, c or d is two texts: the label of an error of its command's output, and the ID or the item that the edit breaks, under that label in the block of that error.",
+    "The diagnostic of a fixture of b is the ID of the approach's check that holds the edit, which the full check prints on a line CHECK <id> after the error, and the ID or the item that the edit breaks, in the block of that error; of c and d, the code of the error and what it names, in its block.",
     "An edit is a list of steps on files: afterLine or beforeLine inserts text as lines beside the first line holding that text, replace replaces the first occurrence, append adds to the end, write writes the file, remove deletes it.",
-    "A mark names a part whose step is not an edit of a diff, or that nothing holds: its quote, its mechanism, its tests (file :: name), what it proves and what it does not.",
+    "A mark names a part whose step is not an edit of a diff, and says why on noEdit: its quote, its mechanism, its tests (file :: name), what it proves and what it does not. A trigger whose step is an edit of a diff has a fixture, never a mark.",
     "A part that waits quotes the gap and names the later task of the goal enforcement, by its row in the goal's table of tasks, and what holds it now: task 5, the release and the settings; task 7, a project made from the templates."
   ],
   "rows": [
@@ -1621,6 +1621,7 @@
       "marks": [
         {
           "quote": "CI fails after the push without blocking",
+          "noEdit": "a push of a branch: CI runs on the pull request, whatever its diff",
           "mechanism": "The required checks of main hold the merge of a pull request: its tests run in test:ci, and the report of their run is read by test:report.",
           "tests": [
             "tools/ont-check/test/tests-evidence.test.mjs :: [check.test-report.unproven] the example's report proves its checks; a tag in a comment, on a skipped test, in a file outside the suites or on a failed test, and a skipped trace on the code, are TEST_UNPROVEN"
@@ -1637,6 +1638,7 @@
       "marks": [
         {
           "quote": "A reviewer who cannot reach the product reads the code and records `pass`",
+          "noEdit": "a verdict, written by the writer of verdicts, not an edit of the change",
           "mechanism": "Not an edit of a diff: a verdict is written by the writer of verdicts. A check that could not be run is given not-run with its reason, a not-run without one is VERDICT_UNREASONED, and a check of run given not-run stays due before a release.",
           "tests": [
             "tools/ont-check/test/verdicts-gate.test.mjs :: [check.merge-gate.verdict-unreasoned] a not-run without a reason after an earlier pass is VERDICT_UNREASONED; the writer refuses it",
@@ -1654,6 +1656,7 @@
       "marks": [
         {
           "quote": "Records carry the finding as prose with file:line inside the repository and name no evidence kept outside",
+          "noEdit": "a record of a verdict, written by the writer of verdicts",
           "mechanism": "Not an edit of a diff: a verdict is written by the writer of verdicts, which refuses a record with a path outside the repository or, where records.latinOnly is set, a letter that is not Latin.",
           "tests": [
             "tools/ont-check/test/manual-runs.test.mjs :: [check.manual-run.english-in-repo] refuses a record with a path outside the repository, and, where records.latinOnly is set, one with non-Latin letters, and names its file and line"
@@ -1670,6 +1673,7 @@
       "marks": [
         {
           "quote": "The reviewer writes `Acceptance: clean` without reading the statement, which lives outside the repository, or the executor writes it",
+          "noEdit": "a round of the result, written by round.mjs from the reply",
           "mechanism": "Not an edit of a diff: the round of the result is written by round.mjs from the brief, whose Statement-hash names the version, and an acceptance holds only for the record of done of that version and commit.",
           "tests": [
             "tools/ont-check/test/tasks.test.mjs :: [check.task-result.acceptance-bound] an acceptance is refused for a done of another commit, for an approval given after the done, for an approval withdrawn before it, and for a statement file of another version",
@@ -1745,15 +1749,28 @@
               ]
             }
           ]
-        }
-      ],
-      "marks": [
+        },
         {
           "quote": "a shipped vocabulary kept apart is not guarded",
-          "mechanism": "Not held: the words a product shows apart from its terms are named in Other words, and no command compares a shipped vocabulary with them.",
-          "tests": [],
-          "proves": "nothing",
-          "doesNotProve": "that a vocabulary the product ships apart from the ontology is written as a known divergence"
+          "fixtures": [
+            {
+              "command": "a",
+              "edit": [
+                {
+                  "file": "example/app/words.mjs",
+                  "write": "// ont: view.member.loans\n// The words the screens show: a loan is a borrowing, a hold a place in the queue.\nexport const WORDS = { loan: \"borrowing\", hold: \"place in the queue\" };\n"
+                }
+              ],
+              "diagnostic": "check.concept.code-from-ontology",
+              "usual": [
+                {
+                  "file": "example/app/words.mjs",
+                  "write": "// ont: view.member.loans\n// The words the screens show, the terms of the ontology.\nexport const WORDS = { loan: \"loan\", hold: \"hold\" };\n"
+                }
+              ],
+              "note": "A vocabulary the product ships is code: --review lists the check that its code does what the ontology states, in its words (D-197)."
+            }
+          ]
         }
       ]
     },
@@ -2389,17 +2406,6 @@
             }
           ]
         }
-      ],
-      "marks": [
-        {
-          "quote": "A file of the suite that names the check in a comment",
-          "mechanism": "The judged suite is left out of the report of test:ci; the writer of judged runs refuses a judged check with no test of it in the report of test:judged, and test:judged-records fails without a record of each.",
-          "tests": [
-            "tools/ont-check/test/tests-evidence.test.mjs :: [check.manual-run.judged-writer] from the report of a passing judged run on the commit, one sealed record Origin: judged for each judged check; refused with no report of the commit, a run that did not end with 0, a check missing, skipped or failed, a changed file, or a view's check whose own test kept no screen"
-          ],
-          "proves": "a judged check named only in a comment has no record of a judged run",
-          "doesNotProve": "that the merge waits for the records: the release that consumes them is task 5"
-        }
       ]
     },
     {
@@ -2698,6 +2704,7 @@
       "marks": [
         {
           "quote": "Run the judged suite with `JUDGE` set and `JUDGE_VERDICTS` unset",
+          "noEdit": "a run of the judged suite, in an environment",
           "mechanism": "Not an edit of a diff: a run of the judged suite. test:judged fails without JUDGE_VERDICTS, and with a directory of verdicts or screens inside the repository by its real path.",
           "tests": [
             "tools/ont-check/test/judge.test.mjs :: [check.test-suite.judged-command] test:judged fails with no JUDGE, with JUDGE_VERDICTS missing or inside the repository, with JUDGE_SCREENS inside it, and with a judge that fails a test; it exits 0 with a judge that passes all; neither test nor test:ci runs the judged suite",
@@ -2739,6 +2746,7 @@
       "marks": [
         {
           "quote": "or runs without `JUDGE_SCREENS`",
+          "noEdit": "a run of the judged suite, in an environment",
           "mechanism": "Not an edit of a diff: a run of the judged suite. test:judged fails without JUDGE_SCREENS, and the writer of judged runs refuses a view's check whose run kept no screen.",
           "tests": [
             "tools/ont-check/test/judge.test.mjs :: [check.test-suite.judged-command] test:judged fails with no JUDGE, with JUDGE_VERDICTS missing or inside the repository, with JUDGE_SCREENS inside it, and with a judge that fails a test; it exits 0 with a judge that passes all; neither test nor test:ci runs the judged suite",
@@ -2767,6 +2775,7 @@
       "marks": [
         {
           "quote": "Rounds can go unrecorded, be dropped or be rewritten",
+          "noEdit": "a record of a round, written by round.mjs",
           "mechanism": "Not an edit of a diff: a round is written by round.mjs with its seal (rule.records-by-tool), and the next action of the task is read from its records; a record of the base edited or removed is refused by the guard, and a record written by hand is the forgery that answer 1036 a leaves out.",
           "tests": [
             "tools/ont-check/test/tool-records.test.mjs :: [check.process-record.records-immutable] a record of the base edited or removed, and one added earlier in the pull request edited or removed, are refused"
@@ -2795,7 +2804,7 @@
                 }
               ],
               "diagnostic": [
-                "duplicate checks in the catalogue",
+                "check.check.duplicate",
                 "check.hold.cancel"
               ],
               "usual": [
@@ -2835,7 +2844,7 @@
                 }
               ],
               "diagnostic": [
-                "checks outside their section",
+                "check.check.wrong-section",
                 "check.loan.cancel under \"Hold\""
               ],
               "usual": [
@@ -2880,7 +2889,7 @@
                 }
               ],
               "diagnostic": [
-                "catalogue sections whose key names no ontology section",
+                "check.check.section-key-unmatched",
                 "Reserva `hold` → hold"
               ],
               "usual": [
@@ -2920,7 +2929,7 @@
                 }
               ],
               "diagnostic": [
-                "names in formal forms that are not defined",
+                "check.formal-form.unknown-name",
                 "rule.renewal: loan.renewal-count"
               ],
               "usual": [
@@ -2960,7 +2969,7 @@
                 }
               ],
               "diagnostic": [
-                "rows without a formal form",
+                "check.formal-form.missing",
                 "inv.borrower-renews (Loan)"
               ],
               "usual": [
@@ -3000,7 +3009,7 @@
                 }
               ],
               "diagnostic": [
-                "names in formal forms that are not defined",
+                "check.formal-form.cycle",
                 "derived.overdue: depends on itself"
               ],
               "usual": [
@@ -3040,7 +3049,7 @@
                 }
               ],
               "diagnostic": [
-                "checks in unit tests but not in the catalogue",
+                "check.test.unknown-check",
                 "check.loan.renew-thrice"
               ],
               "usual": [
@@ -3080,7 +3089,7 @@
                 }
               ],
               "diagnostic": [
-                "checks in unit tests whose concepts are not all implemented",
+                "check.test.proves-unbuilt",
                 "check.hold.cancel"
               ],
               "usual": [
@@ -3120,7 +3129,7 @@
                 }
               ],
               "diagnostic": [
-                "test suites with the same name",
+                "check.test-suite.duplicate-name",
                 "unit"
               ],
               "usual": [
@@ -3171,7 +3180,7 @@
                 }
               ],
               "diagnostic": [
-                "checks of review or run tagged in unit tests",
+                "check.test.tags-manual",
                 "check.check.redundant"
               ],
               "usual": [
@@ -3205,7 +3214,7 @@
                 }
               ],
               "diagnostic": [
-                "rows of the catalogue that look like a check and give no ID of a check in backticks",
+                "check.check.row-unreadable",
                 "check.loan.x under \"Hold\""
               ],
               "usual": [
@@ -3224,21 +3233,38 @@
       "id": "inv.writes-in-type",
       "group": "I",
       "gap": "A form writes out of type on a path that no trace takes. With the oracle off, nothing runs at all.",
-      "marks": [
-        {
-          "quote": "A form writes out of type on a path that no trace takes",
-          "mechanism": "Not held: a write out of type stops a run of the oracle only on a path a trace takes, and no check of review asks for the types of the writes of a form.",
-          "tests": [],
-          "proves": "nothing on a path no trace takes",
-          "doesNotProve": "that a form writes in type on every path"
-        }
-      ],
       "waits": {
         "status": "waits for task 7",
         "task": 7,
         "part": "With the oracle off, nothing runs at all",
         "heldNow": "The oracle is on in the example; the approach has no forms, and a project made from the templates is task 7."
-      }
+      },
+      "triggers": [
+        {
+          "quote": "A form writes out of type on a path that no trace takes",
+          "fixtures": [
+            {
+              "command": "a",
+              "edit": [
+                {
+                  "file": "example/ontology.md",
+                  "replace": "  set member.borrow-limit = limit\n",
+                  "with": "  set member.borrow-limit = \"no limit\"\n"
+                }
+              ],
+              "diagnostic": "check.formal-form.writes-reviewed",
+              "usual": [
+                {
+                  "file": "example/ontology.md",
+                  "replace": "  says \"{member} has {open} open loans, more than {limit}\"\n",
+                  "with": "  says \"{member} has {open} open loans, more than the limit {limit}\"\n"
+                }
+              ],
+              "note": "A changed ontology where the oracle is on lists the check of review of the writes of its forms (D-197)."
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "rule.form-follows-rows",
@@ -3259,7 +3285,7 @@
                 }
               ],
               "diagnostic": [
-                "formal forms that break the form of their block",
+                "check.formal-form.out-of-order",
                 "derived.overdue is out of the order of the rows"
               ],
               "usual": [
@@ -3351,6 +3377,7 @@
       "marks": [
         {
           "quote": "The author reviews its own change, or hands the reviewer its summary",
+          "noEdit": "a review, made by a reviewer",
           "mechanism": "Not an edit of a diff: a review. The guard holds the merge until each check of the list has a verdict of the change on its checked commit.",
           "tests": [
             "tools/ont-check/test/verdicts-gate.test.mjs :: [check.agent-rules.reviewed-before-merge] that a change was reviewed is computed from its records: a verdict for each check of its list, a not-run with its reason among them, passes; a check without one, a fail of a class not decided and the check of errors in code on a commit of records alone are refused"
@@ -3367,6 +3394,7 @@
       "marks": [
         {
           "quote": "The executor ends a task with changes left uncommitted, or sweeps another agent's files into its commit with `git add -A`",
+          "noEdit": "how a commit is made, before any diff",
           "mechanism": "Not an edit of a diff: how a commit is made. done.mjs runs the commands of done in the tree of the commit, so what is not committed is not what is accepted, and the head may be past the reviewed commit only by records.",
           "tests": [
             "tools/ont-check/test/merge-gate.test.mjs :: [check.merge-gate.records-only-since-review] the head may be past the reviewed commit only by records, a clean merge of main among them"
@@ -3383,6 +3411,7 @@
       "marks": [
         {
           "quote": "A reviewer files style or list-completeness items as `important`",
+          "noEdit": "a review, made by a reviewer",
           "mechanism": "Not an edit of a diff: a review. The executor's line of triage, not the reviewer's notes, gives the weight and the filing of each finding.",
           "tests": [
             "tools/ont-check/test/review-rounds.test.mjs :: [check.review-round.triage-record] the weight and the filing are the executor's line, whatever the reviewer's advice in the notes says"
@@ -3411,7 +3440,7 @@
                 }
               ],
               "diagnostic": [
-                "tickets without an `IDs:` line",
+                "check.ticket.no-ids",
                 "issues/0021-reviewer-session-missed-by-the-count.md"
               ],
               "usual": [
@@ -3427,6 +3456,7 @@
       "marks": [
         {
           "quote": "A task starts under `--task --statement` with no ID named anywhere",
+          "noEdit": "the start of a task under a statement that lives outside the repository",
           "mechanism": "Not held: a statement lives outside the repository, and nothing reads the IDs it names.",
           "tests": [],
           "proves": "nothing",
@@ -3466,6 +3496,7 @@
       "marks": [
         {
           "quote": "or asks it only in chat",
+          "noEdit": "a question in a chat, outside the repository",
           "mechanism": "Not held: a question asked in a chat is outside the repository.",
           "tests": [],
           "proves": "nothing",
@@ -3505,6 +3536,7 @@
       "marks": [
         {
           "quote": "An agent sends the owner a question",
+          "noEdit": "a question sent outside the repository",
           "mechanism": "Not held: a question sent in a chat is outside the repository.",
           "tests": [],
           "proves": "nothing",
@@ -3519,6 +3551,7 @@
       "marks": [
         {
           "quote": "A change of sourced values merges with no verdict, or with a fail",
+          "noEdit": "no file of this repository is a sourced value: no configuration here names reviewPaths, so no diff here can make the edit",
           "mechanism": "Not an edit of this repository's diff: sourced values live in files a configuration names under reviewPaths, and no configuration here names one. Where one does, the selection lists the check of the concept of a changed file's directory, and the guard refuses the merge without its verdict or with its fail.",
           "tests": [
             "tools/ont-check/test/review.test.mjs :: [check.agent-rules.review-path-touches] lists the manual check of the concept a changed data file's directory names",
@@ -3718,7 +3751,7 @@
                 }
               ],
               "diagnostic": [
-                "axis values that no check covers",
+                "check.check.axis-value-uncovered",
                 "action.set-borrow-limit: empty"
               ],
               "usual": [
@@ -3772,7 +3805,7 @@
                 }
               ],
               "diagnostic": [
-                "traces that do not hold on the oracle",
+                "check.trace.fails",
                 "check.loan.due-in-21-days:"
               ],
               "usual": [

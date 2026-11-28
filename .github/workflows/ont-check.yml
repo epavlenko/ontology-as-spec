@@ -2,7 +2,7 @@
 # request's own code with a read-only token. It checks the approach, the example and the templates,
 # guards accepted decisions against the pull request's base, which must be a commit it finds, and runs
 # every test suite npm test runs but the judged, which CI never runs (D-158). After the tests, whatever they
-# ended with, it reads the report of their run, and runs the mutations of the example against the baseline
+# ended with, it reads the reports of their runs, one for each suite run apart, and runs the mutations of the example against the baseline
 # of the base, so that the codes of those gates are in its output when a test failed (D-195). Each step after
 # the drift check runs whatever the steps before it ended with, and test:report checks the example when the
 # approach's report fails, so that one step's failure hides no other's diagnostics (D-196).

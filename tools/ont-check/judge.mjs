@@ -65,9 +65,6 @@ export const verdictOf = (answer) => {
 // The screens of a view's judged checks (D-83): the snapshot of each state, and its image when the
 // product took one, in the directory JUDGE_SCREENS names, by date, view and state, for the owner to
 // judge layout and style on. Returns the files written; nothing without JUDGE_SCREENS.
-// The screens kept since the last call of judge() in this process, which the next one names as its check's
-// (D-196).
-let keptForJudge = [];
 // ont: rule.screens-kept
 export function keepScreen({ view, state, text, image, screens = process.env.JUDGE_SCREENS, date = new Date().toISOString().slice(0, 10) }) {
   if (!screens) return [];
@@ -83,9 +80,11 @@ export function keepScreen({ view, state, text, image, screens = process.env.JUD
     copyFileSync(image, to);
     written.push(to);
   }
-  keptForJudge.push(...written.map((w) => basename(w)));
   return written;
 }
+
+// The hash of an output a judge judged, or of the snapshot of a screen, its blank ends aside (D-197).
+export const outputHash = (text) => createHash("sha256").update(String(text).trim()).digest("hex");
 
 export function judge({
   checks,
@@ -111,10 +110,10 @@ export function judge({
     appendFileSync(file, `\n## Run at ${new Date().toISOString()}\n\n${verdict}\n\n### Output\n\n${output}\n`);
   }
   const word = verdictOf(verdict);
-  // In a run of test:judged, which names a file in JUDGE_RUN, each judgement is kept there with the screens
-  // its test kept before it, so that the writer of the records reads each check's own screens (D-196).
-  if (process.env.JUDGE_RUN) appendFileSync(process.env.JUDGE_RUN, `${JSON.stringify({ check: id, verdict: word, screens: keptForJudge })}\n`);
-  keptForJudge = [];
+  // In a run of test:judged, which names a file in JUDGE_RUN, each judgement is kept there with the judge's
+  // word and the hash of the output it judged, so that the writer of the records reads the judge's own
+  // verdict and the screen of the check's own state, the one whose snapshot is that output (D-196, D-197).
+  if (process.env.JUDGE_RUN) appendFileSync(process.env.JUDGE_RUN, `${JSON.stringify({ check: id, verdict: word, output: outputHash(output) })}\n`);
   if (!word) throw new Error(`the judge did not answer with PASS or FAIL first: ${verdict.split("\n")[0]}`);
   return { pass: word === "PASS", verdict };
 }
@@ -244,11 +243,16 @@ export function recordJudged({ cfg, dir, env = process.env, now = () => timeAfte
     if (!tests.length) wrong.push(`${c.id}: no test of it in the report`);
     else if (tests.some((x) => x.state === "skip" || x.state === "todo")) wrong.push(`${c.id}: skipped or marked todo in the report`);
     else if (tests.some((x) => x.state !== "pass")) wrong.push(`${c.id}: failed in the report`);
-    // A judged check of a view keeps the screen of that view in its own state (rule.screens-kept, D-196): a
-    // judgement of the check in the run, after a screen of the view its test kept, in JUDGE_SCREENS.
+    // The judge's own verdict of the check in the run, never the test's alone (D-197): a judgement, every one
+    // PASS.
     const own = (rep.judged ?? []).filter((j) => j.check === c.id);
+    if (!own.length) wrong.push(`${c.id}: no judgement of the judge in the run`);
+    else if (own.some((j) => j.verdict !== "PASS")) wrong.push(`${c.id}: the judge answered ${own.map((j) => j.verdict ?? "no verdict").join(", ")} in the run`);
+    // A judged check of a view keeps the screen of that view in its own state (rule.screens-kept, D-197): a
+    // screen of the view kept in the run, in JUDGE_SCREENS, whose snapshot is the output its judge judged.
     for (const v of c.concepts.filter((x) => x.startsWith("view.")))
-      if (!own.some((j) => (j.screens ?? []).some((n) => n.includes(`-${v}-`) && (rep.screens ?? []).includes(n)))) wrong.push(`${c.id}: its test kept no screen of ${v} in JUDGE_SCREENS before its judgement`);
+      if (!(rep.screens ?? []).some((n) => n.includes(`-${v}-`) && env.JUDGE_SCREENS && existsSync(join(env.JUDGE_SCREENS, n)) && own.some((j) => j.output === outputHash(readFileSync(join(env.JUDGE_SCREENS, n), "utf8")))))
+        wrong.push(`${c.id}: no screen of ${v} kept in the run in JUDGE_SCREENS shows the output its judge judged, the screen of its own state`);
   }
   if (wrong.length) return { error: `the report of the run does not prove every judged check of the suite: ${wrong.join("; ")}` };
   const time = now();

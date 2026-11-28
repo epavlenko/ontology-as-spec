@@ -123,11 +123,13 @@ export function outsideRecord(text, from = 1, { latinOnly = false } = {}) {
 }
 
 // Every record of the directory, with what is wrong with it.
-export function parseRuns(dir, known, opts = {}) {
+export const parseRuns = (dir, known, opts = {}) => parseRunTexts(listFiles(dir, /\.md$/).map((f) => ({ name: basename(f), text: read(f) })), known, opts);
+// Every record given by its file's name and text, as a tree of Git holds them (D-197), with what is wrong
+// with it.
+export function parseRunTexts(entries, known, opts = {}) {
   const runs = [];
   const malformed = [];
-  for (const f of listFiles(dir, /\.md$/)) {
-    const text = read(f);
+  for (const { name: f, text } of entries) {
     const pairs = text
       .split("\n")
       .map((l) => l.match(/^(Seal|Check|Time|Commit|Base|Stamp|Verdict|By|Performer|Evidence|Class|Carried|Origin):\s*(.*?)\s*$/))

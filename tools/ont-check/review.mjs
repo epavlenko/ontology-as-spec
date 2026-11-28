@@ -41,13 +41,14 @@ const SCREEN_FILE = /\.(?:png|jpe?g|gif|webp|svg)$/i;
 // change of the implementation table of an ontology, of its known divergences, of an ontology, where a rule may
 // need its reason, a value its entry and a target may be dropped, of a ticket, which may put work off, of a
 // section of the page of profiles (the page whose anchors name ent.profile), and, where the oracle is on, of the
-// ontology, of the adapter, or of code or a test that names the oracle or its comparison.
+// ontology, of the adapter, or of code or a test that names the oracle or its comparison, with the review of the
+// writes of a form (D-197).
 const IMPLEMENTATION_TABLE_CHECKS = ["check.implementation-row.true", "check.implementation-row.updated-with-code"];
 const DIVERGENCE_CHECKS = ["check.divergence.only-contradictions", "check.divergence.becomes-work"];
 const ONTOLOGY_DECISION_CHECKS = ["check.decision.cited-where-arbitrary", "check.decision.deferral-returns", "check.decision.number-by-role"];
 const TICKET_DECISION_CHECKS = ["check.decision.deferral-returns"];
 const PROFILE_CHECKS = ["check.profile.requires-checkable"];
-const ORACLE_CHECKS = ["check.formal-form.code-compared", "check.formal-form.not-the-product"];
+const ORACLE_CHECKS = ["check.formal-form.code-compared", "check.formal-form.not-the-product", "check.formal-form.writes-reviewed"];
 const CODE_FILE = /\.(?:[cm]?[jt]sx?|py|rb|go|rs|java|kt|sh)$/;
 // The check whose verdict the reviewer of a round briefed after stagnation gives on the analysis (D-184).
 export const CAUSE_CHECK = "check.review-round.redesign-after-stagnation";
