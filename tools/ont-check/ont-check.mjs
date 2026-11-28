@@ -2010,7 +2010,8 @@ if (flag("--report") > 0) {
       const pool = suite ? testsOf(suite) : systemFiles.has(t.path) ? systemTests : null;
       if (!pool) unproven.push(`${t.file} · ${t.test}: the test of a fix of ${t.record}, in a file of no suite the report covers, nor of systemTests`);
       else if (!existsSync(t.path) || !read(t.path).includes(t.test)) unproven.push(`${t.file} · ${t.test}: the test of a fix of ${t.record}, whose file does not hold that name`);
-      else if (!passed(pool).some((c) => c.name.includes(t.test) && (!c.file || resolve(c.file) === t.path || resolve(c.file) === CODE_TRACES))) unproven.push(`${t.file} · ${t.test}: the test of a fix of ${t.record}, which did not run and pass in the report of the run of its suite`);
+      // A test with subtests is written as a suite of node:test around them: its name holds the part then.
+      else if (!passed(pool).some((c) => [c.name, ...(c.suites ?? [])].some((n) => n.includes(t.test)) && (!c.file || resolve(c.file) === t.path || resolve(c.file) === CODE_TRACES))) unproven.push(`${t.file} · ${t.test}: the test of a fix of ${t.record}, which did not run and pass in the report of the run of its suite`);
     }
     gate("TEST_UNPROVEN", "what a test must prove and no test of the report ran and passed: a tag in a file, a skipped test, a todo, a failed one or one of a run of no covered suite proves nothing (inv.report-proves)", unproven);
     // A file of a suite is empty when the report of its run names it as a test of its own, or, where that

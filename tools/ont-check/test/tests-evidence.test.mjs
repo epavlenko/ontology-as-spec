@@ -245,6 +245,13 @@ test("[check.test-report.unproven] the test a record of fixes names counts only 
     fixes(["example/app/library.test.mjs", PART], ["example/app/library.test.mjs", "[check.loan.renew-twice] renewal adds 14 days, at most twice"]);
     let r = p.check(["--report", p.report({ noFile }), "--base", before]);
     assert.equal(r.code, 0, r.out);
+    // A test with subtests, which the report writes as a suite of node:test around them: its name holds the
+    // part.
+    p.put("example/app/parent.test.mjs", `import { test } from "node:test";\ntest("a parent of the fix", async (t) => {\n  await t.test("its subtest", () => {});\n});\n`);
+    fixes(["example/app/parent.test.mjs", "parent of the fix"]);
+    r = p.check(["--report", p.report({ noFile }), "--base", before]);
+    assert.equal(r.code, 0, r.out);
+    rmSync(join(p.dir, "example/app/parent.test.mjs"));
     // Its file outside every suite, run beside them.
     p.put("example/fix.test.mjs", `import { test } from "node:test";\ntest("the fix holds", () => {});\n`);
     fixes(["example/fix.test.mjs", "fix holds"]);
