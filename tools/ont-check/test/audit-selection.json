@@ -8,7 +8,8 @@
     "The diagnostic of a fixture of b is the ID of the approach's check that holds the edit, which the full check prints on a line CHECK <id> after the error, and the ID or the item that the edit breaks, in the block of that error; of c and d, the code of the error and what it names, in its block.",
     "An edit is a list of steps on files: afterLine or beforeLine inserts text as lines beside the first line holding that text, replace replaces the first occurrence, append adds to the end, write writes the file, remove deletes it.",
     "A mark names a part whose step is not an edit of a diff, and says why on noEdit: its quote, its mechanism, its tests (file :: name), what it proves and what it does not. A trigger whose step is an edit of a diff has a fixture, never a mark.",
-    "A part that waits quotes the gap and names the later task of the goal enforcement, by its row in the goal's table of tasks, and what holds it now: task 5, the release and the settings; task 7, a project made from the templates."
+    "A part that waits quotes the gap and names the later task of the goal enforcement, by its row in the goal's table of tasks, and what holds it now: task 5, the release and the settings; task 7, a project made from the templates.",
+    "A trigger whose quote holds the word or splits into its arms, each a part of the quote with a fixture of its own that names it on arm, or says on oneArm why the quote is one step."
   ],
   "rows": [
     {
@@ -271,7 +272,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "oneArm": "one step: code that does what neither a row nor a check states"
         },
         {
           "quote": "at the root and in the templates even an ownerless file passes",
@@ -479,7 +481,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "oneArm": "one arm of the list of the gap, a trigger of its own"
         }
       ]
     },
@@ -507,8 +510,32 @@
                   "beforeLine": "## Tentative",
                   "text": "### D-189 · A note under a definition table names the concept it adds to\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: adds to D-23. A note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped with the section that explains it.\n- Rejected: notes without an ID, since nothing ties them to a row.\n- Concepts: `inv.no-restated-definition`.\n\n"
                 }
-              ]
+              ],
+              "arm": "or an empty one"
+            },
+            {
+              "command": "a",
+              "edit": [
+                {
+                  "file": "decisions.md",
+                  "beforeLine": "## Tentative",
+                  "text": "### D-189 · A note names its concept\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: a note under a definition table names by ID the concept it adds detail to.\n- Concepts: `inv.no-restated-definition`.\n\n"
+                }
+              ],
+              "diagnostic": "check.decision.has-reason",
+              "usual": [
+                {
+                  "file": "decisions.md",
+                  "beforeLine": "## Tentative",
+                  "text": "### D-189 · A note under a definition table names the concept it adds to\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: adds to D-23. A note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped with the section that explains it.\n- Rejected: notes without an ID, since nothing ties them to a row.\n- Concepts: `inv.no-restated-definition`.\n\n"
+                }
+              ],
+              "arm": "An agent commits an entry with no `- Why:` line"
             }
+          ],
+          "arms": [
+            "An agent commits an entry with no `- Why:` line",
+            "or an empty one"
           ]
         }
       ]
@@ -562,7 +589,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "oneArm": "one arm of the list of the gap, a trigger of its own"
         }
       ]
     },
@@ -822,8 +850,32 @@
                   "beforeLine": "## Tentative",
                   "text": "### D-189 · A note under a definition table names the concept it adds to\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: adds to D-23. A note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped with the section that explains it.\n- Rejected: notes without an ID, since nothing ties them to a row.\n- Concepts: `inv.no-restated-definition`.\n\n"
                 }
+              ],
+              "arm": "or strategic choice"
+            },
+            {
+              "command": "a",
+              "arm": "records a personal",
+              "edit": [
+                {
+                  "file": "decisions.md",
+                  "beforeLine": "## Tentative",
+                  "text": "### D-189 · The executor keeps Fridays free\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: no work of the approach is planned on Fridays.\n- Why: the executor keeps them for his own affairs.\n- Rejected: planning work on every day.\n- Concepts: `ent.decision`.\n\n"
+                }
+              ],
+              "diagnostic": "check.decision.product-only",
+              "usual": [
+                {
+                  "file": "decisions.md",
+                  "beforeLine": "## Tentative",
+                  "text": "### D-189 · A note under a definition table names the concept it adds to\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: adds to D-23. A note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped with the section that explains it.\n- Rejected: notes without an ID, since nothing ties them to a row.\n- Concepts: `inv.no-restated-definition`.\n\n"
+                }
               ]
             }
+          ],
+          "arms": [
+            "records a personal",
+            "or strategic choice"
           ]
         }
       ]
@@ -965,7 +1017,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "oneArm": "one arm of the list of the gap, a trigger of its own"
         }
       ]
     },
@@ -1188,8 +1241,32 @@
                   "afterLine": "- **English only** (D-03).",
                   "text": "- **Commit messages in English too** (D-03)."
                 }
-              ]
+              ],
+              "arm": "or looser rule"
+            },
+            {
+              "command": "a",
+              "edit": [
+                {
+                  "file": "AGENTS.md",
+                  "afterLine": "- **English only** (D-03).",
+                  "text": "- **Two reviews.** A change is merged only after the verdicts of two reviewers (`rule.reviewed-before-merge`)."
+                }
+              ],
+              "diagnostic": "check.agent-rules.rule-names-source",
+              "usual": [
+                {
+                  "file": "AGENTS.md",
+                  "afterLine": "- **English only** (D-03).",
+                  "text": "- **Commit messages in English too** (D-03)."
+                }
+              ],
+              "arm": "a stricter"
             }
+          ],
+          "arms": [
+            "a stricter",
+            "or looser rule"
           ]
         }
       ]
@@ -1478,7 +1555,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "oneArm": "one arm of the list of the gap, a trigger of its own"
         }
       ]
     },
@@ -1557,7 +1635,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "oneArm": "one arm of the list of the gap, a trigger of its own"
         }
       ]
     },
@@ -1583,8 +1662,30 @@
                   "file": "issues/0021-reviewer-session-missed-by-the-count.md",
                   "append": "\nThe count is read from the logs of both providers.\n"
                 }
-              ]
+              ],
+              "arm": "in prose"
+            },
+            {
+              "command": "a",
+              "edit": [
+                {
+                  "file": "issues/0021-reviewer-session-missed-by-the-count.md",
+                  "append": "\n## Scenarios\n\n- Given a session older than a week, when the count runs, then the session is refused.\n"
+                }
+              ],
+              "diagnostic": "check.ticket.no-behavior",
+              "usual": [
+                {
+                  "file": "issues/0021-reviewer-session-missed-by-the-count.md",
+                  "append": "\nThe count is read from the logs of both providers.\n"
+                }
+              ],
+              "arm": "or in scenarios"
             }
+          ],
+          "arms": [
+            "in prose",
+            "or in scenarios"
           ]
         }
       ]
@@ -1603,7 +1704,7 @@
                 {
                   "file": "tools/ont-check/gen-tree.mjs",
                   "replace": "    return `<li><details open><summary>${head} <small>${t.length}</small></summary>${body}</details></li>`;",
-                  "with": "    // Each table also shows the notes under it and a graph of its relations.\n    const graph = `<pre class=\"graph\">${t.map((r) => esc(r.id)).join(\" → \")}</pre>`;\n    return `<li><details open><summary>${head} <small>${t.length}</small></summary>${body}${graph}</details></li>`;"
+                  "with": "    // Each table also shows a graph of its relations.\n    const graph = `<pre class=\"graph\">${t.map((r) => esc(r.id)).join(\" → \")}</pre>`;\n    return `<li><details open><summary>${head} <small>${t.length}</small></summary>${body}${graph}</details></li>`;"
                 }
               ],
               "diagnostic": "check.ontology-tree.not-a-hierarchy",
@@ -1613,8 +1714,37 @@
                   "replace": "// ont: ent.ontology-tree, edge.ontology-tree.concepts, rule.tree-structure-only, inv.tree-complete",
                   "with": "// ont: ent.ontology-tree, edge.ontology-tree.concepts, rule.tree-structure-only, inv.tree-complete\n// The rows of each table are shown in their kind order."
                 }
-              ]
+              ],
+              "arm": "or a graph"
+            },
+            {
+              "command": "a",
+              "edit": [
+                {
+                  "file": "tools/ont-check/gen-tree.mjs",
+                  "replace": "    return `<li><details open><summary>${head} <small>${t.length}</small></summary>${body}</details></li>`;",
+                  "with": "    // Each table also shows the notes under it.\n    const shownNotes = `<div class=\"notes\">${esc(String(notes ?? \"\"))}</div>`;\n    return `<li><details open><summary>${head} <small>${t.length}</small></summary>${body}${shownNotes}</details></li>`;"
+                },
+                {
+                  "file": "tools/ont-check/gen-tree.mjs",
+                  "replace": "  const { ONT, rows } = parseGlossary(md);",
+                  "with": "  const { ONT, rows, notes } = parseGlossary(md);"
+                }
+              ],
+              "diagnostic": "check.ontology-tree.not-a-hierarchy",
+              "usual": [
+                {
+                  "file": "tools/ont-check/gen-tree.mjs",
+                  "replace": "// ont: ent.ontology-tree, edge.ontology-tree.concepts, rule.tree-structure-only, inv.tree-complete",
+                  "with": "// ont: ent.ontology-tree, edge.ontology-tree.concepts, rule.tree-structure-only, inv.tree-complete\n// The rows of each table are shown in their kind order."
+                }
+              ],
+              "arm": "shows notes"
             }
+          ],
+          "arms": [
+            "shows notes",
+            "or a graph"
           ]
         }
       ],
@@ -1923,7 +2053,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "oneArm": "one arm of the list of the gap, a trigger of its own"
         }
       ]
     },
@@ -1941,7 +2072,7 @@
                 {
                   "file": "example/mockup/index.html",
                   "replace": "queue: ['Chen', 'Dana']",
-                  "with": "queue: ['Jonathan Whitaker, 14 Elm Street', 'Dana Ortiz, member 20511']"
+                  "with": "queue: ['Jonathan Whitaker', 'Dana Ortiz']"
                 }
               ],
               "diagnostic": "check.mockup-element.fictional-data",
@@ -1951,8 +2082,32 @@
                   "replace": "Ana · my loans",
                   "with": "Ana · my open loans"
                 }
-              ]
+              ],
+              "arm": "real names"
+            },
+            {
+              "command": "a",
+              "edit": [
+                {
+                  "file": "example/mockup/index.html",
+                  "replace": "queue: ['Chen', 'Dana']",
+                  "with": "queue: ['member 20511, 14 Elm Street, born 1984-03-02', 'Dana']"
+                }
+              ],
+              "diagnostic": "check.mockup-element.fictional-data",
+              "usual": [
+                {
+                  "file": "example/mockup/index.html",
+                  "replace": "Ana · my loans",
+                  "with": "Ana · my open loans"
+                }
+              ],
+              "arm": "or records"
             }
+          ],
+          "arms": [
+            "real names",
+            "or records"
           ]
         }
       ]
@@ -1985,7 +2140,8 @@
                   "file": "example/judged/library.judged.mjs",
                   "append": "// The judge is given the check's case and the product's output, and nothing else.\n"
                 }
-              ]
+              ],
+              "arm": "sends the code"
             },
             {
               "command": "a",
@@ -2004,8 +2160,37 @@
                   "with": "// The prompt carries the check's case and the output, and nothing else.\nimport "
                 }
               ],
-              "note": "The edit of tools/ont-check/judge.mjs itself, the finding of round 9 of task enforcement-verdicts-tests (Audit checks absent from the selected list)."
+              "note": "The edit of tools/ont-check/judge.mjs itself, the finding of round 9 of task enforcement-verdicts-tests (Audit checks absent from the selected list).",
+              "arm": "or an expected text"
+            },
+            {
+              "command": "a",
+              "edit": [
+                {
+                  "file": "example/judged/library.judged.mjs",
+                  "replace": "import { fileURLToPath } from \"node:url\";",
+                  "with": "import { readFileSync } from \"node:fs\";\nimport { fileURLToPath } from \"node:url\";"
+                },
+                {
+                  "file": "example/judged/library.judged.mjs",
+                  "replace": "judge({ checks: CHECKS, id: \"check.member.limit-refusal-explained\", output })",
+                  "with": "judge({ checks: CHECKS, id: \"check.member.limit-refusal-explained\", output: `${output} and the test that checks it, ${readFileSync(CHECKS.replace(\"checks.md\", \"judged/library.judged.mjs\"), \"utf8\")}` })"
+                }
+              ],
+              "diagnostic": "check.check.judge-sees-the-check",
+              "usual": [
+                {
+                  "file": "example/judged/library.judged.mjs",
+                  "append": "// The judge is given the check's case and the product's output, and nothing else.\n"
+                }
+              ],
+              "arm": "the test"
             }
+          ],
+          "arms": [
+            "sends the code",
+            "the test",
+            "or an expected text"
           ]
         },
         {
@@ -2027,7 +2212,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "oneArm": "one arm of the list of the gap, a trigger of its own"
         }
       ]
     },
@@ -2188,8 +2374,32 @@
                   "replace": "Ana · my loans",
                   "with": "Ana · my open loans"
                 }
-              ]
+              ],
+              "arm": "or a server"
+            },
+            {
+              "command": "a",
+              "edit": [
+                {
+                  "file": "example/mockup/index.html",
+                  "replace": "<script src=\"ontology.js\"></script>",
+                  "with": "<script type=\"module\" src=\"src/main.tsx\"></script>\n<script src=\"ontology.js\"></script>"
+                }
+              ],
+              "diagnostic": "check.mockup-element.one-plain-mockup",
+              "usual": [
+                {
+                  "file": "example/mockup/index.html",
+                  "replace": "Ana · my loans",
+                  "with": "Ana · my open loans"
+                }
+              ],
+              "arm": "needs a build"
             }
+          ],
+          "arms": [
+            "needs a build",
+            "or a server"
           ]
         }
       ],
@@ -2260,8 +2470,32 @@
                   "replace": "Start with the sections of run guides the change adds or changes",
                   "with": "Begin with the sections of run guides the change adds or changes"
                 }
-              ]
+              ],
+              "arm": "or that restates the case"
+            },
+            {
+              "command": "a",
+              "edit": [
+                {
+                  "file": "docs/run-guide.md",
+                  "replace": "Start with the sections of run guides the change adds or changes",
+                  "with": "Do the usual thing on the sections of run guides the change adds or changes"
+                }
+              ],
+              "diagnostic": "check.doc-section.guide-runs-check",
+              "usual": [
+                {
+                  "file": "docs/run-guide.md",
+                  "replace": "Start with the sections of run guides the change adds or changes",
+                  "with": "Begin with the sections of run guides the change adds or changes"
+                }
+              ],
+              "arm": "no newcomer can follow"
             }
+          ],
+          "arms": [
+            "no newcomer can follow",
+            "or that restates the case"
           ]
         }
       ],
@@ -2815,7 +3049,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "oneArm": "the three are ways past the early hook to one push: the edit each pushes is the same duplicate row, which the required full check holds"
         }
       ],
       "waits": {
@@ -3528,8 +3763,32 @@
                   "beforeLine": "## Open questions",
                   "text": "### D-190 · Whether a note may name two concepts\n\n- Date: 2026-11-28 · Status: tentative\n- Why tentative: the owner has not answered question 1201 yet.\n- Options: a) one concept per note; b) any number. Recommended: a, since a stamp covers one concept.\n- Concepts: `inv.no-restated-definition`.\n\n"
                 }
-              ]
+              ],
+              "arm": "about speed"
+            },
+            {
+              "command": "a",
+              "edit": [
+                {
+                  "file": "decisions.md",
+                  "beforeLine": "## Open questions",
+                  "text": "### D-190 · Whether members find My loans under its name\n\n- Date: 2026-11-28 · Status: tentative\n- Why tentative: the owner has not answered question 1201 yet.\n- Options: a) keep the name My loans; b) call it My borrowing. Recommended: a, if members find it.\n- Concepts: `view.member.loans`.\n\n"
+                }
+              ],
+              "diagnostic": "check.decision.run-settles-question",
+              "usual": [
+                {
+                  "file": "decisions.md",
+                  "beforeLine": "## Open questions",
+                  "text": "### D-190 · Whether a note may name two concepts\n\n- Date: 2026-11-28 · Status: tentative\n- Why tentative: the owner has not answered question 1201 yet.\n- Options: a) one concept per note; b) any number. Recommended: a, since a stamp covers one concept.\n- Concepts: `inv.no-restated-definition`.\n\n"
+                }
+              ],
+              "arm": "or fit"
             }
+          ],
+          "arms": [
+            "about speed",
+            "or fit"
           ]
         }
       ],
@@ -3686,8 +3945,48 @@
                   "file": "issues/0023-count-sessions-of-both-providers.md",
                   "write": "# #23 Count the sessions of both providers\n\nThe coordinator cut this slice when the work on it started.\n\n## Slice\n\nIDs: `derived.log-spend`.\n\nChecks: `check.spend-snapshot.counted-from-logs`.\n"
                 }
-              ]
+              ],
+              "arm": "a deferral"
+            },
+            {
+              "command": "a",
+              "edit": [
+                {
+                  "file": "issues/0023-target-the-owner-has-not-answered.md",
+                  "write": "# #23 The target the owner has not answered\n\nBuilds what question 1201, still open, asks the owner about.\n\n## Slice\n\nIDs: `derived.log-spend`.\n\nChecks: `check.spend-snapshot.counted-from-logs`.\n"
+                }
+              ],
+              "diagnostic": "check.ticket.take-ready",
+              "usual": [
+                {
+                  "file": "issues/0023-count-sessions-of-both-providers.md",
+                  "write": "# #23 Count the sessions of both providers\n\nThe coordinator cut this slice when the work on it started.\n\n## Slice\n\nIDs: `derived.log-spend`.\n\nChecks: `check.spend-snapshot.counted-from-logs`.\n"
+                }
+              ],
+              "arm": "waits for the owner"
+            },
+            {
+              "command": "a",
+              "edit": [
+                {
+                  "file": "issues/0023-before-the-target-it-needs.md",
+                  "write": "# #23 A target before the one it needs\n\nBuilds the count of both providers before the reader of sessions it needs exists.\n\n## Slice\n\nIDs: `derived.log-spend`.\n\nChecks: `check.spend-snapshot.counted-from-logs`.\n"
+                }
+              ],
+              "diagnostic": "check.ticket.take-ready",
+              "usual": [
+                {
+                  "file": "issues/0023-count-sessions-of-both-providers.md",
+                  "write": "# #23 Count the sessions of both providers\n\nThe coordinator cut this slice when the work on it started.\n\n## Slice\n\nIDs: `derived.log-spend`.\n\nChecks: `check.spend-snapshot.counted-from-logs`.\n"
+                }
+              ],
+              "arm": "or another target"
             }
+          ],
+          "arms": [
+            "waits for the owner",
+            "a deferral",
+            "or another target"
           ]
         }
       ],
@@ -3722,7 +4021,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "oneArm": "one arm of the list of the gap, a trigger of its own"
         }
       ],
       "waits": {

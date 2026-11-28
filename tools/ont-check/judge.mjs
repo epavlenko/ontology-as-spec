@@ -80,6 +80,10 @@ export function keepScreen({ view, state, text, image, screens = process.env.JUD
     copyFileSync(image, to);
     written.push(to);
   }
+  // In a run of test:judged, each capture is kept with its view, its state and the hash of its snapshot, so
+  // that the writer of the records reads the screens this run captured, never those a file's time names
+  // (D-198).
+  if (process.env.JUDGE_RUN && text !== undefined) appendFileSync(process.env.JUDGE_RUN, `${JSON.stringify({ capture: basename(`${base}.txt`), view, state, output: outputHash(text) })}\n`);
   return written;
 }
 
@@ -248,11 +252,21 @@ export function recordJudged({ cfg, dir, env = process.env, now = () => timeAfte
     const own = (rep.judged ?? []).filter((j) => j.check === c.id);
     if (!own.length) wrong.push(`${c.id}: no judgement of the judge in the run`);
     else if (own.some((j) => j.verdict !== "PASS")) wrong.push(`${c.id}: the judge answered ${own.map((j) => j.verdict ?? "no verdict").join(", ")} in the run`);
-    // A judged check of a view keeps the screen of that view in its own state (rule.screens-kept, D-197): a
-    // screen of the view kept in the run, in JUDGE_SCREENS, whose snapshot is the output its judge judged.
-    for (const v of c.concepts.filter((x) => x.startsWith("view.")))
-      if (!(rep.screens ?? []).some((n) => n.includes(`-${v}-`) && env.JUDGE_SCREENS && existsSync(join(env.JUDGE_SCREENS, n)) && own.some((j) => j.output === outputHash(readFileSync(join(env.JUDGE_SCREENS, n), "utf8")))))
-        wrong.push(`${c.id}: no screen of ${v} kept in the run in JUDGE_SCREENS shows the output its judge judged, the screen of its own state`);
+    // A judged check of a view keeps the screen of that view in its own state (rule.screens-kept, D-198):
+    // the state the suite names for the check under screens, a capture of this run of that view and state,
+    // whose snapshot is the output the judge judged and is the file in JUDGE_SCREENS now.
+    for (const v of c.concepts.filter((x) => x.startsWith("view."))) {
+      const state = s.suite.screens?.[c.id];
+      if (!state) {
+        wrong.push(`${c.id}: the suite names no state of its screen of ${v} under screens`);
+        continue;
+      }
+      const judgedOutputs = new Set(own.filter((j) => j.verdict === "PASS").map((j) => j.output));
+      const capture = (rep.captures ?? []).find((x) => x.view === v && x.state === state && judgedOutputs.has(x.output));
+      const file = capture && env.JUDGE_SCREENS ? join(env.JUDGE_SCREENS, capture.capture) : null;
+      if (!capture) wrong.push(`${c.id}: no screen of ${v} in its state ${state}, captured by this run, shows the output its judge judged`);
+      else if (!existsSync(file) || outputHash(readFileSync(file, "utf8")) !== capture.output) wrong.push(`${c.id}: the screen ${capture.capture} in JUDGE_SCREENS is not the one this run captured`);
+    }
   }
   if (wrong.length) return { error: `the report of the run does not prove every judged check of the suite: ${wrong.join("; ")}` };
   const time = now();
@@ -348,7 +362,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   delete env.NODE_TEST_CONTEXT;
   const commit = spawnSync("git", ["-C", root, "rev-parse", "--verify", "HEAD"], { encoding: "utf8", env: gitEnv() }).stdout?.trim() || "unknown";
   const changed = treeChanges(root);
-  const start = Date.now() - 1000;
   // Where the judgements of the run are kept, each with its check and the screens its test kept (D-196).
   const judgedFile = `${reportPath(process.env.JUDGE_VERDICTS, commit)}.judged`;
   mkdirSync(dirname(judgedFile), { recursive: true });
@@ -363,10 +376,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     }
   });
   // The report of the run, for the writer of the records of judged runs (D-195).
-  const kept = process.env.JUDGE_SCREENS && existsSync(process.env.JUDGE_SCREENS) ? readdirSync(process.env.JUDGE_SCREENS).filter((n) => statSync(join(process.env.JUDGE_SCREENS, n)).mtimeMs >= start) : [];
   const out = reportPath(process.env.JUDGE_VERDICTS, commit);
   mkdirSync(dirname(out), { recursive: true });
-  writeFileSync(out, `${JSON.stringify({ commit, changed, time: new Date().toISOString(), status: r.status, tests: tapTests(r.stdout ?? ""), screens: kept, judged }, null, 2)}\n`);
+  writeFileSync(out, `${JSON.stringify({ commit, changed, time: new Date().toISOString(), status: r.status, tests: tapTests(r.stdout ?? ""), judged: judged.filter((j) => j.check), captures: judged.filter((j) => j.capture) }, null, 2)}\n`);
   const rep = judgedReport(r.stdout ?? "");
   const problems = [...rep.failed.map((l) => `failed: ${l}`), ...rep.skipped.map((l) => `skipped or todo: ${l}`), ...(r.status !== 0 && !rep.failed.length ? [`node --test ended with ${r.status}: ${(r.stderr ?? "").trim().split("\n").slice(-3).join(" / ")}`] : []), ...(!rep.passed ? ["no judged test passed"] : [])];
   if (problems.length) {

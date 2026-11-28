@@ -80,7 +80,13 @@
         "check.screens.loans-renew-held",
         "check.screens.loans-renew-exhausted",
         "check.screens.loans-empty"
-      ]
+      ],
+      "screens": {
+        "check.screens.loans-shown": "loans",
+        "check.screens.loans-renew-held": "renew-held",
+        "check.screens.loans-renew-exhausted": "renew-exhausted",
+        "check.screens.loans-empty": "empty"
+      }
     }
   ],
   "testReport": { "exclude": ["judged"] },

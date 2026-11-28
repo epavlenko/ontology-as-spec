@@ -61,18 +61,15 @@ test("[check.merge-gate.full-check-steps] the full check runs on pull requests w
   assert.ok(commands.includes('npm run --silent guard -- --base "$BASE"'));
   assert.match(FULL, /BASE: \$\{\{ github\.event\.pull_request\.base\.sha \}\}/);
   assert.ok(commands.includes("npm run --silent test:ci"));
-  // test:ci runs each suite apart and writes the JUnit report of each run in the directory of its
-  // configuration's reports, and the step after it reads them for the approach and the example, with the
-  // mutations of the example, against the base, whatever the tests ended with (D-195, D-197).
-  const runsOf = [...PKG.scripts["test:ci"].matchAll(/node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-report\/([a-z]+)\/([A-Za-z-]+)\.xml ((?:'[^']+' ?)+) \|\| s=1;/g)].map((m) => [`${m[1]}/${m[2]}`, [...m[3].matchAll(/'([^']+)'/g)].map((g) => g[1])]);
-  assert.deepEqual(runsOf.map(([r]) => r), ["root/tool", "example/unit", "example/end-to-end", "example/systemTests", "templates/end-to-end"]);
-  for (const c of ["ont.config.json", "example/ont.config.json", "templates/ont.config.json"]) {
-    const j = JSON.parse(read(c));
-    const at = { "ont.config.json": "root", "example/ont.config.json": "example", "templates/ont.config.json": "templates" }[c];
-    const base = dirname(c) === "." ? "" : `${dirname(c)}/`;
-    for (const t of (j.testSuites ?? []).filter((t) => !(j.testReport?.exclude ?? []).includes(t.name))) assert.deepEqual(runsOf.find(([r]) => r === `${at}/${t.name}`)?.[1], [`${base}${t.dir}/*.test.mjs`], `${c}: the run of ${t.name}`);
-    if (j.systemTests?.length) assert.deepEqual(new Set(runsOf.find(([r]) => r === `${at}/systemTests`)?.[1]), new Set(j.systemTests.map((f) => (f.includes("traces/") ? `${base}${dirname(f)}/*.test.mjs` : `${base}${f}`))), `${c}: the run of systemTests`);
-  }
+  // test:ci runs, by the tool's runner, each file of each suite but the judged alone, and each file of
+  // systemTests, for each of the three configurations, into the directory of its reports, and the step after
+  // it reads them for the approach and the example, with the mutations of the example, against the base,
+  // whatever the tests ended with (D-195, D-198).
+  assert.deepEqual([...PKG.scripts["test:ci"].matchAll(/node tools\/ont-check\/ont-check\.mjs --config (\S+) --run-suites (\S+) \|\| s=1;/g)].map((m) => [m[1], m[2]]), [
+    ["ont.config.json", "test-report/root"],
+    ["example/ont.config.json", "test-report/example"],
+    ["templates/ont.config.json", "test-report/templates"],
+  ]);
   assert.equal(commands.at(-1), "npm run --silent test:report");
   assert.ok(commands.indexOf("npm run --silent test:ci") < commands.indexOf("npm run --silent test:report"));
   const reportStep = stepBlock(FULL, "The tests by the report of their run");
@@ -85,21 +82,12 @@ test("[check.merge-gate.full-check-steps] the full check runs on pull requests w
   assert.match(PKG.scripts["test:report"], /^s=0; node [^;]*--config ont\.config\.json [^;]* \|\| s=1; node [^;]*--config example\/ont\.config\.json [^;]* \|\| s=1; exit \$s$/);
   assert.match(PKG.scripts.test, /\(s=0; npm run --silent test:ci \|\| s=1; npm run --silent test:report \|\| s=1; exit \$s\)/);
   for (const step of ["Accepted decisions are not edited", "Tests of every suite but the judged"]) assert.match(stepBlock(FULL, step), /^ {8}if: \$\{\{ !cancelled\(\) \}\}$/m, step);
-  // Every suite of the three configurations, and the example's system tests, is in test:ci but the judged,
-  // and npm test runs test:ci, and test:judged the judged.
-  const globs = [...PKG.scripts["test:ci"].matchAll(/'([^']+)'/g)].map((m) => m[1]);
-  const covered = (file) => globs.some((g) => new RegExp(`^${g.replace(/[.]/g, "\\.").replace(/\*/g, "[^/]*")}$`).test(file));
+  // The runner leaves out of every configuration the suites testReport.exclude names, the judged one of the
+  // example among them, and npm test runs test:ci, and test:judged the judged.
   for (const c of ["ont.config.json", "example/ont.config.json", "templates/ont.config.json"]) {
     const j = JSON.parse(read(c));
-    const base = dirname(c) === "." ? "" : `${dirname(c)}/`;
-    for (const s of j.testSuites ?? []) {
-      const sample = `${base}${s.dir}/x${s.name === "judged" ? ".judged.mjs" : ".test.mjs"}`;
-      assert.ok(new RegExp(s.match).test(sample));
-      assert.equal(covered(sample), s.name !== "judged", `${c}: suite ${s.name}`);
-    }
-    for (const f of j.systemTests ?? []) assert.ok(covered(`${base}${f}`), `${c}: ${f}`);
+    for (const t of j.testSuites ?? []) if (t.name === "judged") assert.ok((j.testReport?.exclude ?? []).includes("judged"), c);
   }
-  assert.ok(!globs.some((g) => /judged/.test(g)));
   assert.match(PKG.scripts.test, /npm run --silent test:ci/);
   // The judged suite runs by its own command, test:judged, which npm test no longer runs (D-187).
   assert.ok(!/judged/.test(PKG.scripts.test), PKG.scripts.test);

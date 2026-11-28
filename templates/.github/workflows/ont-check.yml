@@ -2,14 +2,14 @@
 # .github/workflows/ont-check.yml and write in the values of env below: the directory of the copy of the
 # tool, the configuration of the check, the pin of the copy if it is pinned (the file pin.mjs update
 # wrote, inside the copy's directory or outside it, as --pin named it), the project's test command, and the
-# directory of the JUnit reports of node --test that command writes, one for the run of each suite alone,
-# named by the suite (D-195, D-197): for the templates' end-to-end suite, a test command that runs
-#   mkdir -p test-report && node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-report/end-to-end.xml 'e2e/*.test.mjs'
-# as the script test of package.json, with
+# directory of the TAP reports of node --test that command writes, one for the run of each file of each suite
+# alone (D-198), which the tool's runner of the suites writes, as the script test of package.json:
+#   node tools/ontology-as-spec/ont-check.mjs --config ont.config.json --run-suites test-report
+# with
 #   ONT_REPORT: test-report
 # Until an action or a view is implemented no report is needed; after that, an empty ONT_REPORT, a directory
-# that is not there, a suite whose run wrote no report, or a report where a tagged end-to-end test did not run
-# and pass fails the check.
+# that is not there, a suite whose run wrote no reports, or no report where a tagged end-to-end test ran and
+# passed fails the check.
 # Each step after the pin runs whatever the steps before it ended with, so that the drift check failing on a
 # test that lost its tag still runs the tests and reads their report (D-196).
 # It runs on the pull request's own code with a read-only token, as the approach's own full check does.

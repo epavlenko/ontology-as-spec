@@ -196,7 +196,7 @@ export const CONFIG_KEYS = [
   "manualRuns.dir", "manualRuns.require", "verdicts.dir", "verdicts.require", "records.latinOnly", "records.sealsFrom", "spend.fromLogs", "goals", "statements.todoHeadings", "reviewRounds.dir", "reviewRounds.gatesFrom", "taskRecords.dir", "mergeGate.paths", "mergeGate.rules", "mergeGate.codes", "mergeGate.taskState", "mergeGate.verdicts", "ci.workflow", "budget.newInput", "budget.output", "budget.reserve", "protocolReleases.file", "releases.dir", "releases.pin", "releases.tool", "codeNames.require", "codeNames.owner", "approachIds.out",
   "contracts.out", "contracts.classes", "contracts.propertyCase", "map.file", "map.idColumn", "features.dir", "features.cover",
   "tests.dir", "tests.match", "tests.cover", "tests.checks",
-  "testSuites[].name", "testSuites[].dir", "testSuites[].match", "testSuites[].cover", "testSuites[].checks", "testReport.exclude", "mutate.survivors",
+  "testSuites[].name", "testSuites[].dir", "testSuites[].match", "testSuites[].cover", "testSuites[].checks", "testSuites[].screens", "testReport.exclude", "mutate.survivors",
   "checks.file", "checks.require", "checks.axes[].name", "checks.axes[].values", "checks.axes[].each", "checks.cannotOccur",
   "tickets.dir", "tickets.match",
   "docSets[].name", "docSets[].dir", "docSets[].match", "docSets[].files", "docSets[].cover", "docSets[].checks", "docSets[].scope",
@@ -209,7 +209,7 @@ export const CONFIG_KEYS = [
 const KEY_PATHS = new Set(
   CONFIG_KEYS.flatMap((k) => k.split(".").map((_, i, a) => a.slice(0, i + 1).join("."))).flatMap((k) => [k, k.replace(/\[\]$/, "")]),
 );
-const FREE_KEYS = new Set(["classes", "goals", "mergeGate.codes"]);
+const FREE_KEYS = new Set(["classes", "goals", "mergeGate.codes", "testSuites[].screens"]);
 // The configuration as the loader may read it: an object or a list of it refuses a key that CONFIG_KEYS
 // does not list, by whatever way the key is reached — a property, its descriptor, `in`, or the list of
 // keys, which shows only the listed ones; values are returned as they are, objects in them guarded too.
@@ -391,6 +391,9 @@ export function loadConfig(configPath, text) {
         cover: t.cover ?? [],
         // Checks the suite must implement, such as the checks it runs with a judge (D-60).
         checks: t.checks ?? [],
+        // The state of the screen of each judged check of a view the suite names (D-198).
+        // ont: field.test-suite.screens
+        screens: t.screens ?? {},
       }),
     ),
     checks: raw.checks && {
@@ -646,16 +649,23 @@ export function parseChecks(md) {
   let heading = "";
   for (const line of md.split("\n")) {
     if (/^## /.test(line)) heading = line.slice(3).trim();
-    // Every line of a table, a pipe first after any indentation, with or without its final pipe, has its
-    // first cell read (inv.check-row-readable, D-197).
-    if (!/^\s*\|/.test(line)) continue;
-    const plain = /^\|.*\|\s*$/.test(line);
+    // Every line that holds a pipe has its first cell read, whatever its layout: its opening pipe, its final
+    // pipe and its indentation each present or missing (inv.check-row-readable, D-198).
+    if (!line.includes("|")) continue;
+    const opens = /^\|/.test(line);
+    const closes = /\|\s*$/.test(line);
+    const indented = /^\s/.test(line);
     const cells = line.trim().replace(/^\|/, "").replace(/\|\s*$/, "").split("|").map((c) => c.trim());
+    // A line with no pipe before it is a row only when its first cell looks like a check.
+    if (!/^\s*\|/.test(line) && !/^(?:check\.|`)/.test(cells[0])) continue;
+    const plain = opens && closes;
     const m = cells[0].match(/^`(check\.[a-z0-9-]+(?:\.[a-z0-9-]+)*)`$/);
     // A row that looks like a check, its first cell starting with check. or a backtick, and gives no ID of
-    // a check in backticks, or that is indented or has no final pipe, is named, never skipped (D-195, D-197).
+    // a check in backticks, or that is indented, has no opening pipe or no final pipe, is named, never
+    // skipped (D-195, D-198).
     if (!m || !plain) {
-      if (/^(?:check\.|`)/.test(cells[0])) unreadable.push(`${cells[0]} under "${heading}"${!plain ? (/^\s/.test(line) ? ", indented before its first pipe" : ", with no final pipe") : ""}`);
+      const layout = [indented && "indented before its first pipe", !/^\s*\|/.test(line) && "with no opening pipe", !closes && "with no final pipe"].filter(Boolean);
+      if (/^(?:check\.|`)/.test(cells[0])) unreadable.push(`${cells[0]} under "${heading}"${layout.length ? `, ${layout.join(", ")}` : ""}`);
       continue;
     }
     const [, concepts = "", given = "", when = "", then = "", proof = "", covers = ""] = cells;
@@ -911,46 +921,48 @@ export const renderGlossary = (ONT, sourceName) =>
 window.ONT = ${JSON.stringify(ONT, null, 1)};
 `;
 
-// The report of a run of the tests (D-195): the JUnit report that node --test writes with its built-in
-// reporter, --test-reporter=junit. Each test case with its name, the names of the suites of node:test it is
-// in, outermost first (the testsuite elements around it), its file, as an absolute path, where the report
-// gives one, and its state: pass, fail, skip or todo. Node.js 22 gives no file and no classname of a test
-// (D-196): its file is then "". A text that holds no
-// testsuites element is no report, and null is returned. Node's reporter leaves > unescaped in a value and
-// escapes the & of its own &quot; again, which are read as it writes them. Which suite a test is of is said
-// by the run that wrote the report, never by its title (D-197).
+// The report of the run of one file of tests (D-198): the TAP report that node --test writes with its
+// built-in reporter, --test-reporter=tap. Each test, at any depth, with its name, the names of the tests
+// around it, outermost first, its own state, pass, fail, skip or todo, and whether each test around it
+// passed in its own state; TAP gives a parent's own state, which a JUnit report does not. A text with no
+// line of a test and no plan is no report, and null is returned. Node escapes # and \ in a name.
 // ont: ent.test-report
-const XML_ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
-const unXml = (s) =>
-  s
-    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => (e[0] === "#" ? String.fromCodePoint(e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : XML_ENTITIES[e] ?? m))
-    .replaceAll("&quot;", '"');
-export function readTestReport(xml) {
-  if (typeof xml !== "string" || !/<testsuites\b/.test(xml)) return null;
+const unTap = (s) => s.replace(/\\([\\#nrtbfv])/g, (m, c) => ({ n: "\n", r: "\r", t: "\t", b: "\b", f: "\f", v: "\v" })[c] ?? c);
+export function readTestReport(tap) {
+  if (typeof tap !== "string" || !/^\s*(?:TAP version|1\.\.\d|(?:not )?ok \d)/m.test(tap)) return null;
   const cases = [];
-  const suites = [];
-  const attrsOf = (raw) => Object.fromEntries([...raw.matchAll(/([a-zA-Z_:][\w:.-]*)="([^"]*)"/g)].map((a) => [a[1], unXml(a[2])]));
-  const tag = /<(\/?)(testsuites|testsuite|testcase)\b((?:\s+[a-zA-Z_:][\w:.-]*="[^"]*")*)\s*(\/?)>/g;
-  for (let m; (m = tag.exec(xml)); ) {
-    const [, close, kind, raw, self] = m;
-    if (kind === "testsuites") continue;
-    if (kind === "testsuite") {
-      if (close) suites.pop();
-      else if (!self) suites.push(attrsOf(raw).name ?? "");
+  const open = [];
+  let yaml = null;
+  for (const raw of tap.split("\n")) {
+    const depth = raw.match(/^ */)[0].length;
+    const line = raw.trim();
+    // The YAML block of a test's details, between --- and ..., is no line of a test.
+    if (yaml !== null) {
+      if (line === "..." && depth <= yaml) yaml = null;
       continue;
     }
-    if (close) continue;
-    const attrs = attrsOf(raw);
-    let body = "";
-    if (!self) {
-      const end = xml.indexOf("</testcase>", tag.lastIndex);
-      body = xml.slice(tag.lastIndex, end < 0 ? undefined : end);
-      tag.lastIndex = end < 0 ? xml.length : end + "</testcase>".length;
+    if (line === "---") {
+      yaml = depth;
+      continue;
     }
-    const state = /<skipped\b[^>]*\btype="todo"/.test(body) ? "todo" : /<skipped\b/.test(body) ? "skip" : /<(failure|error)\b/.test(body) || attrs.failure !== undefined ? "fail" : "pass";
-    cases.push({ name: attrs.name ?? "", suites: [...suites], file: attrs.file ?? "", state });
+    const sub = line.match(/^# Subtest: (.*)$/);
+    if (sub) {
+      while (open.length && open.at(-1).depth >= depth) open.pop();
+      open.push({ depth, name: unTap(sub[1]), state: null });
+      continue;
+    }
+    const m = line.match(/^(not )?ok \d+ - (.*)$/);
+    if (!m) continue;
+    while (open.length && open.at(-1).depth > depth) open.pop();
+    const dir = m[2].match(/\s+#\s*(SKIP|TODO)\b.*$/i);
+    const name = unTap(dir ? m[2].slice(0, dir.index) : m[2]);
+    const state = m[1] ? "fail" : !dir ? "pass" : /^SKIP$/i.test(dir[1]) ? "skip" : "todo";
+    const self = open.length && open.at(-1).depth === depth ? open.pop() : { depth, name, state: null };
+    self.state = state;
+    cases.push({ name, around: [...open], node: self });
   }
-  return cases;
+  // The tests around each, with their own states, known once the report has been read.
+  return cases.map((c) => ({ name: c.name, suites: c.around.map((a) => a.name), passedAround: c.around.every((a) => a.state === "pass"), state: c.node.state }));
 }
 
 // ── The boundary of the reads of the checker the guard runs (derived.change-list, D-188, D-190, D-191) ─────

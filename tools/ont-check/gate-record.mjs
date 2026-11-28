@@ -25,14 +25,15 @@
 // the task has a record of done whose commit is on main, never by the task's next action.
 // ont: action.record-gate-change, action.record-gate-proof, ent.gate-change, ent.gate-proof, inv.gate-change-approved, rule.records-by-tool
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { gitEnv, loadConfig } from "./lib.mjs";
 import { GUARD_CODES, RECORDS_DIR, ghApi, isGatePath } from "./merge-gate.mjs";
 import { TASK_NAME } from "./review-rounds.mjs";
 import { timeAfter, writeSealed } from "./seal.mjs";
-import { approvedHash, readStatement, readTaskInputs } from "./tasks.mjs";
+import { approvedHash, parseTaskRecords, readStatement, readTaskInputs } from "./tasks.mjs";
 
 const compact = (t) => t.replace(/[-:]/g, "");
 
@@ -145,6 +146,23 @@ export function proofWrong({ kind, check, run, log, others, response, gateCodes,
   return null;
 }
 
+// The records of the process in main's own tree (D-198): read from Git's objects into a directory of their
+// own and parsed as the checkout's are, so that a record merged on main counts though the checkout lacks it,
+// and one only in the checkout does not.
+export function recordsOfMain(git, main, rel, cfg) {
+  const listed = git("ls-tree", "-r", "-z", "--name-only", main, "--", `${rel}/`).stdout.split("\0").filter((x) => x.endsWith(".md"));
+  const into = mkdtempSync(join(tmpdir(), "ont-main-records-"));
+  try {
+    for (const path of listed) {
+      const text = git("show", `${main}:${path}`).stdout;
+      writeFileSync(join(into, path.split("/").at(-1)), text);
+    }
+    return parseTaskRecords(into, { latinOnly: cfg.records.latinOnly });
+  } finally {
+    rmSync(into, { recursive: true, force: true });
+  }
+}
+
 function proofMode({ cfg, argv, value, refuse, git }) {
   const task = argv[1];
   const [gate, check, pr, kind, repo] = [value("--gate"), value("--check"), value("--pr"), value("--kind"), value("--repo")];
@@ -153,10 +171,11 @@ function proofMode({ cfg, argv, value, refuse, git }) {
   if (!/^\d+$/.test(pr ?? "")) return refuse("give the pull request with --pr N");
   if (!["refusal", "pass"].includes(kind)) return refuse("give --kind refusal or --kind pass");
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo ?? "")) return refuse("give the repository with --repo <owner>/<repo>");
-  // After the merge of the task: its record of done, whose commit is on main.
+  // After the merge of the task: its record of done, whose commit is on main, read from main's tree.
   const { records } = readTaskInputs(cfg);
-  const done = records.done.filter((d) => d.task === task);
   const main = ["origin/main", "main"].find((ref) => git("rev-parse", "--verify", "--quiet", ref).status === 0);
+  const ofMain = main ? recordsOfMain(git, main, relative(git("rev-parse", "--show-toplevel").stdout.trim(), cfg.taskRecords.dir).split("\\").join("/"), cfg) : { done: [], gateProofs: [] };
+  const done = ofMain.done.filter((d) => d.task === task);
   if (!done.length || !main || !done.some((d) => git("merge-base", "--is-ancestor", d.commit, main).status === 0))
     return refuse(`the task ${task} is not merged: no record of done of it has its commit on main`);
   const rules = cfg.mergeGate?.rules && existsSync(cfg.mergeGate.rules) ? JSON.parse(readFileSync(cfg.mergeGate.rules, "utf8")) : null;
@@ -194,9 +213,9 @@ function proofMode({ cfg, argv, value, refuse, git }) {
       otherLogs[o.name] = "";
     }
   }
-  // The codes of the gates whose refusal a gate proof on main proves: a record of kind refusal in main's tree.
-  const recordsRel = relative(git("rev-parse", "--show-toplevel").stdout.trim(), cfg.taskRecords.dir).split("\\").join("/");
-  const provenGates = new Set(records.gateProofs.filter((g) => g.kind === "refusal" && git("cat-file", "-e", `${main}:${recordsRel}/${g.file}`).status === 0).map((g) => g.gate));
+  // The codes of the gates whose refusal a gate proof on main proves: a record of kind refusal in main's own
+  // tree, whatever the checkout holds (D-198).
+  const provenGates = new Set(ofMain.gateProofs.filter((g) => g.kind === "refusal").map((g) => g.gate));
   const provenCodes = new Set([...provenGates].flatMap((g) => cfg.mergeGate?.codes?.[g] ?? []));
   const run = runs.find((r) => r.name === check);
   const others = required.filter((n) => n !== check).map((n) => runs.find((r) => r.name === n) ?? { name: n, conclusion: null });

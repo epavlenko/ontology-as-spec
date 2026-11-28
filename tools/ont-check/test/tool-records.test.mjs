@@ -1807,6 +1807,42 @@ test("[check.gate-proof.writer] a refusal with another required check red only w
   assert.deepEqual(inputsOf(p).records.malformed, []);
 });
 
+// The matrix of the records of main a reader reads (action.record-gate-proof, derived.run-due, D-198): a
+// record merged on main and absent from the checkout, and one in the checkout and absent from main, through
+// the writer of gate proofs, which reads the proofs of main and the task's record of done from main's own
+// tree; the run due, the other reader of main's records, holds the same both ways in
+// tests-evidence.test.mjs ("a checkout that lacks a not-run merged on main shows it due").
+test("[check.gate-proof.writer] the records of main the writer of gate proofs reads are main's own tree: a proof merged on main and absent from the checkout counts, one only in the checkout does not", () => {
+  const { p, st } = approved();
+  const c = p.git("rev-parse", "HEAD");
+  doneRecord(p, c, st, at(10));
+  p.commit("done");
+  const behind = p.git("rev-parse", "HEAD");
+  const H = "c".repeat(40);
+  const answers = (guardLog, checkLog, checkConclusion = "failure") => ({
+    "pulls/8": { head: { sha: H }, base: { sha: "d".repeat(40) }, merged: false },
+    "check-runs": { check_runs: [{ name: "ont-gate-guard", conclusion: "failure", id: 21 }, { name: "ont-check", conclusion: checkConclusion, id: 22 }] },
+    "actions/runs": { workflow_runs: [{ name: "ont-gate-guard", id: 98, html_url: "https://github.com/o/r/actions/runs/98" }] },
+    "jobs/21/logs": guardLog,
+    "jobs/22/logs": checkLog,
+  });
+  const response = writeFile(JSON.stringify({ message: "Repository rule violations found. Required status check \"ont-gate-guard\" is failing." }));
+  const proof = (gate, a, cwd = p.dir) => p.tool("gate-record.mjs", ["proof", "t", "--gate", gate, "--check", "ont-gate-guard", "--pr", "8", "--kind", "refusal", "--repo", "o/r", "--response", response], { ONT_GH_CMD: ghStub(a) }, cwd);
+  // A checkout of a branch holds a proof of the gate other that main does not: it proves nothing.
+  p.git("checkout", "-q", "-b", "side");
+  assert.equal(proof("other", answers("CODE GATE_PATH_UNAPPROVED", "", "success")).code, 0);
+  p.commit("a proof on a branch alone");
+  assert.match(proof("t", answers("CODE SEAL_MISSING", "CODE GATE_PATH_UNAPPROVED")).out, /no gate proof on main proves/);
+  // Main holds the proof, merged; a checkout of an older commit of main lacks it: it counts there.
+  p.git("checkout", "-q", "main");
+  p.git("merge", "-q", "--ff-only", "side");
+  const tree = join(temp("ont-behind-"), "t");
+  p.git("worktree", "add", "-q", "--detach", tree, behind);
+  assert.ok(!readdirSync(join(tree, "reviews/tasks")).some((f) => f.endsWith("-other-gate-proof.md")));
+  const ok = proof("t", answers("CODE SEAL_MISSING", "CODE GATE_PATH_UNAPPROVED"), tree);
+  assert.equal(ok.code, 0, ok.out);
+});
+
 // The codes of a job's log are read on its lines of diagnostics alone (D-196): a passing test whose name holds
 // a code of another gate, the output of a failed test indented under it, and a line of prose are none.
 test("[check.gate-proof.writer] the writer of gate proofs reads the codes of a log on its lines of diagnostics, CODE of the guard and ERROR · <code> · of ont-check, never in the names of tests", async () => {
