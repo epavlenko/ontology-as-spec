@@ -2089,6 +2089,20 @@ The approach applied to itself: decisions about how the approach is described an
 - Rejected (the executor's choice): a run of the whole file for every test of a fix (slower, and the statement asks for the run by the part); a second rule in `done.mjs` beside the report's (the two would drift).
 - Concepts: `field.task-result.fix-tests`, `derived.report-proven`
 
+### D-200 · One decider for each rule of the evidence: the test of a fix by its whole file, the reports by suite and file, a missing report before any proof, a judged record by the command's own exit, and the audit table by every diff-edit trigger
+
+- Date: 2026-11-28 · Status: tentative
+- Why tentative: the executor's choices in the fixes of round 4 of the review of the result of task enforcement-tests-evidence, under its approved statement, version 6, items 2, 5, 6 and 8, by the executor's analysis of the cause of the four repeated classes, which the next reviewer checks; the thread accepts or changes them at the review of the result.
+- Course: adds to D-198 and D-199.
+  - `done.mjs` decides each test of a fix from one run of its whole file alone, with the TAP reporter, by `fixTestState` of `lib.mjs` alone, the report gate's function; a file named by several tests of fixes runs once. The run by the part of a name, and its fallback to the whole file, of D-199 are no longer made, since `node --test`'s own filter by name gave another answer than the rule where a skipped test and a passing subtest held one part.
+  - The reports are read by suite and file, each suite's own: an automatic check is proven in the reports of any suite the report covers, as item 2 of the statement says; a class, and a check a suite names, only in that suite's own reports; a test of a fix in the reports of each covered suite whose files hold its file.
+  - Where something is to prove, a missing directory of reports, a missing directory of a covered suite's run, a missing TAP report of a file of a covered suite, and a missing report of a file of `systemTests` where a trace is due are `REPORT_MISSING`, read first: no proof of a test is read then. A file whose report holds no test stays `SUITE_EMPTY`.
+  - `test:judged` keeps in the report of its run the exit of the command itself, taken after its own refusals of a skipped, todo or failed test; `judge.mjs record` refuses a report whose command did not end with 0.
+  - The audit table: every wait, as every mark, says on `noEdit` why its part is no edit of a diff of this repository, or its part is a trigger with fixtures; a part that is an edit of a diff with neither is refused. A changed ontology of a project with a mockup lists `check.mockup-element.one-plain-mockup`, which holds the mockup left behind the ontology; a second entry page of the mockup lists it as a changed mockup.
+- Why: in five places the rule was decided twice, or the data under test chose what was checked: Node's name filter beside the rule, results keyed by the file alone beside a rule per suite, a suite's directory taken as its report, the exit of the test run taken before the command's own refusal, and a validator that read only the arms a row declared (finding classes "Fix tests bypass the report gate", "Report lookup loses suite identity", "Missing template report file lacks its diagnostic", "Judged writer accepts incomplete evidence" and "Audit fixtures miss required edits" of round 4).
+- Rejected (the executor's choice): keeping the run by the name with a fallback (two deciders); taking the union of the suites' reports for the classes and the checks a suite names (a second suite running a file would prove the first's); a check proven only by a suite whose classes hold its concepts (the example tests checks of actions in its unit suite, as item 2 allows).
+- Concepts: `field.task-result.fix-tests`, `derived.report-proven`, `inv.report-given`, `inv.report-file-ran`, `action.record-judged-runs`, `derived.review-checks`
+
 ## Open questions
 
 ## History
