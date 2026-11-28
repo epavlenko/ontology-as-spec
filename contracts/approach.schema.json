@@ -902,7 +902,7 @@
       "type": "object",
       "properties": {
         "fullCheck": {
-          "description": "The workflow ont-check, run on pull_request with a read-only token: the check of the approach, of the example and of the templates, the guard of decisions against the pull request's base, which fails when that base is not a commit it finds, and every test suite npm test runs but the judged; it runs the pull request's code. Each step after the drift check runs whatever the steps before it ended with, and the report of the example is read when the approach's fails, so that no failure hides the diagnostics of another; test:ci runs each suite apart and writes the report of each run.",
+          "description": "The workflow ont-check, run on pull_request with a read-only token: the check of the approach, of the example and of the templates, the guard of decisions against the pull request's base, which fails when that base is not a commit it finds, and every test suite npm test runs but the judged; it runs the pull request's code. Each step after the drift check runs whatever the steps before it ended with, and the report of the example is read when the approach's fails, so that no failure hides the diagnostics of another; test:ci runs each file of each suite apart by ont-check --run-suites and writes the report of each run.",
           "x-ont": "field.merge-gate.full-check",
           "type": "string"
         },
@@ -1284,6 +1284,11 @@
           "x-ont": "field.test-suite.judged-command",
           "type": "string"
         },
+        "screens": {
+          "description": "For a judged suite, the state of the screen of each judged check of a view it names, { \"<check>\": \"<state>\" }: the writer of judged records asks for a capture of that view in that state, the screen of the check's own state.",
+          "x-ont": "field.test-suite.screens",
+          "type": "string"
+        },
         "checks": {
           "description": "Checks the suite must implement, such as a key scenario end to end or the checks a judge decides.",
           "x-ont": "edge.test-suite.checks",
@@ -1302,7 +1307,7 @@
     },
     "test-report": {
       "title": "Test report",
-      "description": "The reports of a run of the tests, each in the JUnit format of node --test, one for the run of each covered suite alone and one for the run of the files of systemTests: each test with its name, the suites of node:test around it, its file where the report gives one, which that of Node.js 22 does not, and whether it passed, was skipped, was marked todo or failed. A test is of the suite whose run wrote its report, never placed by its title. ont-check --report DIR reads <suite>.xml and systemTests.xml in DIR; where the configuration at the base sets testReport, the rules of the report are in force.",
+      "description": "The reports of a run of the tests, each in the TAP format of node --test, one for the run of each file of each covered suite alone and one for the run of each file of systemTests, as ont-check --run-suites DIR writes them, DIR/<suite>/<path of the file in its suite>.tap and DIR/systemTests/<path>.tap: each test with its name, the tests around it and its own state, passed, skipped, marked todo or failed; TAP gives a parent's own state, which a JUnit report does not. A test is of the file and the suite whose report holds it, never placed by its title. ont-check --report DIR reads them; where the configuration at the base sets testReport, the rules of the report are in force.",
       "x-ont": "ent.test-report",
       "type": "object",
       "properties": {
