@@ -12,7 +12,7 @@ import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, read
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
-import { gitEnv, loadConfig, parseChecks, parseGlossary, read } from "./lib.mjs";
+import { gitEnv, loadConfig, parseChecks, parseGlossary, read, reportTests } from "./lib.mjs";
 import { parseRuns, runStamp } from "./manual-runs.mjs";
 import { sealState, sealed, timeAfter } from "./seal.mjs";
 
@@ -156,18 +156,11 @@ export function judgedRunProblems({ env = process.env, root, files, screens }) {
   if (!files.length) wrong.push("the judged suite has no file");
   return wrong;
 }
-// Each test of a TAP report of node --test, at any depth, with its name and its state: pass, fail, skip or
-// todo (D-195).
-export function tapTests(tap) {
-  return tap
-    .split("\n")
-    .map((l) => l.trim().match(/^(not )?ok \d+ - (.*)$/))
-    .filter(Boolean)
-    .map((m) => {
-      const dir = m[2].match(/\s+#\s*(SKIP|TODO)\b.*$/i);
-      const name = dir ? m[2].slice(0, dir.index) : m[2];
-      return { name, state: m[1] ? "fail" : !dir ? "pass" : /^SKIP$/i.test(dir[1]) ? "skip" : "todo" };
-    });
+// Each test of a TAP report of node --test, at any depth, with its name, its state, pass, fail, skip or todo, and
+// the IDs of its tags, of its name and of the tests around it that passed, by the one reader of the evidence of a
+// test, reportTests of lib.mjs (D-207): an entry of kind suite is no test of it.
+export function tapTests(tap, files = []) {
+  return reportTests(tap, files).tests.map((c) => ({ name: c.name, state: c.state, tags: c.tags }));
 }
 
 // The report of a run of the judged suite (D-195): the commit, the paths the working tree had changed, the
@@ -178,13 +171,15 @@ const gitIn = (dir, ...a) => spawnSync("git", ["-C", dir, ...a], { encoding: "ut
 // The paths that differ from HEAD in the working tree, untracked ones included.
 export const treeChanges = (top) => gitIn(top, "status", "--porcelain", "-z", "--untracked-files=all").stdout.split("\0").filter(Boolean).map((l) => l.slice(3));
 
-// The tests a TAP report of node --test failed, skipped or left todo, and how many passed.
-export function judgedReport(tap) {
-  const lines = tap.split("\n").map((l) => l.trim()).filter((l) => /^(not )?ok \d+ - /.test(l));
+// The tests a TAP report of node --test failed, skipped or left todo, and how many passed, by the one reader of
+// lib.mjs (D-207); a text that is no TAP report says so.
+export function judgedReport(tap, files = []) {
+  const g = reportTests(tap, files);
   return {
-    failed: lines.filter((l) => l.startsWith("not ok")),
-    skipped: lines.filter((l) => /#\s*(SKIP|TODO)\b/i.test(l)),
-    passed: lines.filter((l) => l.startsWith("ok") && !/#\s*(SKIP|TODO)\b/i.test(l)).length,
+    report: g.report,
+    failed: g.tests.filter((c) => c.state === "fail").map((c) => `not ok - ${c.name}`),
+    skipped: g.tests.filter((c) => c.state === "skip" || c.state === "todo").map((c) => `ok - ${c.name} # ${c.state.toUpperCase()}`),
+    passed: g.passing.length,
   };
 }
 // The directories of records of the process, of the configuration and of the repository's own at its top,
@@ -246,7 +241,9 @@ export function recordJudged({ cfg, dir, env = process.env, now = () => timeAfte
   if (nowChanged.length) return { error: `the working tree differs from the commit outside the records: ${nowChanged.join(", ")}` };
   const wrong = [];
   for (const c of s.checks) {
-    const tests = (rep.tests ?? []).filter((x) => x.name.startsWith(`[${c.id}]`));
+    // The tests tagged with the check, of their names or of the tests around them that passed, never a suite
+    // (D-207), from the reader of lib.mjs; a report of an earlier run gives the tag by the name alone.
+    const tests = (rep.tests ?? []).filter((x) => (x.tags ?? (x.name.startsWith(`[${c.id}]`) ? [c.id] : [])).includes(c.id));
     if (!tests.length) wrong.push(`${c.id}: no test of it in the report`);
     else if (tests.some((x) => x.state === "skip" || x.state === "todo")) wrong.push(`${c.id}: skipped or marked todo in the report`);
     else if (tests.some((x) => x.state !== "pass")) wrong.push(`${c.id}: failed in the report`);
@@ -277,7 +274,7 @@ export function recordJudged({ cfg, dir, env = process.env, now = () => timeAfte
   const written = s.checks.map((c) => {
     const tail = createHash("sha256").update(`${c.id}|${time}|judged`).digest("hex").replace(/[^a-z]/g, "").slice(0, 4).padEnd(4, "x");
     const name = `${time.replace(/[-:]/g, "")}-${c.id}-${tail}.md`;
-    const passed = (rep.tests ?? []).filter((x) => x.state === "pass").length;
+    const passed = rep.passed ?? 0;
     writeFileSync(join(cfg.manualRuns.dir, name), sealed([`Check: ${c.id}`, `Time: ${time}`, `Commit: ${commit}`, `Stamp: ${c.stamp}`, "Verdict: pass", "By: the judge of test:judged", "Performer: model", `Evidence: the report of test:judged on ${commit.slice(0, 12)}, ${passed} tests passed, none skipped; the verdicts and the screens are kept outside the repository`, "Origin: judged", ""].join("\n")), { flag: "wx" });
     return name;
   });
@@ -378,14 +375,14 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       return [];
     }
   });
-  const rep = judgedReport(r.stdout ?? "");
-  const problems = [...rep.failed.map((l) => `failed: ${l}`), ...rep.skipped.map((l) => `skipped or todo: ${l}`), ...(r.status !== 0 && !rep.failed.length ? [`node --test ended with ${r.status}: ${(r.stderr ?? "").trim().split("\n").slice(-3).join(" / ")}`] : []), ...(!rep.passed ? ["no judged test passed"] : [])];
+  const rep = judgedReport(r.stdout ?? "", files);
+  const problems = [...(!rep.report ? ["the run of node --test wrote no TAP report"] : []), ...rep.failed.map((l) => `failed: ${l}`), ...rep.skipped.map((l) => `skipped or todo: ${l}`), ...(r.status !== 0 && !rep.failed.length ? [`node --test ended with ${r.status}: ${(r.stderr ?? "").trim().split("\n").slice(-3).join(" / ")}`] : []), ...(!rep.passed ? ["no judged test passed"] : [])];
   // The report of the run, for the writer of the records of judged runs (D-195, D-200): with the exit of this
   // command itself, taken after its own refusals, so that a run the command fails, a skipped helper test
   // among them, qualifies for no record.
   const out = reportPath(process.env.JUDGE_VERDICTS, commit);
   mkdirSync(dirname(out), { recursive: true });
-  writeFileSync(out, `${JSON.stringify({ commit, changed, time: new Date().toISOString(), status: r.status, exit: problems.length ? 1 : 0, tests: tapTests(r.stdout ?? ""), judged: judged.filter((j) => j.check), captures: judged.filter((j) => j.capture) }, null, 2)}\n`);
+  writeFileSync(out, `${JSON.stringify({ commit, changed, time: new Date().toISOString(), status: r.status, exit: problems.length ? 1 : 0, passed: rep.passed, tests: tapTests(r.stdout ?? "", files), judged: judged.filter((j) => j.check), captures: judged.filter((j) => j.capture) }, null, 2)}\n`);
   if (problems.length) {
     console.log(`ERROR · the judged tests (${problems.length}):\n${problems.map((p) => `  ${p}`).join("\n")}`);
     process.exit(1);

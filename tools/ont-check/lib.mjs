@@ -958,19 +958,30 @@ export function reportGiven(path) {
   return { given: true, text };
 }
 
-// The tests of the report of one file (D-201): the one reader of a report every consumer calls. From the text of
-// the TAP report of one file and the file, its tests, the test node --test names after the file itself
-// dropped, as it writes one for a file with no test or one that fails before any; { report: false } where
-// the text is no report. A file with no test gives { report: true, tests: [] }.
-// ont: derived.report-proven, field.task-result.fix-tests
-export function reportTests(text, file, cwd = process.cwd()) {
+// The evidence of the tests of a report (D-201, D-206, D-207): the one reader of the evidence of a test that every
+// reader of the tool calls, the report gate, its matcher of the traces run on the code, done.mjs, the reader and
+// the writer of judged runs, the result of a suite of a release and the sweep of the audit table. From the text
+// of a TAP report of node --test and the file or files it ran, its tests: the entries of kind test, the test
+// node --test names after a file itself dropped, as it writes one for a file with no test or one that fails
+// before any, and no entry of kind suite, which proves nothing by itself; each with its name, the names around
+// it, its own state, whether each around it passed, the IDs its tags give, of its name and, when each around it
+// passed, of theirs, and, where the file's registrations are given, the kind the tool registered it as, check
+// for a trace, custom for a test with a function of the project's, compare, or null for none. { report: false }
+// where the text is no report; a file with no test gives { report: true, tests: [] }.
+// ont: derived.report-proven, field.task-result.fix-tests, inv.report-proves
+export const tagsIn = (text) => tagIds(String(text), ["[a-z]+"]);
+export function reportTests(text, files, cwd = process.cwd(), { registered = null } = {}) {
   const cases = typeof text === "string" ? readTestReport(text) : null;
-  if (!cases) return { report: false, tests: [] };
-  const abs = resolve(cwd, file);
-  const own = (c) => !(c.suites ?? []).length && (resolve(cwd, c.name) === abs || c.name === file || c.name === abs.split(/[\\/]/).at(-1));
-  // An entry of kind suite proves nothing by itself (D-206): it is no test, and its name and state reach the
-  // tests in it only as a parent's do.
-  return { report: true, tests: cases.filter((c) => !own(c) && c.kind !== "suite") };
+  if (!cases) return { report: false, tests: [], passing: [] };
+  const own = (c) =>
+    !(c.suites ?? []).length &&
+    [files].flat().some((file) => {
+      const abs = resolve(cwd, file);
+      return resolve(cwd, c.name) === abs || c.name === file || c.name === abs.split(/[\\/]/).at(-1);
+    });
+  const kindOf = registered instanceof Map ? (c) => (!(c.suites ?? []).length ? (registered.get(c.name) ?? null) : null) : () => null;
+  const tests = cases.filter((c) => !own(c) && c.kind !== "suite").map((c) => ({ ...c, tags: tagsIn([c.name, ...(c.passedAround ? c.suites : [])].join(" ")), registered: kindOf(c) }));
+  return { report: true, tests, passing: tests.filter((c) => c.state === "pass") };
 }
 
 // The state of the test a record of fixes names in what reportTests gives of the report of its file (D-187,

@@ -1922,7 +1922,9 @@ if (cfg.oracle) {
     if (!existsSync(f)) { report("files of systemTests that do not exist", [relative(cfg.base, f)]); continue; }
     const before = reg.tests.length;
     await import(pathToFileURL(f).href);
-    systemByFile.set(resolve(f), reg.tests.slice(before).map((x) => x.name));
+    // Each name with the kind the tool registered it as (D-207): check for a trace, custom for a test with a
+    // function of the project's, compare for the comparison with the oracle.
+    systemByFile.set(resolve(f), new Map(reg.tests.slice(before).map((x) => [x.name, x.kind])));
   }
   reg.open = false;
   const registered = reg.tests;
@@ -2130,8 +2132,8 @@ if (flag("--report") > 0) {
     // itself; the result goes whole to fixTestState.
     const testsOfFile = (tap, f, label) => {
       const g = reportGiven(tap);
-      if (!g.given) return { report: false, tests: [] };
-      const given = reportTests(g.text, f);
+      if (!g.given) return { report: false, tests: [], passing: [] };
+      const given = reportTests(g.text, f, process.cwd(), { registered: systemByFile.get(resolve(f)) });
       if (!given.tests.length) empty.push(`${relative(cfg.base, f)} (${label})`);
       return given;
     };
@@ -2144,9 +2146,8 @@ if (flag("--report") > 0) {
     // A test proves by its own state only: passed, with the tags of its name, and of the tests around it
     // when they passed too; a test whose parent failed takes none of the parent's.
     const CLASSES = [...classes, "check"];
-    const namesOf = (c) => (c.state !== "pass" ? [] : [c.name, ...(c.passedAround ? c.suites : [])]);
-    const tagsOf = (c) => tagIds(namesOf(c).join(" "), CLASSES);
-    const tagsInSuite = (t) => [...bySuite.get(t.name).values()].flatMap((g) => g.tests.flatMap(tagsOf));
+    const tagsOf = (c) => c.tags.filter((x) => CLASSES.includes(x.split(".")[0]));
+    const tagsInSuite = (t) => [...bySuite.get(t.name).values()].flatMap((g) => g.passing.flatMap(tagsOf));
     // An automatic check is proven in the reports of any suite the report covers (item 2); a class, and a check
     // a suite names, only in that suite's own reports (D-200), so that a second suite running the same file
     // proves nothing for the first.
@@ -2160,9 +2161,10 @@ if (flag("--report") > 0) {
       unproven.push(...ids.filter((x) => !proven.has(x)).map((x) => (t.proofByChecks ? `${x}: no test of the ${t.name || "unnamed"} suite tagged with a check of it ran and passed; the suite proves by checks, never by the concept's own tag` : `${x}: no test of the ${t.name || "unnamed"} suite that names it, or a check of it, ran and passed`)));
       unproven.push(...named.filter((x) => !tags.includes(x)).map((x) => `${x}: named by the ${t.name || "unnamed"} suite, and no test of it with its tag ran and passed`));
     }
-    // A trace on the code runs by a test that a file of systemTests registers through the tool: read by the
-    // names that file registers, in the report of its own run.
-    const ranOnCode = new Set([...systemByTap].flatMap(([f, g]) => g.tests.filter((c) => c.state === "pass" && (systemByFile.get(f) ?? []).includes(c.name)).map((c) => c.name.match(/^\[(check\.[a-z0-9.-]+)\]/)?.[1])).filter(Boolean));
+    // A trace on the code runs by a test that a file of systemTests registers through the tool as that trace,
+    // of kind check (D-207): read by the names and the kinds that file registers, in the report of its own run;
+    // a test of kind custom with the same tag, the project's own function, never stands for the trace.
+    const ranOnCode = new Set([...systemByTap.values()].flatMap((g) => g.passing.filter((c) => c.registered === "check").map((c) => c.name.match(/^\[(check\.[a-z0-9.-]+)\]/)?.[1])).filter(Boolean));
     unproven.push(...dueOnCode.filter((x) => !ranOnCode.has(x)).map((x) => `${x}: no test of systemTests that runs its trace on the code ran and passed`));
     // The test of a fix, by the record's own rule (D-198, D-200): in the report of its own file, in each
     // covered suite whose files hold it, or of systemTests, a test that passed, whose name, or the name of a
