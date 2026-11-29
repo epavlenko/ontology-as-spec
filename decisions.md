@@ -2162,6 +2162,17 @@ The approach applied to itself: decisions about how the approach is described an
 - Rejected (the executor's choice): defaults of the loader written again inside `configObligations` (a second copy of the loader that drifts from it); a TAP report taken by the lines it holds wherever they are (a logged run passes).
 - Concepts: `derived.config-obligations`, `inv.required-classes-kept`, `inv.report-given`, `ent.test-report`
 
+### D-204 · The gates of an audit fixture derived by the table's test, and an empty body with no assertion
+
+- Date: 2026-11-29 · Status: tentative
+- Why tentative: the executor's choice in the fix of round 8 of the review of the result of task enforcement-tests-evidence, under its approved statement, version 7, item 8, by the executor's analysis of the cause, which the next reviewer checks; the thread accepts or changes it at the review of the result.
+- Course: adds to D-202 and D-203.
+  - The table's test derives the gates that apply to each fixture's edit from the paths the edit touches and the configurations, never from the fixture: the guard of verdicts, which refuses an edit whose list of the root's `--review` holds a check, with `VERDICT_MISSING`; the full check of the approach, of the example with its traces and of the templates, against the base; the gate of the report of the example or of the templates where the edit touches a file of a suite its report covers, of its `systemTests`, of its code or its configuration, on a report of the edited copy that the run of its suites writes; and the mutations of the example, the configuration that sets the oracle. It runs the edit through each, and the set of the gates that refuse it, with their codes, must be the set the fixture declares, its command with its diagnostic and each gate under `also` with its own; a gate that refuses and is not declared, or one declared that does not refuse, fails the test. The report gate of the approach's own suite is not run there, since that suite holds the table's test.
+  - A fixture of an empty body, whose trigger or arm says so, removes the whole body of its test; the test checks that the body of the edited test holds no assertion.
+- Why: the gates a fixture covered were the fixture's own choice, so a fixture that ran only the guard of verdicts on a change of loan behaviour passed while the report gate refused the same edit, and a fixture labelled an empty body removed one assertion of three (finding class "Audit fixtures miss required edits" of round 8 and of every round before it).
+- Rejected (the executor's choice): running the report gate for every fixture (the run of the suites costs most and applies only where the edit reaches a suite, its code or its configuration); running the approach's own suite under the table's test, which is part of it.
+- Concepts: `derived.review-checks`, `rule.verdicts-hold-merge`, `inv.report-proves`, `inv.no-new-survivor`
+
 ## Open questions
 
 ## History
