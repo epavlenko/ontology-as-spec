@@ -924,25 +924,26 @@ export const renderGlossary = (ONT, sourceName) =>
 window.ONT = ${JSON.stringify(ONT, null, 1)};
 `;
 
-// The obligations of a configuration (derived.config-obligations, D-202): from the configuration whole, as
-// its JSON gives it, whatever its shape, the set of what it obliges, each by a key and the words that name it:
-// a check of each class under checks.require; each class a suite the report covers covers; the proof of the
-// automatic checks by the report, where it has checks and a suite; the gate of the report, where it sets
-// testReport; and each check a judged suite, one testReport.exclude leaves out, names. A key the edit took
-// away, an element, its section, the last suite or the whole key, is simply not in the set.
+// The obligations of a configuration (derived.config-obligations, D-202, D-203): from the configuration as
+// loadConfig gives it to the check, after its defaults, such as the requirement of inv and rule where
+// checks.require is not set, and its single-suite key tests, for the base and this one alike, the set of what
+// it obliges, each by a key and the words that name it: a check of each class under checks.require; each class
+// a suite the report covers covers; the proof of the automatic checks by the report, where it has checks and a
+// suite; the gate of the report, where it sets testReport; and each check a judged suite, one
+// testReport.exclude leaves out, names. A key the edit took away, an element, its section, the last suite or
+// the whole key, is simply not in the set.
 // ont: derived.config-obligations
-export function configObligations(raw) {
+export function configObligations(cfg) {
   const out = new Map();
-  if (!raw || typeof raw !== "object") return out;
-  const list = (x) => (Array.isArray(x) ? x : []);
-  const suites = list(raw.testSuites).filter((t) => t && typeof t === "object");
-  const left = new Set(list(raw.testReport?.exclude));
-  const name = (t) => (typeof t.name === "string" ? t.name : "");
-  for (const x of list(raw.checks?.require)) out.set(`require ${x}`, { kind: "require", text: `a check of every ${x}, under checks.require` });
-  for (const t of suites.filter((t) => !left.has(name(t)))) for (const x of list(t.cover)) if (!out.has(`cover ${x}`)) out.set(`cover ${x}`, { kind: "cover", item: x, suite: name(t) || "unnamed", text: `${x}, covered by the ${name(t) || "unnamed"} suite` });
-  if (raw.checks && suites.length) out.set("auto", { kind: "auto", text: "the proof of the automatic checks by the report of the run of the tests" });
-  if (raw.testReport) out.set("report", { kind: "report", text: "the gate of the report, testReport" });
-  for (const t of suites.filter((t) => left.has(name(t)))) for (const x of list(t.checks)) out.set(`judged ${x}`, { kind: "judged", text: `${x}, named by the judged ${name(t) || "unnamed"} suite` });
+  if (!cfg) return out;
+  const suites = cfg.testSuites ?? [];
+  const left = new Set(cfg.testReport?.exclude ?? []);
+  const name = (t) => t.name || "unnamed";
+  for (const x of cfg.checks?.require ?? []) out.set(`require ${x}`, { kind: "require", text: `a check of every ${x}, under checks.require` });
+  for (const t of suites.filter((t) => !left.has(t.name))) for (const x of t.cover) if (!out.has(`cover ${x}`)) out.set(`cover ${x}`, { kind: "cover", item: x, suite: name(t), text: `${x}, covered by the ${name(t)} suite` });
+  if (cfg.checks && suites.length) out.set("auto", { kind: "auto", text: "the proof of the automatic checks by the report of the run of the tests" });
+  if (cfg.testReport) out.set("report", { kind: "report", text: "the gate of the report, testReport" });
+  for (const t of suites.filter((t) => left.has(t.name))) for (const x of t.checks) out.set(`judged ${x}`, { kind: "judged", text: `${x}, named by the judged ${name(t)} suite` });
   return out;
 }
 
@@ -987,12 +988,40 @@ export function fixTestState(given, part) {
 // The report of the run of one file of tests (D-198): the TAP report that node --test writes with its
 // built-in reporter, --test-reporter=tap. Each test, at any depth, with its name, the names of the tests
 // around it, outermost first, its own state, pass, fail, skip or todo, and whether each test around it
-// passed in its own state; TAP gives a parent's own state, which a JUnit report does not. A text with no
-// line of a test and no plan is no report, and null is returned. Node escapes # and \ in a name.
+// passed in its own state; TAP gives a parent's own state, which a JUnit report does not. A text that is no
+// TAP document of node --test, by tapDocument, is no report, and null is returned. Node escapes # and \ in a name.
 // ont: ent.test-report
+// Whether a text is the TAP document node --test writes (inv.report-given, D-203): its first line that is not
+// blank is TAP version, and its lines at the top level are TAP alone, comments, tests and one plan, the tests
+// numbered from 1 in order and the plan after them counting them. A spec output, or other output that logs a
+// TAP run inside it, is none; the lines of a subtest and of its YAML block are indented.
+// ont: inv.report-given, ent.test-report
+export function tapDocument(text) {
+  if (typeof text !== "string") return false;
+  const lines = text.split("\n").map((l) => l.replace(/\r$/, ""));
+  const first = lines.findIndex((l) => l.trim() !== "");
+  if (first < 0 || !/^TAP version \d+$/.test(lines[first])) return false;
+  let tests = 0;
+  let plan = null;
+  for (const l of lines.slice(first + 1)) {
+    if (l.trim() === "" || /^\s/.test(l) || l.startsWith("#")) continue;
+    const t = l.match(/^(?:not )?ok (\d+)(?: - |$| #)/);
+    if (t && plan === null && Number(t[1]) === tests + 1) {
+      tests++;
+      continue;
+    }
+    const p = l.match(/^1\.\.(\d+)$/);
+    if (p && plan === null && Number(p[1]) === tests) {
+      plan = tests;
+      continue;
+    }
+    return false;
+  }
+  return plan !== null;
+}
 const unTap = (s) => s.replace(/\\([\\#nrtbfv])/g, (m, c) => ({ n: "\n", r: "\r", t: "\t", b: "\b", f: "\f", v: "\v" })[c] ?? c);
 export function readTestReport(tap) {
-  if (typeof tap !== "string" || !/^\s*(?:TAP version|1\.\.\d|(?:not )?ok \d)/m.test(tap)) return null;
+  if (!tapDocument(tap)) return null;
   const cases = [];
   const open = [];
   let yaml = null;

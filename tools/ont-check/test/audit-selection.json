@@ -3599,6 +3599,39 @@
                   "with": "| its state is then closed "
                 }
               ]
+            },
+            {
+              "command": "b",
+              "config": "templates/ont.config.json",
+              "args": [
+                "--base",
+                "main"
+              ],
+              "base": [
+                {
+                  "file": "templates/ont.config.json",
+                  "replace": "  \"testSuites\": [\n    {\n      \"name\": \"end-to-end\",",
+                  "with": "  \"tests\": { \"dir\": \"e2e\", \"cover\": [\"action\", \"view\"] },\n  \"suitesTakenOut\": [\n    {\n      \"name\": \"end-to-end\","
+                }
+              ],
+              "edit": [
+                {
+                  "file": "templates/ont.config.json",
+                  "replace": "  \"tests\": { \"dir\": \"e2e\", \"cover\": [\"action\", \"view\"] },\n",
+                  "with": ""
+                }
+              ],
+              "diagnostic": [
+                "check.check.required-kept",
+                "the proof of the automatic checks by the report of the run of the tests"
+              ],
+              "usual": [
+                {
+                  "file": "templates/checks.md",
+                  "replace": "| its state is closed ",
+                  "with": "| its state is then closed "
+                }
+              ]
             }
           ]
         }

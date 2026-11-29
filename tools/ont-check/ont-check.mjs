@@ -1975,13 +1975,22 @@ if (cfg.oracle) {
 }
 
 // The obligations of the configuration, and of the configuration at the base, kept (derived.config-obligations,
-// inv.required-classes-kept, D-202): one function gives the set of what a configuration obliges from the
+// inv.required-classes-kept, D-202, D-203): one function gives the set of what a configuration obliges from the
 // configuration whole; given --base, an obligation of the base missing from this one's set, however the edit
 // took it away, an element, its section, the last suite or the whole key, is an error. A class a covered suite
 // covered is SUITE_MISSING of the report (inv.report-classes-kept), from the same sets.
 // ont: derived.config-obligations, inv.required-classes-kept
-const obligationsNow = configObligations(JSON.parse(read(cfg.file)));
-const obligationsAtBase = baseOf ? configObligations(baseOf.raw) : new Map();
+// Both sets of the configuration as loadConfig gives it, with its defaults and its single-suite key tests
+// (D-203): the base's from its text at the base, loaded at the place of this one.
+const obligationsNow = configObligations(cfg);
+const obligationsAtBase = (() => {
+  if (!baseOf || !Object.keys(baseOf.raw).length) return new Map();
+  try {
+    return configObligations(loadConfig(cfg.file, JSON.stringify(baseOf.raw)));
+  } catch (e) {
+    fail(`--base: the configuration at the base ${baseOf.ref} cannot be loaded: ${e.message}`, 2);
+  }
+})();
 const obligationsLost = [...obligationsAtBase].filter(([k]) => !obligationsNow.has(k)).map(([, o]) => o);
 if (baseOf) report(`obligations the configuration at the base ${baseOf.ref} gives, and this one no longer does, however the edit took them away (inv.required-classes-kept)`, obligationsLost.filter((o) => o.kind !== "cover").map((o) => o.text));
 // Judged checks named apart (inv.judged-named-apart, D-201): where the configuration sets testReport, a judged

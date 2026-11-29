@@ -120,9 +120,10 @@ if (range?.from && !range.done) {
   const quote = (x) => `'${String(x).replaceAll("'", "'\\''")}'`;
   const tests = named.filter((t) => !seen.has(`${t.file} · ${t.test}`) && seen.add(`${t.file} · ${t.test}`));
   const files = [...new Set(tests.map((t) => t.file))];
-  const ran = runAtCommit({ top, commit, dir: "", commands: files.map((f) => `node --test --test-reporter=tap ${quote(f)}`) });
+  const ran = runAtCommit({ top, commit, dir: "", commands: files.map((f) => `node --test --test-reporter=tap ${quote(f)} 2>/dev/null`) });
   if (ran.error) refuse(ran.error);
-  // The tests of each file's report, by the one reader of lib.mjs, which drops the case of the file itself.
+  // The tests of each file's report, by the one reader of lib.mjs, which drops the case of the file itself;
+  // the standard output alone is the TAP document, so that a warning on the standard error is no line of it (D-203).
   const casesOf = new Map(files.map((f, i) => [f, reportTests(ran.results[i]?.output ?? "", f, top)]));
   const not = [];
   for (const t of tests) {

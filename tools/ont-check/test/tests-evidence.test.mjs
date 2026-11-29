@@ -10,7 +10,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from "node:os";
 import { dirname, join, relative as relativeOf } from "node:path";
 import { after, test } from "node:test";
-import { listFiles as listFilesOf, loadConfig as loadConfigOf } from "../lib.mjs";
+import { configObligations, listFiles as listFilesOf, loadConfig as loadConfigOf, readTestReport as readTapOf } from "../lib.mjs";
 import { parseTaskRecords as parseTaskRecordsOf } from "../tasks.mjs";
 import { fileURLToPath } from "node:url";
 
@@ -614,6 +614,74 @@ test("[check.test-report.not-tap] the spec output of node --test at the place of
   assert.deepEqual(codes(r.out), ["REPORT_MISSING"], r.out);
   assert.match(block(r.out, "REPORT_MISSING"), /close\.test\.mjs\.tap is no TAP report of node --test: the report of the run of e2e\/close\.test\.mjs in the end-to-end suite/);
   assert.match(r.out, /^REPORT the proof of the tests is not read while a report is missing$/m);
+  // The spec output of a test that logs the TAP report of a run of another file (D-203): it starts as a TAP
+  // document does, and its top level then holds the lines of the spec reporter; it is no report either.
+  p.put("other/logs.test.mjs", 'import { spawnSync } from "node:child_process";\nimport { test } from "node:test";\ntest("logs a run of the end-to-end file", () => console.log(spawnSync(process.execPath, ["--test", "--test-reporter=tap", "e2e/close.test.mjs"], { encoding: "utf8" }).stdout));\n');
+  const logged = spawnSync(process.execPath, ["--test-reporter=spec", "other/logs.test.mjs"], { cwd: p.dir, encoding: "utf8", env: GIT_ENV }).stdout;
+  assert.match(logged, /^TAP version 13$/m);
+  assert.match(logged, /logs a run of the end-to-end file/);
+  assert.equal(readTapOf(logged), null);
+  writeFileSync(tap, logged);
+  const l = p.check(["--report", out, "--base", base]);
+  assert.equal(l.code, 1, l.out);
+  assert.deepEqual(codes(l.out), ["REPORT_MISSING"], l.out);
+  assert.match(block(l.out, "REPORT_MISSING"), /close\.test\.mjs\.tap is no TAP report of node --test/);
+  // The TAP report of the run itself still passes.
+  writeFileSync(tap, spawnSync(process.execPath, ["--test", "--test-reporter=tap", "e2e/close.test.mjs"], { cwd: p.dir, encoding: "utf8", env: GIT_ENV }).stdout);
+  assert.equal(p.check(["--report", out, "--base", base]).code, 0);
+});
+
+// The obligations of the configuration the loader gives (derived.config-obligations, D-203): the suite of the
+// documented single-suite key tests and the default requirement of inv and rule are obligations; taking the key
+// tests away, or setting checks.require without rule where the base required it by default, is an error of
+// check.check.required-kept; and the automatic checks that need a test of the report come from that set, so
+// that a configuration of the key tests alone still needs them.
+test("[check.check.required-kept] the single-suite key tests and the default requirements are obligations of the configuration the loader gives: taking either away is named, and the report needs the automatic checks of a configuration of the key tests", () => {
+  const SINGLE = (c) => {
+    c.tests = { dir: "e2e", cover: ["action", "view"] };
+    delete c.testSuites;
+  };
+  const p = copy("templates");
+  const lost = (out) => block(out, "however the edit took them away (inv.required-classes-kept)");
+  // In the set: the suite of tests, its classes and the proof of the automatic checks; and inv and rule by default.
+  const of = (fn) => {
+    const c = JSON.parse(p.read("ont.config.json"));
+    fn(c);
+    return [...configObligations(loadConfigOf(join(p.dir, "ont.config.json"), JSON.stringify(c))).keys()];
+  };
+  assert.deepEqual(of(SINGLE).filter((k) => !k.startsWith("require")), ["cover action", "cover view", "auto", "report"]);
+  assert.deepEqual(of((c) => delete c.checks.require), ["require inv", "require rule", "cover action", "cover view", "auto", "report"]);
+  // The key tests taken away.
+  p.config(SINGLE);
+  const single = p.commit("the single-suite key tests");
+  assert.equal(lost(p.check(["--base", single]).out), "");
+  p.config((c) => delete c.tests);
+  let r = p.check(["--base", single]);
+  assert.equal(r.code, 1, r.out);
+  assert.match(lost(r.out), /^ {2}the proof of the automatic checks by the report of the run of the tests$/m);
+  assert.match(r.out, /^CHECK check\.check\.required-kept$/m);
+  p.git("checkout", "-q", "--", ".");
+  // The default requirement of inv and rule, made explicit without rule.
+  p.config((c) => delete c.checks.require);
+  const defaults = p.commit("the default requirements");
+  assert.equal(lost(p.check(["--base", defaults]).out), "");
+  p.config((c) => (c.checks.require = ["inv"]));
+  r = p.check(["--base", defaults]);
+  assert.equal(r.code, 1, r.out);
+  assert.match(lost(r.out), /^ {2}a check of every rule, under checks\.require$/m);
+  p.git("checkout", "-q", "--", ".");
+  // A configuration of the key tests alone, the action and its check implemented and a passing test tagged with
+  // the action only: the automatic check is still needed, TEST_UNPROVEN.
+  p.config(SINGLE);
+  implemented(p);
+  p.put("e2e/close.test.mjs", CLOSE_TEST().replace("[check.thing.close]", "[action.close]"));
+  const base = p.commit("the action of a configuration of the key tests");
+  const out = join(temp("ont-report-"), "test-report");
+  mkdirSync(join(out, "unnamed"), { recursive: true });
+  writeFileSync(join(out, "unnamed", "close.test.mjs.tap"), spawnSync(process.execPath, ["--test", "--test-reporter=tap", "e2e/close.test.mjs"], { cwd: p.dir, encoding: "utf8", env: GIT_ENV }).stdout);
+  r = p.check(["--report", out, "--base", base]);
+  assert.equal(r.code, 1, r.out);
+  assert.match(block(r.out, "TEST_UNPROVEN"), /^ {2}check\.thing\.close: no test with its tag ran and passed$/m);
 });
 
 test("[check.test-report.in-force] before the base sets testReport, what the report would refuse is information, without the codes", () => {
@@ -1428,11 +1496,6 @@ async function chain(steps) {
 
 // A copy for the commands b, c and d: the edit on the files, not committed, so that --base main is the copy's
 // state before it.
-async function edited(steps) {
-  const dir = await copyOfRoot();
-  applyEdit(dir, steps);
-  return dir;
-}
 const ontCheck = (dir, config, args) => run(process.execPath, [join(dir, "tools/ont-check/ont-check.mjs"), "--config", join(dir, config), ...args], { cwd: dir });
 // The example's suites but the judged, and its system tests, with the JUnit report test:ci writes.
 async function exampleReport(dir) {
@@ -1447,7 +1510,37 @@ const lineOf = (out, code, check) => out.split("\n").find((l) => l.includes(`${c
 
 // What a command says on an edit, by the command the fixture names; a fixture whose command is none of
 // a to d, or whose diagnostic is not in that output, is refused.
-async function held(fx) {
+// The one command of a fixture (D-203): built once from the fixture and run by its edit and by its usual-path
+// edit alike, the same configuration, the same flags, --run where the configuration is the example's, the same
+// --base and the same edits of the base, which a fixture may name under base, committed on main before either
+// run; the two runs differ only in the edit.
+const REPORT_OF_COPY = "<the example's report of the copy>";
+function commandOf(fx) {
+  const config = fx.config ?? "ont.config.json";
+  const flags = fx.command === "b" ? [...(config === "example/ont.config.json" ? ["--run"] : []), ...(fx.args ?? [])] : fx.command === "c" ? ["--report", REPORT_OF_COPY, "--base", "main"] : ["--mutate", "--base", "main"];
+  return { command: fx.command, config, flags, base: fx.base ?? [] };
+}
+// A copy of the repository with the edits of the base committed on main and merged into the task's branch, and
+// the steps of the run, under the fixture's one command.
+async function runCommand(cmd, steps) {
+  const dir = await copyOfRoot();
+  if (cmd.base.length) {
+    await gitIn(dir, "checkout", "-q", "main");
+    applyEdit(dir, cmd.base);
+    await commitIn(dir, "the base of the fixture");
+    await gitIn(dir, "checkout", "-q", "task");
+    await gitIn(dir, "merge", "-q", "--no-edit", "main");
+  }
+  applyEdit(dir, steps);
+  const flags = await Promise.all(cmd.flags.map((f) => (f === REPORT_OF_COPY ? exampleReport(dir) : f)));
+  return { ...(await ontCheck(dir, cmd.config, flags)), ran: { command: cmd.command, config: cmd.config, flags: cmd.flags, base: cmd.base } };
+}
+// The run of a fixture's edit and the run of its usual path are one command: two that differ in anything but
+// the edit are refused (D-203).
+function sameRun(red, green) {
+  if (JSON.stringify(red) !== JSON.stringify(green)) throw new Error(`the run of the edit and the run of its usual path differ in more than the edit: ${JSON.stringify(red)}, ${JSON.stringify(green)}`);
+}
+async function held(fx, cmd = commandOf(fx)) {
   if (!Object.hasOwn(COMMANDS, fx.command)) throw new Error(`the fixture names no command of a to d: ${fx.command}`);
   if (fx.command === "a") {
     const { dir, work, list } = await chain(fx.edit);
@@ -1459,15 +1552,9 @@ async function held(fx) {
     await commitIn(dir, "a fail");
     const failed = await guard(dir);
     if (!failed.codes.includes("VERDICT_FAILED") || !lineOf(failed.out, "VERDICT_FAILED", fx.diagnostic)) throw new Error(`the guard with a fail of ${fx.diagnostic} does not refuse with VERDICT_FAILED naming it:\n${failed.out}`);
-    return { missing, failed };
+    return { missing, failed, ran: { command: "a" } };
   }
-  const dir = await edited(fx.edit);
-  const r =
-    fx.command === "b"
-      ? await ontCheck(dir, fx.config, fx.args ?? [])
-      : fx.command === "c"
-        ? await ontCheck(dir, fx.config, ["--report", await exampleReport(dir), "--base", "main"])
-        : await ontCheck(dir, fx.config, ["--mutate", "--base", "main"]);
+  const r = await runCommand(cmd, fx.edit);
   // Of b, the ID of the approach's check that holds the edit, on a line CHECK <id> after an error of the
   // output, and the ID or the item the edit breaks in the block of that error (D-197); of c and d, the code of
   // the error and what it names in its block (D-196): a text anywhere in the output is not the diagnostic.
@@ -1489,20 +1576,16 @@ async function held(fx) {
   if (!of.some((b) => b.items.some((l) => l.includes(item)))) throw new Error(`${label} does not name ${item}:\n${errorsOf(r.out)}`);
   return r;
 }
-// The usual-path edit of one fixture, on a copy of its own: its command is green. For a, the guard passes once
-// every check of the list has its pass.
-async function green(command, config, steps, args = []) {
-  if (command === "a") {
-    const { dir, work, list } = await chain(steps);
+// The usual-path edit of one fixture, on a copy of its own, by the fixture's one command: it is green. For a,
+// the guard passes once every check of the list has its pass.
+async function green(fx, cmd = commandOf(fx)) {
+  if (fx.command === "a") {
+    const { dir, work, list } = await chain(fx.usual);
     list.forEach((c, i) => forge(dir, { check: c.id, commit: work, stamp: c.stamp, verdict: "pass" }, i));
     await commitIn(dir, "the passes");
-    return guard(dir);
+    return { ...(await guard(dir)), ran: { command: "a" } };
   }
-  const dir = await edited(steps);
-  // Of b, with the fixture's own arguments, such as --base, so that its red and its green differ by the edit alone.
-  if (command === "b") return ontCheck(dir, config, [...(config === "example/ont.config.json" ? ["--run"] : []), ...args]);
-  if (command === "c") return ontCheck(dir, config, ["--report", await exampleReport(dir), "--base", "main"]);
-  return ontCheck(dir, config, ["--mutate", "--base", "main"]);
+  return runCommand(cmd, fx.usual);
 }
 
 // The obligations of a configuration kept (inv.required-classes-kept, derived.config-obligations, D-202): on
@@ -1670,19 +1753,39 @@ test("[check.agent-rules.audit-rows-held] the table of the audit rows: its IDs a
 test("[check.agent-rules.audit-rows-held] each fixture of the table is held by its command with its diagnostic, the guard refusing a fixture of a with VERDICT_MISSING and VERDICT_FAILED naming its check, and each fixture's own usual-path edit leaves its command green; a fixture with no command of a to d, or whose diagnostic is not under the label of an error of the output, is refused", { concurrency: true }, async (t) => {
   const started = Date.now();
   const name = ({ row, trigger, fx, i }) => `${row.id} · ${fx.command} · ${(fx.arm ?? trigger.quote).slice(0, 60)}${i ? ` · ${i + 1}` : ""}`;
-  const runs = fixtures.map((f) => t.test(name(f), () => held(f.fx)));
+  // One command for each fixture, built once, for its edit and its usual path (D-203).
+  const reds = fixtures.map((f) => {
+    const cmd = commandOf(f.fx);
+    return { cmd, red: held(f.fx, cmd) };
+  });
+  reds.forEach((x) => x.red.catch(() => {}));
+  const runs = fixtures.map((f, i) => t.test(name(f), () => reds[i].red));
   // Each fixture's own usual-path edit, alone on its copy, leaves its command green (D-196).
-  for (const f of fixtures)
+  fixtures.forEach((f, i) =>
     runs.push(
       t.test(`${name(f)} · its usual path is green`, async () => {
-        const r = await green(f.fx.command, f.fx.config ?? "ont.config.json", f.fx.usual, f.fx.args ?? []);
+        const r = await green(f.fx, reds[i].cmd);
+        const red = await reds[i].red.catch(() => null);
+        if (red) sameRun(red.ran, r.ran);
         assert.equal(r.code, 0, errorsOf(r.out) || r.out.slice(-1500));
         assert.deepEqual(codes(r.out), [], errorsOf(r.out));
         if (f.fx.command === "a") assert.deepEqual(r.codes, [], r.out);
       }),
-    );
+    ),
+  );
   // The refusals of the table's test, each proved with a fixture broken on purpose.
   const dup = { file: "example/checks.md", replace: "| `check.hold.cancel`", with: "| `check.hold.cancel` | `action.cancel-hold` | a | b | c | auto |\n| `check.hold.cancel`" };
+  runs.push(
+    t.test("a fixture whose run of its edit and run of its usual path differ in anything but the edit is refused", () => {
+      const fx = { command: "b", config: "example/ont.config.json", args: ["--base", "main"] };
+      assert.deepEqual(commandOf(fx).flags, ["--run", "--base", "main"]);
+      const one = { command: "b", config: "example/ont.config.json", flags: ["--run", "--base", "main"], base: [] };
+      assert.doesNotThrow(() => sameRun(one, { ...one }));
+      assert.throws(() => sameRun(one, { ...one, flags: ["--base", "main"] }), /differ in more than the edit/);
+      assert.throws(() => sameRun(one, { ...one, flags: ["--run"] }), /differ in more than the edit/);
+      assert.throws(() => sameRun(one, { ...one, base: [{ file: "x", append: "y" }] }), /differ in more than the edit/);
+    }),
+  );
   runs.push(t.test("a fixture that names no command of a to d is refused", () => assert.rejects(held({ command: "e", edit: [dup], diagnostic: "duplicate checks in the catalogue", usual: [dup] }), /no command of a to d/)));
   runs.push(t.test("a fixture whose diagnostic is not in the output of its command is refused", () => assert.rejects(held({ command: "b", config: "example/ont.config.json", edit: [dup], diagnostic: ["check.check.wrong-section", "check.hold.cancel"], usual: [dup] }), /does not fail with check\.check\.wrong-section/)));
   runs.push(t.test("a fixture of b whose diagnostic is the label of the error, not the ID of the check that holds it, is refused", () => assert.rejects(held({ command: "b", config: "example/ont.config.json", edit: [dup], diagnostic: ["duplicate checks in the catalogue", "check.hold.cancel"], usual: [dup] }), /not an automatic check of the approach's catalogue/)));
