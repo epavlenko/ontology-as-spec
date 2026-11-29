@@ -755,6 +755,45 @@ test("[check.test-report.custom-not-trace] a failed trace with a passing test of
   }
 });
 
+// One identity of a registered case (D-208): a case of a file of systemTests is its file, its title and its kind;
+// two cases of one title in one file are refused by the full check, a test of the project's own before the trace
+// and the trace before it, and with the code broken the passing one of them never proves the trace.
+test("[check.test-report.custom-not-trace] any two cases of one title in one file of systemTests, a test of the project's own before the trace or after it, are refused, and the passing one never proves the trace", () => {
+  const trace = 'checkTest("[check.loan.renew-twice] its trace on the code");\n';
+  const own = 'checkTest("[check.loan.renew-twice] its trace on the code", () => {});\n';
+  for (const [order, text] of [["the project's own first", own + trace], ["the trace first", trace + own]]) {
+    const p = copy("example");
+    p.edit("example/traces/traces.test.mjs", trace, text);
+    const r = p.check();
+    assert.equal(r.code, 1, `${order}: ${r.out}`);
+    assert.match(block(r.out, "registered twice under one title"), /traces\/traces\.test\.mjs: \[check\.loan\.renew-twice\] its trace on the code/, order);
+    p.edit("example/app/library.mjs", "loan.due = addDays(loan.due, RENEW_DAYS);", "loan.due = addDays(loan.due, RENEW_DAYS + 1);");
+    const base = p.commit(`two cases of one title, ${order}`);
+    const g = p.check(["--report", p.report(), "--base", base]);
+    assert.match(block(g.out, "TEST_UNPROVEN"), /check\.loan\.renew-twice: no test of systemTests that runs its trace on the code ran and passed/, `${order}: ${g.out}`);
+  }
+});
+
+// One reader of a tag (D-208): for every form of a class name the configuration accepts, letters, a hyphen, digits,
+// and for a bracket of several IDs, the tags the scanner of the sources reads and those the reader of a report
+// gives from the TAP report node --test writes, on each Node.js, are the same.
+test("[check.test-report.tags-read-alike] the tags of class names of letters, with a hyphen or with digits, and of a bracket of several IDs, are the same read from the source of a test and from its TAP report on each Node.js", async () => {
+  const { tagIds } = await import("../lib.mjs");
+  const classes = ["rule", "data-flow", "v2", "check"];
+  const titles = ["[rule.renewal] letters", "[data-flow.import] a hyphen", "[v2.page] digits", "[check.thing.close, data-flow.export, v2.form] a bracket of several"];
+  const dir = temp("ont-tags-");
+  const file = join(dir, "tags.test.mjs");
+  const src = `import { test } from "node:test";\n${titles.map((t) => `test(${JSON.stringify(t)}, () => {});`).join("\n")}\n`;
+  writeFileSync(file, src);
+  const fromSource = tagIds(src, classes).sort();
+  assert.deepEqual(fromSource, ["check.thing.close", "data-flow.export", "data-flow.import", "rule.renewal", "v2.form", "v2.page"]);
+  for (const bin of NODES) {
+    const tap = spawnSync(bin, ["--test", "--test-reporter=tap", file], { cwd: dir, encoding: "utf8", env: GIT_ENV }).stdout;
+    const fromReport = reportTests(tap, file, dir).passing.flatMap((c) => c.tags).filter((x) => classes.includes(x.split(".")[0])).sort();
+    assert.deepEqual(fromReport, fromSource, bin);
+  }
+});
+
 test("[check.test-report.in-force] before the base sets testReport, what the report would refuse is information, without the codes", () => {
   const p = copy("example");
   p.config((c) => {
@@ -1474,9 +1513,17 @@ const commitIn = async (dir, msg) => {
   return gitIn(dir, "rev-parse", "HEAD");
 };
 
-// The steps of an edit, on the files of a copy; a step whose text is not there is an error of the table.
+// The steps of an edit, on the files of a copy; a step whose text is not there is an error of the table. A step
+// { generate: true }, for a usual path that changes definition rows or what they generate, runs the repository's
+// own npm run format and npm run generate on the copy, as AGENTS.md asks after such a change (D-208).
+const SCRIPTS = JSON.parse(readFileSync(join(TOP, "package.json"), "utf8")).scripts;
 function applyEdit(dir, steps) {
   for (const s of steps) {
+    if (s.generate) {
+      const r = spawnSync("sh", ["-c", `${SCRIPTS.format} && ${SCRIPTS.generate}`], { cwd: dir, encoding: "utf8", env: GIT_ENV });
+      assert.equal(r.status, 0, `npm run format and generate on the copy: ${r.stdout}${r.stderr}`);
+      continue;
+    }
     const path = join(dir, s.file);
     if (s.write !== undefined) {
       mkdirSync(dirname(path), { recursive: true });
@@ -1719,15 +1766,16 @@ async function toolGate(fx, steps, named) {
   const tree = await toolTree(fx, steps);
   const out = join(temp("ont-audit-rootrep-"), "root");
   mkdirSync(join(out, "tool"), { recursive: true });
-  const ran = await Promise.all(
+  const runs = await Promise.all(
     named.map(async (t) => {
       const tap = join(out, "tool", `${t.split("/").at(-1)}.tap`);
       const r = await run(process.execPath, ["--test", "--test-reporter=tap", `--test-reporter-destination=${tap}`, t], { cwd: tree });
       const g = reportTests(existsSync(tap) ? readFileSync(tap, "utf8") : "", t, tree);
       const tagged = g.tests.some((c) => c.state === "fail" && c.tags.some((x) => x.startsWith("check.")));
-      return !g.report || !g.tests.length || (r.code !== 0 && !tagged) ? `${t}: the run ended with ${r.code}${!g.report || !g.tests.length ? ", and no test of it ran" : ", with no failing test tagged with a check"}` : null;
+      return { t, code: r.code, tags: g.tests.flatMap((c) => c.tags), failed: !g.report || !g.tests.length || (r.code !== 0 && !tagged) ? `${t}: the run ended with ${r.code}${!g.report || !g.tests.length ? ", and no test of it ran" : ", with no failing test tagged with a check"}` : null };
     }),
   );
+  const ran = runs.map((x) => x.failed);
   const dir = await copyOfRoot();
   await seedBase(dir, fx.base);
   applyEdit(dir, steps);
@@ -1739,7 +1787,7 @@ async function toolGate(fx, steps, named) {
   const blocks = blocksOf(gate.out).filter((b) => REPORT_CODES.some((x) => b.head.includes(` ${x} `)));
   const failed = ran.filter(Boolean);
   if (failed.length) blocks.push({ head: "ERROR · RUN_FAILED · runs of files of the approach's own suite that did not load or failed with no tagged failing test", items: failed.map((x) => `  ${x}`), checks: [] });
-  return blocks;
+  return { blocks, runs };
 }
 // Every gate of a fixture on the copy without its edit and on the copy with it (D-206): the runs without the edit
 // are kept by the base and the configurations the edit reaches, and by the base and the tests of the tool it
@@ -1747,7 +1795,7 @@ async function toolGate(fx, steps, named) {
 const baselines = new Map();
 const once = (key, fn) => (baselines.has(key) ? baselines.get(key) : (baselines.set(key, fn()), baselines.get(key)));
 async function gatesOf(fx) {
-  const files = [...new Set(fx.edit.map((e) => e.file))];
+  const files = [...new Set(fx.edit.map((e) => e.file).filter(Boolean))];
   const reached = REPORTED.filter((c) => editedIn(c, files)).map((c) => c.root);
   const [gates, baseline] = await Promise.all([runGates(fx, fx.edit, files), once(JSON.stringify({ base: fx.base ?? [], reached }), () => runGates(fx, [], files))]);
   const toolFiles = files.filter((f) => f.startsWith("tools/ont-check/"));
@@ -1759,10 +1807,19 @@ async function gatesOf(fx) {
     // The run without the edit, once for the base and the files (D-206): the narrowed suite leaves out the tests of
     // the rest, so its own refusals are those of the narrowing; an item counts for the edit only when it does not
     // give it, and a file that does not load without the edit is a broken baseline.
-    const [after, before] = await Promise.all([toolGate(fx, fx.edit, named), once(JSON.stringify({ base: fx.base ?? [], named, root: true }), () => toolGate(fx, [], named))]);
+    const [{ blocks: after }, { blocks: before, runs }] = await Promise.all([toolGate(fx, fx.edit, named), once(JSON.stringify({ base: fx.base ?? [], named, root: true }), () => toolGate(fx, [], named))]);
+    // The run without the edit keeps every diagnostic (D-208): a selected file that ends with a code that is not 0,
+    // a tagged test failing in it or not, and an item of the gate on a check the selected files test, are a broken
+    // baseline; only the items of checks that no selected file tests, which the narrowing leaves out, are not.
+    const selected = new Set(runs.flatMap((x) => x.tags));
+    const narrowing = (l) => !selected.has(l.trim().split(":")[0]);
+    const broken = [
+      ...before.map((b) => ({ ...b, items: b.items.filter((l) => !narrowing(l)) })).filter((b) => b.items.length),
+      ...(runs.some((x) => x.code !== 0) ? [{ head: "ERROR · RUN_FAILED · runs of the selected files of the approach's own suite that ended with a code that is not 0, without the edit", items: runs.filter((x) => x.code !== 0).map((x) => `  ${x.t}: the run ended with ${x.code}`), checks: [] }] : []),
+    ];
     const had = new Set(before.flatMap((b) => b.items));
     const added = after.map((b) => ({ ...b, items: b.items.filter((l) => !had.has(l)) })).filter((b) => b.items.length);
-    for (const [into, blocks] of [[gates, added], [baseline, before.filter((b) => b.head.includes(" RUN_FAILED "))]]) if (blocks.length) into.c = { codes: [...new Set([...(into.c?.codes ?? []), ...blocks.map((b) => [...REPORT_CODES, "RUN_FAILED"].find((x) => b.head.includes(` ${x} `)))])], blocks: [...(into.c?.blocks ?? []), ...blocks] };
+    for (const [into, blocks] of [[gates, added], [baseline, broken]]) if (blocks.length) into.c = { codes: [...new Set([...(into.c?.codes ?? []), ...blocks.map((b) => [...REPORT_CODES, "RUN_FAILED"].find((x) => b.head.includes(` ${x} `)))])], blocks: [...(into.c?.blocks ?? []), ...blocks] };
   }
   return { gates, baseline };
 }
@@ -1853,13 +1910,27 @@ async function held(fx, cmd = commandOf(fx)) {
 // The usual-path edit of one fixture, on a copy of its own, by the fixture's one command: it is green. For a,
 // the guard passes once every check of the list has its pass.
 async function green(fx, cmd = commandOf(fx)) {
-  if (fx.command === "a") {
+  const guardPasses = async () => {
     const { dir, work, list } = await chain(fx.usual, fx.base ?? []);
     list.forEach((c, i) => forge(dir, { check: c.id, commit: work, stamp: c.stamp, verdict: "pass" }, i));
     await commitIn(dir, "the passes");
-    return { ...(await guard(dir)), ran: { command: "a" } };
+    return guard(dir);
+  };
+  const r = fx.command === "a" ? { ...(await guardPasses()), ran: { command: "a" } } : await runCommand(cmd, fx.usual);
+  // Every gate the fixture declares under also passes its usual path too (D-208): the guard of verdicts once each
+  // check of its list has its pass, and the gates b, c and d, run on the usual-path edit, refuse it with nothing.
+  const also = Object.keys(fx.also ?? {});
+  if (!also.length) return r;
+  const problems = [];
+  if (also.includes("a")) {
+    const a = await guardPasses();
+    if (a.code !== 0 || a.codes.length) problems.push(`${COMMANDS.a} refuses the usual-path edit: ${a.codes.join(", ")}`);
   }
-  return runCommand(cmd, fx.usual);
+  if (also.some((g) => g !== "a")) {
+    const { gates } = await gatesOf({ ...fx, edit: fx.usual });
+    for (const g of also.filter((x) => x !== "a" && gates[x])) problems.push(`${COMMANDS[g]} refuses the usual-path edit: ${gates[g].blocks.map((b) => `${b.head.slice(0, 80)} ${b.items.slice(0, 2).join(" ").trim()}`).join("; ")}`);
+  }
+  return problems.length ? { ...r, code: r.code || 1, out: `${r.out ?? ""}\n${problems.map((x) => `ERROR · ${x}`).join("\n")}` } : r;
 }
 
 // The obligations of a configuration kept (inv.required-classes-kept, derived.config-obligations, D-202): on
@@ -2148,6 +2219,21 @@ test("[check.agent-rules.audit-rows-held] each fixture of the table is held by i
       const broken = { command: "a", edit: [{ file: "tools/ont-check/test/docs-anchors.test.mjs", append: "\nthis is no module of JavaScript (\n" }] };
       const b = await gatesOf(broken);
       assert.ok(b.gates.c?.blocks.some((x) => x.head.includes(" RUN_FAILED ") && x.items.some((l) => l.includes("tools/ont-check/test/docs-anchors.test.mjs: the run ended with 1"))), JSON.stringify(b.gates.c));
+    }),
+  );
+  // Every declared gate on both edits (D-208): a fixture whose gate under also refuses its usual-path edit is refused
+  // by the run of its usual path; and a run without the edit whose selected file of the approach's own suite
+  // fails with a tagged test is a broken baseline.
+  runs.push(
+    t.test("a fixture whose gate under also refuses its usual-path edit is refused, and a baseline whose selected file of the approach's own suite fails with a tagged test is a broken baseline", async () => {
+      const redundant = allFixtures.find((f) => f.row.id === "rule.check-not-redundant").fx;
+      assert.ok(redundant.also?.b && redundant.also?.c);
+      const r = await green({ ...redundant, usual: redundant.edit });
+      assert.notEqual(r.code, 0, `a usual path that a gate under also refuses passed: ${r.out?.slice(-1500)}`);
+      assert.match(r.out, /refuses the usual-path edit/);
+      const failing = { command: "a", base: [{ file: "tools/ont-check/test/docs-anchors.test.mjs", replace: "assert.ok(ids.length >= 40,", with: "assert.ok(ids.length >= 4000," }], edit: [{ file: "tools/ont-check/test/docs-anchors.test.mjs", append: "\n// A note.\n" }] };
+      const { gates, baseline } = await gatesOf(failing);
+      assert.match(gateProblems(failing, gates, "", baseline).join("\n"), /a broken baseline: ont-check --report refuses the copy without the edit .*docs-anchors\.test\.mjs/);
     }),
   );
   // Under also as for the command (D-205), and a path no trace takes.

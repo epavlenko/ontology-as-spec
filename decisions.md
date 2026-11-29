@@ -2212,6 +2212,18 @@ The approach applied to itself: decisions about how the approach is described an
 - Rejected (the executor's choice): a check of each reader by its own tests alone (a reader missing from the tests keeps its own rule, as it did); the whole suite of the approach run once for the sweep, its own file nested, as the report the gate reads (it more than doubled the time of the sweep, about 1070 seconds more, beyond the time `npm test` may take, since done.mjs, the reviewer and CI each run it).
 - Concepts: `derived.report-proven`, `inv.report-proves`, `field.task-result.fix-tests`, `action.record-judged-runs`, `derived.review-checks`
 
+### D-208 · A registered case by its file, title and kind, one reader of a tag, and every declared gate of an audit fixture on both its edits
+
+- Date: 2026-11-29 · Status: tentative
+- Why tentative: the executor's choices in the fixes of round 12 of the review of the result of task enforcement-tests-evidence, under its approved statement, version 7, items 2, 6 and 8, by the executor's analysis of the cause, which the next reviewer checks; the thread accepts or changes them at the review of the result. Each class has a test of its whole class, written before its fix and failing on the code before it (the rules of goals of 29.11).
+- Course: adds to D-202, D-203, D-204, D-205, D-206 and D-207.
+  - A case a file of `systemTests` registers is identified by its file, its title and its kind; the reader of a report labels an entry by the one registration of its title at the top of its file, and by none where there is none or more than one; two cases of one title in one file are an error of the full check, named, since their report gives them one name. A passing test of the project's own function never proves a trace, under the same title or another.
+  - One function of `lib.mjs`, `tagIds`, reads a tag: the scanner of the sources reads with the classes of the configuration, and the reader of a report with the same classes where its reader gives them, the report gate, and with every class name of letters, digits and hyphens after a first letter where none are given, so that a class whose name has a hyphen or a digit, and a bracket of several IDs, are read alike from a source and from a report.
+  - Every gate a fixture of the audit table declares, its command and those under `also`, refuses its edit and passes its usual-path edit: the guard of verdicts once each check of its list has its pass, and the gates b, c and d on the usual-path edit with nothing refused. The run without the edit keeps every diagnostic of every gate: for the approach's own suite, a selected file that ends with a code that is not 0, a tagged test failing in it or not, and an item of the gate on a check the selected files test, are a broken baseline; only the items on checks no selected file tests, which the narrowing of the suite leaves out, are not.
+- Why: the one reader of round 11 took its inputs by name, not by identity: a case keyed by its title alone, so that a test of the project's own and a trace of one title overwrote each other; a tag read by a pattern of its own, so that a class with a hyphen or a digit was lost in a report; and the usual path checked by the command alone, with a run's failure dropped when a tagged test failed (finding classes "Custom tests can prove failed traces", "Report drops configured concept tags" and "Audit fixtures miss required edits" of round 12).
+- Rejected (the executor's choice): two cases of one title kept apart by their order in the report (node --test gives them one name, and the order of a run is no identity).
+- Concepts: `derived.report-proven`, `inv.report-proves`, `rule.trace-runs-on-code`, `derived.review-checks`
+
 ## Open questions
 
 ## History
