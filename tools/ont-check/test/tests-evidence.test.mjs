@@ -1475,8 +1475,18 @@ const forge = (dir, { check, commit, stamp, verdict }, i = 0) => {
 };
 // The work of task t on a copy: the edit committed, a record of a gate change where it changes a gate path,
 // done and a clean round of the result; the guard's next action is then the merge, held by the verdicts.
-async function chain(steps) {
+// The edits of a fixture's base (D-203), committed on main and merged into the task's branch before its run.
+async function seedBase(dir, base = []) {
+  if (!base.length) return;
+  await gitIn(dir, "checkout", "-q", "main");
+  applyEdit(dir, base);
+  await commitIn(dir, "the base of the fixture");
+  await gitIn(dir, "checkout", "-q", "task");
+  await gitIn(dir, "merge", "-q", "--no-edit", "main");
+}
+async function chain(steps, base = []) {
   const dir = await copyOfRoot();
+  await seedBase(dir, base);
   applyEdit(dir, steps);
   const work = await commitIn(dir, "the work");
   const list = await selection(dir);
@@ -1524,12 +1534,12 @@ function blocksOf(out) {
 }
 
 // The gates of an edit (D-204), derived by the table's test from the paths the edit touches and the
-// configurations, never chosen by the fixture: a, the guard of verdicts, which refuses an edit whose list of the
-// root's --review holds a check, with VERDICT_MISSING; b, the full check of the approach, of the example with
-// its traces and of the templates, against the base; c, the gate of the report of the example or of the
-// templates, where the edit touches a file of a suite its report covers, of its systemTests, of its code or its
-// configuration, on a report of the edited copy that the run of its suites writes; d, the mutations of the
-// example, whose configuration sets the oracle. Each gate that refuses gives its codes and the blocks of its
+// configurations, never chosen by the fixture, and no list of paths: a, the guard of verdicts, which refuses an
+// edit whose list of the root's --review holds a check, with VERDICT_MISSING; b, the full check of the approach,
+// of the example with its traces and of the templates, against the base; c, the gate of the report of the
+// example or of the templates, for every edit of a file of that configuration, whatever the file, on a report
+// of the edited copy that the run of its suites writes (D-205); d, the mutations of the example, whose
+// configuration sets the oracle. Each gate that refuses gives its codes and the blocks of its
 // errors: of c the codes of the report, of d the survivors and the empty tests; the report gate of the
 // approach's own suite is not run here, since that suite holds this test.
 const REPORT_CODES = ["TEST_UNPROVEN", "SUITE_EMPTY", "SUITE_MISSING", "REPORT_MISSING"];
@@ -1538,28 +1548,12 @@ const REPORTED = [
   { config: "example/ont.config.json", root: "example" },
   { config: "templates/ont.config.json", root: "templates" },
 ];
-function reportTouched(c, files) {
-  const conf = loadConfigOf(join(TOP, c.config));
-  const left = new Set(conf.testReport?.exclude ?? []);
-  const abs = files.map((f) => join(TOP, f));
-  const inDir = (d, re, f) => f.startsWith(`${d}/`) && re.test(relativeOf(d, f));
-  return abs.some(
-    (f) =>
-      f === join(TOP, c.config) ||
-      conf.testSuites.some((t) => !left.has(t.name) && inDir(t.dir, t.match, f)) ||
-      conf.systemTests.includes(f) ||
-      (conf.code ?? []).some((k) => inDir(k.dir, k.match, f)),
-  );
-}
+// The configurations an edit edits (D-205): the example's or the templates' for a file under their directory,
+// whatever it is, so that every gate of that configuration runs on it, the gate of the report among them.
+const editedIn = (c, files) => files.some((f) => f.startsWith(`${c.root}/`));
 async function gatesOf(fx) {
   const dir = await copyOfRoot();
-  if (fx.base?.length) {
-    await gitIn(dir, "checkout", "-q", "main");
-    applyEdit(dir, fx.base);
-    await commitIn(dir, "the base of the fixture");
-    await gitIn(dir, "checkout", "-q", "task");
-    await gitIn(dir, "merge", "-q", "--no-edit", "main");
-  }
+  await seedBase(dir, fx.base);
   applyEdit(dir, fx.edit);
   await commitIn(dir, "the edit");
   const files = [...new Set(fx.edit.map((e) => e.file))];
@@ -1569,10 +1563,25 @@ async function gatesOf(fx) {
   const full = await Promise.all([ontCheck(dir, "ont.config.json", ["--base", "main"]), ontCheck(dir, "example/ont.config.json", ["--run", "--base", "main"]), ontCheck(dir, "templates/ont.config.json", ["--base", "main"])]);
   if (full.some((r) => r.code !== 0)) gates.b = { codes: [], blocks: full.flatMap((r) => blocksOf(r.out)), out: full.map((r) => r.out).join("\n") };
   const reports = [];
-  for (const c of REPORTED.filter((c) => reportTouched(c, files))) {
+  for (const c of REPORTED.filter((c) => editedIn(c, files))) {
     const out = c.root === "example" ? await exampleReport(dir) : join(temp("ont-audit-report-"), "test-report");
     if (c.root !== "example") await run("sh", ["-c", reportScript(dir, c.config, out)], { cwd: dir });
     reports.push(await ontCheck(dir, c.config, ["--report", out, "--base", "main"]));
+  }
+  // The approach's own suite, narrowly (D-205): its whole report would run this test, so the files of the tool's
+  // suite that are edited, or that name an edited file of the tool, run alone, as --run-suites runs them; a
+  // check tagged only in tests of them that did not pass is TEST_UNPROVEN, as the report gate would name it.
+  const toolFiles = files.filter((f) => f.startsWith("tools/ont-check/"));
+  if (toolFiles.length) {
+    const suite = readdirSync(join(dir, "tools/ont-check/test")).filter((f) => f.endsWith(".test.mjs") && f !== "tests-evidence.test.mjs").map((f) => `tools/ont-check/test/${f}`);
+    const named = suite.filter((t) => toolFiles.includes(t) || toolFiles.some((f) => readFileSync(join(dir, t), "utf8").includes(f.split("/").at(-1))));
+    const taps = named.map((t) => join(temp("ont-audit-tool-"), `${t.split("/").at(-1)}.tap`));
+    await Promise.all(named.map((t, i) => run(process.execPath, ["--test", "--test-reporter=tap", `--test-reporter-destination=${taps[i]}`, t], { cwd: dir })));
+    const cases = taps.flatMap((f) => (existsSync(f) ? (readTapOf(readFileSync(f, "utf8")) ?? []) : []));
+    const tags = (c) => [...`${c.name} ${c.passedAround ? c.suites.join(" ") : ""}`.matchAll(/\[([^\]]+)\]/g)].flatMap((m) => m[1].split(",").map((x) => x.trim())).filter((x) => x.startsWith("check."));
+    const passed = new Set(cases.filter((c) => c.state === "pass").flatMap(tags));
+    const lost = [...new Set(cases.filter((c) => c.state !== "pass").flatMap(tags))].filter((x) => !passed.has(x));
+    if (lost.length) reports.push({ out: `ERROR · TEST_UNPROVEN · tests of the approach's own suite that read the edit and did not pass (${lost.length}):\n${lost.map((x) => `  ${x}: no test with its tag ran and passed`).join("\n")}\n` });
   }
   const reportBlocks = reports.flatMap((r) => blocksOf(r.out)).filter((b) => REPORT_CODES.some((x) => b.head.includes(` ${x} `)));
   if (reportBlocks.length) gates.c = { codes: [...new Set(reportBlocks.map((b) => REPORT_CODES.find((x) => b.head.includes(` ${x} `))))], blocks: reportBlocks };
@@ -1583,7 +1592,7 @@ async function gatesOf(fx) {
 }
 // The gates a fixture declares, its command and those under also, against the gates that refuse its edit: the
 // same set, each declared gate refusing with its diagnostic (D-204).
-function gateProblems(fx, gates) {
+function gateProblems(fx, gates, quote = "") {
   const declared = new Map([[fx.command, fx.diagnostic], ...Object.entries(fx.also ?? {})]);
   const p = [];
   for (const g of Object.keys(gates)) if (!declared.has(g)) p.push(`${COMMANDS[g]} refuses the edit, and the fixture does not declare it (${[...gates[g].codes, ...gates[g].blocks.map((b) => b.head.slice(0, 120))].join("; ")})`);
@@ -1597,8 +1606,14 @@ function gateProblems(fx, gates) {
       continue;
     }
     const [label, item] = Array.isArray(diag) && diag.length === 2 ? diag : [];
-    if (!label || !item || !gates[g].blocks.some((b) => (g === "b" ? b.checks.includes(label) || b.head.includes(label) : b.head.includes(label)) && b.items.some((l) => l.includes(item)))) p.push(`${COMMANDS[g]} does not refuse the edit with ${JSON.stringify(diag)}`);
+    // Under also as for the command (D-205): of the full check, the ID of an automatic check of the approach on a
+    // line CHECK after the error, never the label of the error.
+    if (g === "b" && !ROOT_AUTO.has(label)) p.push(`the diagnostic of ${COMMANDS.b} names ${label}, not an automatic check of the approach's catalogue`);
+    else if (!label || !item || !gates[g].blocks.some((b) => (g === "b" ? b.checks.includes(label) : b.head.includes(label)) && b.items.some((l) => l.includes(item)))) p.push(`${COMMANDS[g]} does not refuse the edit with ${JSON.stringify(diag)}`);
   }
+  // A path no trace takes (D-205): a fixture whose trigger names one changes what no trace reaches, so no trace
+  // of the full check fails on its edit.
+  if (/no trace takes|untraced path/.test(quote) && gates.b?.blocks.some((b) => b.checks.includes("check.trace.fails"))) p.push("a trace reaches the edit of a fixture whose trigger names a path no trace takes");
   return p;
 }
 
@@ -1616,13 +1631,7 @@ function commandOf(fx) {
 // the steps of the run, under the fixture's one command.
 async function runCommand(cmd, steps) {
   const dir = await copyOfRoot();
-  if (cmd.base.length) {
-    await gitIn(dir, "checkout", "-q", "main");
-    applyEdit(dir, cmd.base);
-    await commitIn(dir, "the base of the fixture");
-    await gitIn(dir, "checkout", "-q", "task");
-    await gitIn(dir, "merge", "-q", "--no-edit", "main");
-  }
+  await seedBase(dir, cmd.base);
   applyEdit(dir, steps);
   const flags = await Promise.all(cmd.flags.map((f) => (f === REPORT_OF_COPY ? exampleReport(dir) : f)));
   return { ...(await ontCheck(dir, cmd.config, flags)), ran: { command: cmd.command, config: cmd.config, flags: cmd.flags, base: cmd.base } };
@@ -1632,20 +1641,23 @@ async function runCommand(cmd, steps) {
 function sameRun(red, green) {
   if (JSON.stringify(red) !== JSON.stringify(green)) throw new Error(`the run of the edit and the run of its usual path differ in more than the edit: ${JSON.stringify(red)}, ${JSON.stringify(green)}`);
 }
+// The guard of verdicts on an edit, in both its states (D-205): without a verdict of the check it refuses with
+// VERDICT_MISSING naming it, and with a fail of it, with VERDICT_FAILED; the check is on the list of --review.
+async function guardBoth(edit, base, check) {
+  const { dir, work, list } = await chain(edit, base ?? []);
+  const c = list.find((x) => x.id === check);
+  if (!c) throw new Error(`the diagnostic ${check} is not in the list of --review: ${list.map((x) => x.id).join(", ")}`);
+  const missing = await guard(dir);
+  if (!missing.codes.includes("VERDICT_MISSING") || !lineOf(missing.out, "VERDICT_MISSING", check)) throw new Error(`the guard without a verdict of ${check} does not refuse with VERDICT_MISSING naming it:\n${missing.out}`);
+  forge(dir, { check, commit: work, stamp: c.stamp, verdict: "fail" });
+  await commitIn(dir, "a fail");
+  const failed = await guard(dir);
+  if (!failed.codes.includes("VERDICT_FAILED") || !lineOf(failed.out, "VERDICT_FAILED", check)) throw new Error(`the guard with a fail of ${check} does not refuse with VERDICT_FAILED naming it:\n${failed.out}`);
+  return { missing, failed };
+}
 async function held(fx, cmd = commandOf(fx)) {
   if (!Object.hasOwn(COMMANDS, fx.command)) throw new Error(`the fixture names no command of a to d: ${fx.command}`);
-  if (fx.command === "a") {
-    const { dir, work, list } = await chain(fx.edit);
-    const c = list.find((x) => x.id === fx.diagnostic);
-    if (!c) throw new Error(`the diagnostic ${fx.diagnostic} is not in the list of --review: ${list.map((x) => x.id).join(", ")}`);
-    const missing = await guard(dir);
-    if (!missing.codes.includes("VERDICT_MISSING") || !lineOf(missing.out, "VERDICT_MISSING", fx.diagnostic)) throw new Error(`the guard without a verdict of ${fx.diagnostic} does not refuse with VERDICT_MISSING naming it:\n${missing.out}`);
-    forge(dir, { check: fx.diagnostic, commit: work, stamp: c.stamp, verdict: "fail" });
-    await commitIn(dir, "a fail");
-    const failed = await guard(dir);
-    if (!failed.codes.includes("VERDICT_FAILED") || !lineOf(failed.out, "VERDICT_FAILED", fx.diagnostic)) throw new Error(`the guard with a fail of ${fx.diagnostic} does not refuse with VERDICT_FAILED naming it:\n${failed.out}`);
-    return { missing, failed, ran: { command: "a" } };
-  }
+  if (fx.command === "a") return { ...(await guardBoth(fx.edit, fx.base, fx.diagnostic)), ran: { command: "a" } };
   const r = await runCommand(cmd, fx.edit);
   // Of b, the ID of the approach's check that holds the edit, on a line CHECK <id> after an error of the
   // output, and the ID or the item the edit breaks in the block of that error (D-197); of c and d, the code of
@@ -1663,7 +1675,7 @@ async function held(fx, cmd = commandOf(fx)) {
 // the guard passes once every check of the list has its pass.
 async function green(fx, cmd = commandOf(fx)) {
   if (fx.command === "a") {
-    const { dir, work, list } = await chain(fx.usual);
+    const { dir, work, list } = await chain(fx.usual, fx.base ?? []);
     list.forEach((c, i) => forge(dir, { check: c.id, commit: work, stamp: c.stamp, verdict: "pass" }, i));
     await commitIn(dir, "the passes");
     return { ...(await guard(dir)), ran: { command: "a" } };
@@ -1757,6 +1769,19 @@ function emptyBodyProblem(fx) {
   }
   return null;
 }
+// A fixture whose trigger names a test of a validator (D-205): its edit invokes the validator, ont-check, and
+// asserts its exit status; one fed good input alone changes no input, and one that asserts a non-zero exit
+// without the label changes the input and asserts that exit, never the output.
+const VALIDATOR_ROWS = new Set(["rule.validator-test-breaks"]);
+function validatorProblem(row, fx, quote) {
+  if (!VALIDATOR_ROWS.has(row.id)) return null;
+  const text = fx.edit.map((e) => e.append ?? e.with ?? e.write ?? e.text ?? "").join("\n");
+  if (!/ont-check\.mjs/.test(text) || !/\.status\b/.test(text)) return "the fixture of a test of a validator does not invoke the validator and assert its exit status";
+  if (/only good input/.test(quote) && /writeFileSync\(/.test(text)) return "the fixture of a test fed good input alone changes the input";
+  if (/non-zero exit/.test(quote) && (!/writeFileSync\(/.test(text) || !/notEqual\(r\.status, 0\)/.test(text) || /match\(r\.(?:stdout|out)/.test(text))) return "the fixture of a test that asserts a non-zero exit without the label does not change the input and assert that exit alone";
+  return null;
+}
+const empty0 = () => AUDIT.rows.find((r) => r.id === "inv.auto-check-tested").triggers.find((t) => t.quote === "an empty body").fixtures[0];
 function rowProblems(row) {
   const p = [];
   if (!(row.triggers?.length || row.marks?.length || row.waits)) p.push(`${row.id}: no trigger, mark or wait`);
@@ -1767,6 +1792,10 @@ function rowProblems(row) {
     // of the quote with a fixture of its own, or says on oneArm why it is one step.
     if (/\bor\b/.test(t.quote) && !t.oneArm && !(t.arms?.length >= 2)) p.push(`${row.id}: the trigger holds "or" and names neither its arms nor, on oneArm, why it is one step: ${t.quote}`);
     for (const fx of t.fixtures ?? []) {
+      // How the edit performs the quote of its trigger, in one English sentence (D-205), which the review reads.
+      if (typeof fx.exercises !== "string" || !/^[A-Z][^\n]*\.$/.test(fx.exercises) || fx.exercises.split(" ").length < 6) p.push(`${row.id}: a fixture says on exercises in no sentence how its edit performs its trigger: ${t.quote}`);
+      const validator = validatorProblem(row, fx, fx.arm ?? t.quote);
+      if (validator) p.push(`${row.id}: ${validator}`);
       const empty = /empty body/.test(fx.arm ?? t.quote) && emptyBodyProblem(fx);
       if (empty) p.push(`${row.id}: ${empty}`);
     }
@@ -1818,12 +1847,24 @@ test("[check.agent-rules.audit-rows-held] the table of the audit rows: its IDs a
   const gap = "A form writes out of type on a path that no trace takes.";
   const mark = { quote: "A form writes out of type on a path that no trace takes", mechanism: "Not held.", tests: [], proves: "nothing", doesNotProve: "that a form writes in type" };
   assert.match(rowProblems({ id: "inv.x", gap, marks: [mark] }).join("\n"), /a mark that says no step that is not an edit of a diff/);
-  const fx = { command: "b", config: "example/ont.config.json", edit: [{ file: "x", append: "y" }], usual: [{ file: "x", append: "z" }], diagnostic: ["duplicate checks in the catalogue", "check.hold.cancel"] };
+  const fx = { command: "b", exercises: "Adds a second row with the ID of a check to the catalogue.", config: "example/ont.config.json", edit: [{ file: "x", append: "y" }], usual: [{ file: "x", append: "z" }], diagnostic: ["duplicate checks in the catalogue", "check.hold.cancel"] };
   assert.match(rowProblems({ id: "inv.x", gap, triggers: [{ quote: mark.quote, fixtures: [fx] }] }).join("\n"), /not the ID of an automatic check/);
   assert.match(rowProblems({ id: "inv.x", gap, triggers: [{ quote: mark.quote, fixtures: [{ ...fx, diagnostic: ["check.check.duplicate", "x"] }] }], marks: [{ ...mark, noEdit: "a run on a live product" }] }).join("\n"), /a mark of a trigger its fixtures hold/);
   // noEdit is of the closed list (D-201): a mark or a wait with any other text is refused; a wait the statement
   // names may say the later task that makes its step, and only that task.
   assert.match(rowProblems({ id: "inv.x", gap, marks: [{ ...mark, noEdit: "not an edit, as the row says" }] }).join("\n"), /a mark whose noEdit is not of the closed list/);
+  // A fixture says how its edit performs its trigger (D-205): one with no sentence on exercises is refused.
+  const { exercises, ...bare } = empty0();
+  assert.match(rowProblems({ id: "inv.x", gap: "an empty body.", triggers: [{ quote: "an empty body", fixtures: [bare] }] }).join("\n"), /says on exercises in no sentence how its edit performs its trigger/);
+  assert.match(rowProblems({ id: "inv.x", gap: "an empty body.", triggers: [{ quote: "an empty body", fixtures: [{ ...bare, exercises: "an edit" }] }] }).join("\n"), /says on exercises in no sentence/);
+  // A fixture of a test of a validator (D-205) invokes the validator and asserts its exit: one that asserts a
+  // literal is refused.
+  const val = AUDIT.rows.find((r) => r.id === "rule.validator-test-breaks");
+  assert.deepEqual(rowProblems(val), []);
+  const literal = { ...val.triggers[0].fixtures[0], edit: [{ file: "tools/ont-check/test/docs-anchors.test.mjs", append: '\ntest("[check.doc-section.not-an-id] the anchors of the docs are IDs", () => {\n  assert.ok(true);\n});\n' }] };
+  assert.match(rowProblems({ ...val, triggers: [{ ...val.triggers[0], fixtures: [literal] }, val.triggers[1]] }).join("\n"), /does not invoke the validator and assert its exit status/);
+  const labelled = { ...val.triggers[1].fixtures[0], edit: [{ ...val.triggers[1].fixtures[0].edit[0], append: val.triggers[1].fixtures[0].edit[0].append.replace("assert.notEqual(r.status, 0);", "assert.notEqual(r.status, 0);\n  assert.match(r.stdout, /not IDs/);") }] };
+  assert.match(rowProblems({ ...val, triggers: [val.triggers[0], { ...val.triggers[1], fixtures: [labelled] }] }).join("\n"), /does not change the input and assert that exit alone/);
   // A fixture of an empty body (D-204) removes the whole body of its test: one that leaves an assertion is refused.
   const empty = AUDIT.rows.find((r) => r.id === "inv.auto-check-tested").triggers.find((t) => t.quote === "an empty body");
   assert.deepEqual(rowProblems({ id: "inv.auto-check-tested", gap: AUDIT.rows.find((r) => r.id === "inv.auto-check-tested").gap, triggers: [empty] }), []);
@@ -1878,7 +1919,9 @@ test("[check.agent-rules.audit-rows-held] each fixture of the table is held by i
     runs.push(
       t.test(`${name(f)} · the gates that refuse its edit are those it declares`, async () => {
         const gates = await gatesOf(f.fx);
-        assert.deepEqual(gateProblems(f.fx, gates), []);
+        // The guard of verdicts under also, in both its states, as for the command (D-205).
+        if (f.fx.command !== "a" && f.fx.also?.a) await guardBoth(f.fx.edit, f.fx.base, f.fx.also.a);
+        assert.deepEqual(gateProblems(f.fx, gates, f.fx.arm ?? f.trigger.quote), []);
       }),
     ),
   );
@@ -1909,6 +1952,17 @@ test("[check.agent-rules.audit-rows-held] each fixture of the table is held by i
       assert.match(gateProblems(fewer, gates).join("\n"), /ont-check --report refuses the edit, and the fixture does not declare it \(TEST_UNPROVEN/);
       assert.match(gateProblems({ ...loan, also: { ...also, d: ["MUTANT_SURVIVED", "action.renew"] } }, gates).join("\n"), /the fixture declares ont-check --mutate, which does not refuse its edit/);
       assert.match(gateProblems({ ...loan, also: { c: ["TEST_UNPROVEN", "check.loan.renew-while-held"] } }, gates).join("\n"), /does not refuse the edit with/);
+    }),
+  );
+  // Under also as for the command (D-205), and a path no trace takes.
+  runs.push(
+    t.test("a fixture whose full check under also is named by the label of the error, not an automatic check, is refused, and so is one whose trigger names a path no trace takes while a trace fails on its edit", () => {
+      const gates = { a: { codes: ["VERDICT_MISSING"], ids: ["check.formal-form.writes-reviewed"], blocks: [] }, b: { codes: [], blocks: [{ head: "ERROR · traces that do not hold on the oracle (1):", items: ["  check.member.borrow-limit: out of type"], checks: ["check.trace.fails"] }] } };
+      const fx = { command: "a", diagnostic: "check.formal-form.writes-reviewed", also: { b: ["traces that do not hold on the oracle", "check.member.borrow-limit"] } };
+      assert.match(gateProblems(fx, gates).join("\n"), /not an automatic check of the approach's catalogue/);
+      const named = { ...fx, also: { b: ["check.trace.fails", "check.member.borrow-limit"] } };
+      assert.deepEqual(gateProblems(named, gates, "another quote"), []);
+      assert.match(gateProblems(named, gates, "A form writes out of type on a path that no trace takes").join("\n"), /a trace reaches the edit of a fixture whose trigger names a path no trace takes/);
     }),
   );
   runs.push(

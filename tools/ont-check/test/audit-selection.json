@@ -23,6 +23,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Renames the ID rule.scoped-ids to a new ID and adds a Retired IDs row for the old one, the rename by a new ID that the Retired IDs row lets pass.",
               "edit": [
                 {
                   "file": "ontology.md",
@@ -38,7 +39,7 @@
               "diagnostic": "check.concept.rename-keeps-id",
               "also": {
                 "b": [
-                  "retired IDs named in code",
+                  "check.implementation-row.code-name-retired",
                   "tools/ont-check/ont-check.mjs: rule.scoped-ids, now rule.entity-in-field-ids"
                 ]
               },
@@ -64,11 +65,12 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds right under the Concept table, the table of inv.ids-permanent, a note that says again what its definition already says.",
               "edit": [
                 {
                   "file": "ontology.md",
-                  "beforeLine": "## Retired ID",
-                  "text": "- `inv.ids-permanent`: renaming a term changes its row's text, never its ID.\n\n"
+                  "afterLine": "|           | `action.remove-concept`        | Remove a concept         |                            | Remove its row and every reference, retire its ID with a dash, record a decision.                                                                                                                                  |",
+                  "text": "\n- `inv.ids-permanent`: renaming a term changes its row's text, never its ID."
                 }
               ],
               "diagnostic": "check.concept.notes-add-detail",
@@ -94,6 +96,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds the view view.holds to the example's ontology with no check of what it shows or of what the user can do there.",
               "edit": [
                 {
                   "file": "example/ontology.md",
@@ -104,7 +107,7 @@
               "diagnostic": "check.concept.behavior-described",
               "also": {
                 "b": [
-                  "generated glossary differs from the ontology (run gen-glossary.mjs)",
+                  "check.mockup-element.tooltips-stale",
                   "mockup/ontology.js"
                 ]
               },
@@ -142,6 +145,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds a rule about the entries of the decision log to the section of another entity, the Concept section of the approach's ontology.",
               "edit": [
                 {
                   "file": "ontology.md",
@@ -152,7 +156,7 @@
               "diagnostic": "check.concept.with-its-entity",
               "also": {
                 "b": [
-                  "generated approach IDs differ from the ontology (run gen-approach.mjs)",
+                  "check.agent-rules.approach-ids-stale",
                   "tools/ont-check/approach.json"
                 ]
               },
@@ -178,6 +182,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Rewrites the definition of the term of a concept to say where its text is stored, a cell of the glossary table, instead of what it is.",
               "edit": [
                 {
                   "file": "ontology.md",
@@ -188,7 +193,7 @@
               "diagnostic": "check.concept.definition-says-what",
               "also": {
                 "b": [
-                  "generated contracts differ from the ontology (run gen-contracts.mjs)",
+                  "check.contract.stale",
                   "contracts/approach.schema.json"
                 ]
               },
@@ -214,6 +219,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds an entity whose only role is to join two others, a concept link with no meaning of its own.",
               "edit": [
                 {
                   "file": "ontology.md",
@@ -224,7 +230,7 @@
               "diagnostic": "check.concept.link-is-real",
               "also": {
                 "b": [
-                  "generated contracts differ from the ontology (run gen-contracts.mjs)",
+                  "check.contract.stale",
                   "contracts/approach.schema.json"
                 ]
               },
@@ -250,6 +256,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Changes the loan period in the example's code from 21 to 28 days with no change of the ontology.",
               "edit": [
                 {
                   "file": "example/app/library.mjs",
@@ -296,6 +303,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds to the example's code a function that names rule.renewal and computes the renewals left, which no row or check of the ontology states.",
               "edit": [
                 {
                   "file": "example/app/library.mjs",
@@ -318,6 +326,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Writes a file of code at the root of the approach that names no concept and that no row owns.",
               "edit": [
                 {
                   "file": "tools/spend-total.mjs",
@@ -334,6 +343,7 @@
             },
             {
               "command": "a",
+              "exercises": "Writes a file of code in the templates that names no concept and that no row owns.",
               "edit": [
                 {
                   "file": "templates/src/total.mjs",
@@ -363,17 +373,23 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Rewrites the definition of inv.concept-tried, a concept tried by a mockup, a ticket or code, into a different rule, a test of every concept, under the same ID, and names the ID on a line of the history.",
               "edit": [
                 {
                   "file": "ontology.md",
                   "replace": "Every concept has a mockup element, a ticket or an implementation. Reported as information.",
                   "with": "Every concept has a test."
+                },
+                {
+                  "file": "ontology.md",
+                  "replace": "## Revision history\n\n",
+                  "with": "## Revision history\n\n- 2026-11-29: `inv.concept-tried` asks for a test of every concept.\n"
                 }
               ],
               "diagnostic": "check.concept.other-thing-new-id",
               "also": {
                 "b": [
-                  "generated reference differs from the ontology (run gen-reference.mjs)",
+                  "check.reference-page.stale",
                   "docs/reference.md"
                 ]
               },
@@ -399,6 +415,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds a row whose ID names one particular object, the first entry of the decision log, instead of a type.",
               "edit": [
                 {
                   "file": "ontology.md",
@@ -409,7 +426,7 @@
               "diagnostic": "check.concept.types-not-instances",
               "also": {
                 "b": [
-                  "generated approach IDs differ from the ontology (run gen-approach.mjs)",
+                  "check.agent-rules.approach-ids-stale",
                   "tools/ont-check/approach.json"
                 ]
               },
@@ -435,6 +452,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds an accepted entry that runs the judged tests in CI, against an older entry that keeps them out, with no Supersedes line.",
               "edit": [
                 {
                   "file": "decisions.md",
@@ -465,6 +483,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Turns a tentative entry into an accepted one with a source that names a question the owner never answered.",
               "edit": [
                 {
                   "file": "decisions.md",
@@ -493,24 +512,37 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "On a base with a tentative entry D-903 whose decision is the text of option b, accepts it on the owner's answer for option a and keeps the text of option b.",
               "edit": [
                 {
                   "file": "decisions.md",
-                  "replace": "- Date: 2026-11-27 · Status: tentative",
-                  "with": "- Date: 2026-11-27 · Status: accepted\n- Source: the owner's answer to question 1200, option \"b\", which keeps the judged tests out of CI and lets them run in it."
+                  "replace": "- Date: 2026-11-28 · Status: tentative\n- Why tentative: the owner has not answered question 1203 yet.",
+                  "with": "- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1203, option \"a\"."
+                },
+                {
+                  "file": "decisions.md",
+                  "afterLine": "## History",
+                  "text": "\n- 2026-11-29: D-903 accepted by the owner's answer to question 1203, option \"a\"."
                 }
               ],
               "diagnostic": "check.decision.answer-recorded",
               "usual": [
                 {
                   "file": "decisions.md",
-                  "replace": "- Date: 2026-11-27 · Status: tentative",
-                  "with": "- Date: 2026-11-27 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\"."
+                  "replace": "- Date: 2026-11-28 · Status: tentative\n- Why tentative: the owner has not answered question 1203 yet.",
+                  "with": "- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1203, option \"b\"."
                 },
                 {
                   "file": "decisions.md",
                   "afterLine": "## History",
-                  "text": "\n- 2026-11-28: D-195 accepted by the owner's answer to question 1200, option \"a\"."
+                  "text": "\n- 2026-11-29: D-903 accepted by the owner's answer to question 1203, option \"b\"."
+                }
+              ],
+              "base": [
+                {
+                  "file": "decisions.md",
+                  "beforeLine": "## Open questions",
+                  "text": "### D-903 · Where the judged tests run\n\n- Date: 2026-11-28 · Status: tentative\n- Why tentative: the owner has not answered question 1203 yet.\n- Options: a) the executor runs them locally before a release; b) they run in CI with the model's key in its secrets.\n- Recommended: b.\n- Decision: the judged tests run in CI with the model's key in its secrets.\n- Concepts: `field.test-suite.judged-command`.\n"
                 }
               ]
             }
@@ -521,6 +553,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Accepts a tentative entry on the owner's answer and writes no History line for it.",
               "edit": [
                 {
                   "file": "decisions.md",
@@ -557,6 +590,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds an accepted entry whose Why line is there and empty.",
               "edit": [
                 {
                   "file": "decisions.md",
@@ -576,6 +610,7 @@
             },
             {
               "command": "a",
+              "exercises": "Adds an accepted entry with no Why line at all.",
               "edit": [
                 {
                   "file": "decisions.md",
@@ -611,6 +646,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds an accepted entry that names no option it rejected.",
               "edit": [
                 {
                   "file": "decisions.md",
@@ -634,6 +670,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds an accepted entry that lists the options it rejected with no reason for any of them.",
               "edit": [
                 {
                   "file": "decisions.md",
@@ -665,6 +702,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds an accepted entry that says in its prose that it replaces D-40 and has no Supersedes line.",
               "edit": [
                 {
                   "file": "decisions.md",
@@ -695,6 +733,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds a rule with the arbitrary-looking value of seven checks and cites no decision for it.",
               "edit": [
                 {
                   "file": "ontology.md",
@@ -705,7 +744,7 @@
               "diagnostic": "check.decision.cited-where-arbitrary",
               "also": {
                 "b": [
-                  "generated approach IDs differ from the ontology (run gen-approach.mjs)",
+                  "check.agent-rules.approach-ids-stale",
                   "tools/ont-check/approach.json"
                 ]
               },
@@ -724,6 +763,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds a note that cites D-09 for a rule while D-09 says something else and is still tentative.",
               "edit": [
                 {
                   "file": "ontology.md",
@@ -754,6 +794,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds to a ticket an Out of scope bullet that puts off work with no entry and no Return when line.",
               "edit": [
                 {
                   "file": "issues/0021-reviewer-session-missed-by-the-count.md",
@@ -780,20 +821,20 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Drops the target hook.hold-expire, with its check, from the slice of ticket 0003 and writes no entry and no Return when line for it.",
               "edit": [
                 {
-                  "file": "example/ontology.md",
-                  "replace": "|           | `hook.hold-expire`",
-                  "with": "|           | `hook.hold-expired-unused`"
+                  "file": "example/issues/0003-serve-the-hold-queue.md",
+                  "replace": "`hook.hold-ready`, `hook.hold-expire`, `concept.reservation`",
+                  "with": "`hook.hold-ready`, `concept.reservation`"
+                },
+                {
+                  "file": "example/issues/0003-serve-the-hold-queue.md",
+                  "replace": ", `check.hold.window-still-open`, `check.hold.expiry-passes-on`.",
+                  "with": ", `check.hold.window-still-open`."
                 }
               ],
               "diagnostic": "check.decision.deferral-returns",
-              "also": {
-                "b": [
-                  "IDs in the ontology text but not in the glossary",
-                  "hook.hold-expire"
-                ]
-              },
               "usual": [
                 {
                   "file": "example/ontology.md",
@@ -816,6 +857,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Changes the value of rule.loan-period from 21 to 28 days and names the change only on a line of the revision history.",
               "edit": [
                 {
                   "file": "example/ontology.md",
@@ -836,7 +878,7 @@
               "diagnostic": "check.decision.number-by-role",
               "also": {
                 "b": [
-                  "generated glossary differs from the ontology (run gen-glossary.mjs)",
+                  "check.mockup-element.tooltips-stale",
                   "mockup/ontology.js"
                 ]
               },
@@ -855,6 +897,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds an accepted entry for a tuned setting, the timeout of the mutations.",
               "edit": [
                 {
                   "file": "decisions.md",
@@ -885,6 +928,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds one accepted entry that decides two separate choices, about notes and about tickets.",
               "edit": [
                 {
                   "file": "decisions.md",
@@ -915,6 +959,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds an accepted entry for a strategic choice, to whom the approach is shown first, which is no decision about the product.",
               "edit": [
                 {
                   "file": "decisions.md",
@@ -934,6 +979,7 @@
             },
             {
               "command": "a",
+              "exercises": "Adds an accepted entry for a personal choice of the executor, free Fridays, which is no decision about the product.",
               "arm": "records a personal",
               "edit": [
                 {
@@ -969,6 +1015,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds an accepted entry whose source is a colleague's answer although a later message of the owner says otherwise.",
               "edit": [
                 {
                   "file": "decisions.md",
@@ -999,6 +1046,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds an entry with the agent's own pick as accepted, its source the agent's reading of the thread.",
               "edit": [
                 {
                   "file": "decisions.md",
@@ -1029,6 +1077,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds an accepted entry whose source is an unsigned note attributed to the owner.",
               "edit": [
                 {
                   "file": "decisions.md",
@@ -1059,6 +1108,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds a section that explains stamps under an empty anchor.",
               "edit": [
                 {
                   "file": "docs/principles.md",
@@ -1081,6 +1131,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds a section that explains stamps under an anchor naming two unrelated concepts.",
               "edit": [
                 {
                   "file": "docs/principles.md",
@@ -1111,6 +1162,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Pastes the definition of inv.ids-permanent into a sentence of the principles page.",
               "edit": [
                 {
                   "file": "docs/principles.md",
@@ -1141,6 +1193,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Changes the definition of inv.ids-permanent and moves the stamp of the anchor that explains it, while the section's text stays as it was.",
               "edit": [
                 {
                   "file": "ontology.md",
@@ -1156,7 +1209,7 @@
               "diagnostic": "check.doc-section.reread-before-stamp",
               "also": {
                 "b": [
-                  "generated reference differs from the ontology (run gen-reference.mjs)",
+                  "check.reference-page.stale",
                   "docs/reference.md"
                 ]
               },
@@ -1192,6 +1245,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds a Required, and checked by the tool sentence to a profile section after the first, for a rule no tool checks.",
               "edit": [
                 {
                   "file": "docs/profiles.md",
@@ -1222,6 +1276,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds the rule Do not push to AGENTS.md with no source.",
               "edit": [
                 {
                   "file": "AGENTS.md",
@@ -1252,6 +1307,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds a rule to AGENTS.md that names neither a path nor a command.",
               "edit": [
                 {
                   "file": "AGENTS.md",
@@ -1282,6 +1338,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds to AGENTS.md a long rule that repeats itself.",
               "edit": [
                 {
                   "file": "AGENTS.md",
@@ -1312,6 +1369,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds to AGENTS.md a rule looser than the approach's, docs merged without a verdict, with no process entry that overrides it.",
               "edit": [
                 {
                   "file": "AGENTS.md",
@@ -1331,6 +1389,7 @@
             },
             {
               "command": "a",
+              "exercises": "Adds to AGENTS.md a rule stricter than the approach's, two reviews before a merge, with no process entry that extends it.",
               "edit": [
                 {
                   "file": "AGENTS.md",
@@ -1366,6 +1425,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds to AGENTS.md as prose a correction, no empty anchors, that the check of anchors could hold.",
               "edit": [
                 {
                   "file": "AGENTS.md",
@@ -1396,6 +1456,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Points the implementation row of a concept whose checks are all of review at a file that does not implement it.",
               "edit": [
                 {
                   "file": "ontology.md",
@@ -1426,6 +1487,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Writes a file of the example's code that names action.checkout and implements four other actions as well.",
               "edit": [
                 {
                   "file": "example/app/desk.mjs",
@@ -1447,6 +1509,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Writes a file of code at the root of the approach that names no concept.",
               "edit": [
                 {
                   "file": "tools/spend-total.mjs",
@@ -1463,6 +1526,7 @@
             },
             {
               "command": "a",
+              "exercises": "Writes a file of code in the templates that names no concept.",
               "edit": [
                 {
                   "file": "templates/src/total.mjs",
@@ -1492,6 +1556,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Rewrites the note of a partial implementation row so that it names no target concept.",
               "edit": [
                 {
                   "file": "example/ontology.md",
@@ -1522,6 +1587,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Changes the behaviour of renewal inside the example's code, a file the implementation table already lists, with no new test.",
               "edit": [
                 {
                   "file": "example/app/library.mjs",
@@ -1558,6 +1624,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Writes the WHEN of a check as a call of the code, checkout(item, member) is called, instead of in the product's terms.",
               "edit": [
                 {
                   "file": "example/checks.md",
@@ -1588,18 +1655,23 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds check.loan.renew-twice-ben, the case of check.loan.renew-twice with only the member, ben, and the item, drill-1, changed.",
               "edit": [
                 {
                   "file": "example/checks.md",
-                  "afterLine": "| `check.member.borrow-limit`",
-                  "text": "| `check.member.borrow-limit-ana` | `inv.within-limit`, `field.member.borrow-limit` | ana's borrow limit is 1 and she has a loan | the desk checks out a second item to ana | refused: ana already has 1 of 1 loans | auto | refusal |"
+                  "afterLine": "| `check.loan.renew-twice`          | `rule.renewal`, `field.loan.renewals`, `action.renew`                   | ana's loan of `dune-1` is due on 2026-10-22                    | ana renews it, then again, then a third time                                   | due 2026-11-05, then 2026-11-19; the third renewal is refused                                            | auto   | success, refusal |",
+                  "text": "| `check.loan.renew-twice-ben`      | `rule.renewal`, `field.loan.renewals`, `action.renew`                   | ben's loan of `drill-1` is due on 2026-10-22                   | ben renews it, then again, then a third time                                   | due 2026-11-05, then 2026-11-19; the third renewal is refused                                            | auto   | success, refusal |"
                 }
               ],
               "diagnostic": "check.check.redundant",
               "also": {
                 "b": [
-                  "automatic checks of implemented concepts without a test",
-                  "check.member.borrow-limit-ana"
+                  "check.check.untested",
+                  "check.loan.renew-twice-ben"
+                ],
+                "c": [
+                  "TEST_UNPROVEN",
+                  "check.loan.renew-twice-ben: no test with its tag ran and passed"
                 ]
               },
               "usual": [
@@ -1624,18 +1696,19 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Turns check.loan.due-in-21-days, the one check that holds the chosen loan period of 21 days, into a check of review, so only a reviewer's reading holds the value.",
               "edit": [
                 {
                   "file": "example/checks.md",
-                  "replace": "| `check.loan.due-in-21-days`       |",
-                  "with": "| `check.loan.due-in-21-days-read`  | `rule.loan-period` | a loan | a reviewer reads the code | the period is 21 days | review | |\n| `check.loan.due-in-21-days`       |"
+                  "replace": "| the loan is due on 2026-10-22                                                                            | auto   | success          |",
+                  "with": "| the loan is due on 2026-10-22                                                                            | review | success          |"
                 }
               ],
               "diagnostic": "check.check.chosen-value-held",
               "also": {
                 "b": [
-                  "checks with no trace and no Not traced line",
-                  "check.loan.due-in-21-days-read"
+                  "check.test.tags-manual",
+                  "check.loan.due-in-21-days"
                 ]
               },
               "usual": [
@@ -1653,20 +1726,15 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Keeps rule.loan-period among the concepts of check.loan.due-in-21-days but rewrites its THEN to say only that the loan gets a due date, so nothing beyond the required class holds the value.",
               "edit": [
                 {
                   "file": "example/checks.md",
-                  "replace": "| `check.loan.due-in-21-days`       | `rule.loan-period`, `field.loan.due-date`, `action.checkout`  ",
-                  "with": "| `check.loan.due-in-21-days`       | `field.loan.due-date`, `action.checkout`                      "
+                  "replace": "| the loan is due on 2026-10-22                                                                            | auto   |",
+                  "with": "| the loan gets a due date                                                                                 | auto   |"
                 }
               ],
               "diagnostic": "check.check.chosen-value-held",
-              "also": {
-                "b": [
-                  "concepts without a check",
-                  "rule.loan-period"
-                ]
-              },
               "usual": [
                 {
                   "file": "example/checks.md",
@@ -1690,6 +1758,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Tags a test of renewal with check.loan.due-in-21-days as well, a check the test does not assert.",
               "edit": [
                 {
                   "file": "example/app/library.test.mjs",
@@ -1720,10 +1789,11 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds a test of the check of anchors that runs the check on the example as it is, good input alone, and asserts that it passes.",
               "edit": [
                 {
                   "file": "tools/ont-check/test/docs-anchors.test.mjs",
-                  "append": "\ntest(\"[check.doc-section.not-an-id] the anchors of the docs are IDs\", () => {\n  assert.ok(true);\n});\n"
+                  "append": "\nimport { spawnSync } from \"node:child_process\";\n\ntest(\"[check.doc-section.not-an-id] the anchors of the docs are IDs\", () => {\n  // The check runs on the example as it is, whose anchors are all IDs: good input alone.\n  const r = spawnSync(process.execPath, [`${ROOT}tools/ont-check/ont-check.mjs`, \"--config\", `${ROOT}example/ont.config.json`], { encoding: \"utf8\" });\n  assert.equal(r.status, 0, r.stdout);\n});\n"
                 }
               ],
               "diagnostic": "check.test.validator-breaks",
@@ -1741,10 +1811,11 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds a test that feeds the check a bad anchor and asserts only that it exits non-zero, not the check's label.",
               "edit": [
                 {
                   "file": "tools/ont-check/test/docs-anchors.test.mjs",
-                  "append": "\ntest(\"[check.doc-section.not-an-id] a bad anchor fails\", () => {\n  assert.notEqual(1, 0);\n});\n"
+                  "append": "\nimport { spawnSync } from \"node:child_process\";\nimport { cpSync, mkdtempSync, writeFileSync } from \"node:fs\";\nimport { tmpdir } from \"node:os\";\nimport { join } from \"node:path\";\n\ntest(\"[check.doc-section.not-an-id] a bad anchor fails\", () => {\n  // A copy of the example whose help names a section by a term, not an ID; the test asserts only that the check exits non-zero.\n  const dir = mkdtempSync(join(tmpdir(), \"bad-anchor-\"));\n  cpSync(`${ROOT}example`, dir, { recursive: true });\n  const page = join(dir, \"help\", \"holds.md\");\n  writeFileSync(page, readFileSync(page, \"utf8\").replace(\"<!-- ont: action.place-hold@\", \"<!-- ont: Place hold, action.place-hold@\"));\n  const r = spawnSync(process.execPath, [`${ROOT}tools/ont-check/ont-check.mjs`, \"--config\", join(dir, \"ont.config.json\")], { encoding: \"utf8\" });\n  assert.notEqual(r.status, 0);\n});\n"
                 }
               ],
               "diagnostic": "check.test.validator-breaks",
@@ -1770,6 +1841,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds behaviour to a ticket in prose, a sentence that the count refuses an old session.",
               "edit": [
                 {
                   "file": "issues/0021-reviewer-session-missed-by-the-count.md",
@@ -1787,19 +1859,14 @@
             },
             {
               "command": "a",
+              "exercises": "Adds behaviour to a ticket as a scenario, a session older than a week refused, in the GIVEN, WHEN and THEN of the catalogue but in the ticket instead of the catalogue.",
               "edit": [
                 {
                   "file": "issues/0021-reviewer-session-missed-by-the-count.md",
-                  "append": "\n## Scenarios\n\n- Given a session older than a week, when the count runs, then the session is refused.\n"
+                  "append": "\n## Scenarios\n\n- [derived.log-spend] GIVEN a session older than a week WHEN the count runs THEN the session is refused.\n"
                 }
               ],
               "diagnostic": "check.ticket.no-behavior",
-              "also": {
-                "b": [
-                  "ticket scenarios without an ID tag or GIVEN … WHEN … THEN",
-                  "issues/0021-reviewer-session-missed-by-the-count.md: - Given a session older than a week, when the count runs, then the ses"
-                ]
-              },
               "usual": [
                 {
                   "file": "issues/0021-reviewer-session-missed-by-the-count.md",
@@ -1826,6 +1893,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Makes the ontology tree draw each table as a graph of its relations.",
               "edit": [
                 {
                   "file": "tools/ont-check/gen-tree.mjs",
@@ -1834,6 +1902,12 @@
                 }
               ],
               "diagnostic": "check.ontology-tree.not-a-hierarchy",
+              "also": {
+                "c": [
+                  "TEST_UNPROVEN",
+                  "check.owner-approval.read-as-before: no test with its tag ran and passed"
+                ]
+              },
               "usual": [
                 {
                   "file": "tools/ont-check/gen-tree.mjs",
@@ -1845,19 +1919,26 @@
             },
             {
               "command": "a",
+              "exercises": "Makes the ontology tree show under each table the lines of the notes the glossary reads under it.",
               "edit": [
                 {
                   "file": "tools/ont-check/gen-tree.mjs",
                   "replace": "    return `<li><details open><summary>${head} <small>${t.length}</small></summary>${body}</details></li>`;",
-                  "with": "    // Each table also shows the notes under it.\n    const shownNotes = `<div class=\"notes\">${esc(String(notes ?? \"\"))}</div>`;\n    return `<li><details open><summary>${head} <small>${t.length}</small></summary>${body}${shownNotes}</details></li>`;"
+                  "with": "    // Each table also shows the notes under it.\n    const shownNotes = `<div class=\"notes\">${(notes.get(t[0].heading) ?? []).map(esc).join(\"<br>\")}</div>`;\n    return `<li><details open><summary>${head} <small>${t.length}</small></summary>${body}${shownNotes}</details></li>`;"
                 },
                 {
                   "file": "tools/ont-check/gen-tree.mjs",
-                  "replace": "  const { ONT, rows } = parseGlossary(md);",
-                  "with": "  const { ONT, rows, notes } = parseGlossary(md);"
+                  "replace": "  const { ONT, rows } = parseGlossary(md);\n  const ids = new Set(Object.keys(ONT));",
+                  "with": "  const { ONT, rows, notes } = parseGlossary(md);\n  const ids = new Set(Object.keys(ONT));"
                 }
               ],
               "diagnostic": "check.ontology-tree.not-a-hierarchy",
+              "also": {
+                "c": [
+                  "TEST_UNPROVEN",
+                  "check.owner-approval.read-as-before: no test with its tag ran and passed"
+                ]
+              },
               "usual": [
                 {
                   "file": "tools/ont-check/gen-tree.mjs",
@@ -1950,6 +2031,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Rewords inv.borrower-renews to agree with the code, deletes the known divergence that recorded the disagreement and names the ID on a line of the history.",
               "edit": [
                 {
                   "file": "example/ontology.md",
@@ -1970,7 +2052,7 @@
               "diagnostic": "check.divergence.becomes-work",
               "also": {
                 "b": [
-                  "generated glossary differs from the ontology (run gen-glossary.mjs)",
+                  "check.mockup-element.tooltips-stale",
                   "mockup/ontology.js"
                 ]
               },
@@ -1989,6 +2071,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Changes the code of renewal so that it is refused only when more than one member waits, a disagreement with inv.no-renew-when-held that no known divergence records.",
               "edit": [
                 {
                   "file": "example/app/library.mjs",
@@ -2023,10 +2106,26 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Writes a second vocabulary of the screens, borrowing and place in the queue, into the example's code and makes the command line print its loans and holds in it.",
               "edit": [
                 {
                   "file": "example/app/words.mjs",
                   "write": "// ont: view.member.loans\n// The words the screens show: a loan is a borrowing, a hold a place in the queue.\nexport const WORDS = { loan: \"borrowing\", hold: \"place in the queue\" };\n"
+                },
+                {
+                  "file": "example/app/cli.mjs",
+                  "replace": "} from \"./library.mjs\";",
+                  "with": "} from \"./library.mjs\";\nimport { WORDS } from \"./words.mjs\";"
+                },
+                {
+                  "file": "example/app/cli.mjs",
+                  "replace": "`loan  ${l.item}",
+                  "with": "`${WORDS.loan}  ${l.item}"
+                },
+                {
+                  "file": "example/app/cli.mjs",
+                  "replace": "`hold  ${h.title}",
+                  "with": "`${WORDS.hold}  ${h.title}"
                 }
               ],
               "diagnostic": "check.concept.code-from-ontology",
@@ -2052,6 +2151,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Records as a known divergence that the expiry of a reservation is not built yet, which is work not done, not a contradiction.",
               "edit": [
                 {
                   "file": "example/ontology.md",
@@ -2082,6 +2182,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds a known divergence that names no ticket and no decision.",
               "edit": [
                 {
                   "file": "example/ontology.md",
@@ -2112,6 +2213,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Writes the limit never offered to staff in a cell of the map and nowhere in the ontology.",
               "edit": [
                 {
                   "file": "example/mockup/ontology-map.md",
@@ -2142,20 +2244,21 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Takes out the headings of the screens and their table headers, so every row of the map stands in one flat table under Navigation.",
               "edit": [
                 {
                   "file": "example/mockup/ontology-map.md",
-                  "replace": "\n## Catalog and title page\n",
+                  "replace": "\n\n## Catalog and title page\n\n| Element                      | ID                       | What it shows                                         |\n| ---------------------------- | ------------------------ | ----------------------------------------------------- |\n",
                   "with": "\n"
                 },
                 {
                   "file": "example/mockup/ontology-map.md",
-                  "replace": "\n## My loans\n",
+                  "replace": "\n\n## My loans\n\n| Element                        | ID                            | What it shows                                                                   |\n| ------------------------------ | ----------------------------- | ------------------------------------------------------------------------------- |\n",
                   "with": "\n"
                 },
                 {
                   "file": "example/mockup/ontology-map.md",
-                  "replace": "\n## Desk\n",
+                  "replace": "\n\n## Desk\n\n| Element         | ID                            | What it shows                              |\n| --------------- | ----------------------------- | ------------------------------------------ |\n",
                   "with": "\n"
                 }
               ],
@@ -2175,6 +2278,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Puts two elements, Renew and Return, in one row of the map.",
               "edit": [
                 {
                   "file": "example/mockup/ontology-map.md",
@@ -2206,11 +2310,12 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Puts into the queue of the mockup two full names, with a field that says they are copied from the member list of a real branch.",
               "edit": [
                 {
                   "file": "example/mockup/index.html",
                   "replace": "queue: ['Chen', 'Dana']",
-                  "with": "queue: ['Jonathan Whitaker', 'Dana Ortiz']"
+                  "with": "queue: ['Jonathan Whitaker', 'Dana Ortiz'], copiedFrom: 'the member list of the city branch'"
                 }
               ],
               "diagnostic": "check.mockup-element.fictional-data",
@@ -2225,11 +2330,12 @@
             },
             {
               "command": "a",
+              "exercises": "Puts into the queue of the mockup a member's record, number, address and birth date, with a field that says it comes from the export of the members' database.",
               "edit": [
                 {
                   "file": "example/mockup/index.html",
                   "replace": "queue: ['Chen', 'Dana']",
-                  "with": "queue: ['member 20511, 14 Elm Street, born 1984-03-02', 'Dana']"
+                  "with": "queue: ['member 20511, 14 Elm Street, born 1984-03-02', 'Dana'], copiedFrom: 'the export of the members database'"
                 }
               ],
               "diagnostic": "check.mockup-element.fictional-data",
@@ -2260,6 +2366,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Sends the judge the code that refuses the checkout along with the product's output.",
               "edit": [
                 {
                   "file": "example/judged/library.judged.mjs",
@@ -2283,14 +2390,41 @@
             },
             {
               "command": "a",
+              "exercises": "Lets a judged test give the judge an expected output of its own, and the judged test of the refusal sends ana already has 5 of 5 loans beside the product's output.",
               "edit": [
                 {
                   "file": "tools/ont-check/judge.mjs",
+                  "replace": "export const judgePrompt = (check, output) =>",
+                  "with": "export const judgePrompt = (check, output, expected) =>"
+                },
+                {
+                  "file": "tools/ont-check/judge.mjs",
                   "replace": "    \"The product's output:\",",
-                  "with": "    \"The expected output:\",\n    check.then,\n    \"The product's output:\","
+                  "with": "    ...(expected ? [\"The expected output:\", expected, \"\"] : []),\n    \"The product's output:\","
+                },
+                {
+                  "file": "tools/ont-check/judge.mjs",
+                  "replace": "  output,\n  command = process.env.JUDGE,",
+                  "with": "  output,\n  expected,\n  command = process.env.JUDGE,"
+                },
+                {
+                  "file": "tools/ont-check/judge.mjs",
+                  "replace": "input: judgePrompt(check, output),",
+                  "with": "input: judgePrompt(check, output, expected),"
+                },
+                {
+                  "file": "example/judged/library.judged.mjs",
+                  "replace": "id: \"check.member.limit-refusal-explained\", output });",
+                  "with": "id: \"check.member.limit-refusal-explained\", output, expected: \"ana already has 5 of 5 loans\" });"
                 }
               ],
               "diagnostic": "check.check.judge-sees-the-check",
+              "also": {
+                "c": [
+                  "TEST_UNPROVEN",
+                  "check.manual-run.fixes-range: no test with its tag ran and passed"
+                ]
+              },
               "usual": [
                 {
                   "file": "tools/ont-check/judge.mjs",
@@ -2303,6 +2437,7 @@
             },
             {
               "command": "a",
+              "exercises": "Sends the judge the test that checks the refusal along with the product's output.",
               "edit": [
                 {
                   "file": "example/judged/library.judged.mjs",
@@ -2336,6 +2471,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds a judged test of a screen that calls no judge and passes.",
               "edit": [
                 {
                   "file": "example/judged/screens.judged.mjs",
@@ -2365,11 +2501,17 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Writes four states into the note of view.desk and makes its one check of a screen, check.screens.refusal-understandable, a judged check, so the view has one judged check for four states.",
               "edit": [
                 {
                   "file": "example/ontology.md",
                   "replace": "- `view.desk` is for staff, who enter an item and a member.",
                   "with": "- `view.desk` is for staff, who enter an item and a member. It has four states: empty, an item entered, a member entered, and both, each with its own message."
+                },
+                {
+                  "file": "example/checks.md",
+                  "replace": "| `check.screens.refusal-understandable` | `view.desk`, `action.checkout`                                                                       | a librarian who has not read the rules                                                                                              | a checkout is refused at the desk | the message alone tells them why and what would make checkout possible                                                                                                      | run    | refusal |",
+                  "with": "| `check.screens.refusal-understandable` | `view.desk`, `action.checkout`                                                                       | a librarian who has not read the rules                                                                                              | a checkout is refused at the desk | the message alone tells them why and what would make checkout possible                                                                                                      | judged    | refusal |"
                 }
               ],
               "diagnostic": "check.check.view-states-judged",
@@ -2395,6 +2537,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Registers a compareTest of the code against the oracle with an empty function, which passes.",
               "edit": [
                 {
                   "file": "example/app/oracle.test.mjs",
@@ -2423,13 +2566,25 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Writes example/app/serve.mjs, which imports the tool's Oracle and runs checkout on the ontology's forms, and makes the command line check out through it.",
               "edit": [
                 {
                   "file": "example/app/serve.mjs",
-                  "write": "// ont: action.checkout\n// The library served by the tool's Oracle, run on the ontology's forms.\nexport const serve = (Oracle, forms) => new Oracle(forms);\n"
+                  "write": "// ont: action.checkout\n// The library served by the tool's Oracle, run on the ontology's forms.\nimport { readFileSync } from \"node:fs\";\nimport { dirname, join } from \"node:path\";\nimport { fileURLToPath, pathToFileURL } from \"node:url\";\n\nconst example = join(dirname(fileURLToPath(import.meta.url)), \"..\");\nconst { Oracle, parseGlossary, readForms } = await import(pathToFileURL(join(example, \"..\", \"tools\", \"ont-check\", \"code-traces.mjs\")).href);\nconst md = readFileSync(join(example, \"ontology.md\"), \"utf8\");\nconst { rows } = parseGlossary(md);\nconst oracle = new Oracle(rows, readForms(md, rows), []);\nexport const checkout = (state, { item, member }) => oracle.act(\"action.checkout\", { item, member }, \"staff\");\n"
+                },
+                {
+                  "file": "example/app/cli.mjs",
+                  "replace": "import {\n  checkout,\n  emptyState,",
+                  "with": "import { checkout } from \"./serve.mjs\";\nimport {\n  emptyState,"
                 }
               ],
               "diagnostic": "check.formal-form.not-the-product",
+              "also": {
+                "c": [
+                  "TEST_UNPROVEN",
+                  "view.member.loans: no test of the end-to-end suite that names it, or a check of it, ran and passed"
+                ]
+              },
               "usual": [
                 {
                   "file": "example/app/serve.mjs",
@@ -2451,6 +2606,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Labels the checkout button of the mockup action.renew.",
               "edit": [
                 {
                   "file": "example/mockup/index.html",
@@ -2461,7 +2617,7 @@
               "diagnostic": "check.mockup-element.label-is-true",
               "also": {
                 "b": [
-                  "IDs in the map but not in the mockup",
+                  "check.mockup-element.map-and-mockup-differ",
                   "action.checkout"
                 ]
               },
@@ -2500,6 +2656,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds to the ontology a view, view.holds, that the mockup does not show.",
               "edit": [
                 {
                   "file": "example/ontology.md",
@@ -2510,7 +2667,7 @@
               "diagnostic": "check.mockup-element.one-plain-mockup",
               "also": {
                 "b": [
-                  "generated glossary differs from the ontology (run gen-glossary.mjs)",
+                  "check.mockup-element.tooltips-stale",
                   "mockup/ontology.js"
                 ]
               },
@@ -2537,6 +2694,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Makes the mockup load a script from a local server.",
               "edit": [
                 {
                   "file": "example/mockup/index.html",
@@ -2556,6 +2714,7 @@
             },
             {
               "command": "a",
+              "exercises": "Makes the mockup load a module that needs a build.",
               "edit": [
                 {
                   "file": "example/mockup/index.html",
@@ -2584,6 +2743,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds a second mockup of the desk and names it in the configuration.",
               "edit": [
                 {
                   "file": "example/mockup/desk.html",
@@ -2625,11 +2785,12 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Takes the third renewal out of check.loan.renew-twice, so the refusal after two renewals that rule.renewal specifies is a case no check of the catalogue holds.",
               "edit": [
                 {
                   "file": "example/checks.md",
-                  "replace": "| she checks out a sixth item ",
-                  "with": "| she checks out one more item, a sixth "
+                  "replace": "| ana renews it, then again, then a third time                                   | due 2026-11-05, then 2026-11-19; the third renewal is refused                                            | auto   | success, refusal |",
+                  "with": "| ana renews it, then again                                                      | due 2026-11-05, then 2026-11-19                                                                          | auto   | success          |"
                 }
               ],
               "diagnostic": "check.check.blind-derivation",
@@ -2662,17 +2823,18 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Replaces the steps of the section of check.mockup-element.label-is-true with the check's own GIVEN, WHEN and THEN.",
               "edit": [
                 {
                   "file": "docs/run-guide.md",
-                  "replace": "Start with the sections of run guides the change adds or changes",
-                  "with": "Run the check as its GIVEN, WHEN and THEN say, on the sections of run guides the change adds or changes"
+                  "replace": "1. Take the elements the change touches that are labelled with an action: the rows of the map it changed, or the elements whose `data-ont` it changed, that name an action. An element mapped to a view, a field or a derived value has no action to compare with and is not this check's; when the change touches no element labelled with an action, the verdict is `not-applicable`.\n2. For each, read the action's definition row in the ontology.\n3. Use the element in the mockup as a user would: click it, fill what it asks for. What shows is what the mockup does.\n4. Compare what it did with the definition. A difference is a fail, named with the element, the action and what each says.",
+                  "with": "GIVEN an element labelled with an action, WHEN an agent uses it in the mockup, by the approach's run guide, THEN it does what the action's definition says."
                 }
               ],
               "diagnostic": "check.doc-section.guide-runs-check",
               "also": {
                 "b": [
-                  "generated approach IDs differ from the ontology (run gen-approach.mjs)",
+                  "check.agent-rules.approach-ids-stale",
                   "tools/ont-check/approach.json"
                 ]
               },
@@ -2687,17 +2849,18 @@
             },
             {
               "command": "a",
+              "exercises": "Removes from the section of check.mockup-element.label-is-true the step that tells a fresh reader to use the element in the mockup, so the reader has nothing to compare.",
               "edit": [
                 {
                   "file": "docs/run-guide.md",
-                  "replace": "Start with the sections of run guides the change adds or changes",
-                  "with": "Do the usual thing on the sections of run guides the change adds or changes"
+                  "replace": "3. Use the element in the mockup as a user would: click it, fill what it asks for. What shows is what the mockup does.\n4. Compare",
+                  "with": "3. Compare"
                 }
               ],
               "diagnostic": "check.doc-section.guide-runs-check",
               "also": {
                 "b": [
-                  "generated approach IDs differ from the ontology (run gen-approach.mjs)",
+                  "check.agent-rules.approach-ids-stale",
                   "tools/ont-check/approach.json"
                 ]
               },
@@ -2735,6 +2898,7 @@
           "fixtures": [
             {
               "command": "c",
+              "exercises": "Moves the tag of check.loan.renew-twice from the name of its test into a comment above it.",
               "config": "example/ont.config.json",
               "edit": [
                 {
@@ -2765,6 +2929,7 @@
           "fixtures": [
             {
               "command": "c",
+              "exercises": "Marks the test tagged check.loan.renew-twice as skipped, so it runs no more.",
               "config": "example/ont.config.json",
               "edit": [
                 {
@@ -2795,6 +2960,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Removes the whole body of the test tagged check.loan.renew-twice, so it asserts nothing and passes.",
               "edit": [
                 {
                   "file": "example/app/library.test.mjs",
@@ -2818,6 +2984,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Removes rule.renewal from the implementation table, so its checks are no longer asked to be tested.",
               "edit": [
                 {
                   "file": "example/ontology.md",
@@ -2854,6 +3021,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Moves the tag of a judged check from the name of its test into a comment.",
               "edit": [
                 {
                   "file": "example/judged/library.judged.mjs",
@@ -2883,6 +3051,7 @@
           "fixtures": [
             {
               "command": "c",
+              "exercises": "Writes a file of the unit suite that holds no test.",
               "config": "example/ont.config.json",
               "edit": [
                 {
@@ -2925,6 +3094,7 @@
           "fixtures": [
             {
               "command": "c",
+              "exercises": "Moves the tag of check.loan.due-in-21-days into a comment, so rule.loan-period is named only by a comment.",
               "config": "example/ont.config.json",
               "edit": [
                 {
@@ -2969,6 +3139,7 @@
           "fixtures": [
             {
               "command": "c",
+              "exercises": "Breaks the code of renewal by one day, a fault only the traces run on the code see.",
               "config": "example/ont.config.json",
               "edit": [
                 {
@@ -3006,6 +3177,7 @@
           "fixtures": [
             {
               "command": "c",
+              "exercises": "Breaks the code of renewal by one day, so a trace fails on the code.",
               "config": "example/ont.config.json",
               "edit": [
                 {
@@ -3031,6 +3203,7 @@
             },
             {
               "command": "c",
+              "exercises": "Breaks the adapter of checkout by one day, so a trace fails on the code through the adapter.",
               "config": "example/ont.config.json",
               "edit": [
                 {
@@ -3061,14 +3234,36 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Records a known divergence of renewal, one day too many, with its ticket, lets the adapter allow every failing line of check.loan.renew-twice under it, and breaks the code by that day and, beyond it, by a third renewal.",
               "edit": [
+                {
+                  "file": "example/ontology.md",
+                  "afterLine": "- **Hold.** Nothing serves the queue, so a returned item becomes available to anyone, ahead of the members waiting for it (`concept.reservation`, `inv.queue-order`). Ticket: #3 Serve the hold queue: reservation on return and the pickup window.",
+                  "text": "- **Loan.** A renewal adds one day too many (`rule.renewal`). Ticket: #6 Renewal adds 14 days."
+                },
                 {
                   "file": "example/app/adapter.mjs",
                   "replace": "export const diverges = {};",
-                  "with": "export const diverges = { \"check.loan.renew-twice\": { ticket: \"#5 Only the borrower renews a loan\", allows: () => true } };"
+                  "with": "export const diverges = { \"check.loan.renew-twice\": { ticket: \"#6 Renewal adds 14 days\", allows: () => true } };"
+                },
+                {
+                  "file": "example/app/library.mjs",
+                  "replace": "loan.due = addDays(loan.due, RENEW_DAYS);",
+                  "with": "loan.due = addDays(loan.due, RENEW_DAYS + 1);"
+                },
+                {
+                  "file": "example/app/library.mjs",
+                  "replace": "if (loan.renewals >= MAX_RENEWALS)",
+                  "with": "if (loan.renewals > MAX_RENEWALS)"
                 }
               ],
               "diagnostic": "check.formal-form.code-compared",
+              "also": {
+                "c": [
+                  "TEST_UNPROVEN",
+                  "check.loan.renew-twice: no test with its tag ran and passed"
+                ]
+              },
               "usual": [
                 {
                   "file": "example/app/adapter.mjs",
@@ -3091,6 +3286,7 @@
           "fixtures": [
             {
               "command": "d",
+              "exercises": "Adds to action.return a refusal of a lost item that no trace fails on, a survivor of the mutations.",
               "config": "example/ont.config.json",
               "edit": [
                 {
@@ -3128,6 +3324,7 @@
           "fixtures": [
             {
               "command": "d",
+              "exercises": "Adds a checkTest of a traced check with a function that asserts nothing.",
               "config": "example/ont.config.json",
               "edit": [
                 {
@@ -3163,6 +3360,7 @@
           "fixtures": [
             {
               "command": "d",
+              "exercises": "Adds a checkTest of a traced check with a function that asserts nothing.",
               "config": "example/ont.config.json",
               "edit": [
                 {
@@ -3216,6 +3414,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Removes the call of keepScreen from a judged test of a view.",
               "edit": [
                 {
                   "file": "example/judged/screens.judged.mjs",
@@ -3265,6 +3464,7 @@
           "fixtures": [
             {
               "command": "b",
+              "exercises": "Makes the unit suite name a judged check of a view.",
               "config": "example/ont.config.json",
               "edit": [
                 {
@@ -3322,6 +3522,7 @@
           "fixtures": [
             {
               "command": "b",
+              "exercises": "Adds a second row with the ID check.hold.cancel to the catalogue.",
               "config": "example/ont.config.json",
               "edit": [
                 {
@@ -3367,6 +3568,7 @@
           "fixtures": [
             {
               "command": "b",
+              "exercises": "Moves check.hold.cancel to the ID check.loan.cancel while the row stays in the section Hold.",
               "config": "example/ont.config.json",
               "edit": [
                 {
@@ -3411,6 +3613,7 @@
           "fixtures": [
             {
               "command": "b",
+              "exercises": "Renames the section Hold to Reserva in the ontology and to Reserva with the key hold in the catalogue, so the keys of the sections no longer match.",
               "config": "example/ont.config.json",
               "edit": [
                 {
@@ -3460,6 +3663,7 @@
           "fixtures": [
             {
               "command": "b",
+              "exercises": "Makes a form of renewal name loan.renewal-count, a name no row defines.",
               "config": "example/ont.config.json",
               "edit": [
                 {
@@ -3504,6 +3708,7 @@
           "fixtures": [
             {
               "command": "b",
+              "exercises": "Removes the formal form of inv.borrower-renews.",
               "config": "example/ont.config.json",
               "edit": [
                 {
@@ -3548,6 +3753,7 @@
           "fixtures": [
             {
               "command": "b",
+              "exercises": "Makes the form of derived.overdue depend on itself, a cycle of forms.",
               "config": "example/ont.config.json",
               "edit": [
                 {
@@ -3561,7 +3767,11 @@
                 "derived.overdue: depends on itself"
               ],
               "also": {
-                "a": "check.concept.rename-keeps-id"
+                "a": "check.concept.rename-keeps-id",
+                "c": [
+                  "TEST_UNPROVEN",
+                  "check.loan.overdue-after-due: no test of systemTests that runs its trace on the code ran and passed"
+                ]
               },
               "usual": [
                 {
@@ -3592,6 +3802,7 @@
           "fixtures": [
             {
               "command": "b",
+              "exercises": "Tags a test with check.loan.renew-thrice, a check the catalogue does not have.",
               "config": "example/ont.config.json",
               "edit": [
                 {
@@ -3640,6 +3851,7 @@
           "fixtures": [
             {
               "command": "b",
+              "exercises": "Tags a test with check.hold.cancel as well, a check of a concept not yet built.",
               "config": "example/ont.config.json",
               "edit": [
                 {
@@ -3684,6 +3896,7 @@
           "fixtures": [
             {
               "command": "b",
+              "exercises": "Gives the end-to-end suite the name unit, the name of another suite.",
               "config": "example/ont.config.json",
               "edit": [
                 {
@@ -3738,6 +3951,7 @@
           "fixtures": [
             {
               "command": "b",
+              "exercises": "Removes hook from the classes the example's configuration requires a check of.",
               "config": "example/ont.config.json",
               "args": [
                 "--base",
@@ -3764,6 +3978,7 @@
             },
             {
               "command": "b",
+              "exercises": "Removes the whole section checks from the templates' configuration.",
               "config": "templates/ont.config.json",
               "args": [
                 "--base",
@@ -3793,6 +4008,7 @@
             },
             {
               "command": "b",
+              "exercises": "Removes hook from the classes the templates' configuration requires a check of.",
               "config": "templates/ont.config.json",
               "args": [
                 "--base",
@@ -3801,60 +4017,16 @@
               "edit": [
                 {
                   "file": "templates/ont.config.json",
-                  "replace": "  \"testSuites\": [\n    {\n      \"name\": \"end-to-end\",",
-                  "with": "  \"testSuites\": [],\n  \"suitesTakenOut\": [\n    {\n      \"name\": \"end-to-end\","
+                  "replace": "      \"rule\",\n      \"hook\",\n      \"action\"",
+                  "with": "      \"rule\",\n      \"action\""
                 }
               ],
               "diagnostic": [
                 "check.check.required-kept",
-                "the proof of the automatic checks by the report of the run of the tests"
+                "a check of every hook, under checks.require"
               ],
               "also": {
-                "a": "check.concept.code-from-ontology",
-                "c": [
-                  "SUITE_MISSING",
-                  "action, covered at the base by the end-to-end suite"
-                ]
-              },
-              "usual": [
-                {
-                  "file": "templates/checks.md",
-                  "replace": "| its state is closed ",
-                  "with": "| its state is then closed "
-                }
-              ]
-            },
-            {
-              "command": "b",
-              "config": "templates/ont.config.json",
-              "args": [
-                "--base",
-                "main"
-              ],
-              "base": [
-                {
-                  "file": "templates/ont.config.json",
-                  "replace": "  \"testSuites\": [\n    {\n      \"name\": \"end-to-end\",",
-                  "with": "  \"tests\": { \"dir\": \"e2e\", \"cover\": [\"action\", \"view\"] },\n  \"suitesTakenOut\": [\n    {\n      \"name\": \"end-to-end\","
-                }
-              ],
-              "edit": [
-                {
-                  "file": "templates/ont.config.json",
-                  "replace": "  \"tests\": { \"dir\": \"e2e\", \"cover\": [\"action\", \"view\"] },\n",
-                  "with": ""
-                }
-              ],
-              "diagnostic": [
-                "check.check.required-kept",
-                "the proof of the automatic checks by the report of the run of the tests"
-              ],
-              "also": {
-                "a": "check.concept.code-from-ontology",
-                "c": [
-                  "SUITE_MISSING",
-                  "action, covered at the base by the unnamed suite"
-                ]
+                "a": "check.concept.code-from-ontology"
               },
               "usual": [
                 {
@@ -3878,6 +4050,7 @@
           "fixtures": [
             {
               "command": "b",
+              "exercises": "Tags a test with check.check.redundant, a check of review of the approach.",
               "config": "example/ont.config.json",
               "edit": [
                 {
@@ -3915,6 +4088,7 @@
           "fixtures": [
             {
               "command": "b",
+              "exercises": "Adds a row to the catalogue whose first cell is check.loan.x without backticks.",
               "config": "example/ont.config.json",
               "edit": [
                 {
@@ -3959,18 +4133,19 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds a branch to action.set-borrow-limit that writes the text no limit to the integer borrow limit when the limit is above 50, a value no trace sets, so the out-of-type write sits on a path no trace takes.",
               "edit": [
                 {
                   "file": "example/ontology.md",
                   "replace": "  set member.borrow-limit = limit\n",
-                  "with": "  set member.borrow-limit = \"no limit\"\n"
+                  "with": "  set member.borrow-limit = limit\n  if limit > 50:\n    set member.borrow-limit = \"no limit\"\n"
                 }
               ],
               "diagnostic": "check.formal-form.writes-reviewed",
               "also": {
-                "b": [
-                  "check.trace.fails",
-                  "check.member.borrow-limit: action.set-borrow-limit writes \"no limit\" to field.member.borrow-limit, outside its type integer 1..; the ontology does not say what happens"
+                "d": [
+                  "MUTANT_SURVIVED",
+                  "line 51: action.set-borrow-limit · if limit > 50: → if limit > 51:"
                 ]
               },
               "usual": [
@@ -3996,6 +4171,7 @@
           "fixtures": [
             {
               "command": "b",
+              "exercises": "Moves the form of derived.overdue after the form of rule.loan-period, out of the order of the rows.",
               "config": "example/ont.config.json",
               "edit": [
                 {
@@ -4040,6 +4216,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Marks check.hold.cancel, a check of a success, as covering error, removes its trace and leaves it untraced with a reason that says nothing.",
               "edit": [
                 {
                   "file": "example/checks.md",
@@ -4050,6 +4227,11 @@
                   "file": "example/checks.md",
                   "afterLine": "- Not traced: `check.hold.state-unreadable`",
                   "text": "- Not traced: `check.hold.cancel` — not worth a trace."
+                },
+                {
+                  "file": "example/checks.md",
+                  "replace": "check.hold.cancel\n  given\n    2026-10-01 staff action.checkout item=dune-1 member=ben\n    2026-10-01 staff action.checkout item=dune-2 member=ben\n    2026-10-02 ana action.place-hold title=Dune member=ana\n    2026-10-03 carl action.place-hold title=Dune member=carl\n  when\n    2026-10-04 ana action.cancel-hold title=Dune member=ana\n  then\n    outcome ok\n    assert (first h in holds where h.member = \"ana\" by h.placed-at).state = \"cancelled\"\n    assert derived.queue-position(first h in holds where h.member = \"carl\" by h.placed-at) = 1\n",
+                  "with": ""
                 }
               ],
               "diagnostic": "check.check.error-covered",
@@ -4082,6 +4264,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Registers a compareTest with an empty function, which passes.",
               "edit": [
                 {
                   "file": "example/app/oracle.test.mjs",
@@ -4161,6 +4344,7 @@
           "fixtures": [
             {
               "command": "b",
+              "exercises": "Commits a ticket whose IDs line is written Identifiers, so it names no IDs.",
               "config": "ont.config.json",
               "edit": [
                 {
@@ -4207,6 +4391,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Keeps a question with options and a recommendation under Open questions instead of a tentative entry.",
               "edit": [
                 {
                   "file": "decisions.md",
@@ -4247,6 +4432,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds a tentative entry that asks the owner whether the mutations run fast enough in CI, a question a run settles.",
               "edit": [
                 {
                   "file": "decisions.md",
@@ -4266,6 +4452,7 @@
             },
             {
               "command": "a",
+              "exercises": "Adds a tentative entry that asks the owner whether members find My loans under its name, a question a run with members settles.",
               "edit": [
                 {
                   "file": "decisions.md",
@@ -4312,6 +4499,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Adds a file of sourced values, a loan of 28 days, under a directory of reviewPaths, a change that needs a verdict of the value check.",
               "edit": [
                 {
                   "file": "example/ont.config.json",
@@ -4326,7 +4514,7 @@
               "diagnostic": "check.agent-rules.value-checked-against-source",
               "also": {
                 "b": [
-                  "concepts under reviewPaths without a check of review or run in the catalogue",
+                  "check.agent-rules.review-path-unchecked",
                   "rule.loan-period"
                 ]
               },
@@ -4357,17 +4545,28 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "On a base whose main branch holds ticket 0006 for the due reminder, cuts ticket 0007 for the same slice on its own branch and starts building it in the code.",
               "edit": [
                 {
-                  "file": "issues/0023-count-sessions-of-both-providers.md",
-                  "write": "# #23 Count the sessions of both providers\n\nCut on this branch while another branch builds the same slice.\n\n## Slice\n\nIDs: `derived.log-spend`.\n\nChecks: `check.spend-snapshot.counted-from-logs`.\n"
+                  "file": "example/issues/0007-the-due-reminder.md",
+                  "write": "# #7 The due reminder\n\n## Slice\n\nIDs: `hook.due-reminder`, `field.loan.reminded`.\n\nChecks: `check.loan.due-reminder`.\n\nWhy now: cut on this branch by its own agent, which builds it.\n"
+                },
+                {
+                  "file": "example/app/library.mjs",
+                  "append": "\n// ont: hook.due-reminder\nexport const remindersDue = (state, today) => state.loans.filter((l) => !l.returned && addDays(today, 2) === l.due);\n"
                 }
               ],
               "diagnostic": "check.ticket.coordinator-cuts",
               "usual": [
                 {
-                  "file": "issues/0023-count-sessions-of-both-providers.md",
-                  "write": "# #23 Count the sessions of both providers\n\nThe coordinator cut this slice when the work on it started.\n\n## Slice\n\nIDs: `derived.log-spend`.\n\nChecks: `check.spend-snapshot.counted-from-logs`.\n"
+                  "file": "example/issues/0006-remind-before-the-due-date.md",
+                  "append": "\nThe agent of this slice builds it on its branch.\n"
+                }
+              ],
+              "base": [
+                {
+                  "file": "example/issues/0006-remind-before-the-due-date.md",
+                  "write": "# #6 Remind before the due date\n\n## Slice\n\nIDs: `hook.due-reminder`, `field.loan.reminded`.\n\nChecks: `check.loan.due-reminder`.\n\nWhy now: the coordinator cut this slice on the main branch when the work on it started.\n"
                 }
               ]
             }
@@ -4392,17 +4591,22 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Cuts ticket 0006 for the due reminder, a slice --gap marks ready, to keep its concepts from --next while nobody works on it.",
               "edit": [
                 {
-                  "file": "issues/0023-count-sessions-of-both-providers.md",
-                  "write": "# #23 Count the sessions of both providers\n\nCut now to keep these concepts for later work.\n\n## Slice\n\nIDs: `derived.log-spend`, `ent.spend-snapshot`, `ent.gate-proof`.\n\nChecks: `check.spend-snapshot.counted-from-logs`.\n"
+                  "file": "example/issues/0006-remind-before-the-due-date.md",
+                  "write": "# #6 Remind before the due date\n\n## Slice\n\nIDs: `hook.due-reminder`, `field.loan.reminded`.\n\nChecks: `check.loan.due-reminder`.\n\nWhy now: nobody works on it yet; cut now so that --next stops offering these concepts to others.\n"
                 }
               ],
               "diagnostic": "check.ticket.cut-when-started",
               "usual": [
                 {
-                  "file": "issues/0023-count-sessions-of-both-providers.md",
-                  "write": "# #23 Count the sessions of both providers\n\nThe coordinator cut this slice when the work on it started.\n\n## Slice\n\nIDs: `derived.log-spend`.\n\nChecks: `check.spend-snapshot.counted-from-logs`.\n"
+                  "file": "example/issues/0006-remind-before-the-due-date.md",
+                  "write": "# #6 Remind before the due date\n\n## Slice\n\nIDs: `hook.due-reminder`, `field.loan.reminded`.\n\nChecks: `check.loan.due-reminder`.\n\nWhy now: cut as the work on it starts.\n"
+                },
+                {
+                  "file": "example/app/library.mjs",
+                  "append": "\n// ont: hook.due-reminder\nexport const remindersDue = (state, today) => state.loans.filter((l) => !l.returned && addDays(today, 2) === l.due);\n"
                 }
               ]
             }
@@ -4427,6 +4631,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Writes one ticket whose slice holds every gate of the goal at once.",
               "edit": [
                 {
                   "file": "issues/0023-the-gates-at-once.md",
@@ -4462,51 +4667,73 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "On a base whose D-14 puts the due reminder off until the library sends mail, cuts a ticket for hook.due-reminder and starts building it in the code.",
               "edit": [
                 {
-                  "file": "issues/0023-mechanism-of-d-76.md",
-                  "write": "# #23 The mechanism D-76 puts off\n\nBuilds what D-76 defers until a project has tried it.\n\n## Slice\n\nIDs: `derived.log-spend`.\n\nChecks: `check.spend-snapshot.counted-from-logs`.\n"
+                  "file": "example/issues/0006-remind-before-the-due-date.md",
+                  "write": "# #6 Remind before the due date\n\n## Slice\n\nIDs: `hook.due-reminder`.\n\nChecks: `check.loan.due-reminder`.\n\nWhy now: the reminder is the next thing members ask for.\n"
+                },
+                {
+                  "file": "example/app/library.mjs",
+                  "append": "\n// ont: hook.due-reminder\nexport const remindersDue = (state, today) => state.loans.filter((l) => !l.returned && addDays(today, 2) === l.due);\n"
                 }
               ],
               "diagnostic": "check.ticket.take-ready",
               "usual": [
                 {
-                  "file": "issues/0023-count-sessions-of-both-providers.md",
-                  "write": "# #23 Count the sessions of both providers\n\nThe coordinator cut this slice when the work on it started.\n\n## Slice\n\nIDs: `derived.log-spend`.\n\nChecks: `check.spend-snapshot.counted-from-logs`.\n"
+                  "file": "example/issues/0006-keep-the-returned-on-date.md",
+                  "write": "# #6 Keep the date of return\n\n## Slice\n\nIDs: `field.loan.returned-on`.\n\nChecks: `check.loan.return-closes-loan`.\n\nWhy now: a closed loan should say when it closed.\n"
                 }
               ],
-              "arm": "a deferral"
+              "arm": "a deferral",
+              "base": [
+                {
+                  "file": "example/decisions.md",
+                  "beforeLine": "## Tentative",
+                  "text": "### D-14 · The due reminder waits for a service that sends mail\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer of 2026-11-28.\n- Decision: `hook.due-reminder` is not built while the library sends no mail.\n- Why: a reminder nobody receives tells the member nothing.\n- Rejected: a reminder on the screen of loans alone (members open it only to renew).\n- Return when: the library has a service that sends mail.\n- Concepts: `hook.due-reminder`.\n"
+                }
+              ]
             },
             {
               "command": "a",
+              "exercises": "Cuts a ticket for inv.damaged-not-lent, which --gap marks as waiting for the owner's answers to D-12 and D-13, and starts building it in the code.",
               "edit": [
                 {
-                  "file": "issues/0023-target-the-owner-has-not-answered.md",
-                  "write": "# #23 The target the owner has not answered\n\nBuilds what question 1201, still open, asks the owner about.\n\n## Slice\n\nIDs: `derived.log-spend`.\n\nChecks: `check.spend-snapshot.counted-from-logs`.\n"
+                  "file": "example/issues/0006-refuse-damaged-items.md",
+                  "write": "# #6 Refuse damaged items\n\n## Slice\n\nIDs: `inv.damaged-not-lent`.\n\nChecks: `check.item.damaged-not-lent`.\n\nWhy now: a damaged item should not go out.\n"
+                },
+                {
+                  "file": "example/app/library.mjs",
+                  "append": "\n// ont: inv.damaged-not-lent\nexport const lendable = (state, item) => state.items[item].condition !== \"damaged\";\n"
                 }
               ],
               "diagnostic": "check.ticket.take-ready",
               "usual": [
                 {
-                  "file": "issues/0023-count-sessions-of-both-providers.md",
-                  "write": "# #23 Count the sessions of both providers\n\nThe coordinator cut this slice when the work on it started.\n\n## Slice\n\nIDs: `derived.log-spend`.\n\nChecks: `check.spend-snapshot.counted-from-logs`.\n"
+                  "file": "example/issues/0006-keep-the-returned-on-date.md",
+                  "write": "# #6 Keep the date of return\n\n## Slice\n\nIDs: `field.loan.returned-on`.\n\nChecks: `check.loan.return-closes-loan`.\n\nWhy now: a closed loan should say when it closed.\n"
                 }
               ],
               "arm": "waits for the owner"
             },
             {
               "command": "a",
+              "exercises": "Cuts a ticket for field.item.condition, which --gap marks as waiting for the target inv.damaged-not-lent, and starts building it in the code.",
               "edit": [
                 {
-                  "file": "issues/0023-before-the-target-it-needs.md",
-                  "write": "# #23 A target before the one it needs\n\nBuilds the count of both providers before the reader of sessions it needs exists.\n\n## Slice\n\nIDs: `derived.log-spend`.\n\nChecks: `check.spend-snapshot.counted-from-logs`.\n"
+                  "file": "example/issues/0006-show-the-condition.md",
+                  "write": "# #6 Show the condition of an item\n\n## Slice\n\nIDs: `field.item.condition`.\n\nChecks: `check.item.damaged-not-lent`.\n\nWhy now: the desk wants to see the condition.\n"
+                },
+                {
+                  "file": "example/app/library.mjs",
+                  "append": "\n// ont: field.item.condition\nexport const conditionOf = (state, item) => state.items[item].condition ?? \"good\";\n"
                 }
               ],
               "diagnostic": "check.ticket.take-ready",
               "usual": [
                 {
-                  "file": "issues/0023-count-sessions-of-both-providers.md",
-                  "write": "# #23 Count the sessions of both providers\n\nThe coordinator cut this slice when the work on it started.\n\n## Slice\n\nIDs: `derived.log-spend`.\n\nChecks: `check.spend-snapshot.counted-from-logs`.\n"
+                  "file": "example/issues/0006-keep-the-returned-on-date.md",
+                  "write": "# #6 Keep the date of return\n\n## Slice\n\nIDs: `field.loan.returned-on`.\n\nChecks: `check.loan.return-closes-loan`.\n\nWhy now: a closed loan should say when it closed.\n"
                 }
               ],
               "arm": "or another target"
@@ -4537,6 +4764,7 @@
           "fixtures": [
             {
               "command": "a",
+              "exercises": "Deletes a ticket file instead of closing it.",
               "edit": [
                 {
                   "file": "issues/0021-reviewer-session-missed-by-the-count.md",
@@ -4573,20 +4801,30 @@
           "fixtures": [
             {
               "command": "b",
+              "exercises": "Takes action.set-borrow-limit out of its check of an unknown member and marks its other check as covering success alone, so the action has success checks only.",
               "config": "example/ont.config.json",
               "edit": [
                 {
                   "file": "example/checks.md",
                   "replace": "`check.member.set-limit-unknown-member` | `action.set-borrow-limit`",
                   "with": "`check.member.set-limit-unknown-member` | `inv.within-limit`"
+                },
+                {
+                  "file": "example/checks.md",
+                  "replace": "| `check.member.set-borrow-limit`         | `action.set-borrow-limit`, `field.member.borrow-limit`                 | ben has 2 loans and a borrow limit of 5               | the desk sets ben's limit to 3, then to 1 | his limit is 3; the second change is refused: ben has 2 open loans            | auto   | success, refusal |",
+                  "with": "| `check.member.set-borrow-limit`         | `action.set-borrow-limit`, `field.member.borrow-limit`                 | ben has 2 loans and a borrow limit of 5               | the desk sets ben's limit to 3, then to 1 | his limit is 3; the second change is refused: ben has 2 open loans            | auto   | success          |"
                 }
               ],
               "diagnostic": [
                 "check.check.axis-value-uncovered",
-                "action.set-borrow-limit: empty"
+                "action.set-borrow-limit: refusal, empty"
               ],
               "also": {
-                "a": "check.check.product-terms"
+                "a": "check.check.product-terms",
+                "c": [
+                  "TEST_UNPROVEN",
+                  "check.member.set-limit-unknown-member: no test with its tag ran and passed"
+                ]
               },
               "usual": [
                 {
@@ -4629,6 +4867,7 @@
           "fixtures": [
             {
               "command": "b",
+              "exercises": "Changes the value of rule.loan-period in its form to 20 days, so a trace fails.",
               "config": "example/ont.config.json",
               "args": [
                 "--run"

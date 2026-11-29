@@ -170,6 +170,25 @@ const HELD_BY = [
   [/^traces that do not hold on the oracle$/, ["check.trace.fails"]],
   [/^obligations the configuration at the base .* gives, and this one no longer does/, ["check.check.required-kept"]],
   [/^judged checks named by a suite the report covers/, ["check.check.judged-named-apart"]],
+  // The errors of the generated files, of retired and unreferenced IDs, of untested and untraced checks, of
+  // tickets and of review paths, each with the approach's check that holds it (D-205).
+  [/^retired IDs named in code$/, ["check.implementation-row.code-name-retired"]],
+  [/^retired IDs still in use outside the decision log$/, ["check.retired-id.used-outside-log"]],
+  [/^generated approach IDs differ from the ontology/, ["check.agent-rules.approach-ids-stale"]],
+  [/^generated glossary differs/, ["check.mockup-element.tooltips-stale"]],
+  [/^generated contracts differ/, ["check.contract.stale"]],
+  [/^generated reference differs/, ["check.reference-page.stale"]],
+  [/^concepts without a check$/, ["check.check.required-missing"]],
+  [/^(?:implemented )?concepts the .+ do not explain$/, ["check.doc-set.unexplained"]],
+  [/^glossary concepts nobody refers to$/, ["check.concept.dead-row"]],
+  [/^automatic checks of implemented concepts without a test$/, ["check.check.untested"]],
+  [/^checks with no trace and no Not traced line$/, ["check.trace.untraced"]],
+  [/^IDs in the map but not in the mockup$/, ["check.mockup-element.map-and-mockup-differ"]],
+  [/^checks the .* suite names, of implemented concepts, that none of its tests implements$/, ["check.test-suite.unimplemented-check"]],
+  [/^implemented concepts without a test in the .* suite$/, ["check.test-suite.uncovered-concept"]],
+  [/^checks in tickets but not in the catalogue$/, ["check.ticket.unknown-check"]],
+  [/^ticket checks that name none of the ticket's IDs$/, ["check.ticket.unrelated-check"]],
+  [/^concepts under reviewPaths without a check of review or run/, ["check.agent-rules.review-path-unchecked"]],
 ];
 const report = (label, items, fatal = true, limit = Infinity) => {
   if (!items.length) return;
