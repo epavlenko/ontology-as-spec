@@ -10,7 +10,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from "node:os";
 import { dirname, join, relative as relativeOf } from "node:path";
 import { after, test } from "node:test";
-import { configObligations, listFiles as listFilesOf, loadConfig as loadConfigOf, readTestReport as readTapOf } from "../lib.mjs";
+import { configObligations, listFiles as listFilesOf, loadConfig as loadConfigOf, readTestReport as readTapOf, reportTests } from "../lib.mjs";
 import { parseTaskRecords as parseTaskRecordsOf } from "../tasks.mjs";
 import { fileURLToPath } from "node:url";
 
@@ -716,6 +716,45 @@ test("[check.test-report.suite-proves-nothing] a tagged suite with no test, or w
   }
 });
 
+// One reader of the evidence of a test (D-207): no module of the tool but lib.mjs parses a TAP report or counts
+// its tests, and each that runs node --test with the TAP reporter and reads what it writes does so through
+// reportTests.
+test("[check.test-report.one-reader] no module of the tool but lib.mjs parses a TAP report or counts its tests itself, and each that runs node --test with the TAP reporter reads it through reportTests", () => {
+  // releases.mjs, the result of a suite of a release, reads the summary counts node --test writes, which count
+  // tests apart from suites; it is a gate path that the approved statement does not let this task change (D-207).
+  const OUTSIDE_STATEMENT = new Set(["releases.mjs"]);
+  const modules = readdirSync(TOOLS).filter((f) => f.endsWith(".mjs") && f !== "lib.mjs" && !OUTSIDE_STATEMENT.has(f));
+  assert.ok(modules.length > 20);
+  const PARSES = [/ok \\d/, /# Subtest/, /\^# \$\{/, /# (?:tests|pass|fail|skipped|todo) \\d/, /\breadTestReport\s*\(/, /\btapDocument\s*\(/];
+  for (const f of modules) {
+    const src = readFileSync(join(TOOLS, f), "utf8");
+    for (const re of PARSES) assert.doesNotMatch(src, re, `${f} parses a TAP report or counts its tests itself (${re})`);
+    if (/--test-reporter=tap/.test(src) && !/--test-reporter-destination=/.test(src)) assert.match(src, /\breportTests\(/, `${f} runs node --test with the TAP reporter and does not read it through reportTests`);
+  }
+  // The table's own sweep reads the runs it makes through it too.
+  assert.match(readFileSync(join(TOOLS, "test/tests-evidence.test.mjs"), "utf8"), /const g = reportTests\(existsSync\(tap\)/);
+});
+
+// A test of the project's own function does not stand for a trace (D-207): the trace of check.loan.renew-twice
+// fails on the code while a test of the project's own with the same tag passes in the same file of systemTests,
+// on the TAP of each Node.js: TEST_UNPROVEN for its trace on the code.
+test("[check.test-report.custom-not-trace] a failed trace with a passing test of the project's own function under the same tag in the same file of systemTests is TEST_UNPROVEN, on the TAP of each Node.js", () => {
+  const p = copy("example");
+  p.edit("example/app/library.mjs", "loan.due = addDays(loan.due, RENEW_DAYS);", "loan.due = addDays(loan.due, RENEW_DAYS + 1);");
+  p.edit("example/traces/traces.test.mjs", 'checkTest("[check.loan.renew-twice] its trace on the code");\n', 'checkTest("[check.loan.renew-twice] its trace on the code");\ncheckTest("[check.loan.renew-twice] the project\'s own test of renewal", () => {});\n');
+  const base = p.commit("a custom test beside a failing trace");
+  const out = p.report();
+  for (const bin of NODES) {
+    const tap = spawnSync(bin, ["--test", "--test-reporter=tap", "traces/traces.test.mjs"], { cwd: join(p.dir, "example"), encoding: "utf8", env: GIT_ENV }).stdout;
+    assert.match(tap, /not ok \d+ - \[check\.loan\.renew-twice\] its trace on the code/, bin);
+    assert.match(tap, /\nok \d+ - \[check\.loan\.renew-twice\] the project's own test of renewal/, bin);
+    writeFileSync(join(out, "systemTests", "traces", "traces.test.mjs.tap"), tap);
+    const r = p.check(["--report", out, "--base", base]);
+    assert.equal(r.code, 1, r.out);
+    assert.match(block(r.out, "TEST_UNPROVEN"), /check\.loan\.renew-twice: no test of systemTests that runs its trace on the code ran and passed/, `${bin}: ${r.out}`);
+  }
+});
+
 test("[check.test-report.in-force] before the base sets testReport, what the report would refuse is information, without the codes", () => {
   const p = copy("example");
   p.config((c) => {
@@ -942,6 +981,30 @@ test("[check.manual-run.judged-writer] from the report of a passing judged run o
   p.put("example/README.md", `${p.read("example/README.md")}\nlater\n`);
   p.commit("a later change");
   assert.match(judgedTool(p, "record", env).out, /no report of a run of test:judged on/);
+});
+
+// A judged check by a passing test, never by a suite (D-207): the judged test of the refusal written as a tagged
+// suite with no test, whose callback calls the judge, which answers PASS; on each Node.js, the run of the judged
+// suite ends with 0 and the writer of its records names no test of the check and writes no record.
+test("[check.test-report.suite-proves-nothing] a judged check whose judged test is a tagged suite with no test, the judge answering PASS in its callback, gets no record of a judged run, on each Node.js", () => {
+  for (const bin of NODES) {
+    const p = copy("example");
+    p.edit("example/judged/library.judged.mjs", 'import { test } from "node:test";', 'import { describe, test } from "node:test";');
+    p.edit("example/judged/library.judged.mjs", 'test("[check.member.limit-refusal-explained] a refusal at the borrow limit says why", { skip }, () => {', 'describe("[check.member.limit-refusal-explained] a refusal at the borrow limit says why", () => {');
+    p.commit("the judged test as a suite");
+    const keep = { verdicts: temp("ont-verdicts-"), screens: temp("ont-screens-") };
+    const judgeCmd = join(temp("ont-judge-"), "judge.mjs");
+    writeFileSync(judgeCmd, 'process.stdin.resume(); process.stdin.on("end", () => console.log("PASS the output shows it"));\n');
+    const env = { ...GIT_ENV, JUDGE: `${bin} ${judgeCmd}`, JUDGE_VERDICTS: keep.verdicts, JUDGE_SCREENS: keep.screens };
+    const ran = spawnSync(bin, [join(p.dir, "tools/ont-check/judge.mjs"), "--suite", "example/judged"], { cwd: p.dir, encoding: "utf8", env });
+    assert.equal(ran.status, 0, `${bin}: ${ran.stdout}${ran.stderr}`);
+    const rep = JSON.parse(readFileSync(join(keep.verdicts, "reports", `${p.git("rev-parse", "HEAD")}.json`), "utf8"));
+    assert.ok(rep.judged.some((j) => j.check === "check.member.limit-refusal-explained" && j.verdict === "PASS"), bin);
+    const rec = spawnSync(bin, [join(p.dir, "tools/ont-check/judge.mjs"), "record", "--suite", "example/judged", "--config", "example/ont.config.json"], { cwd: p.dir, encoding: "utf8", env });
+    assert.notEqual(rec.status, 0, `${bin}: ${rec.stdout}`);
+    assert.match(`${rec.stdout}${rec.stderr}`, /check\.member\.limit-refusal-explained: no test of it in the report/, bin);
+    assert.ok(!existsSync(join(p.dir, "example/verify/runs")) || !readdirSync(join(p.dir, "example/verify/runs")).some((f) => f.includes("limit-refusal-explained")), bin);
+  }
 });
 
 // The matrix of a judged record (rule.screens-kept, action.record-judged-runs, D-198): the judgement of a
@@ -1590,7 +1653,7 @@ function blocksOf(out) {
 // configuration sets the oracle. Each gate that refuses gives its codes and the blocks of its
 // errors: of c the codes of the report, of d the survivors and the empty tests; the report gate of the
 // approach's own suite is not run here, since that suite holds this test.
-const REPORT_CODES = ["TEST_UNPROVEN", "SUITE_EMPTY", "SUITE_MISSING", "REPORT_MISSING"];
+const REPORT_CODES = ["TEST_UNPROVEN", "SUITE_EMPTY", "SUITE_MISSING", "REPORT_MISSING", "RUN_FAILED"];
 const MUTATION_LABELS = ["MUTANT_SURVIVED", "(empty tests)"];
 const REPORTED = [
   { config: "example/ont.config.json", root: "example" },
@@ -1647,16 +1710,36 @@ async function toolTree(fx, steps) {
   applyEdit(dir, [...(fx.base ?? []), ...steps]);
   return dir;
 }
-// The checks tagged only in tests of the given files of the approach's own suite that did not pass, on a tree:
-// what the gate of its report would name TEST_UNPROVEN, an entry of kind suite proving nothing (D-205, D-206).
-async function toolLost(dir, named) {
-  if (!named.length) return [];
-  const taps = named.map((t) => join(temp("ont-audit-tool-"), `${t.split("/").at(-1)}.tap`));
-  await Promise.all(named.map((t, i) => run(process.execPath, ["--test", "--test-reporter=tap", `--test-reporter-destination=${taps[i]}`, t], { cwd: dir })));
-  const cases = taps.flatMap((f) => (existsSync(f) ? (readTapOf(readFileSync(f, "utf8")) ?? []) : [])).filter((c) => c.kind !== "suite");
-  const tags = (c) => [...`${c.name} ${c.passedAround ? c.suites.join(" ") : ""}`.matchAll(/\[([^\]]+)\]/g)].flatMap((m) => m[1].split(",").map((x) => x.trim())).filter((x) => x.startsWith("check."));
-  const passed = new Set(cases.filter((c) => c.state === "pass").flatMap(tags));
-  return [...new Set(cases.filter((c) => c.state !== "pass").flatMap(tags))].filter((x) => !passed.has(x)).sort();
+// The report gate of the approach's own suite, asked (D-207): the files of the suite that the edit touches, or that
+// name an edited file, run on the worktree with the edit, their reports written as --run-suites writes them, and
+// the real gate, ont-check --report, reads them on the copy with the edit, its suite narrowed to those files, so
+// that the rest of the suite, which holds this test, is not run. A run of one of them that does not load, or that
+// ends with a code that is not 0 with no failing test tagged with a check, is a refusal of its own, RUN_FAILED.
+async function toolGate(fx, steps, named) {
+  const tree = await toolTree(fx, steps);
+  const out = join(temp("ont-audit-rootrep-"), "root");
+  mkdirSync(join(out, "tool"), { recursive: true });
+  const ran = await Promise.all(
+    named.map(async (t) => {
+      const tap = join(out, "tool", `${t.split("/").at(-1)}.tap`);
+      const r = await run(process.execPath, ["--test", "--test-reporter=tap", `--test-reporter-destination=${tap}`, t], { cwd: tree });
+      const g = reportTests(existsSync(tap) ? readFileSync(tap, "utf8") : "", t, tree);
+      const tagged = g.tests.some((c) => c.state === "fail" && c.tags.some((x) => x.startsWith("check.")));
+      return !g.report || !g.tests.length || (r.code !== 0 && !tagged) ? `${t}: the run ended with ${r.code}${!g.report || !g.tests.length ? ", and no test of it ran" : ", with no failing test tagged with a check"}` : null;
+    }),
+  );
+  const dir = await copyOfRoot();
+  await seedBase(dir, fx.base);
+  applyEdit(dir, steps);
+  const cfg = JSON.parse(readFileSync(join(dir, "ont.config.json"), "utf8"));
+  const names = named.map((t) => t.split("/").at(-1).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  cfg.testSuites.find((t) => t.name === "tool").match = `^(?:${names.join("|")})$`;
+  writeFileSync(join(dir, "ont.config.json"), `${JSON.stringify(cfg, null, 2)}\n`);
+  const gate = await ontCheck(dir, "ont.config.json", ["--report", out]);
+  const blocks = blocksOf(gate.out).filter((b) => REPORT_CODES.some((x) => b.head.includes(` ${x} `)));
+  const failed = ran.filter(Boolean);
+  if (failed.length) blocks.push({ head: "ERROR · RUN_FAILED · runs of files of the approach's own suite that did not load or failed with no tagged failing test", items: failed.map((x) => `  ${x}`), checks: [] });
+  return blocks;
 }
 // Every gate of a fixture on the copy without its edit and on the copy with it (D-206): the runs without the edit
 // are kept by the base and the configurations the edit reaches, and by the base and the tests of the tool it
@@ -1673,9 +1756,13 @@ async function gatesOf(fx) {
     // tool's suite that are edited, or that name an edited file of the tool, run alone.
     const suite = readdirSync(join(TOP, "tools/ont-check/test")).filter((f) => f.endsWith(".test.mjs") && f !== "tests-evidence.test.mjs").map((f) => `tools/ont-check/test/${f}`);
     const named = suite.filter((t) => toolFiles.includes(t) || toolFiles.some((f) => readFileSync(join(TOP, t), "utf8").includes(f.split("/").at(-1))));
-    const [lost, before] = await Promise.all([toolTree(fx, fx.edit).then((d) => toolLost(d, named)), once(JSON.stringify({ base: fx.base ?? [], named }), () => toolTree(fx, []).then((d) => toolLost(d, named)))]);
-    const block = (xs) => ({ head: "ERROR · TEST_UNPROVEN · tests of the approach's own suite that read the edit and did not pass", items: xs.map((x) => `  ${x}: no test with its tag ran and passed`), checks: [] });
-    for (const [into, xs] of [[gates, lost], [baseline, before]]) if (xs.length) into.c = { codes: [...new Set([...(into.c?.codes ?? []), "TEST_UNPROVEN"])], blocks: [...(into.c?.blocks ?? []), block(xs)] };
+    // The run without the edit, once for the base and the files (D-206): the narrowed suite leaves out the tests of
+    // the rest, so its own refusals are those of the narrowing; an item counts for the edit only when it does not
+    // give it, and a file that does not load without the edit is a broken baseline.
+    const [after, before] = await Promise.all([toolGate(fx, fx.edit, named), once(JSON.stringify({ base: fx.base ?? [], named, root: true }), () => toolGate(fx, [], named))]);
+    const had = new Set(before.flatMap((b) => b.items));
+    const added = after.map((b) => ({ ...b, items: b.items.filter((l) => !had.has(l)) })).filter((b) => b.items.length);
+    for (const [into, blocks] of [[gates, added], [baseline, before.filter((b) => b.head.includes(" RUN_FAILED "))]]) if (blocks.length) into.c = { codes: [...new Set([...(into.c?.codes ?? []), ...blocks.map((b) => [...REPORT_CODES, "RUN_FAILED"].find((x) => b.head.includes(` ${x} `)))])], blocks: [...(into.c?.blocks ?? []), ...blocks] };
   }
   return { gates, baseline };
 }
@@ -1686,7 +1773,8 @@ function gateProblems(fx, gates, quote = "", baseline = {}) {
   const p = [];
   // A gate that refuses the copy without the edit is a broken baseline (D-206): no refusal of it is the edit's.
   for (const g of Object.keys(baseline)) p.push(`a broken baseline: ${COMMANDS[g]} refuses the copy without the edit (${[...baseline[g].codes, ...baseline[g].blocks.map((b) => `${b.head.slice(0, 100)} ${b.items.slice(0, 2).join(" ").trim()}`)].join("; ")})`);
-  for (const g of Object.keys(gates)) if (!declared.has(g)) p.push(`${COMMANDS[g]} refuses the edit, and the fixture does not declare it (${[...gates[g].codes, ...gates[g].blocks.map((b) => b.head.slice(0, 120))].join("; ")})`);
+  const shown = (g) => [...gates[g].codes, ...gates[g].blocks.map((b) => `${b.head.slice(0, 100)} ${b.items.slice(0, 3).join(" ").trim()}${b.checks.length ? ` CHECK ${b.checks.join(" ")}` : ""}`), ...(gates[g].ids ?? []).slice(0, 3)].join("; ");
+  for (const g of Object.keys(gates)) if (!declared.has(g)) p.push(`${COMMANDS[g]} refuses the edit, and the fixture does not declare it (${shown(g)})`);
   for (const [g, diag] of declared) {
     if (!gates[g]) {
       p.push(`the fixture declares ${COMMANDS[g]}, which does not refuse its edit`);
@@ -1700,7 +1788,7 @@ function gateProblems(fx, gates, quote = "", baseline = {}) {
     // Under also as for the command (D-205): of the full check, the ID of an automatic check of the approach on a
     // line CHECK after the error, never the label of the error.
     if (g === "b" && !ROOT_AUTO.has(label)) p.push(`the diagnostic of ${COMMANDS.b} names ${label}, not an automatic check of the approach's catalogue`);
-    else if (!label || !item || !gates[g].blocks.some((b) => (g === "b" ? b.checks.includes(label) : b.head.includes(label)) && b.items.some((l) => l.includes(item)))) p.push(`${COMMANDS[g]} does not refuse the edit with ${JSON.stringify(diag)}`);
+    else if (!label || !item || !gates[g].blocks.some((b) => (g === "b" ? b.checks.includes(label) : b.head.includes(label)) && b.items.some((l) => l.includes(item)))) p.push(`${COMMANDS[g]} does not refuse the edit with ${JSON.stringify(diag)}; it refuses it with ${shown(g)}`);
   }
   // A path no trace takes (D-205): a fixture whose trigger names one changes what no trace reaches, so no trace
   // of the full check fails on its edit.
@@ -1834,7 +1922,8 @@ const ticketIds = () => {
   return rest.slice(0, end).flatMap((l) => [...l.matchAll(/`([a-z]+\.[a-z0-9.-]+)`/g)].map((m) => m[1]));
 };
 const strings = (x) => (typeof x === "string" ? [x] : Array.isArray(x) ? x.flatMap(strings) : x && typeof x === "object" ? Object.values(x).flatMap(strings) : []);
-const fixtures = AUDIT.rows.flatMap((row) => (row.triggers ?? []).flatMap((t) => t.fixtures.map((fx, i) => ({ row, trigger: t, fx, i }))));
+const allFixtures = AUDIT.rows.flatMap((row) => (row.triggers ?? []).flatMap((t) => t.fixtures.map((fx, i) => ({ row, trigger: t, fx, i }))));
+const fixtures = allFixtures;
 
 // What is wrong with one row of the table (D-196, D-197): a trigger that quotes no part of its gap or has no
 // fixture, a fixture without its command, edit, usual path or diagnostic in the form of its command, a mark
@@ -2035,7 +2124,7 @@ test("[check.agent-rules.audit-rows-held] each fixture of the table is held by i
   // without the report gate it declares; and one that declares a gate that does not refuse.
   runs.push(
     t.test("a fixture that declares fewer gates than refuse its edit is refused, and so is one that declares a gate that does not refuse it", async () => {
-      const loan = fixtures.find((f) => f.row.id === "rule.table-with-code").fx;
+      const loan = allFixtures.find((f) => f.row.id === "rule.table-with-code").fx;
       assert.deepEqual(loan.also, { c: ["TEST_UNPROVEN", "check.loan.renew-twice: no test with its tag ran and passed"] });
       const { gates, baseline } = await gatesOf(loan);
       assert.deepEqual(gateProblems(loan, gates, "", baseline), []);
@@ -2046,6 +2135,19 @@ test("[check.agent-rules.audit-rows-held] each fixture of the table is held by i
       assert.match(gateProblems(fewer, gates).join("\n"), /ont-check --report refuses the edit, and the fixture does not declare it \(TEST_UNPROVEN/);
       assert.match(gateProblems({ ...loan, also: { ...also, d: ["MUTANT_SURVIVED", "action.renew"] } }, gates).join("\n"), /the fixture declares ont-check --mutate, which does not refuse its edit/);
       assert.match(gateProblems({ ...loan, also: { c: ["TEST_UNPROVEN", "check.loan.renew-while-held"] } }, gates).join("\n"), /does not refuse the edit with/);
+    }),
+  );
+  // The real report gate of the approach's own suite, asked (D-207): the edit that takes the sole tag of a check
+  // off its test is TEST_UNPROVEN, and a test file that does not load is RUN_FAILED.
+  runs.push(
+    t.test("the edit that takes the sole tag of check.ontology-tree.structure off its test is refused by the report gate of the approach's own suite, and a test file of it that does not load is refused as RUN_FAILED", async () => {
+      const untagged = { command: "a", edit: [{ file: "tools/ont-check/test/ont-check.test.mjs", replace: 'test("[check.ontology-tree.structure] tables in order', with: 'test("tables in order' }] };
+      const u = await gatesOf(untagged);
+      assert.deepEqual(u.baseline, {});
+      assert.ok(u.gates.c?.blocks.some((b) => b.head.includes(" TEST_UNPROVEN ") && b.items.some((l) => l.includes("check.ontology-tree.structure: no test with its tag ran and passed"))), JSON.stringify(u.gates.c));
+      const broken = { command: "a", edit: [{ file: "tools/ont-check/test/docs-anchors.test.mjs", append: "\nthis is no module of JavaScript (\n" }] };
+      const b = await gatesOf(broken);
+      assert.ok(b.gates.c?.blocks.some((x) => x.head.includes(" RUN_FAILED ") && x.items.some((l) => l.includes("tools/ont-check/test/docs-anchors.test.mjs: the run ended with 1"))), JSON.stringify(b.gates.c));
     }),
   );
   // Under also as for the command (D-205), and a path no trace takes.
