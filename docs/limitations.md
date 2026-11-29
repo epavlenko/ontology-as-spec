@@ -281,6 +281,14 @@ By the owner's answer 1082 a, `reviews/rounds/20261124T013358Z-enforcement-tool-
 
 The report of a run (D-195) proves that a test with the tag ran and passed, not what it asserts, which stays the reviewer's (`inv.test-does-what-check-says`). `SUITE_MISSING` holds only the classes that the suites of the base's configuration cover: a class no suite of the base covered is not asked for, and a suite taken out while another covered suite still covers its classes passes, since then the classes are still proven (the rare case "Required end-to-end suite can disappear"). The records of judged runs sit in the example's directory of verdicts, which the guard of the root does not read; their seals are checked by `test:judged-records` and by the release that consumes them. A project whose test command writes no TAP reports of the run of each file, as `--run-suites` writes them, gets `REPORT_MISSING` from its first implemented action or view, until it writes them. `node --test` reports a test that the tool's `checkTest` registers at the place of its call to `test()`, inside the tool, so a test of `systemTests` is read by the name its file registers. A test is of the file whose report holds it (D-198): the gate cannot see a test that a file of a suite imports from a file outside the suites, run under the suite's file. The state of the screen of a judged check of a view is the one the suite names for it under `screens`; that the name is the state the note of the view describes stays the reviewer's. A check of run put off and then changed by a fix of the same range of fixes, so that its stamp moves, is no longer due (the rare case "Release run debt loses merged deferrals"), and a project that removes the templates' end-to-end suite when it sets them up departs from them (the rare case "Template end-to-end work deferred").
 
+<!-- ont: ent.test-report@d4dcd8 -->
+### Holes left for the next task of the goal
+
+Two cases the review of this work found are open until task `enforcement-tests-evidence-rest` of the goal merges:
+
+- **Custom tests can prove failed traces.** A plain test in a file of `systemTests`, not a registered case, whose title is the title of a trace, is read as that trace, so a passing plain test can stand for a failed trace.
+- **Audit fixtures miss required edits.** The run of a fixture without its edit does not see a selected file whose report has no tests when the file exits 0, and the declared gates of the usual-path edit are judged by their diagnostics, not by their exit code.
+
 <!-- ont: derived.review-checks@c4c1f4, rule.verdicts-hold-merge@c4c245 -->
 ### What the table of the audit rows marks
 

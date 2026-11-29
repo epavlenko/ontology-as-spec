@@ -191,6 +191,7 @@
       "enforcement-task-state",
       "enforcement-verdicts-tests",
       "enforcement-tests-evidence",
+      "enforcement-tests-evidence-rest",
       "enforcement-config-release",
       "enforcement-prose",
       "enforcement-process-page",

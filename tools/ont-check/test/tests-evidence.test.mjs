@@ -2267,3 +2267,11 @@ test("[check.agent-rules.audit-rows-held] each fixture of the table is held by i
   await Promise.all(runs);
   t.diagnostic(`the fixtures ran in ${Math.round((Date.now() - started) / 1000)} s`);
 });
+
+// Item 11 of the statement of enforcement-tests-evidence, version 12: the task the split of this task leaves,
+// enforcement-tests-evidence-rest, is a task of the goal enforcement right after it, so that the writer of rounds
+// gives its brief with the line Goal: enforcement.
+test("the goal enforcement lists enforcement-tests-evidence-rest right after enforcement-tests-evidence", () => {
+  const goal = JSON.parse(readFileSync(join(TOP, "ont.config.json"), "utf8")).goals.enforcement;
+  assert.equal(goal[goal.indexOf("enforcement-tests-evidence") + 1], "enforcement-tests-evidence-rest");
+});
