@@ -2173,6 +2173,21 @@ The approach applied to itself: decisions about how the approach is described an
 - Rejected (the executor's choice): running the report gate for every fixture (the run of the suites costs most and applies only where the edit reaches a suite, its code or its configuration); running the approach's own suite under the table's test, which is part of it.
 - Concepts: `derived.review-checks`, `rule.verdicts-hold-merge`, `inv.report-proves`, `inv.no-new-survivor`
 
+### D-205 · Every gate of the configuration an audit fixture edits, and the sentence of what each fixture exercises
+
+- Date: 2026-11-29 · Status: tentative
+- Why tentative: the executor's choice in the fix of round 9 of the review of the result of task enforcement-tests-evidence, under its approved statement, version 7, item 8, by the executor's analysis of the cause, which the next reviewer checks; the thread accepts or changes it at the review of the result.
+- Course: adds to D-202, D-203 and D-204.
+  - The table's test runs each fixture's edit through every gate of the configuration it edits, with no list of paths: for an edit of a file of the example or of the templates, the gate of the report of that configuration, whatever the file, beside the guard of verdicts, the full check and the mutations of the example that run for every fixture. Only the gate of the report of the approach's own suite stays out, as D-204 says.
+  - Each fixture states on `exercises`, in one English sentence, how its edit performs the quote of its trigger; the table's test refuses a fixture without it, and the review reads it against the edit.
+  - The gates a fixture declares under `also` are held as its command is: the guard of verdicts in both its states, without a verdict and with a fail, and the full check by the ID of an automatic check of the approach on a line `CHECK` after its error; the full check prints that line for the errors of its generated files, of retired and unreferenced IDs, of untested and untraced checks, of tickets and of review paths too. For an edit of a file of the tool, the files of the approach's own suite that are edited, or that name the edited file, run alone, and a check tagged only in tests of them that did not pass is refused as the gate of the report would refuse it.
+  - The table's test refuses a fixture of a test of a validator whose edit does not invoke the validator and assert its exit status, the one fed good input changing no input and the one that asserts a non-zero exit changing the input and asserting that exit alone; and a fixture whose trigger names a path no trace takes while a trace of the full check fails on its edit.
+  - The fixtures an independent auditor found not performing their trigger, or not declaring every gate that refuses them, each make the change its quote names: among them a tentative entry with two options accepted with the text of the other, a target dropped from a ticket's slice, a second vocabulary printed by the product, the tool's Oracle served as the product, a divergence allowed whole with the code broken beyond it, and tickets for targets the example's `--gap` marks as waiting for the owner, for a deferral or for another target. The fixtures of the removal of the last suite and of the key `tests` leave the table for the test of the obligations, since the gap's quote names the removal of a class.
+  - The fixtures of round 9 that did not perform their trigger now do: a write out of type sits on a branch that no trace takes, so only the review of the writes holds it, and the two tests of a validator run the check, one on good input alone and one on a bad anchor asserting only a non-zero exit.
+- Why: the derivation of D-204 ran the report gate only where an edit touched a hand-chosen list of paths, while the gate also reads the catalogue; and whether a fixture's edit performs its quote was a matter of meaning no field stated (finding class "Audit fixtures miss required edits" of round 9).
+- Rejected (the executor's choice): a longer list of the paths the report gate reads (a list again, which the next input it reads escapes).
+- Concepts: `derived.review-checks`, `inv.report-proves`, `inv.writes-in-type`, `rule.validator-test-breaks`, `rule.take-ready`
+
 ## Open questions
 
 ## History
