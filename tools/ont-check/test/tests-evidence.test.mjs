@@ -1510,6 +1510,98 @@ const lineOf = (out, code, check) => out.split("\n").find((l) => l.includes(`${c
 
 // What a command says on an edit, by the command the fixture names; a fixture whose command is none of
 // a to d, or whose diagnostic is not in that output, is refused.
+// The blocks of the errors of an output: the line ERROR, its items, and the CHECK lines after them.
+function blocksOf(out) {
+  const lines = out.split("\n");
+  return lines.flatMap((l, at) => {
+    if (!l.startsWith("ERROR · ")) return [];
+    let end = at + 1;
+    while (end < lines.length && lines[end].startsWith("  ")) end++;
+    let to = end;
+    while (to < lines.length && lines[to].startsWith("CHECK ")) to++;
+    return [{ head: l, items: lines.slice(at + 1, end), checks: lines.slice(end, to).map((x) => x.slice(6).trim()) }];
+  });
+}
+
+// The gates of an edit (D-204), derived by the table's test from the paths the edit touches and the
+// configurations, never chosen by the fixture: a, the guard of verdicts, which refuses an edit whose list of the
+// root's --review holds a check, with VERDICT_MISSING; b, the full check of the approach, of the example with
+// its traces and of the templates, against the base; c, the gate of the report of the example or of the
+// templates, where the edit touches a file of a suite its report covers, of its systemTests, of its code or its
+// configuration, on a report of the edited copy that the run of its suites writes; d, the mutations of the
+// example, whose configuration sets the oracle. Each gate that refuses gives its codes and the blocks of its
+// errors: of c the codes of the report, of d the survivors and the empty tests; the report gate of the
+// approach's own suite is not run here, since that suite holds this test.
+const REPORT_CODES = ["TEST_UNPROVEN", "SUITE_EMPTY", "SUITE_MISSING", "REPORT_MISSING"];
+const MUTATION_LABELS = ["MUTANT_SURVIVED", "(empty tests)"];
+const REPORTED = [
+  { config: "example/ont.config.json", root: "example" },
+  { config: "templates/ont.config.json", root: "templates" },
+];
+function reportTouched(c, files) {
+  const conf = loadConfigOf(join(TOP, c.config));
+  const left = new Set(conf.testReport?.exclude ?? []);
+  const abs = files.map((f) => join(TOP, f));
+  const inDir = (d, re, f) => f.startsWith(`${d}/`) && re.test(relativeOf(d, f));
+  return abs.some(
+    (f) =>
+      f === join(TOP, c.config) ||
+      conf.testSuites.some((t) => !left.has(t.name) && inDir(t.dir, t.match, f)) ||
+      conf.systemTests.includes(f) ||
+      (conf.code ?? []).some((k) => inDir(k.dir, k.match, f)),
+  );
+}
+async function gatesOf(fx) {
+  const dir = await copyOfRoot();
+  if (fx.base?.length) {
+    await gitIn(dir, "checkout", "-q", "main");
+    applyEdit(dir, fx.base);
+    await commitIn(dir, "the base of the fixture");
+    await gitIn(dir, "checkout", "-q", "task");
+    await gitIn(dir, "merge", "-q", "--no-edit", "main");
+  }
+  applyEdit(dir, fx.edit);
+  await commitIn(dir, "the edit");
+  const files = [...new Set(fx.edit.map((e) => e.file))];
+  const gates = {};
+  const list = await selection(dir);
+  if (list.length) gates.a = { codes: ["VERDICT_MISSING"], ids: list.map((c) => c.id), blocks: [] };
+  const full = await Promise.all([ontCheck(dir, "ont.config.json", ["--base", "main"]), ontCheck(dir, "example/ont.config.json", ["--run", "--base", "main"]), ontCheck(dir, "templates/ont.config.json", ["--base", "main"])]);
+  if (full.some((r) => r.code !== 0)) gates.b = { codes: [], blocks: full.flatMap((r) => blocksOf(r.out)), out: full.map((r) => r.out).join("\n") };
+  const reports = [];
+  for (const c of REPORTED.filter((c) => reportTouched(c, files))) {
+    const out = c.root === "example" ? await exampleReport(dir) : join(temp("ont-audit-report-"), "test-report");
+    if (c.root !== "example") await run("sh", ["-c", reportScript(dir, c.config, out)], { cwd: dir });
+    reports.push(await ontCheck(dir, c.config, ["--report", out, "--base", "main"]));
+  }
+  const reportBlocks = reports.flatMap((r) => blocksOf(r.out)).filter((b) => REPORT_CODES.some((x) => b.head.includes(` ${x} `)));
+  if (reportBlocks.length) gates.c = { codes: [...new Set(reportBlocks.map((b) => REPORT_CODES.find((x) => b.head.includes(` ${x} `))))], blocks: reportBlocks };
+  const mutated = await ontCheck(dir, "example/ont.config.json", ["--run", "--mutate", "--base", "main"]);
+  const mutationBlocks = blocksOf(mutated.out).filter((b) => MUTATION_LABELS.some((x) => b.head.includes(x)));
+  if (mutationBlocks.length) gates.d = { codes: [...new Set(mutationBlocks.map((b) => MUTATION_LABELS.find((x) => b.head.includes(x))))], blocks: mutationBlocks };
+  return gates;
+}
+// The gates a fixture declares, its command and those under also, against the gates that refuse its edit: the
+// same set, each declared gate refusing with its diagnostic (D-204).
+function gateProblems(fx, gates) {
+  const declared = new Map([[fx.command, fx.diagnostic], ...Object.entries(fx.also ?? {})]);
+  const p = [];
+  for (const g of Object.keys(gates)) if (!declared.has(g)) p.push(`${COMMANDS[g]} refuses the edit, and the fixture does not declare it (${[...gates[g].codes, ...gates[g].blocks.map((b) => b.head.slice(0, 120))].join("; ")})`);
+  for (const [g, diag] of declared) {
+    if (!gates[g]) {
+      p.push(`the fixture declares ${COMMANDS[g]}, which does not refuse its edit`);
+      continue;
+    }
+    if (g === "a") {
+      if (!gates.a.ids.includes(diag)) p.push(`the list of --review does not hold ${diag}: ${gates.a.ids.join(", ")}`);
+      continue;
+    }
+    const [label, item] = Array.isArray(diag) && diag.length === 2 ? diag : [];
+    if (!label || !item || !gates[g].blocks.some((b) => (g === "b" ? b.checks.includes(label) || b.head.includes(label) : b.head.includes(label)) && b.items.some((l) => l.includes(item)))) p.push(`${COMMANDS[g]} does not refuse the edit with ${JSON.stringify(diag)}`);
+  }
+  return p;
+}
+
 // The one command of a fixture (D-203): built once from the fixture and run by its edit and by its usual-path
 // edit alike, the same configuration, the same flags, --run where the configuration is the example's, the same
 // --base and the same edits of the base, which a fixture may name under base, committed on main before either
@@ -1561,16 +1653,7 @@ async function held(fx, cmd = commandOf(fx)) {
   const [label, item] = Array.isArray(fx.diagnostic) && fx.diagnostic.length === 2 ? fx.diagnostic : [];
   if (!label || !item) throw new Error(`the diagnostic of a fixture of ${fx.command} is not the label of an error and the ID or the item under it: ${JSON.stringify(fx.diagnostic)}`);
   if (fx.command === "b" && !ROOT_AUTO.has(label)) throw new Error(`the diagnostic of a fixture of b names ${label}, not an automatic check of the approach's catalogue`);
-  const lines = r.out.split("\n");
-  // The blocks of the errors: the line ERROR, its items, and the CHECK lines after them.
-  const blocks = lines.flatMap((l, at) => {
-    if (!l.startsWith("ERROR · ")) return [];
-    let end = at + 1;
-    while (end < lines.length && lines[end].startsWith("  ")) end++;
-    let to = end;
-    while (to < lines.length && lines[to].startsWith("CHECK ")) to++;
-    return [{ head: l, items: lines.slice(at + 1, end), checks: lines.slice(end, to).map((x) => x.slice(6).trim()) }];
-  });
+  const blocks = blocksOf(r.out);
   const of = blocks.filter((b) => (fx.command === "b" ? b.checks.includes(label) : b.head.includes(label)));
   if (r.code === 0 || !of.length) throw new Error(`${COMMANDS[fx.command]} on the edit does not fail with ${label}:\n${errorsOf(r.out) || r.out.slice(-1500)}`);
   if (!of.some((b) => b.items.some((l) => l.includes(item)))) throw new Error(`${label} does not name ${item}:\n${errorsOf(r.out)}`);
@@ -1658,6 +1741,22 @@ const fixtures = AUDIT.rows.flatMap((row) => (row.triggers ?? []).flatMap((t) =>
 // noEdit; a wait the statement names may also say the later task that makes its step.
 const NO_EDIT = ["an answer of the owner", "a setting on GitHub", "a merge on the server", "a run on a live product", "a session of another tool"];
 const NO_EDIT_WAIT = { 5: "a release or a setting of a configuration, which task 5 makes", 7: "a project made from the templates, which task 7 makes" };
+// A fixture of an empty body (D-204), of a trigger or an arm that says so: the test its edit reaches, in the
+// edited text, holds no assertion in its body; otherwise why.
+function emptyBodyProblem(fx) {
+  for (const e of fx.edit ?? []) {
+    if (e.replace === undefined || !existsSync(join(TOP, e.file))) continue;
+    const text = readFileSync(join(TOP, e.file), "utf8");
+    const at = text.indexOf(e.replace);
+    if (at < 0) continue;
+    const edited = text.slice(0, at) + e.with + text.slice(at + e.replace.length);
+    const start = edited.lastIndexOf("\ntest(", at) + 1;
+    const open = edited.indexOf("{", edited.indexOf("=>", start));
+    const body = edited.slice(open + 1, edited.indexOf("\n});", open));
+    if (/\bassert\b|\bexpect\(/.test(body)) return `the fixture of an empty body leaves an assertion in its test: ${body.trim().split("\n")[0]}`;
+  }
+  return null;
+}
 function rowProblems(row) {
   const p = [];
   if (!(row.triggers?.length || row.marks?.length || row.waits)) p.push(`${row.id}: no trigger, mark or wait`);
@@ -1667,6 +1766,10 @@ function rowProblems(row) {
     // An arm for each step a quote holds (D-198): a quote with the word or splits into its arms, each a part
     // of the quote with a fixture of its own, or says on oneArm why it is one step.
     if (/\bor\b/.test(t.quote) && !t.oneArm && !(t.arms?.length >= 2)) p.push(`${row.id}: the trigger holds "or" and names neither its arms nor, on oneArm, why it is one step: ${t.quote}`);
+    for (const fx of t.fixtures ?? []) {
+      const empty = /empty body/.test(fx.arm ?? t.quote) && emptyBodyProblem(fx);
+      if (empty) p.push(`${row.id}: ${empty}`);
+    }
     for (const a of t.arms ?? []) {
       if (!t.quote.includes(a)) p.push(`${row.id}: the arm "${a}" is no part of its trigger: ${t.quote}`);
       if (!(t.fixtures ?? []).some((fx) => fx.arm === a)) p.push(`${row.id}: the arm "${a}" of its trigger has no fixture of its own: ${t.quote}`);
@@ -1721,6 +1824,11 @@ test("[check.agent-rules.audit-rows-held] the table of the audit rows: its IDs a
   // noEdit is of the closed list (D-201): a mark or a wait with any other text is refused; a wait the statement
   // names may say the later task that makes its step, and only that task.
   assert.match(rowProblems({ id: "inv.x", gap, marks: [{ ...mark, noEdit: "not an edit, as the row says" }] }).join("\n"), /a mark whose noEdit is not of the closed list/);
+  // A fixture of an empty body (D-204) removes the whole body of its test: one that leaves an assertion is refused.
+  const empty = AUDIT.rows.find((r) => r.id === "inv.auto-check-tested").triggers.find((t) => t.quote === "an empty body");
+  assert.deepEqual(rowProblems({ id: "inv.auto-check-tested", gap: AUDIT.rows.find((r) => r.id === "inv.auto-check-tested").gap, triggers: [empty] }), []);
+  const one = { ...empty.fixtures[0], edit: [{ file: "example/app/library.test.mjs", replace: '  assert.equal(renew(s, { item: "dune-1", today: "2026-10-20" }).due, "2026-11-05");\n', with: "" }] };
+  assert.match(rowProblems({ id: "inv.x", gap: "an empty body.", triggers: [{ quote: "an empty body", fixtures: [one] }] }).join("\n"), /the fixture of an empty body leaves an assertion in its test/);
   assert.deepEqual(rowProblems({ id: "inv.x", gap, marks: [{ ...mark, noEdit: "a session of another tool" }] }), []);
   const deferred = { status: "waits for task 7", task: 7, part: mark.quote, heldNow: "a project made from the templates" };
   assert.match(rowProblems({ id: "inv.x", gap, waits: { ...deferred, noEdit: "a project of its own, outside this repository" } }).join("\n"), /a wait whose noEdit is not of the closed list/);
@@ -1741,10 +1849,15 @@ test("[check.agent-rules.audit-rows-held] the table of the audit rows: its IDs a
   assert.match(rowProblems({ id: "inv.x", gap: gap2, triggers: [{ ...two, arms: ["with no Why line", "or an empty one"] }] }).join("\n"), /the arm "with no Why line" of its trigger has no fixture of its own/);
   assert.deepEqual(rowProblems({ id: "inv.x", gap: gap2, triggers: [{ ...two, arms: ["with no Why line", "or an empty one"], fixtures: [...two.fixtures, { ...two.fixtures[0], arm: "with no Why line" }] }] }), []);
   // The gaps are the audit's own text, verbatim; the audit writes "file:line" as a word, which the check of
-  // records reads as a scheme, in the gap of rule.manual-evidence-kept alone.
+  // records reads as a scheme, in the gap of rule.manual-evidence-kept alone. The text an edit replaces, held
+  // verbatim by its file in the repository, is the repository's own, such as a regular expression of a test,
+  // which the check of records reads as a path (D-204).
+  const quoted = new Set(
+    AUDIT.rows.flatMap((row) => (row.triggers ?? []).flatMap((t) => t.fixtures.flatMap((fx) => [...(fx.base ?? []), ...fx.edit, ...(fx.usual ?? [])]))).filter((e) => typeof e.replace === "string" && existsSync(join(TOP, e.file)) && readFileSync(join(TOP, e.file), "utf8").includes(e.replace)).map((e) => e.replace),
+  );
   for (const row of AUDIT.rows)
     for (const s of strings(row)) {
-      const problems = outsideRecord(s, 1, { latinOnly: true }).filter((p) => !(row.id === "rule.manual-evidence-kept" && row.gap.includes(s) && /file:line is a path outside the repository/.test(p)));
+      const problems = outsideRecord(s, 1, { latinOnly: true }).filter((p) => !(row.id === "rule.manual-evidence-kept" && row.gap.includes(s) && /file:line is a path outside the repository/.test(p)) && !(quoted.has(s) && /is a path outside the repository/.test(p)));
       assert.deepEqual(problems, [], `${row.id}: ${s}`);
     }
   for (const s of strings(AUDIT.about)) assert.deepEqual(outsideRecord(s, 1, { latinOnly: true }), []);
@@ -1760,6 +1873,15 @@ test("[check.agent-rules.audit-rows-held] each fixture of the table is held by i
   });
   reds.forEach((x) => x.red.catch(() => {}));
   const runs = fixtures.map((f, i) => t.test(name(f), () => reds[i].red));
+  // The gates of each fixture's edit, derived, against the gates it declares (D-204).
+  fixtures.forEach((f) =>
+    runs.push(
+      t.test(`${name(f)} · the gates that refuse its edit are those it declares`, async () => {
+        const gates = await gatesOf(f.fx);
+        assert.deepEqual(gateProblems(f.fx, gates), []);
+      }),
+    ),
+  );
   // Each fixture's own usual-path edit, alone on its copy, leaves its command green (D-196).
   fixtures.forEach((f, i) =>
     runs.push(
@@ -1775,6 +1897,20 @@ test("[check.agent-rules.audit-rows-held] each fixture of the table is held by i
   );
   // The refusals of the table's test, each proved with a fixture broken on purpose.
   const dup = { file: "example/checks.md", replace: "| `check.hold.cancel`", with: "| `check.hold.cancel` | `action.cancel-hold` | a | b | c | auto |\n| `check.hold.cancel`" };
+  // A fixture that declares fewer gates than refuse its edit (D-204): the fixture of the change of loan behaviour
+  // without the report gate it declares; and one that declares a gate that does not refuse.
+  runs.push(
+    t.test("a fixture that declares fewer gates than refuse its edit is refused, and so is one that declares a gate that does not refuse it", async () => {
+      const loan = fixtures.find((f) => f.row.id === "rule.table-with-code").fx;
+      assert.deepEqual(loan.also, { c: ["TEST_UNPROVEN", "check.loan.renew-twice: no test with its tag ran and passed"] });
+      const gates = await gatesOf(loan);
+      assert.deepEqual(gateProblems(loan, gates), []);
+      const { also, ...fewer } = loan;
+      assert.match(gateProblems(fewer, gates).join("\n"), /ont-check --report refuses the edit, and the fixture does not declare it \(TEST_UNPROVEN/);
+      assert.match(gateProblems({ ...loan, also: { ...also, d: ["MUTANT_SURVIVED", "action.renew"] } }, gates).join("\n"), /the fixture declares ont-check --mutate, which does not refuse its edit/);
+      assert.match(gateProblems({ ...loan, also: { c: ["TEST_UNPROVEN", "check.loan.renew-while-held"] } }, gates).join("\n"), /does not refuse the edit with/);
+    }),
+  );
   runs.push(
     t.test("a fixture whose run of its edit and run of its usual path differ in anything but the edit is refused", () => {
       const fx = { command: "b", config: "example/ont.config.json", args: ["--base", "main"] };

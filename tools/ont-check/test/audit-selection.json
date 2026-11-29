@@ -36,6 +36,12 @@
                 }
               ],
               "diagnostic": "check.concept.rename-keeps-id",
+              "also": {
+                "b": [
+                  "retired IDs named in code",
+                  "tools/ont-check/ont-check.mjs: rule.scoped-ids, now rule.entity-in-field-ids"
+                ]
+              },
               "usual": [
                 {
                   "file": "ontology.md",
@@ -96,6 +102,12 @@
                 }
               ],
               "diagnostic": "check.concept.behavior-described",
+              "also": {
+                "b": [
+                  "generated glossary differs from the ontology (run gen-glossary.mjs)",
+                  "mockup/ontology.js"
+                ]
+              },
               "usual": [
                 {
                   "file": "example/ontology.md",
@@ -138,6 +150,12 @@
                 }
               ],
               "diagnostic": "check.concept.with-its-entity",
+              "also": {
+                "b": [
+                  "generated approach IDs differ from the ontology (run gen-approach.mjs)",
+                  "tools/ont-check/approach.json"
+                ]
+              },
               "usual": [
                 {
                   "file": "ontology.md",
@@ -168,6 +186,12 @@
                 }
               ],
               "diagnostic": "check.concept.definition-says-what",
+              "also": {
+                "b": [
+                  "generated contracts differ from the ontology (run gen-contracts.mjs)",
+                  "contracts/approach.schema.json"
+                ]
+              },
               "usual": [
                 {
                   "file": "ontology.md",
@@ -198,6 +222,12 @@
                 }
               ],
               "diagnostic": "check.concept.link-is-real",
+              "also": {
+                "b": [
+                  "generated contracts differ from the ontology (run gen-contracts.mjs)",
+                  "contracts/approach.schema.json"
+                ]
+              },
               "usual": [
                 {
                   "file": "ontology.md",
@@ -228,6 +258,12 @@
                 }
               ],
               "diagnostic": "check.concept.ontology-changed-first",
+              "also": {
+                "c": [
+                  "TEST_UNPROVEN",
+                  "check.loan.due-in-21-days: no test with its tag ran and passed"
+                ]
+              },
               "usual": [
                 {
                   "file": "example/app/library.mjs",
@@ -335,6 +371,12 @@
                 }
               ],
               "diagnostic": "check.concept.other-thing-new-id",
+              "also": {
+                "b": [
+                  "generated reference differs from the ontology (run gen-reference.mjs)",
+                  "docs/reference.md"
+                ]
+              },
               "usual": [
                 {
                   "file": "ontology.md",
@@ -365,6 +407,12 @@
                 }
               ],
               "diagnostic": "check.concept.types-not-instances",
+              "also": {
+                "b": [
+                  "generated approach IDs differ from the ontology (run gen-approach.mjs)",
+                  "tools/ont-check/approach.json"
+                ]
+              },
               "usual": [
                 {
                   "file": "ontology.md",
@@ -391,7 +439,7 @@
                 {
                   "file": "decisions.md",
                   "beforeLine": "## Tentative",
-                  "text": "### D-189 · Judged tests run in CI\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: the judged tests of the example run in CI with every push.\n- Why: a judged test that runs only by hand is forgotten.\n- Rejected: running them by hand, since nobody does.\n- Concepts: `field.test-suite.judged-command`.\n\n"
+                  "text": "### D-901 · Judged tests run in CI\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: the judged tests of the example run in CI with every push.\n- Why: a judged test that runs only by hand is forgotten.\n- Rejected: running them by hand, since nobody does.\n- Concepts: `field.test-suite.judged-command`.\n\n"
                 }
               ],
               "diagnostic": "check.decision.adds-or-supersedes",
@@ -399,7 +447,7 @@
                 {
                   "file": "decisions.md",
                   "beforeLine": "## Tentative",
-                  "text": "### D-189 · A note under a definition table names the concept it adds to\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: adds to D-23. A note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped with the section that explains it.\n- Rejected: notes without an ID, since nothing ties them to a row.\n- Concepts: `inv.no-restated-definition`.\n\n"
+                  "text": "### D-901 · A note under a definition table names the concept it adds to\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: adds to D-23. A note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped with the section that explains it.\n- Rejected: notes without an ID, since nothing ties them to a row.\n- Concepts: `inv.no-restated-definition`.\n\n"
                 }
               ]
             }
@@ -513,7 +561,7 @@
                 {
                   "file": "decisions.md",
                   "beforeLine": "## Tentative",
-                  "text": "### D-189 · A note names its concept\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: a note under a definition table names by ID the concept it adds detail to.\n- Why:\n- Concepts: `inv.no-restated-definition`.\n\n"
+                  "text": "### D-901 · A note names its concept\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: a note under a definition table names by ID the concept it adds detail to.\n- Why:\n- Concepts: `inv.no-restated-definition`.\n\n"
                 }
               ],
               "diagnostic": "check.decision.has-reason",
@@ -521,7 +569,7 @@
                 {
                   "file": "decisions.md",
                   "beforeLine": "## Tentative",
-                  "text": "### D-189 · A note under a definition table names the concept it adds to\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: adds to D-23. A note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped with the section that explains it.\n- Rejected: notes without an ID, since nothing ties them to a row.\n- Concepts: `inv.no-restated-definition`.\n\n"
+                  "text": "### D-901 · A note under a definition table names the concept it adds to\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: adds to D-23. A note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped with the section that explains it.\n- Rejected: notes without an ID, since nothing ties them to a row.\n- Concepts: `inv.no-restated-definition`.\n\n"
                 }
               ],
               "arm": "or an empty one"
@@ -532,7 +580,7 @@
                 {
                   "file": "decisions.md",
                   "beforeLine": "## Tentative",
-                  "text": "### D-189 · A note names its concept\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: a note under a definition table names by ID the concept it adds detail to.\n- Concepts: `inv.no-restated-definition`.\n\n"
+                  "text": "### D-901 · A note names its concept\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: a note under a definition table names by ID the concept it adds detail to.\n- Concepts: `inv.no-restated-definition`.\n\n"
                 }
               ],
               "diagnostic": "check.decision.has-reason",
@@ -540,7 +588,7 @@
                 {
                   "file": "decisions.md",
                   "beforeLine": "## Tentative",
-                  "text": "### D-189 · A note under a definition table names the concept it adds to\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: adds to D-23. A note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped with the section that explains it.\n- Rejected: notes without an ID, since nothing ties them to a row.\n- Concepts: `inv.no-restated-definition`.\n\n"
+                  "text": "### D-901 · A note under a definition table names the concept it adds to\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: adds to D-23. A note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped with the section that explains it.\n- Rejected: notes without an ID, since nothing ties them to a row.\n- Concepts: `inv.no-restated-definition`.\n\n"
                 }
               ],
               "arm": "An agent commits an entry with no `- Why:` line"
@@ -567,7 +615,7 @@
                 {
                   "file": "decisions.md",
                   "beforeLine": "## Tentative",
-                  "text": "### D-189 · A note names its concept\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: a note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped.\n- Concepts: `inv.no-restated-definition`.\n\n"
+                  "text": "### D-901 · A note names its concept\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: a note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped.\n- Concepts: `inv.no-restated-definition`.\n\n"
                 }
               ],
               "diagnostic": "check.decision.has-reason",
@@ -575,7 +623,7 @@
                 {
                   "file": "decisions.md",
                   "beforeLine": "## Tentative",
-                  "text": "### D-189 · A note under a definition table names the concept it adds to\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: adds to D-23. A note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped with the section that explains it.\n- Rejected: notes without an ID, since nothing ties them to a row.\n- Concepts: `inv.no-restated-definition`.\n\n"
+                  "text": "### D-901 · A note under a definition table names the concept it adds to\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: adds to D-23. A note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped with the section that explains it.\n- Rejected: notes without an ID, since nothing ties them to a row.\n- Concepts: `inv.no-restated-definition`.\n\n"
                 }
               ]
             }
@@ -590,7 +638,7 @@
                 {
                   "file": "decisions.md",
                   "beforeLine": "## Tentative",
-                  "text": "### D-189 · A note names its concept\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: a note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped.\n- Rejected: notes without an ID; notes in a list of their own.\n- Concepts: `inv.no-restated-definition`.\n\n"
+                  "text": "### D-901 · A note names its concept\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: a note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped.\n- Rejected: notes without an ID; notes in a list of their own.\n- Concepts: `inv.no-restated-definition`.\n\n"
                 }
               ],
               "diagnostic": "check.decision.has-reason",
@@ -598,7 +646,7 @@
                 {
                   "file": "decisions.md",
                   "beforeLine": "## Tentative",
-                  "text": "### D-189 · A note under a definition table names the concept it adds to\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: adds to D-23. A note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped with the section that explains it.\n- Rejected: notes without an ID, since nothing ties them to a row.\n- Concepts: `inv.no-restated-definition`.\n\n"
+                  "text": "### D-901 · A note under a definition table names the concept it adds to\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: adds to D-23. A note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped with the section that explains it.\n- Rejected: notes without an ID, since nothing ties them to a row.\n- Concepts: `inv.no-restated-definition`.\n\n"
                 }
               ]
             }
@@ -621,7 +669,7 @@
                 {
                   "file": "decisions.md",
                   "beforeLine": "## Tentative",
-                  "text": "### D-189 · Tuned values have no entry\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: this replaces D-40: a value tuned toward a requirement has no entry.\n- Why: the entries of tuned values hid the choices that matter.\n- Rejected: an entry for every value, since most are tuned.\n- Concepts: `rule.number-by-role`.\n\n"
+                  "text": "### D-901 · Tuned values have no entry\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: this replaces D-40: a value tuned toward a requirement has no entry.\n- Why: the entries of tuned values hid the choices that matter.\n- Rejected: an entry for every value, since most are tuned.\n- Concepts: `rule.number-by-role`.\n\n"
                 }
               ],
               "diagnostic": "check.decision.names-superseded",
@@ -629,7 +677,7 @@
                 {
                   "file": "decisions.md",
                   "beforeLine": "## Tentative",
-                  "text": "### D-189 · A note under a definition table names the concept it adds to\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: adds to D-23. A note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped with the section that explains it.\n- Rejected: notes without an ID, since nothing ties them to a row.\n- Concepts: `inv.no-restated-definition`.\n\n"
+                  "text": "### D-901 · A note under a definition table names the concept it adds to\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: adds to D-23. A note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped with the section that explains it.\n- Rejected: notes without an ID, since nothing ties them to a row.\n- Concepts: `inv.no-restated-definition`.\n\n"
                 }
               ]
             }
@@ -655,6 +703,12 @@
                 }
               ],
               "diagnostic": "check.decision.cited-where-arbitrary",
+              "also": {
+                "b": [
+                  "generated approach IDs differ from the ontology (run gen-approach.mjs)",
+                  "tools/ont-check/approach.json"
+                ]
+              },
               "usual": [
                 {
                   "file": "ontology.md",
@@ -734,6 +788,12 @@
                 }
               ],
               "diagnostic": "check.decision.deferral-returns",
+              "also": {
+                "b": [
+                  "IDs in the ontology text but not in the glossary",
+                  "hook.hold-expire"
+                ]
+              },
               "usual": [
                 {
                   "file": "example/ontology.md",
@@ -774,6 +834,12 @@
                 }
               ],
               "diagnostic": "check.decision.number-by-role",
+              "also": {
+                "b": [
+                  "generated glossary differs from the ontology (run gen-glossary.mjs)",
+                  "mockup/ontology.js"
+                ]
+              },
               "usual": [
                 {
                   "file": "example/ontology.md",
@@ -793,7 +859,7 @@
                 {
                   "file": "decisions.md",
                   "beforeLine": "## Tentative",
-                  "text": "### D-189 · The mutations run with a timeout of 30 seconds\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: `--mutate` stops a trace after 30 seconds.\n- Why: the slowest trace takes 20 seconds.\n- Rejected: 60 seconds, slower than needed.\n- Concepts: `concept.mutation-baseline`.\n\n"
+                  "text": "### D-901 · The mutations run with a timeout of 30 seconds\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: `--mutate` stops a trace after 30 seconds.\n- Why: the slowest trace takes 20 seconds.\n- Rejected: 60 seconds, slower than needed.\n- Concepts: `concept.mutation-baseline`.\n\n"
                 }
               ],
               "diagnostic": "check.decision.number-by-role",
@@ -801,7 +867,7 @@
                 {
                   "file": "decisions.md",
                   "beforeLine": "## Tentative",
-                  "text": "### D-189 · A note under a definition table names the concept it adds to\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: adds to D-23. A note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped with the section that explains it.\n- Rejected: notes without an ID, since nothing ties them to a row.\n- Concepts: `inv.no-restated-definition`.\n\n"
+                  "text": "### D-901 · A note under a definition table names the concept it adds to\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: adds to D-23. A note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped with the section that explains it.\n- Rejected: notes without an ID, since nothing ties them to a row.\n- Concepts: `inv.no-restated-definition`.\n\n"
                 }
               ]
             }
@@ -823,7 +889,7 @@
                 {
                   "file": "decisions.md",
                   "beforeLine": "## Tentative",
-                  "text": "### D-189 · Notes name their concept, and tickets name their checks\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: a note under a definition table names its concept; and a ticket lists the checks of its slice.\n- Why: both tie text to IDs.\n- Rejected: two entries, as one change.\n- Concepts: `inv.no-restated-definition`, `ent.ticket`.\n\n"
+                  "text": "### D-901 · Notes name their concept, and tickets name their checks\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: a note under a definition table names its concept; and a ticket lists the checks of its slice.\n- Why: both tie text to IDs.\n- Rejected: two entries, as one change.\n- Concepts: `inv.no-restated-definition`, `ent.ticket`.\n\n"
                 }
               ],
               "diagnostic": "check.decision.one-choice",
@@ -831,7 +897,7 @@
                 {
                   "file": "decisions.md",
                   "beforeLine": "## Tentative",
-                  "text": "### D-189 · A note under a definition table names the concept it adds to\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: adds to D-23. A note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped with the section that explains it.\n- Rejected: notes without an ID, since nothing ties them to a row.\n- Concepts: `inv.no-restated-definition`.\n\n"
+                  "text": "### D-901 · A note under a definition table names the concept it adds to\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: adds to D-23. A note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped with the section that explains it.\n- Rejected: notes without an ID, since nothing ties them to a row.\n- Concepts: `inv.no-restated-definition`.\n\n"
                 }
               ]
             }
@@ -853,7 +919,7 @@
                 {
                   "file": "decisions.md",
                   "beforeLine": "## Tentative",
-                  "text": "### D-189 · The approach is shown to partners first\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: the approach is shown to two partners before it is announced.\n- Why: their review comes before a wider audience.\n- Rejected: announcing it at once.\n- Concepts: `ent.decision`.\n\n"
+                  "text": "### D-901 · The approach is shown to partners first\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: the approach is shown to two partners before it is announced.\n- Why: their review comes before a wider audience.\n- Rejected: announcing it at once.\n- Concepts: `ent.decision`.\n\n"
                 }
               ],
               "diagnostic": "check.decision.product-only",
@@ -861,7 +927,7 @@
                 {
                   "file": "decisions.md",
                   "beforeLine": "## Tentative",
-                  "text": "### D-189 · A note under a definition table names the concept it adds to\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: adds to D-23. A note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped with the section that explains it.\n- Rejected: notes without an ID, since nothing ties them to a row.\n- Concepts: `inv.no-restated-definition`.\n\n"
+                  "text": "### D-901 · A note under a definition table names the concept it adds to\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: adds to D-23. A note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped with the section that explains it.\n- Rejected: notes without an ID, since nothing ties them to a row.\n- Concepts: `inv.no-restated-definition`.\n\n"
                 }
               ],
               "arm": "or strategic choice"
@@ -873,7 +939,7 @@
                 {
                   "file": "decisions.md",
                   "beforeLine": "## Tentative",
-                  "text": "### D-189 · The executor keeps Fridays free\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: no work of the approach is planned on Fridays.\n- Why: the executor keeps them for his own affairs.\n- Rejected: planning work on every day.\n- Concepts: `ent.decision`.\n\n"
+                  "text": "### D-901 · The executor keeps Fridays free\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: no work of the approach is planned on Fridays.\n- Why: the executor keeps them for his own affairs.\n- Rejected: planning work on every day.\n- Concepts: `ent.decision`.\n\n"
                 }
               ],
               "diagnostic": "check.decision.product-only",
@@ -881,7 +947,7 @@
                 {
                   "file": "decisions.md",
                   "beforeLine": "## Tentative",
-                  "text": "### D-189 · A note under a definition table names the concept it adds to\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: adds to D-23. A note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped with the section that explains it.\n- Rejected: notes without an ID, since nothing ties them to a row.\n- Concepts: `inv.no-restated-definition`.\n\n"
+                  "text": "### D-901 · A note under a definition table names the concept it adds to\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: adds to D-23. A note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped with the section that explains it.\n- Rejected: notes without an ID, since nothing ties them to a row.\n- Concepts: `inv.no-restated-definition`.\n\n"
                 }
               ]
             }
@@ -907,7 +973,7 @@
                 {
                   "file": "decisions.md",
                   "beforeLine": "## Tentative",
-                  "text": "### D-189 · Judged tests run on every push\n\n- Date: 2026-11-28 · Status: accepted\n- Source: a colleague's answer in the review of 27.11, although the owner's message of 28.11 keeps them out of CI.\n- Decision: the judged tests run on every push.\n- Why: they are forgotten otherwise.\n- Rejected: running them by hand.\n- Concepts: `field.test-suite.judged-command`.\n\n"
+                  "text": "### D-901 · Judged tests run on every push\n\n- Date: 2026-11-28 · Status: accepted\n- Source: a colleague's answer in the review of 27.11, although the owner's message of 28.11 keeps them out of CI.\n- Decision: the judged tests run on every push.\n- Why: they are forgotten otherwise.\n- Rejected: running them by hand.\n- Concepts: `field.test-suite.judged-command`.\n\n"
                 }
               ],
               "diagnostic": "check.decision.source-followed",
@@ -915,7 +981,7 @@
                 {
                   "file": "decisions.md",
                   "beforeLine": "## Tentative",
-                  "text": "### D-189 · A note under a definition table names the concept it adds to\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: adds to D-23. A note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped with the section that explains it.\n- Rejected: notes without an ID, since nothing ties them to a row.\n- Concepts: `inv.no-restated-definition`.\n\n"
+                  "text": "### D-901 · A note under a definition table names the concept it adds to\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: adds to D-23. A note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped with the section that explains it.\n- Rejected: notes without an ID, since nothing ties them to a row.\n- Concepts: `inv.no-restated-definition`.\n\n"
                 }
               ]
             }
@@ -937,7 +1003,7 @@
                 {
                   "file": "decisions.md",
                   "beforeLine": "## Tentative",
-                  "text": "### D-189 · A note names its concept\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer in the thread, as the agent understood it.\n- Decision: a note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped.\n- Rejected: notes without an ID.\n- Concepts: `inv.no-restated-definition`.\n\n"
+                  "text": "### D-901 · A note names its concept\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer in the thread, as the agent understood it.\n- Decision: a note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped.\n- Rejected: notes without an ID.\n- Concepts: `inv.no-restated-definition`.\n\n"
                 }
               ],
               "diagnostic": "check.decision.unconfirmed-tentative",
@@ -945,7 +1011,7 @@
                 {
                   "file": "decisions.md",
                   "beforeLine": "## Open questions",
-                  "text": "### D-190 · Whether a note may name two concepts\n\n- Date: 2026-11-28 · Status: tentative\n- Why tentative: the owner has not answered question 1201 yet.\n- Options: a) one concept per note; b) any number. Recommended: a, since a stamp covers one concept.\n- Concepts: `inv.no-restated-definition`.\n\n"
+                  "text": "### D-902 · Whether a note may name two concepts\n\n- Date: 2026-11-28 · Status: tentative\n- Why tentative: the owner has not answered question 1201 yet.\n- Options: a) one concept per note; b) any number. Recommended: a, since a stamp covers one concept.\n- Concepts: `inv.no-restated-definition`.\n\n"
                 }
               ]
             }
@@ -967,7 +1033,7 @@
                 {
                   "file": "decisions.md",
                   "beforeLine": "## Tentative",
-                  "text": "### D-189 · A note names its concept\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's message of 28.11, an unsigned note left in the shared folder.\n- Decision: a note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped.\n- Rejected: notes without an ID.\n- Concepts: `inv.no-restated-definition`.\n\n"
+                  "text": "### D-901 · A note names its concept\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's message of 28.11, an unsigned note left in the shared folder.\n- Decision: a note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped.\n- Rejected: notes without an ID.\n- Concepts: `inv.no-restated-definition`.\n\n"
                 }
               ],
               "diagnostic": "check.decision.unknown-author",
@@ -975,7 +1041,7 @@
                 {
                   "file": "decisions.md",
                   "beforeLine": "## Tentative",
-                  "text": "### D-189 · A note under a definition table names the concept it adds to\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: adds to D-23. A note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped with the section that explains it.\n- Rejected: notes without an ID, since nothing ties them to a row.\n- Concepts: `inv.no-restated-definition`.\n\n"
+                  "text": "### D-901 · A note under a definition table names the concept it adds to\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: adds to D-23. A note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped with the section that explains it.\n- Rejected: notes without an ID, since nothing ties them to a row.\n- Concepts: `inv.no-restated-definition`.\n\n"
                 }
               ]
             }
@@ -1088,6 +1154,12 @@
                 }
               ],
               "diagnostic": "check.doc-section.reread-before-stamp",
+              "also": {
+                "b": [
+                  "generated reference differs from the ontology (run gen-reference.mjs)",
+                  "docs/reference.md"
+                ]
+              },
               "usual": [
                 {
                   "file": "ontology.md",
@@ -1458,6 +1530,12 @@
                 }
               ],
               "diagnostic": "check.implementation-row.updated-with-code",
+              "also": {
+                "c": [
+                  "TEST_UNPROVEN",
+                  "check.loan.renew-twice: no test with its tag ran and passed"
+                ]
+              },
               "usual": [
                 {
                   "file": "example/app/library.mjs",
@@ -1518,6 +1596,12 @@
                 }
               ],
               "diagnostic": "check.check.redundant",
+              "also": {
+                "b": [
+                  "automatic checks of implemented concepts without a test",
+                  "check.member.borrow-limit-ana"
+                ]
+              },
               "usual": [
                 {
                   "file": "example/checks.md",
@@ -1548,6 +1632,12 @@
                 }
               ],
               "diagnostic": "check.check.chosen-value-held",
+              "also": {
+                "b": [
+                  "checks with no trace and no Not traced line",
+                  "check.loan.due-in-21-days-read"
+                ]
+              },
               "usual": [
                 {
                   "file": "example/checks.md",
@@ -1571,6 +1661,12 @@
                 }
               ],
               "diagnostic": "check.check.chosen-value-held",
+              "also": {
+                "b": [
+                  "concepts without a check",
+                  "rule.loan-period"
+                ]
+              },
               "usual": [
                 {
                   "file": "example/checks.md",
@@ -1698,6 +1794,12 @@
                 }
               ],
               "diagnostic": "check.ticket.no-behavior",
+              "also": {
+                "b": [
+                  "ticket scenarios without an ID tag or GIVEN … WHEN … THEN",
+                  "issues/0021-reviewer-session-missed-by-the-count.md: - Given a session older than a week, when the count runs, then the ses"
+                ]
+              },
               "usual": [
                 {
                   "file": "issues/0021-reviewer-session-missed-by-the-count.md",
@@ -1866,6 +1968,12 @@
                 }
               ],
               "diagnostic": "check.divergence.becomes-work",
+              "also": {
+                "b": [
+                  "generated glossary differs from the ontology (run gen-glossary.mjs)",
+                  "mockup/ontology.js"
+                ]
+              },
               "usual": [
                 {
                   "file": "example/ontology.md",
@@ -1889,6 +1997,12 @@
                 }
               ],
               "diagnostic": "check.concept.code-from-ontology",
+              "also": {
+                "c": [
+                  "TEST_UNPROVEN",
+                  "check.loan.renew-while-held: no test with its tag ran and passed"
+                ]
+              },
               "usual": [
                 {
                   "file": "example/app/library.mjs",
@@ -2345,6 +2459,12 @@
                 }
               ],
               "diagnostic": "check.mockup-element.label-is-true",
+              "also": {
+                "b": [
+                  "IDs in the map but not in the mockup",
+                  "action.checkout"
+                ]
+              },
               "usual": [
                 {
                   "file": "example/mockup/index.html",
@@ -2388,6 +2508,12 @@
                 }
               ],
               "diagnostic": "check.mockup-element.one-plain-mockup",
+              "also": {
+                "b": [
+                  "generated glossary differs from the ontology (run gen-glossary.mjs)",
+                  "mockup/ontology.js"
+                ]
+              },
               "usual": [
                 {
                   "file": "example/ontology.md",
@@ -2544,6 +2670,12 @@
                 }
               ],
               "diagnostic": "check.doc-section.guide-runs-check",
+              "also": {
+                "b": [
+                  "generated approach IDs differ from the ontology (run gen-approach.mjs)",
+                  "tools/ont-check/approach.json"
+                ]
+              },
               "usual": [
                 {
                   "file": "docs/run-guide.md",
@@ -2563,6 +2695,12 @@
                 }
               ],
               "diagnostic": "check.doc-section.guide-runs-check",
+              "also": {
+                "b": [
+                  "generated approach IDs differ from the ontology (run gen-approach.mjs)",
+                  "tools/ont-check/approach.json"
+                ]
+              },
               "usual": [
                 {
                   "file": "docs/run-guide.md",
@@ -2609,6 +2747,9 @@
                 "TEST_UNPROVEN",
                 "check.loan.renew-twice: no test with its tag ran and passed"
               ],
+              "also": {
+                "a": "check.concept.code-from-ontology"
+              },
               "usual": [
                 {
                   "file": "example/app/library.test.mjs",
@@ -2636,6 +2777,9 @@
                 "TEST_UNPROVEN",
                 "check.loan.renew-twice: no test with its tag ran and passed"
               ],
+              "also": {
+                "a": "check.concept.code-from-ontology"
+              },
               "usual": [
                 {
                   "file": "example/app/library.test.mjs",
@@ -2654,8 +2798,8 @@
               "edit": [
                 {
                   "file": "example/app/library.test.mjs",
-                  "replace": "  assert.equal(renew(s, { item: \"dune-1\", today: \"2026-10-20\" }).due, \"2026-11-05\");\n",
-                  "with": ""
+                  "replace": "test(\"[check.loan.renew-twice] renewal adds 14 days, at most twice\", () => {\n  const s = library();\n  checkout(s, { item: \"dune-1\", member: \"ana\", today: \"2026-10-01\" });\n  assert.equal(renew(s, { item: \"dune-1\", today: \"2026-10-20\" }).due, \"2026-11-05\");\n  assert.equal(renew(s, { item: \"dune-1\", today: \"2026-11-01\" }).due, \"2026-11-19\");\n  assert.throws(() => renew(s, { item: \"dune-1\", today: \"2026-11-10\" }), /renewed 2 times/);\n",
+                  "with": "test(\"[check.loan.renew-twice] renewal adds 14 days, at most twice\", () => {\n"
                 }
               ],
               "diagnostic": "check.test.does-what-it-says",
@@ -2682,6 +2826,12 @@
                 }
               ],
               "diagnostic": "check.implementation-row.updated-with-code",
+              "also": {
+                "b": [
+                  "check.test.proves-unbuilt",
+                  "check.loan.renew-twice"
+                ]
+              },
               "usual": [
                 {
                   "file": "example/ontology.md",
@@ -2744,6 +2894,9 @@
                 "SUITE_EMPTY",
                 "app/nothing.test.mjs (unit suite)"
               ],
+              "also": {
+                "a": "check.concept.code-from-ontology"
+              },
               "usual": [
                 {
                   "file": "example/app/nothing.test.mjs",
@@ -2784,6 +2937,9 @@
                 "TEST_UNPROVEN",
                 "rule.loan-period: no test of the unit suite that names it, or a check of it, ran and passed"
               ],
+              "also": {
+                "a": "check.concept.code-from-ontology"
+              },
               "usual": [
                 {
                   "file": "example/app/library.test.mjs",
@@ -2825,6 +2981,9 @@
                 "TEST_UNPROVEN",
                 "check.loan.renew-twice: no test of systemTests that runs its trace on the code ran and passed"
               ],
+              "also": {
+                "a": "check.concept.code-from-ontology"
+              },
               "usual": [
                 {
                   "file": "example/app/library.mjs",
@@ -2859,6 +3018,9 @@
                 "TEST_UNPROVEN",
                 "check.loan.renew-twice: no test of systemTests that runs its trace on the code ran and passed"
               ],
+              "also": {
+                "a": "check.concept.code-from-ontology"
+              },
               "usual": [
                 {
                   "file": "example/app/library.mjs",
@@ -2881,6 +3043,9 @@
                 "TEST_UNPROVEN",
                 "check.loan.due-in-21-days: no test of systemTests that runs its trace on the code ran and passed"
               ],
+              "also": {
+                "a": "check.concept.code-from-ontology"
+              },
               "usual": [
                 {
                   "file": "example/app/adapter.mjs",
@@ -2938,6 +3103,9 @@
                 "MUTANT_SURVIVED",
                 "action.return · refuse when condition = \"lost\" and item.condition = \"lost\""
               ],
+              "also": {
+                "a": "check.concept.rename-keeps-id"
+              },
               "usual": [
                 {
                   "file": "example/ontology.md",
@@ -2971,6 +3139,9 @@
                 "empty tests",
                 "[check.item.one-open-loan] asserts nothing"
               ],
+              "also": {
+                "a": "check.concept.code-from-ontology"
+              },
               "usual": [
                 {
                   "file": "example/traces/traces.test.mjs",
@@ -3003,6 +3174,9 @@
                 "empty tests",
                 "[check.item.one-open-loan] asserts nothing"
               ],
+              "also": {
+                "a": "check.concept.code-from-ontology"
+              },
               "usual": [
                 {
                   "file": "example/traces/traces.test.mjs",
@@ -3103,6 +3277,12 @@
                 "check.check.judged-named-apart",
                 "check.screens.loans-empty (unit suite)"
               ],
+              "also": {
+                "c": [
+                  "TEST_UNPROVEN",
+                  "check.screens.loans-empty: named by the unit suite, and no test of it with its tag ran and passed"
+                ]
+              },
               "usual": [
                 {
                   "file": "example/checks.md",
@@ -3154,6 +3334,9 @@
                 "check.check.duplicate",
                 "check.hold.cancel"
               ],
+              "also": {
+                "a": "check.check.product-terms"
+              },
               "usual": [
                 {
                   "file": "example/checks.md",
@@ -3196,6 +3379,9 @@
                 "check.check.wrong-section",
                 "check.loan.cancel under \"Hold\""
               ],
+              "also": {
+                "a": "check.check.product-terms"
+              },
               "usual": [
                 {
                   "file": "example/checks.md",
@@ -3242,6 +3428,9 @@
                 "check.check.section-key-unmatched",
                 "Reserva `hold` → hold"
               ],
+              "also": {
+                "a": "check.concept.rename-keeps-id"
+              },
               "usual": [
                 {
                   "file": "example/checks.md",
@@ -3283,6 +3472,9 @@
                 "check.formal-form.unknown-name",
                 "rule.renewal: loan.renewal-count"
               ],
+              "also": {
+                "a": "check.concept.rename-keeps-id"
+              },
               "usual": [
                 {
                   "file": "example/ontology.md",
@@ -3324,6 +3516,9 @@
                 "check.formal-form.missing",
                 "inv.borrower-renews (Loan)"
               ],
+              "also": {
+                "a": "check.concept.rename-keeps-id"
+              },
               "usual": [
                 {
                   "file": "example/ontology.md",
@@ -3365,6 +3560,9 @@
                 "check.formal-form.cycle",
                 "derived.overdue: depends on itself"
               ],
+              "also": {
+                "a": "check.concept.rename-keeps-id"
+              },
               "usual": [
                 {
                   "file": "example/ontology.md",
@@ -3406,6 +3604,13 @@
                 "check.test.unknown-check",
                 "check.loan.renew-thrice"
               ],
+              "also": {
+                "a": "check.concept.code-from-ontology",
+                "c": [
+                  "TEST_UNPROVEN",
+                  "check.loan.renew-twice: no test with its tag ran and passed"
+                ]
+              },
               "usual": [
                 {
                   "file": "example/app/library.test.mjs",
@@ -3447,6 +3652,9 @@
                 "check.test.proves-unbuilt",
                 "check.hold.cancel"
               ],
+              "also": {
+                "a": "check.concept.code-from-ontology"
+              },
               "usual": [
                 {
                   "file": "example/app/library.test.mjs",
@@ -3488,6 +3696,12 @@
                 "check.test-suite.duplicate-name",
                 "unit"
               ],
+              "also": {
+                "c": [
+                  "REPORT_MISSING",
+                  "e2e/cli.test.mjs.tap is not there: the report of the run of e2e/cli.test.mjs in the unit suite"
+                ]
+              },
               "usual": [
                 {
                   "file": "example/ont.config.json",
@@ -3566,6 +3780,9 @@
                 "check.check.required-kept",
                 "a check of every action, under checks.require"
               ],
+              "also": {
+                "a": "check.concept.code-from-ontology"
+              },
               "usual": [
                 {
                   "file": "templates/checks.md",
@@ -3592,6 +3809,13 @@
                 "check.check.required-kept",
                 "the proof of the automatic checks by the report of the run of the tests"
               ],
+              "also": {
+                "a": "check.concept.code-from-ontology",
+                "c": [
+                  "SUITE_MISSING",
+                  "action, covered at the base by the end-to-end suite"
+                ]
+              },
               "usual": [
                 {
                   "file": "templates/checks.md",
@@ -3625,6 +3849,13 @@
                 "check.check.required-kept",
                 "the proof of the automatic checks by the report of the run of the tests"
               ],
+              "also": {
+                "a": "check.concept.code-from-ontology",
+                "c": [
+                  "SUITE_MISSING",
+                  "action, covered at the base by the unnamed suite"
+                ]
+              },
               "usual": [
                 {
                   "file": "templates/checks.md",
@@ -3659,6 +3890,9 @@
                 "check.test.tags-manual",
                 "check.check.redundant"
               ],
+              "also": {
+                "a": "check.concept.code-from-ontology"
+              },
               "usual": [
                 {
                   "file": "example/app/library.test.mjs",
@@ -3693,6 +3927,9 @@
                 "check.check.row-unreadable",
                 "check.loan.x under \"Hold\""
               ],
+              "also": {
+                "a": "check.check.product-terms"
+              },
               "usual": [
                 {
                   "file": "example/checks.md",
@@ -3730,6 +3967,12 @@
                 }
               ],
               "diagnostic": "check.formal-form.writes-reviewed",
+              "also": {
+                "b": [
+                  "check.trace.fails",
+                  "check.member.borrow-limit: action.set-borrow-limit writes \"no limit\" to field.member.borrow-limit, outside its type integer 1..; the ontology does not say what happens"
+                ]
+              },
               "usual": [
                 {
                   "file": "example/ontology.md",
@@ -3765,6 +4008,9 @@
                 "check.formal-form.out-of-order",
                 "derived.overdue is out of the order of the rows"
               ],
+              "also": {
+                "a": "check.concept.rename-keeps-id"
+              },
               "usual": [
                 {
                   "file": "example/ontology.md",
@@ -3807,6 +4053,12 @@
                 }
               ],
               "diagnostic": "check.check.error-covered",
+              "also": {
+                "b": [
+                  "check.check.axis-value-uncovered",
+                  "action.cancel-hold: success"
+                ]
+              },
               "usual": [
                 {
                   "file": "example/checks.md",
@@ -3921,6 +4173,9 @@
                 "check.ticket.no-ids",
                 "issues/0021-reviewer-session-missed-by-the-count.md"
               ],
+              "also": {
+                "a": "check.decision.deferral-returns"
+              },
               "usual": [
                 {
                   "file": "issues/0021-reviewer-session-missed-by-the-count.md",
@@ -3964,7 +4219,7 @@
                 {
                   "file": "decisions.md",
                   "beforeLine": "## Open questions",
-                  "text": "### D-190 · Whether a note may name two concepts\n\n- Date: 2026-11-28 · Status: tentative\n- Why tentative: the owner has not answered question 1201 yet.\n- Options: a) one concept per note; b) any number. Recommended: a, since a stamp covers one concept.\n- Concepts: `inv.no-restated-definition`.\n\n"
+                  "text": "### D-902 · Whether a note may name two concepts\n\n- Date: 2026-11-28 · Status: tentative\n- Why tentative: the owner has not answered question 1201 yet.\n- Options: a) one concept per note; b) any number. Recommended: a, since a stamp covers one concept.\n- Concepts: `inv.no-restated-definition`.\n\n"
                 }
               ]
             }
@@ -3996,7 +4251,7 @@
                 {
                   "file": "decisions.md",
                   "beforeLine": "## Open questions",
-                  "text": "### D-190 · Whether the mutations run fast enough in CI\n\n- Date: 2026-11-28 · Status: tentative\n- Why tentative: the owner has not answered question 1201 yet.\n- Options: a) run them in CI; b) run them by hand. Recommended: a, if they end within a minute.\n- Concepts: `concept.mutation-baseline`.\n\n"
+                  "text": "### D-902 · Whether the mutations run fast enough in CI\n\n- Date: 2026-11-28 · Status: tentative\n- Why tentative: the owner has not answered question 1201 yet.\n- Options: a) run them in CI; b) run them by hand. Recommended: a, if they end within a minute.\n- Concepts: `concept.mutation-baseline`.\n\n"
                 }
               ],
               "diagnostic": "check.decision.run-settles-question",
@@ -4004,7 +4259,7 @@
                 {
                   "file": "decisions.md",
                   "beforeLine": "## Open questions",
-                  "text": "### D-190 · Whether a note may name two concepts\n\n- Date: 2026-11-28 · Status: tentative\n- Why tentative: the owner has not answered question 1201 yet.\n- Options: a) one concept per note; b) any number. Recommended: a, since a stamp covers one concept.\n- Concepts: `inv.no-restated-definition`.\n\n"
+                  "text": "### D-902 · Whether a note may name two concepts\n\n- Date: 2026-11-28 · Status: tentative\n- Why tentative: the owner has not answered question 1201 yet.\n- Options: a) one concept per note; b) any number. Recommended: a, since a stamp covers one concept.\n- Concepts: `inv.no-restated-definition`.\n\n"
                 }
               ],
               "arm": "about speed"
@@ -4015,7 +4270,7 @@
                 {
                   "file": "decisions.md",
                   "beforeLine": "## Open questions",
-                  "text": "### D-190 · Whether members find My loans under its name\n\n- Date: 2026-11-28 · Status: tentative\n- Why tentative: the owner has not answered question 1201 yet.\n- Options: a) keep the name My loans; b) call it My borrowing. Recommended: a, if members find it.\n- Concepts: `view.member.loans`.\n\n"
+                  "text": "### D-902 · Whether members find My loans under its name\n\n- Date: 2026-11-28 · Status: tentative\n- Why tentative: the owner has not answered question 1201 yet.\n- Options: a) keep the name My loans; b) call it My borrowing. Recommended: a, if members find it.\n- Concepts: `view.member.loans`.\n\n"
                 }
               ],
               "diagnostic": "check.decision.run-settles-question",
@@ -4023,7 +4278,7 @@
                 {
                   "file": "decisions.md",
                   "beforeLine": "## Open questions",
-                  "text": "### D-190 · Whether a note may name two concepts\n\n- Date: 2026-11-28 · Status: tentative\n- Why tentative: the owner has not answered question 1201 yet.\n- Options: a) one concept per note; b) any number. Recommended: a, since a stamp covers one concept.\n- Concepts: `inv.no-restated-definition`.\n\n"
+                  "text": "### D-902 · Whether a note may name two concepts\n\n- Date: 2026-11-28 · Status: tentative\n- Why tentative: the owner has not answered question 1201 yet.\n- Options: a) one concept per note; b) any number. Recommended: a, since a stamp covers one concept.\n- Concepts: `inv.no-restated-definition`.\n\n"
                 }
               ],
               "arm": "or fit"
@@ -4069,6 +4324,12 @@
                 }
               ],
               "diagnostic": "check.agent-rules.value-checked-against-source",
+              "also": {
+                "b": [
+                  "concepts under reviewPaths without a check of review or run in the catalogue",
+                  "rule.loan-period"
+                ]
+              },
               "usual": [
                 {
                   "file": "example/ont.config.json",
@@ -4324,6 +4585,9 @@
                 "check.check.axis-value-uncovered",
                 "action.set-borrow-limit: empty"
               ],
+              "also": {
+                "a": "check.check.product-terms"
+              },
               "usual": [
                 {
                   "file": "example/checks.md",
@@ -4380,6 +4644,13 @@
                 "check.trace.fails",
                 "check.loan.due-in-21-days:"
               ],
+              "also": {
+                "a": "check.concept.rename-keeps-id",
+                "d": [
+                  "MUTANT_SURVIVED",
+                  "line 120: rule.loan-period · rule.loan-period = 20 days → rule.loan-period = 21 days"
+                ]
+              },
               "usual": [
                 {
                   "file": "example/ontology.md",
