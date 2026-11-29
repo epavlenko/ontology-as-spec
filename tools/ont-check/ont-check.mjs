@@ -49,6 +49,8 @@ import {
   readTestReport,
   fixTestState,
   reportTests,
+  configObligations,
+  reportGiven,
   docSetFiles,
   isFile,
   guideSections,
@@ -166,7 +168,7 @@ const HELD_BY = [
   [/^rows without a formal form$/, ["check.formal-form.missing"]],
   [/^names in formal forms that are not defined$/, ["check.formal-form.unknown-name", "check.formal-form.cycle"]],
   [/^traces that do not hold on the oracle$/, ["check.trace.fails"]],
-  [/^classes the configuration at the base .* requires a check of/, ["check.check.required-kept"]],
+  [/^obligations the configuration at the base .* gives, and this one no longer does/, ["check.check.required-kept"]],
   [/^judged checks named by a suite the report covers/, ["check.check.judged-named-apart"]],
 ];
 const report = (label, items, fatal = true, limit = Infinity) => {
@@ -1972,14 +1974,16 @@ if (cfg.oracle) {
   if (flag("--mutate") > 0) fail('--mutate needs "oracle": true in the configuration');
 }
 
-// The classes the base requires a check of, kept (inv.required-classes-kept, D-201): given --base, a class
-// under checks.require of the configuration at the base that this one no longer requires.
-// ont: inv.required-classes-kept
-if (baseOf && cfg.checks) {
-  const was = baseOf.raw.checks?.require ?? [];
-  const now = new Set(cfg.checks.require ?? []);
-  report(`classes the configuration at the base ${baseOf.ref} requires a check of, and this one no longer does (inv.required-classes-kept)`, was.filter((x) => !now.has(x)));
-}
+// The obligations of the configuration, and of the configuration at the base, kept (derived.config-obligations,
+// inv.required-classes-kept, D-202): one function gives the set of what a configuration obliges from the
+// configuration whole; given --base, an obligation of the base missing from this one's set, however the edit
+// took it away, an element, its section, the last suite or the whole key, is an error. A class a covered suite
+// covered is SUITE_MISSING of the report (inv.report-classes-kept), from the same sets.
+// ont: derived.config-obligations, inv.required-classes-kept
+const obligationsNow = configObligations(JSON.parse(read(cfg.file)));
+const obligationsAtBase = baseOf ? configObligations(baseOf.raw) : new Map();
+const obligationsLost = [...obligationsAtBase].filter(([k]) => !obligationsNow.has(k)).map(([, o]) => o);
+if (baseOf) report(`obligations the configuration at the base ${baseOf.ref} gives, and this one no longer does, however the edit took them away (inv.required-classes-kept)`, obligationsLost.filter((o) => o.kind !== "cover").map((o) => o.text));
 // Judged checks named apart (inv.judged-named-apart, D-201): where the configuration sets testReport, a judged
 // check is named only by a suite the report leaves out by name, the judged suite that runs apart.
 // ont: inv.judged-named-apart
@@ -2006,7 +2010,7 @@ if (flag("--report") > 0) {
   const left = new Set(cfg.testReport?.exclude ?? []);
   const covered = cfg.testSuites.filter((t) => !left.has(t.name));
   const gate = (code, label, items) => (inForce ? report(`${code} · ${label}`, items) : report(`not yet in force, the configuration at the base sets no testReport: ${label}`, items, false));
-  const autoNeed = cfg.checks && cfg.testSuites.length ? checks.filter((c) => c.proof === "auto" && fullyImplemented(c)).map((c) => c.id) : [];
+  const autoNeed = obligationsNow.has("auto") || obligationsAtBase.has("auto") ? checks.filter((c) => c.proof === "auto" && fullyImplemented(c)).map((c) => c.id) : [];
   const classNeed = covered.map((t) => ({ t, ids: t.cover.length ? [...implemented].filter((x) => coverOf(t).test(x)).sort() : [], checks: t.checks.filter((x) => checkById.has(x) && fullyImplemented(checkById.get(x))) }));
   const filesOf = new Map(covered.map((t) => [t.name, new Set(listFiles(t.dir, t.match).map((x) => resolve(x)))]));
   const allCovered = new Set(covered.flatMap((t) => [...filesOf.get(t.name)]));
@@ -2066,32 +2070,41 @@ if (flag("--report") > 0) {
   if (!need) console.log("REPORT nothing implemented needs a test: no report is needed");
   else if (!isDir) gate("REPORT_MISSING", "no report of the run of the tests, though implemented concepts need a test (inv.report-given)", [!dir ? "no directory of reports is given: --report names none (set it, such as ONT_REPORT in the workflow)" : !existsSync(dir) ? `${shown(dir)} is not there` : `${shown(dir)} is no directory of reports, one directory for each suite`]);
   else {
-    // The reports given (inv.report-given, D-200), read first: the directory of each covered suite's run,
+    // The reports given (inv.report-given, D-202), read first: the directory of each covered suite's run,
     // whether or not the suite has a file yet, the TAP report of each file of the suite in it, and those of
-    // systemTests where a trace is due. While one is missing, no proof of a test is read.
+    // systemTests where a trace is due, each file decided by reportGiven: no file, or a file that is no TAP
+    // report of node --test, is missing. While one is missing, no proof of a test is read.
     const absent = [];
     for (const t of covered) {
       if (!existsSync(suiteDir(t))) absent.push(`${shown(suiteDir(t))} is not there: the reports of the run of the ${t.name || "unnamed"} suite`);
-      else for (const f of filesOf.get(t.name)) if (!existsSync(tapOf(t, f))) absent.push(`${shown(tapOf(t, f))} is not there: the report of the run of ${relative(cfg.base, f)} in the ${t.name || "unnamed"} suite`);
+      else
+        for (const f of filesOf.get(t.name)) {
+          const g = reportGiven(tapOf(t, f));
+          if (!g.given) absent.push(`${shown(tapOf(t, f))} ${g.why}: the report of the run of ${relative(cfg.base, f)} in the ${t.name || "unnamed"} suite`);
+        }
     }
     if (dueOnCode.length) {
       if (!existsSync(join(dir, SYSTEM))) absent.push(`${shown(join(dir, SYSTEM))} is not there: the reports of the run of the files of systemTests`);
-      else for (const f of systemFiles) if (!existsSync(systemTap(f))) absent.push(`${shown(systemTap(f))} is not there: the report of the run of ${relative(cfg.base, f)} of systemTests`);
+      else
+        for (const f of systemFiles) {
+          const g = reportGiven(systemTap(f));
+          if (!g.given) absent.push(`${shown(systemTap(f))} ${g.why}: the report of the run of ${relative(cfg.base, f)} of systemTests`);
+        }
     }
     gate("REPORT_MISSING", "reports of the runs of the suites that are not given, though implemented concepts need a test (inv.report-given)", absent);
     if (absent.length) {
       console.log("REPORT the proof of the tests is not read while a report is missing");
     } else {
-    // The tests of the report of one file of one suite, or why it has none: a report that is no TAP report,
-    // or one that names the file itself as its only test, as node --test does for a file with no test.
+    // The tests of the report of one file of one suite: only a report reportGiven takes as given, a TAP report
+    // of node --test, which REPORT_MISSING read first (D-202); one with no test but the file itself is empty.
     const empty = [];
     // The tests of one file's report, by the one reader of lib.mjs (D-201), which drops the case of the file
     // itself; the result goes whole to fixTestState.
     const testsOfFile = (tap, f, label) => {
-      if (!existsSync(tap)) return { report: false, tests: [] };
-      const given = reportTests(read(tap), f);
-      if (!given.report) empty.push(`${relative(cfg.base, f)} (${label}): ${shown(tap)} is no TAP report of node --test`);
-      else if (!given.tests.length) empty.push(`${relative(cfg.base, f)} (${label})`);
+      const g = reportGiven(tap);
+      if (!g.given) return { report: false, tests: [] };
+      const given = reportTests(g.text, f);
+      if (!given.tests.length) empty.push(`${relative(cfg.base, f)} (${label})`);
       return given;
     };
     // The reports by suite and file (D-200): a second suite running the same file has reports of its own.
@@ -2136,11 +2149,8 @@ if (flag("--report") > 0) {
     gate("SUITE_EMPTY", "files of a suite the report covers with no test in the report of their run (inv.report-file-ran)", empty);
     }
   }
-  if (baseOf) {
-    const was = (baseOf.raw.testSuites ?? []).filter((t) => !(baseOf.raw.testReport?.exclude ?? []).includes(t.name ?? ""));
-    const now = new Set(covered.flatMap((t) => t.cover));
-    gate("SUITE_MISSING", `classes a covered suite of the configuration at the base ${baseOf.ref} covers, and no suite the report covers covers now (inv.report-classes-kept)`, [...new Set(was.flatMap((t) => (t.cover ?? []).filter((x) => !now.has(x)).map((x) => `${x}, covered at the base by the ${t.name || "unnamed"} suite`)))]);
-  }
+  if (baseOf) gate("SUITE_MISSING", `classes a covered suite of the configuration at the base ${baseOf.ref} covers, and no suite the report covers covers now (inv.report-classes-kept)`, obligationsLost.filter((o) => o.kind === "cover").map((o) => `${o.item}, covered at the base by the ${o.suite} suite`));
+
 }
 
 if (errors.length) {

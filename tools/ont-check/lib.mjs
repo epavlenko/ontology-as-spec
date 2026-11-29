@@ -924,6 +924,39 @@ export const renderGlossary = (ONT, sourceName) =>
 window.ONT = ${JSON.stringify(ONT, null, 1)};
 `;
 
+// The obligations of a configuration (derived.config-obligations, D-202): from the configuration whole, as
+// its JSON gives it, whatever its shape, the set of what it obliges, each by a key and the words that name it:
+// a check of each class under checks.require; each class a suite the report covers covers; the proof of the
+// automatic checks by the report, where it has checks and a suite; the gate of the report, where it sets
+// testReport; and each check a judged suite, one testReport.exclude leaves out, names. A key the edit took
+// away, an element, its section, the last suite or the whole key, is simply not in the set.
+// ont: derived.config-obligations
+export function configObligations(raw) {
+  const out = new Map();
+  if (!raw || typeof raw !== "object") return out;
+  const list = (x) => (Array.isArray(x) ? x : []);
+  const suites = list(raw.testSuites).filter((t) => t && typeof t === "object");
+  const left = new Set(list(raw.testReport?.exclude));
+  const name = (t) => (typeof t.name === "string" ? t.name : "");
+  for (const x of list(raw.checks?.require)) out.set(`require ${x}`, { kind: "require", text: `a check of every ${x}, under checks.require` });
+  for (const t of suites.filter((t) => !left.has(name(t)))) for (const x of list(t.cover)) if (!out.has(`cover ${x}`)) out.set(`cover ${x}`, { kind: "cover", item: x, suite: name(t) || "unnamed", text: `${x}, covered by the ${name(t) || "unnamed"} suite` });
+  if (raw.checks && suites.length) out.set("auto", { kind: "auto", text: "the proof of the automatic checks by the report of the run of the tests" });
+  if (raw.testReport) out.set("report", { kind: "report", text: "the gate of the report, testReport" });
+  for (const t of suites.filter((t) => left.has(name(t)))) for (const x of list(t.checks)) out.set(`judged ${x}`, { kind: "judged", text: `${x}, named by the judged ${name(t) || "unnamed"} suite` });
+  return out;
+}
+
+// Whether the report of one file is given (inv.report-given, D-202): the one decider for each file of each
+// suite and of systemTests. No file at its place, or a file that is no TAP report of node --test, such as
+// its spec output, is no report, with why; only a TAP report goes on to the proof of tests, with its text.
+// ont: inv.report-given
+export function reportGiven(path) {
+  if (!existsSync(path) || !statSync(path).isFile()) return { given: false, why: "is not there" };
+  const text = readFileSync(path, "utf8");
+  if (!readTestReport(text)) return { given: false, why: "is no TAP report of node --test" };
+  return { given: true, text };
+}
+
 // The tests of the report of one file (D-201): the one reader of a report every consumer calls. From the text of
 // the TAP report of one file and the file, its tests, the test node --test names after the file itself
 // dropped, as it writes one for a file with no test or one that fails before any; { report: false } where

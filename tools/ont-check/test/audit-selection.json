@@ -3547,6 +3547,58 @@
                   "with": "| she checks out one more item "
                 }
               ]
+            },
+            {
+              "command": "b",
+              "config": "templates/ont.config.json",
+              "args": [
+                "--base",
+                "main"
+              ],
+              "edit": [
+                {
+                  "file": "templates/ont.config.json",
+                  "replace": "  \"checks\": {\n    \"file\": \"checks.md\",\n    \"require\": [\n      \"inv\",\n      \"rule\",\n      \"hook\",\n      \"action\"\n    ]\n  },\n",
+                  "with": ""
+                }
+              ],
+              "diagnostic": [
+                "check.check.required-kept",
+                "a check of every action, under checks.require"
+              ],
+              "usual": [
+                {
+                  "file": "templates/checks.md",
+                  "replace": "| its state is closed ",
+                  "with": "| its state is then closed "
+                }
+              ]
+            },
+            {
+              "command": "b",
+              "config": "templates/ont.config.json",
+              "args": [
+                "--base",
+                "main"
+              ],
+              "edit": [
+                {
+                  "file": "templates/ont.config.json",
+                  "replace": "  \"testSuites\": [\n    {\n      \"name\": \"end-to-end\",",
+                  "with": "  \"testSuites\": [],\n  \"suitesTakenOut\": [\n    {\n      \"name\": \"end-to-end\","
+                }
+              ],
+              "diagnostic": [
+                "check.check.required-kept",
+                "the proof of the automatic checks by the report of the run of the tests"
+              ],
+              "usual": [
+                {
+                  "file": "templates/checks.md",
+                  "replace": "| its state is closed ",
+                  "with": "| its state is then closed "
+                }
+              ]
             }
           ]
         }
