@@ -48,6 +48,9 @@
                   "file": "ontology.md",
                   "replace": "| `rule.scoped-ids`              | Entity in field IDs ",
                   "with": "| `rule.scoped-ids`              | Entity named in IDs "
+                },
+                {
+                  "generate": true
                 }
               ]
             }
@@ -121,6 +124,9 @@
                   "file": "example/ontology.md",
                   "afterLine": "- `view.desk` is for staff",
                   "text": "- `view.holds` lists the waiting holds of a title by their `derived.queue-position`; with none it says the queue is empty, and a member there can cancel only her own hold."
+                },
+                {
+                  "generate": true
                 }
               ]
             }
@@ -163,8 +169,11 @@
               "usual": [
                 {
                   "file": "ontology.md",
-                  "afterLine": "|           | `rule.definition-says-what`",
-                  "text": "|           | `rule.term-is-short`           | Short term               |                            | A term is a word or two. |"
+                  "replace": "The name people use. It may change; the ID does not.",
+                  "with": "The name people use for the concept. It may change; the ID does not."
+                },
+                {
+                  "generate": true
                 }
               ]
             }
@@ -202,6 +211,9 @@
                   "file": "ontology.md",
                   "replace": "The name people use. It may change; the ID does not.",
                   "with": "The name people use for the concept. It may change; the ID does not."
+                },
+                {
+                  "generate": true
                 }
               ]
             }
@@ -239,6 +251,9 @@
                   "file": "ontology.md",
                   "replace": "The entity a field or relation belongs to, named in its ID.",
                   "with": "The entity a field or relation belongs to, named in its ID; each has one."
+                },
+                {
+                  "generate": true
                 }
               ]
             }
@@ -274,18 +289,8 @@
               "usual": [
                 {
                   "file": "example/app/library.mjs",
-                  "replace": "export const RENEW_DAYS = 14;",
-                  "with": "export const RENEW_DAYS = 10;"
-                },
-                {
-                  "file": "example/ontology.md",
-                  "replace": "  adds = 14 days",
-                  "with": "  adds = 10 days"
-                },
-                {
-                  "file": "example/ontology.md",
-                  "replace": "each adds 14 days to the current due date",
-                  "with": "each adds 10 days to the current due date"
+                  "replace": "export const LOAN_DAYS = 21;",
+                  "with": "export const LOAN_DAYS = 3 * 7;"
                 }
               ]
             }
@@ -398,6 +403,9 @@
                   "file": "ontology.md",
                   "replace": "Every concept has a mockup element, a ticket or an implementation. Reported as information.",
                   "with": "Every concept has a mockup element, a ticket or an implementation; a concept with none is reported as information."
+                },
+                {
+                  "generate": true
                 }
               ]
             }
@@ -433,8 +441,11 @@
               "usual": [
                 {
                   "file": "ontology.md",
-                  "afterLine": "|           | `rule.definition-says-what`",
-                  "text": "|           | `rule.term-is-short`           | Short term               |                            | A term is a word or two. |"
+                  "replace": "The name people use. It may change; the ID does not.",
+                  "with": "The name people use for the concept. It may change; the ID does not."
+                },
+                {
+                  "generate": true
                 }
               ]
             }
@@ -751,8 +762,11 @@
               "usual": [
                 {
                   "file": "ontology.md",
-                  "afterLine": "|           | `rule.definition-says-what`",
-                  "text": "|           | `rule.seven-checks`            | Seven checks             |                            | A section of the catalogue holds at most seven checks (D-189). |"
+                  "replace": "The name people use. It may change; the ID does not.",
+                  "with": "The name people use for the concept. It may change; the ID does not."
+                },
+                {
+                  "generate": true
                 }
               ]
             }
@@ -1228,6 +1242,9 @@
                   "file": "docs/principles.md",
                   "replace": "*Prevents:* broken references after every rename",
                   "with": "*Prevents:* broken references after each rename"
+                },
+                {
+                  "generate": true
                 }
               ]
             }
@@ -2090,12 +2107,7 @@
                 {
                   "file": "example/app/library.mjs",
                   "replace": "if (waiting) throw new Refusal",
-                  "with": "if (waiting > 1) throw new Refusal"
-                },
-                {
-                  "file": "example/ontology.md",
-                  "afterLine": "- **Loan.** Renewal does not know who renews",
-                  "text": "- **Loan.** A renewal is refused only when two members wait for the title (`inv.no-renew-when-held`). Ticket: #24 Refuse the renewal when anyone waits."
+                  "with": "if (waiting > 0) throw new Refusal"
                 }
               ]
             }
@@ -2670,6 +2682,9 @@
                   "file": "example/ontology.md",
                   "replace": "A member's open loans and holds: due dates, overdue marks, renew buttons, queue positions.",
                   "with": "A member's open loans and holds: due dates, overdue marks, renew buttons and queue positions."
+                },
+                {
+                  "generate": true
                 }
               ],
               "note": "A changed ontology of a project with a mockup lists the check that the mockup shows the target (D-200)."
@@ -2837,6 +2852,9 @@
                   "file": "docs/run-guide.md",
                   "replace": "Start with the sections of run guides the change adds or changes",
                   "with": "Begin with the sections of run guides the change adds or changes"
+                },
+                {
+                  "generate": true
                 }
               ],
               "arm": "or that restates the case"
@@ -2863,6 +2881,9 @@
                   "file": "docs/run-guide.md",
                   "replace": "Start with the sections of run guides the change adds or changes",
                   "with": "Begin with the sections of run guides the change adds or changes"
+                },
+                {
+                  "generate": true
                 }
               ],
               "arm": "no newcomer can follow"
@@ -4521,6 +4542,16 @@
                 {
                   "file": "example/data/periods.json",
                   "write": "{ \"loanDays\": 21 }\n"
+                },
+                {
+                  "file": "example/checks.md",
+                  "afterLine": "| `check.loan.due-in-21-days`       | `rule.loan-period`, `field.loan.due-date`, `action.checkout`            | nothing is on loan                                             | the desk checks out `dune-1` to ana on 2026-10-01                              | the loan is due on 2026-10-22                                                                            | auto   | success          |",
+                  "text": "| `check.loan.period-matches-source` | `rule.loan-period` | the loan period in `data/periods.json` | a reviewer compares it with the lending rules of the library | they agree | review | |"
+                },
+                {
+                  "file": "example/checks.md",
+                  "afterLine": "- Not traced: `check.hold.state-unreadable`",
+                  "text": "- Not traced: `check.loan.period-matches-source` — a reviewer compares a file of values with its source, which the oracle does not have."
                 }
               ],
               "note": "A changed file under a directory of reviewPaths lists the check of a value against its source (D-201)."

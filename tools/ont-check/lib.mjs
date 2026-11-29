@@ -969,8 +969,12 @@ export function reportGiven(path) {
 // for a trace, custom for a test with a function of the project's, compare, or null for none. { report: false }
 // where the text is no report; a file with no test gives { report: true, tests: [] }.
 // ont: derived.report-proven, field.task-result.fix-tests, inv.report-proves
-export const tagsIn = (text) => tagIds(String(text), ["[a-z]+"]);
-export function reportTests(text, files, cwd = process.cwd(), { registered = null } = {}) {
+// The form of a class name (D-208), letters, digits and hyphens after a first letter, as the IDs of the glossary
+// are written: the reader of a tag given no classes reads every class of that form, so that the tags of a report
+// are those the scanner of the sources reads for the classes of a configuration.
+export const CLASS_NAME = "[a-z][a-z0-9-]*";
+export const tagsIn = (text, classes = null) => tagIds(String(text), classes ?? [CLASS_NAME]);
+export function reportTests(text, files, cwd = process.cwd(), { registered = null, classes = null } = {}) {
   const cases = typeof text === "string" ? readTestReport(text) : null;
   if (!cases) return { report: false, tests: [], passing: [] };
   const own = (c) =>
@@ -979,8 +983,15 @@ export function reportTests(text, files, cwd = process.cwd(), { registered = nul
       const abs = resolve(cwd, file);
       return resolve(cwd, c.name) === abs || c.name === file || c.name === abs.split(/[\\/]/).at(-1);
     });
-  const kindOf = registered instanceof Map ? (c) => (!(c.suites ?? []).length ? (registered.get(c.name) ?? null) : null) : () => null;
-  const tests = cases.filter((c) => !own(c) && c.kind !== "suite").map((c) => ({ ...c, tags: tagsIn([c.name, ...(c.passedAround ? c.suites : [])].join(" ")), registered: kindOf(c) }));
+  // A registered case is its file, its title and its kind (D-208): an entry is labelled by the one registration of
+  // its title at the top of its file, and by none where there is no such registration or more than one.
+  const regs = Array.isArray(registered) ? registered : [];
+  const caseOf = (c) => {
+    if ((c.suites ?? []).length) return null;
+    const of = regs.filter((x) => x.title === c.name);
+    return of.length === 1 ? of[0] : null;
+  };
+  const tests = cases.filter((c) => !own(c) && c.kind !== "suite").map((c) => ({ ...c, tags: tagsIn([c.name, ...(c.passedAround ? c.suites : [])].join(" "), classes), registered: caseOf(c) }));
   return { report: true, tests, passing: tests.filter((c) => c.state === "pass") };
 }
 

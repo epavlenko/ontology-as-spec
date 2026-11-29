@@ -189,6 +189,7 @@ const HELD_BY = [
   [/^checks in tickets but not in the catalogue$/, ["check.ticket.unknown-check"]],
   [/^ticket checks that name none of the ticket's IDs$/, ["check.ticket.unrelated-check"]],
   [/^concepts under reviewPaths without a check of review or run/, ["check.agent-rules.review-path-unchecked"]],
+  [/^tests of systemTests registered twice under one title/, ["check.test-report.custom-not-trace"]],
 ];
 const report = (label, items, fatal = true, limit = Infinity) => {
   if (!items.length) return;
@@ -1922,11 +1923,19 @@ if (cfg.oracle) {
     if (!existsSync(f)) { report("files of systemTests that do not exist", [relative(cfg.base, f)]); continue; }
     const before = reg.tests.length;
     await import(pathToFileURL(f).href);
-    // Each name with the kind the tool registered it as (D-207): check for a trace, custom for a test with a
-    // function of the project's, compare for the comparison with the oracle.
-    systemByFile.set(resolve(f), new Map(reg.tests.slice(before).map((x) => [x.name, x.kind])));
+    // Each case the file registers, by its identity, the file, the title and the kind the tool registered it as
+    // (D-207, D-208): check for a trace, custom for a test with a function of the project's, compare for the
+    // comparison with the oracle.
+    systemByFile.set(resolve(f), reg.tests.slice(before).map((x) => ({ file: resolve(f), title: x.name, kind: x.kind })));
   }
   reg.open = false;
+  // Two cases of one title in one file of systemTests (D-208): its report gives the two the same name, so neither
+  // can be told for the other, and the check refuses them, named.
+  // ont: rule.trace-runs-on-code
+  report(
+    "tests of systemTests registered twice under one title in their file (rule.trace-runs-on-code)",
+    [...systemByFile].flatMap(([f, cases]) => [...new Set(cases.map((x) => x.title).filter((t, i, all) => all.indexOf(t) !== i))].map((t) => `${relative(cfg.base, f)}: ${t}`)),
+  );
   const registered = reg.tests;
   // D-103: with the oracle on and an action built, a file of systemTests registers the comparison with the
   // oracle, compareTest("[check.formal-form.code-compared] …"); what it compares is the reviewer's check.
@@ -2133,7 +2142,7 @@ if (flag("--report") > 0) {
     const testsOfFile = (tap, f, label) => {
       const g = reportGiven(tap);
       if (!g.given) return { report: false, tests: [], passing: [] };
-      const given = reportTests(g.text, f, process.cwd(), { registered: systemByFile.get(resolve(f)) });
+      const given = reportTests(g.text, f, process.cwd(), { registered: systemByFile.get(resolve(f)), classes: [...classes, "check"] });
       if (!given.tests.length) empty.push(`${relative(cfg.base, f)} (${label})`);
       return given;
     };
@@ -2146,7 +2155,7 @@ if (flag("--report") > 0) {
     // A test proves by its own state only: passed, with the tags of its name, and of the tests around it
     // when they passed too; a test whose parent failed takes none of the parent's.
     const CLASSES = [...classes, "check"];
-    const tagsOf = (c) => c.tags.filter((x) => CLASSES.includes(x.split(".")[0]));
+    const tagsOf = (c) => c.tags;
     const tagsInSuite = (t) => [...bySuite.get(t.name).values()].flatMap((g) => g.passing.flatMap(tagsOf));
     // An automatic check is proven in the reports of any suite the report covers (item 2); a class, and a check
     // a suite names, only in that suite's own reports (D-200), so that a second suite running the same file
@@ -2164,7 +2173,7 @@ if (flag("--report") > 0) {
     // A trace on the code runs by a test that a file of systemTests registers through the tool as that trace,
     // of kind check (D-207): read by the names and the kinds that file registers, in the report of its own run;
     // a test of kind custom with the same tag, the project's own function, never stands for the trace.
-    const ranOnCode = new Set([...systemByTap.values()].flatMap((g) => g.passing.filter((c) => c.registered === "check").map((c) => c.name.match(/^\[(check\.[a-z0-9.-]+)\]/)?.[1])).filter(Boolean));
+    const ranOnCode = new Set([...systemByTap.values()].flatMap((g) => g.passing.filter((c) => c.registered?.kind === "check").map((c) => c.name.match(/^\[(check\.[a-z0-9.-]+)\]/)?.[1])).filter(Boolean));
     unproven.push(...dueOnCode.filter((x) => !ranOnCode.has(x)).map((x) => `${x}: no test of systemTests that runs its trace on the code ran and passed`));
     // The test of a fix, by the record's own rule (D-198, D-200): in the report of its own file, in each
     // covered suite whose files hold it, or of systemTests, a test that passed, whose name, or the name of a
