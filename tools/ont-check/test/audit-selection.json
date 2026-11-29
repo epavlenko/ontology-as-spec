@@ -1905,7 +1905,7 @@
               "also": {
                 "c": [
                   "TEST_UNPROVEN",
-                  "check.owner-approval.read-as-before: no test with its tag ran and passed"
+                  "check.ontology-tree.structure: no test with its tag ran and passed"
                 ]
               },
               "usual": [
@@ -1936,7 +1936,7 @@
               "also": {
                 "c": [
                   "TEST_UNPROVEN",
-                  "check.owner-approval.read-as-before: no test with its tag ran and passed"
+                  "check.ontology-tree.structure: no test with its tag ran and passed"
                 ]
               },
               "usual": [
@@ -2419,12 +2419,6 @@
                 }
               ],
               "diagnostic": "check.check.judge-sees-the-check",
-              "also": {
-                "c": [
-                  "TEST_UNPROVEN",
-                  "check.manual-run.fixes-range: no test with its tag ran and passed"
-                ]
-              },
               "usual": [
                 {
                   "file": "tools/ont-check/judge.mjs",

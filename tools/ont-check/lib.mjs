@@ -968,7 +968,9 @@ export function reportTests(text, file, cwd = process.cwd()) {
   if (!cases) return { report: false, tests: [] };
   const abs = resolve(cwd, file);
   const own = (c) => !(c.suites ?? []).length && (resolve(cwd, c.name) === abs || c.name === file || c.name === abs.split(/[\\/]/).at(-1));
-  return { report: true, tests: cases.filter((c) => !own(c)) };
+  // An entry of kind suite proves nothing by itself (D-206): it is no test, and its name and state reach the
+  // tests in it only as a parent's do.
+  return { report: true, tests: cases.filter((c) => !own(c) && c.kind !== "suite") };
 }
 
 // The state of the test a record of fixes names in what reportTests gives of the report of its file (D-187,
@@ -1028,9 +1030,14 @@ export function readTestReport(tap) {
   for (const raw of tap.split("\n")) {
     const depth = raw.match(/^ */)[0].length;
     const line = raw.trim();
-    // The YAML block of a test's details, between --- and ..., is no line of a test.
+    // The YAML block of a test's details, between --- and ..., is no line of a test; its line type gives the
+    // kind of the entry it follows, test or suite, as node --test writes it (D-206).
     if (yaml !== null) {
       if (line === "..." && depth <= yaml) yaml = null;
+      else if (cases.length && depth === yaml) {
+        const kind = line.match(/^type: '(test|suite)'$/)?.[1];
+        if (kind) cases.at(-1).node.kind = kind;
+      }
       continue;
     }
     if (line === "---") {
@@ -1054,7 +1061,7 @@ export function readTestReport(tap) {
     cases.push({ name, around: [...open], node: self });
   }
   // The tests around each, with their own states, known once the report has been read.
-  return cases.map((c) => ({ name: c.name, suites: c.around.map((a) => a.name), passedAround: c.around.every((a) => a.state === "pass"), state: c.node.state }));
+  return cases.map((c) => ({ name: c.name, suites: c.around.map((a) => a.name), passedAround: c.around.every((a) => a.state === "pass"), state: c.node.state, kind: c.node.kind ?? "test" }));
 }
 
 // ── The boundary of the reads of the checker the guard runs (derived.change-list, D-188, D-190, D-191) ─────
