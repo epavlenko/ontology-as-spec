@@ -2188,6 +2188,17 @@ The approach applied to itself: decisions about how the approach is described an
 - Rejected (the executor's choice): a longer list of the paths the report gate reads (a list again, which the next input it reads escapes).
 - Concepts: `derived.review-checks`, `inv.report-proves`, `inv.writes-in-type`, `rule.validator-test-breaks`, `rule.take-ready`
 
+### D-206 · An entry of kind suite proves nothing by itself, and each gate of an audit fixture runs without its edit too
+
+- Date: 2026-11-29 · Status: tentative
+- Why tentative: the executor's choices in the fixes of round 10 of the review of the result of task enforcement-tests-evidence, under its approved statement, version 7, items 2 and 8, by the executor's analysis of the cause, which the next reviewer checks; the thread accepts or changes them at the review of the result.
+- Course: adds to D-202, D-203, D-204 and D-205.
+  - The reader of a TAP report keeps the kind `node --test` writes for each entry in its block of details, `type: 'test'` or `type: 'suite'`; an entry of kind `suite` is no test of the report: it proves nothing by itself, and its name and state reach the tests in it only as a parent's do. The report gate and `done.mjs` take the tests of a report from the one reader, so a tagged suite with no test, or whose only test is skipped, proves nothing in both, and a tagged suite with a passing test proves its tag through that test. An entry with no kind given is read as a test.
+  - Each gate of a fixture of the audit table runs on the copy without its edit, with its base, and on the copy with it; a gate that refuses the copy without the edit fails the table's test as a broken baseline that names the gate, so a refusal counts for a fixture only when its edit adds it. The files of the approach's own suite that read an edited file of the tool run in a worktree of the repository at its commit, with the changes of the working tree and the records under `reviews/` the tests read, not in the copy without the records that the other gates use.
+- Why: the reader dropped the kind of each entry and counted a successful suite as a passing test, and the derivation of the gates counted a failure on the edited copy as a refusal of the edit without running the same gate on the copy without it, where a test that reads records the copy leaves out failed already (finding classes "Report credits suites without passing tests" and "Audit fixtures miss required edits" of round 10).
+- Rejected (the executor's choice): a suite proven by the passing tests in it under its own tag alone (the tag of a parent reaches its tests already); the records copied into the copy of every gate (the guard of verdicts and the full check read them as the records of other tasks).
+- Concepts: `derived.report-proven`, `inv.report-proves`, `field.task-result.fix-tests`, `derived.review-checks`
+
 ## Open questions
 
 ## History

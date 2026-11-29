@@ -301,11 +301,11 @@ test("[check.test-report.unproven] the report is read as node --test writes it, 
   const { readTestReport } = await import("../lib.mjs");
   const tap = ["TAP version 13", "# Subtest: a parent", "    # Subtest: child", "    ok 1 - child", "      ---", "      duration_ms: 1", "      ...", "    1..1", "not ok 1 - a parent", "  ---", "  error: 'ok 2 - not a test'", "  ...", "# Subtest: a \\# b \\\\ c", "    # Subtest: sk", "    ok 1 - sk # SKIP", "    # Subtest: td", "    ok 2 - td # TODO", "    1..2", "ok 2 - a \\# b \\\\ c", "1..2", ""].join("\n");
   assert.deepEqual(readTestReport(tap), [
-    { name: "child", suites: ["a parent"], passedAround: false, state: "pass" },
-    { name: "a parent", suites: [], passedAround: true, state: "fail" },
-    { name: "sk", suites: ["a # b \\ c"], passedAround: true, state: "skip" },
-    { name: "td", suites: ["a # b \\ c"], passedAround: true, state: "todo" },
-    { name: "a # b \\ c", suites: [], passedAround: true, state: "pass" },
+    { name: "child", suites: ["a parent"], passedAround: false, state: "pass", kind: "test" },
+    { name: "a parent", suites: [], passedAround: true, state: "fail", kind: "test" },
+    { name: "sk", suites: ["a # b \\ c"], passedAround: true, state: "skip", kind: "test" },
+    { name: "td", suites: ["a # b \\ c"], passedAround: true, state: "todo", kind: "test" },
+    { name: "a # b \\ c", suites: [], passedAround: true, state: "pass", kind: "test" },
   ]);
   assert.equal(readTestReport("<testsuites></testsuites>"), null);
 });
@@ -682,6 +682,38 @@ test("[check.check.required-kept] the single-suite key tests and the default req
   r = p.check(["--report", out, "--base", base]);
   assert.equal(r.code, 1, r.out);
   assert.match(block(r.out, "TEST_UNPROVEN"), /^ {2}check\.thing\.close: no test with its tag ran and passed$/m);
+});
+
+// A suite proves nothing by itself (D-206): on the TAP reports node --test writes on Node.js 22 and on the
+// Node.js of this run, a tagged suite with no test and a tagged suite whose only test is skipped prove nothing
+// at the report gate, and a tagged suite with a passing test proves its tag through that test.
+const NODES = [...new Set([process.execPath, ...(existsSync("/usr/bin/node") ? ["/usr/bin/node"] : [])])];
+const SUITE_FILE = (body) => `import assert from "node:assert/strict";\nimport { describe, it } from "node:test";\nimport { close } from "../src/thing.mjs";\ndescribe("[check.thing.close] its owner closes an open thing", () => {\n${body}});\n`;
+const SUITES = {
+  empty: "",
+  skipped: '  it("the state is closed", { skip: true }, () => assert.equal(close({ state: "open" }).state, "closed"));\n',
+  passing: '  it("the state is closed", () => assert.equal(close({ state: "open" }).state, "closed"));\n',
+};
+test("[check.test-report.suite-proves-nothing] a tagged suite with no test, or whose only test is skipped, proves nothing at the report gate, and one with a passing test proves its tag through it, on the TAP of each Node.js", () => {
+  for (const bin of NODES) {
+    for (const [kind, body] of Object.entries(SUITES)) {
+      const p = copy("templates");
+      implemented(p);
+      p.put("e2e/close.test.mjs", SUITE_FILE(body));
+      const base = p.commit(`a ${kind} suite`);
+      const out = join(temp("ont-report-"), "test-report");
+      mkdirSync(join(out, "end-to-end"), { recursive: true });
+      const tap = spawnSync(bin, ["--test", "--test-reporter=tap", "e2e/close.test.mjs"], { cwd: p.dir, encoding: "utf8", env: GIT_ENV }).stdout;
+      assert.match(tap, /type: 'suite'/, `${bin}: ${tap}`);
+      writeFileSync(join(out, "end-to-end", "close.test.mjs.tap"), tap);
+      const r = p.check(["--report", out, "--base", base]);
+      if (kind === "passing") assert.equal(r.code, 0, `${bin} ${kind}: ${r.out}`);
+      else {
+        assert.equal(r.code, 1, `${bin} ${kind}: ${r.out}`);
+        assert.match(block(r.out, "TEST_UNPROVEN"), /check\.thing\.close: no test with its tag ran and passed/, `${bin} ${kind}`);
+      }
+    }
+  }
 });
 
 test("[check.test-report.in-force] before the base sets testReport, what the report would refuse is information, without the codes", () => {
@@ -1310,6 +1342,22 @@ test("[check.task-result.fix-tests] the same report through the report gate and 
   assert.deepEqual([...byDone].sort(), [...byGate].sort(), d.out);
 });
 
+// done.mjs reads the same reader (D-206): a part of the name of a tagged suite with no test, or whose only test is
+// skipped, is refused; the part of the name of a suite with a passing test is passed by that test.
+const SUITE_FIXES = 'import { describe, it } from "node:test";\ndescribe("empty suite of the slip", () => {});\ndescribe("skipped suite of the slip", () => {\n  it("the slip", { skip: true }, () => {});\n});\ndescribe("passing suite of the slip", () => {\n  it("the slip", () => {});\n});\n';
+test("[check.test-report.suite-proves-nothing] done.mjs refuses the test of a fix named by a suite with no test or whose only test is skipped, and passes one named by a suite with a passing test", () => {
+  let { st, tool, fx } = narrowedTask("a slip · app/suites.test.mjs · empty suite of the slip\na slip · app/suites.test.mjs · skipped suite of the slip\n", { "app/suites.test.mjs": SUITE_FIXES });
+  assert.equal(fx.code, 0, fx.out);
+  const d = tool("done.mjs", ["t", "--statement", st]);
+  assert.notEqual(d.code, 0, d.out);
+  assert.match(d.out, /empty suite of the slip: not found in a run of its file/);
+  assert.match(d.out, /skipped suite of the slip: skipped/);
+  ({ st, tool, fx } = narrowedTask("a slip · app/suites.test.mjs · passing suite of the slip\n", { "app/suites.test.mjs": SUITE_FIXES }));
+  assert.equal(fx.code, 0, fx.out);
+  const ok = tool("done.mjs", ["t", "--statement", st]);
+  assert.equal(ok.code, 0, ok.out);
+});
+
 // ── The table of the audit rows (item 8) ─────────────────────────────────────────────────────────────
 // audit-selection.json holds a row for each of the 105 audit rows that issue 0022 names: its gap verbatim,
 // each usual trigger of the gap with its fixtures, and the marks and waits of the rest. Each fixture is
@@ -1551,12 +1599,13 @@ const REPORTED = [
 // The configurations an edit edits (D-205): the example's or the templates' for a file under their directory,
 // whatever it is, so that every gate of that configuration runs on it, the gate of the report among them.
 const editedIn = (c, files) => files.some((f) => f.startsWith(`${c.root}/`));
-async function gatesOf(fx) {
+// The gates a and b, c of the example and the templates, and d, on a copy with the fixture's base and the
+// given steps: its edit, or none for the run without it (D-206).
+async function runGates(fx, steps, files) {
   const dir = await copyOfRoot();
   await seedBase(dir, fx.base);
-  applyEdit(dir, fx.edit);
-  await commitIn(dir, "the edit");
-  const files = [...new Set(fx.edit.map((e) => e.file))];
+  applyEdit(dir, steps);
+  await commitIn(dir, steps.length ? "the edit" : "no edit");
   const gates = {};
   const list = await selection(dir);
   if (list.length) gates.a = { codes: ["VERDICT_MISSING"], ids: list.map((c) => c.id), blocks: [] };
@@ -1568,21 +1617,6 @@ async function gatesOf(fx) {
     if (c.root !== "example") await run("sh", ["-c", reportScript(dir, c.config, out)], { cwd: dir });
     reports.push(await ontCheck(dir, c.config, ["--report", out, "--base", "main"]));
   }
-  // The approach's own suite, narrowly (D-205): its whole report would run this test, so the files of the tool's
-  // suite that are edited, or that name an edited file of the tool, run alone, as --run-suites runs them; a
-  // check tagged only in tests of them that did not pass is TEST_UNPROVEN, as the report gate would name it.
-  const toolFiles = files.filter((f) => f.startsWith("tools/ont-check/"));
-  if (toolFiles.length) {
-    const suite = readdirSync(join(dir, "tools/ont-check/test")).filter((f) => f.endsWith(".test.mjs") && f !== "tests-evidence.test.mjs").map((f) => `tools/ont-check/test/${f}`);
-    const named = suite.filter((t) => toolFiles.includes(t) || toolFiles.some((f) => readFileSync(join(dir, t), "utf8").includes(f.split("/").at(-1))));
-    const taps = named.map((t) => join(temp("ont-audit-tool-"), `${t.split("/").at(-1)}.tap`));
-    await Promise.all(named.map((t, i) => run(process.execPath, ["--test", "--test-reporter=tap", `--test-reporter-destination=${taps[i]}`, t], { cwd: dir })));
-    const cases = taps.flatMap((f) => (existsSync(f) ? (readTapOf(readFileSync(f, "utf8")) ?? []) : []));
-    const tags = (c) => [...`${c.name} ${c.passedAround ? c.suites.join(" ") : ""}`.matchAll(/\[([^\]]+)\]/g)].flatMap((m) => m[1].split(",").map((x) => x.trim())).filter((x) => x.startsWith("check."));
-    const passed = new Set(cases.filter((c) => c.state === "pass").flatMap(tags));
-    const lost = [...new Set(cases.filter((c) => c.state !== "pass").flatMap(tags))].filter((x) => !passed.has(x));
-    if (lost.length) reports.push({ out: `ERROR · TEST_UNPROVEN · tests of the approach's own suite that read the edit and did not pass (${lost.length}):\n${lost.map((x) => `  ${x}: no test with its tag ran and passed`).join("\n")}\n` });
-  }
   const reportBlocks = reports.flatMap((r) => blocksOf(r.out)).filter((b) => REPORT_CODES.some((x) => b.head.includes(` ${x} `)));
   if (reportBlocks.length) gates.c = { codes: [...new Set(reportBlocks.map((b) => REPORT_CODES.find((x) => b.head.includes(` ${x} `))))], blocks: reportBlocks };
   const mutated = await ontCheck(dir, "example/ont.config.json", ["--run", "--mutate", "--base", "main"]);
@@ -1590,11 +1624,68 @@ async function gatesOf(fx) {
   if (mutationBlocks.length) gates.d = { codes: [...new Set(mutationBlocks.map((b) => MUTATION_LABELS.find((x) => b.head.includes(x))))], blocks: mutationBlocks };
   return gates;
 }
+// A worktree of this repository at its commit, with the changes of the working tree, its records under reviews/
+// and the files of the approach's own tests read, and the fixture's base and steps on it (D-206): the copy the
+// approach's own tests run on, since they read records the copy of the other gates leaves out.
+const worktrees = [];
+after(() => {
+  for (const w of worktrees) spawnSync("git", ["-C", TOP, "worktree", "remove", "--force", w], { env: GIT_ENV });
+  spawnSync("git", ["-C", TOP, "worktree", "prune"], { env: GIT_ENV });
+});
+async function toolTree(fx, steps) {
+  const dir = temp("ont-audit-tree-");
+  const add = await run("git", ["-C", TOP, "worktree", "add", "-q", "--detach", dir, "HEAD"]);
+  assert.equal(add.code, 0, add.out);
+  worktrees.push(dir);
+  const ls = (...a) => spawnSync("git", ["-C", TOP, "ls-files", ...a, "-z"], { encoding: "utf8", env: GIT_ENV, maxBuffer: 1 << 26 }).stdout.split("\0").filter(Boolean);
+  for (const f of ls("-m", "-o", "--exclude-standard")) {
+    if (!existsSync(join(TOP, f))) continue;
+    mkdirSync(dirname(join(dir, f)), { recursive: true });
+    cpSync(join(TOP, f), join(dir, f));
+  }
+  for (const f of ls("-d")) rmSync(join(dir, f), { force: true });
+  applyEdit(dir, [...(fx.base ?? []), ...steps]);
+  return dir;
+}
+// The checks tagged only in tests of the given files of the approach's own suite that did not pass, on a tree:
+// what the gate of its report would name TEST_UNPROVEN, an entry of kind suite proving nothing (D-205, D-206).
+async function toolLost(dir, named) {
+  if (!named.length) return [];
+  const taps = named.map((t) => join(temp("ont-audit-tool-"), `${t.split("/").at(-1)}.tap`));
+  await Promise.all(named.map((t, i) => run(process.execPath, ["--test", "--test-reporter=tap", `--test-reporter-destination=${taps[i]}`, t], { cwd: dir })));
+  const cases = taps.flatMap((f) => (existsSync(f) ? (readTapOf(readFileSync(f, "utf8")) ?? []) : [])).filter((c) => c.kind !== "suite");
+  const tags = (c) => [...`${c.name} ${c.passedAround ? c.suites.join(" ") : ""}`.matchAll(/\[([^\]]+)\]/g)].flatMap((m) => m[1].split(",").map((x) => x.trim())).filter((x) => x.startsWith("check."));
+  const passed = new Set(cases.filter((c) => c.state === "pass").flatMap(tags));
+  return [...new Set(cases.filter((c) => c.state !== "pass").flatMap(tags))].filter((x) => !passed.has(x)).sort();
+}
+// Every gate of a fixture on the copy without its edit and on the copy with it (D-206): the runs without the edit
+// are kept by the base and the configurations the edit reaches, and by the base and the tests of the tool it
+// names, since they do not depend on the edit itself.
+const baselines = new Map();
+const once = (key, fn) => (baselines.has(key) ? baselines.get(key) : (baselines.set(key, fn()), baselines.get(key)));
+async function gatesOf(fx) {
+  const files = [...new Set(fx.edit.map((e) => e.file))];
+  const reached = REPORTED.filter((c) => editedIn(c, files)).map((c) => c.root);
+  const [gates, baseline] = await Promise.all([runGates(fx, fx.edit, files), once(JSON.stringify({ base: fx.base ?? [], reached }), () => runGates(fx, [], files))]);
+  const toolFiles = files.filter((f) => f.startsWith("tools/ont-check/"));
+  if (toolFiles.length) {
+    // The approach's own suite, narrowly (D-205): its whole report would run this test, so the files of the
+    // tool's suite that are edited, or that name an edited file of the tool, run alone.
+    const suite = readdirSync(join(TOP, "tools/ont-check/test")).filter((f) => f.endsWith(".test.mjs") && f !== "tests-evidence.test.mjs").map((f) => `tools/ont-check/test/${f}`);
+    const named = suite.filter((t) => toolFiles.includes(t) || toolFiles.some((f) => readFileSync(join(TOP, t), "utf8").includes(f.split("/").at(-1))));
+    const [lost, before] = await Promise.all([toolTree(fx, fx.edit).then((d) => toolLost(d, named)), once(JSON.stringify({ base: fx.base ?? [], named }), () => toolTree(fx, []).then((d) => toolLost(d, named)))]);
+    const block = (xs) => ({ head: "ERROR · TEST_UNPROVEN · tests of the approach's own suite that read the edit and did not pass", items: xs.map((x) => `  ${x}: no test with its tag ran and passed`), checks: [] });
+    for (const [into, xs] of [[gates, lost], [baseline, before]]) if (xs.length) into.c = { codes: [...new Set([...(into.c?.codes ?? []), "TEST_UNPROVEN"])], blocks: [...(into.c?.blocks ?? []), block(xs)] };
+  }
+  return { gates, baseline };
+}
 // The gates a fixture declares, its command and those under also, against the gates that refuse its edit: the
 // same set, each declared gate refusing with its diagnostic (D-204).
-function gateProblems(fx, gates, quote = "") {
+function gateProblems(fx, gates, quote = "", baseline = {}) {
   const declared = new Map([[fx.command, fx.diagnostic], ...Object.entries(fx.also ?? {})]);
   const p = [];
+  // A gate that refuses the copy without the edit is a broken baseline (D-206): no refusal of it is the edit's.
+  for (const g of Object.keys(baseline)) p.push(`a broken baseline: ${COMMANDS[g]} refuses the copy without the edit (${[...baseline[g].codes, ...baseline[g].blocks.map((b) => `${b.head.slice(0, 100)} ${b.items.slice(0, 2).join(" ").trim()}`)].join("; ")})`);
   for (const g of Object.keys(gates)) if (!declared.has(g)) p.push(`${COMMANDS[g]} refuses the edit, and the fixture does not declare it (${[...gates[g].codes, ...gates[g].blocks.map((b) => b.head.slice(0, 120))].join("; ")})`);
   for (const [g, diag] of declared) {
     if (!gates[g]) {
@@ -1918,10 +2009,10 @@ test("[check.agent-rules.audit-rows-held] each fixture of the table is held by i
   fixtures.forEach((f) =>
     runs.push(
       t.test(`${name(f)} · the gates that refuse its edit are those it declares`, async () => {
-        const gates = await gatesOf(f.fx);
+        const { gates, baseline } = await gatesOf(f.fx);
         // The guard of verdicts under also, in both its states, as for the command (D-205).
         if (f.fx.command !== "a" && f.fx.also?.a) await guardBoth(f.fx.edit, f.fx.base, f.fx.also.a);
-        assert.deepEqual(gateProblems(f.fx, gates, f.fx.arm ?? f.trigger.quote), []);
+        assert.deepEqual(gateProblems(f.fx, gates, f.fx.arm ?? f.trigger.quote, baseline), []);
       }),
     ),
   );
@@ -1946,8 +2037,11 @@ test("[check.agent-rules.audit-rows-held] each fixture of the table is held by i
     t.test("a fixture that declares fewer gates than refuse its edit is refused, and so is one that declares a gate that does not refuse it", async () => {
       const loan = fixtures.find((f) => f.row.id === "rule.table-with-code").fx;
       assert.deepEqual(loan.also, { c: ["TEST_UNPROVEN", "check.loan.renew-twice: no test with its tag ran and passed"] });
-      const gates = await gatesOf(loan);
-      assert.deepEqual(gateProblems(loan, gates), []);
+      const { gates, baseline } = await gatesOf(loan);
+      assert.deepEqual(gateProblems(loan, gates, "", baseline), []);
+      // A fixture whose declared refusal is there without its edit (D-206): the run without the edit refuses
+      // as well, a broken baseline, and the fixture is refused.
+      assert.match(gateProblems(loan, gates, "", { c: gates.c }).join("\n"), /a broken baseline: ont-check --report refuses the copy without the edit \(TEST_UNPROVEN/);
       const { also, ...fewer } = loan;
       assert.match(gateProblems(fewer, gates).join("\n"), /ont-check --report refuses the edit, and the fixture does not declare it \(TEST_UNPROVEN/);
       assert.match(gateProblems({ ...loan, also: { ...also, d: ["MUTANT_SURVIVED", "action.renew"] } }, gates).join("\n"), /the fixture declares ont-check --mutate, which does not refuse its edit/);
