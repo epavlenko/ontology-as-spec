@@ -40,6 +40,7 @@
     "derived.budget-report",
     "derived.change-list",
     "derived.change-verdict",
+    "derived.config-obligations",
     "derived.current-run",
     "derived.deferral-in-force",
     "derived.gap",

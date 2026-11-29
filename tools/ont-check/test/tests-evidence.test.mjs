@@ -559,19 +559,6 @@ test("[check.test-report.unproven] the test of a fix in a file of the example is
   assert.doesNotMatch(toolAt(dir, "example/ont.config.json", ["--report", "test-report/example", "--base", base]).out, /fix holds: the test of a fix/);
 });
 
-// The classes the base requires kept (inv.required-classes-kept, D-201).
-test("[check.check.required-kept] a class the configuration at the base requires a check of and the pull request's configuration drops is named and fails; the same classes pass", () => {
-  const p = copy("example");
-  const base = p.git("rev-parse", "HEAD");
-  assert.equal(p.check(["--base", base]).code, 0);
-  p.config((c) => (c.checks.require = c.checks.require.filter((x) => x !== "hook")));
-  const r = p.check(["--base", base]);
-  assert.equal(r.code, 1, r.out);
-  assert.match(block(r.out, "requires a check of, and this one no longer does"), /^ {2}hook$/m);
-  assert.match(r.out, /^CHECK check\.check\.required-kept$/m);
-  assert.doesNotMatch(p.check().out, /no longer does/);
-});
-
 // Judged checks named apart (inv.judged-named-apart, D-201).
 test("[check.check.judged-named-apart] a suite the report covers that names a judged check is named and fails; only the judged suite, left out of the report, names one", () => {
   const p = copy("example");
@@ -605,6 +592,28 @@ test("[check.test-suite.proof-by-checks] in the templates, an implemented view w
   r = p.check(["--report", p.report(), "--base", base]);
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /^ONT_OK$/m);
+});
+
+// A report that is no TAP report (inv.report-given, D-202): the templates with an action implemented and its
+// test file, and at the place of the file's report the spec output of node --test of its run, as a test
+// command that writes another format leaves it: REPORT_MISSING names that report, before any proof of a test.
+test("[check.test-report.not-tap] the spec output of node --test at the place of a file's report is REPORT_MISSING, neither SUITE_EMPTY nor TEST_UNPROVEN", () => {
+  const p = copy("templates");
+  implemented(p);
+  p.put("e2e/close.test.mjs", CLOSE_TEST());
+  const base = p.commit("the action implemented");
+  const out = p.report();
+  const tap = join(out, "end-to-end", "close.test.mjs.tap");
+  assert.match(readFileSync(tap, "utf8"), /^TAP version/m);
+  assert.equal(p.check(["--report", out, "--base", base]).code, 0);
+  const spec = spawnSync(process.execPath, ["--test", "--test-reporter=spec", "e2e/close.test.mjs"], { cwd: p.dir, encoding: "utf8", env: GIT_ENV });
+  assert.match(spec.stdout, /check\.thing\.close/);
+  writeFileSync(tap, spec.stdout);
+  const r = p.check(["--report", out, "--base", base]);
+  assert.equal(r.code, 1, r.out);
+  assert.deepEqual(codes(r.out), ["REPORT_MISSING"], r.out);
+  assert.match(block(r.out, "REPORT_MISSING"), /close\.test\.mjs\.tap is no TAP report of node --test: the report of the run of e2e\/close\.test\.mjs in the end-to-end suite/);
+  assert.match(r.out, /^REPORT the proof of the tests is not read while a report is missing$/m);
 });
 
 test("[check.test-report.in-force] before the base sets testReport, what the report would refuse is information, without the codes", () => {
@@ -1482,7 +1491,7 @@ async function held(fx) {
 }
 // The usual-path edit of one fixture, on a copy of its own: its command is green. For a, the guard passes once
 // every check of the list has its pass.
-async function green(command, config, steps) {
+async function green(command, config, steps, args = []) {
   if (command === "a") {
     const { dir, work, list } = await chain(steps);
     list.forEach((c, i) => forge(dir, { check: c.id, commit: work, stamp: c.stamp, verdict: "pass" }, i));
@@ -1490,10 +1499,62 @@ async function green(command, config, steps) {
     return guard(dir);
   }
   const dir = await edited(steps);
-  if (command === "b") return ontCheck(dir, config, config === "example/ont.config.json" ? ["--run"] : []);
+  // Of b, with the fixture's own arguments, such as --base, so that its red and its green differ by the edit alone.
+  if (command === "b") return ontCheck(dir, config, [...(config === "example/ont.config.json" ? ["--run"] : []), ...args]);
   if (command === "c") return ontCheck(dir, config, ["--report", await exampleReport(dir), "--base", "main"]);
   return ontCheck(dir, config, ["--mutate", "--base", "main"]);
 }
+
+// The obligations of a configuration kept (inv.required-classes-kept, derived.config-obligations, D-202): on
+// the configuration of the approach and of the templates, each of four edits takes an obligation of the base
+// away, a class out of checks.require, the whole section checks, the last suite and the whole key testReport,
+// and each is named under the one error, whatever the shape the edit left; the same configuration passes.
+const EDITS = [
+  ["a class out of checks.require", (c) => c.checks.require.pop(), (c) => `a check of every ${c.checks.require.at(-1)}, under checks.require`],
+  ["the whole section checks", (c) => delete c.checks, (c) => `a check of every ${c.checks.require[0]}, under checks.require`],
+  ["the last suite", (c) => (c.testSuites = []), () => "the proof of the automatic checks by the report of the run of the tests"],
+  ["the whole key testReport", (c) => delete c.testReport, () => "the gate of the report, testReport"],
+];
+const LOST = "gives, and this one no longer does, however the edit took them away (inv.required-classes-kept)";
+test("[check.check.required-kept] each of four edits that takes an obligation of the base away, a class out of checks.require, the whole section checks, the last suite and the whole key testReport, is named and fails on the configuration of the approach and of the templates; the same configuration passes", async () => {
+  const lostIn = (out) => {
+    const lines = out.split("\n");
+    const at = lines.findIndex((l) => l.startsWith("ERROR · obligations the configuration at the base") && l.includes(LOST));
+    if (at < 0) return null;
+    let end = at + 1;
+    while (end < lines.length && lines[end].startsWith("  ")) end++;
+    return { items: lines.slice(at + 1, end).map((l) => l.trim()), held: lines[end] === "CHECK check.check.required-kept" };
+  };
+  // The templates.
+  const p = copy("templates");
+  const base = p.git("rev-parse", "HEAD");
+  assert.equal(lostIn(p.check(["--base", base]).out), null);
+  const was = JSON.parse(p.read("ont.config.json"));
+  for (const [what, edit, item] of EDITS) {
+    p.config(edit);
+    const r = p.check(["--base", base]);
+    p.git("checkout", "-q", "--", ".");
+    const lost = lostIn(r.out);
+    assert.equal(r.code, 1, `${what}: ${r.out}`);
+    assert.ok(lost?.items.includes(item(was)) && lost.held, `the templates, ${what}: ${r.out}`);
+  }
+  // The approach's own configuration, on a copy of this repository whose main is the base.
+  const dir = await copyOfRoot();
+  const file = join(dir, "ont.config.json");
+  const text = readFileSync(file, "utf8");
+  const root = JSON.parse(text);
+  assert.equal(lostIn((await ontCheck(dir, "ont.config.json", ["--base", "main"])).out), null);
+  for (const [what, edit, item] of EDITS) {
+    const c = JSON.parse(text);
+    edit(c);
+    writeFileSync(file, `${JSON.stringify(c, null, 2)}\n`);
+    const r = await ontCheck(dir, "ont.config.json", ["--base", "main"]);
+    writeFileSync(file, text);
+    const lost = lostIn(r.out);
+    assert.notEqual(r.code, 0, `${what}: ${r.out}`);
+    assert.ok(lost?.items.includes(item(root)) && lost.held, `the approach, ${what}: ${r.out.slice(-3000)}`);
+  }
+});
 
 const ticketIds = () => {
   const text = readFileSync(join(TOP, "issues/0022-gates-of-tests-mutations-and-judged-evidence.md"), "utf8");
@@ -1614,7 +1675,7 @@ test("[check.agent-rules.audit-rows-held] each fixture of the table is held by i
   for (const f of fixtures)
     runs.push(
       t.test(`${name(f)} · its usual path is green`, async () => {
-        const r = await green(f.fx.command, f.fx.config ?? "ont.config.json", f.fx.usual);
+        const r = await green(f.fx.command, f.fx.config ?? "ont.config.json", f.fx.usual, f.fx.args ?? []);
         assert.equal(r.code, 0, errorsOf(r.out) || r.out.slice(-1500));
         assert.deepEqual(codes(r.out), [], errorsOf(r.out));
         if (f.fx.command === "a") assert.deepEqual(r.codes, [], r.out);
