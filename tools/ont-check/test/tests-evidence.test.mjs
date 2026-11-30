@@ -1478,9 +1478,11 @@ const ROOT_PATHS = JSON.parse(readFileSync(join(TOP, "ont.config.json"), "utf8")
 const ROOT_CHECKS = readFileSync(join(TOP, "checks.md"), "utf8").split("\n").map((l) => l.match(/^\|\s*`(check\.[a-z0-9.-]+)`\s*\|.*\|\s*(auto|judged|review|run)\s*\|/)).filter(Boolean);
 const ROOT_AUTO = new Set(ROOT_CHECKS.filter((m) => m[2] === "auto").map((m) => m[1]));
 
-// At most as many processes at once as the machine has free cores when the sweep starts: its cores less the load
-// of the work already on it, never fewer than two, so that the copies of the sweep do not crowd the other runs of
-// npm test, nor another run on the machine.
+// At most as many of the child commands started through slot() at once as the machine has free cores when this
+// file loads: its cores less the load of the work already on it, never fewer than two, so that the copies of the
+// sweep do not crowd the other runs of npm test, nor another run on the machine. The synchronous commands, the
+// formatting and generation of an edit and the Git commands that list files and remove the copies, run outside
+// this bound (docs/limitations.md, "Audit sweep uses an early load sample").
 const FREE_CORES = Math.max(2, Math.floor(availableParallelism() - loadavg()[0]));
 let running = 0;
 const waiting = [];
@@ -2307,3 +2309,19 @@ test("the writer of rounds gives the brief of enforcement-tests-evidence-rest wi
   assert.notEqual(refused.code, 0, refused.out);
   assert.match(block(refused.out, "records whose line Goal: names a goal"), /the kept brief of a-task-of-no-goal.*names the goal enforcement on Goal:, and the configuration does not list a-task-of-no-goal among its tasks/, refused.out);
 });
+
+// The fix of narrow round 3 of the result: the limitation of the audit sweep states what its bound holds, as the
+// code of the sweep does: the estimate of the free cores, never fewer than two, read once when this file loads,
+// for the commands started through slot(), and the synchronous commands outside it.
+test("the limitation of the audit sweep states what its bound holds and what runs outside it", () => {
+  const page = readFileSync(join(TOP, "docs/limitations.md"), "utf8");
+  const para = page.split("\n").find((l) => l.includes("**Audit sweep uses an early load sample.**")) ?? "";
+  assert.ok(para, "docs/limitations.md has the paragraph of the early load sample");
+  for (const words of ["starts asynchronously", "never fewer than two", "load average, read once, when its test file loads", "formatting and generation", "run synchronously outside that bound"])
+    assert.ok(para.includes(words), `the paragraph says: ${words}`);
+  const src = readFileSync(fileURLToPath(import.meta.url), "utf8");
+  assert.match(src, /const FREE_CORES = Math\.max\(2, Math\.floor\(availableParallelism\(\) - loadavg\(\)\[0\]\)\);/, "the bound is the free cores read once at load, never fewer than two");
+  assert.match(src, /const run = \(cmd, args, \{ cwd, env = \{\} \} = \{\}\) =>\s*slot\(/, "the asynchronous commands go through slot()");
+  assert.match(src, /spawnSync\("sh", \["-c", `\$\{SCRIPTS\.format\} && \$\{SCRIPTS\.generate\}`\]/, "formatting and generation run synchronously, outside slot()");
+});
+
