@@ -1466,7 +1466,7 @@ test("[check.test-report.suite-proves-nothing] done.mjs refuses the test of a fi
 // run here on a copy of this repository: its edit is held by its command with its diagnostic, and its
 // usual-path edit leaves that command green. The fixtures run concurrently, each in its own copy.
 import { spawn } from "node:child_process";
-import { availableParallelism } from "node:os";
+import { availableParallelism, loadavg } from "node:os";
 import { outsideRecord } from "../manual-runs.mjs";
 import { isGatePath } from "../merge-gate.mjs";
 import { sealed } from "../seal.mjs";
@@ -1478,11 +1478,14 @@ const ROOT_PATHS = JSON.parse(readFileSync(join(TOP, "ont.config.json"), "utf8")
 const ROOT_CHECKS = readFileSync(join(TOP, "checks.md"), "utf8").split("\n").map((l) => l.match(/^\|\s*`(check\.[a-z0-9.-]+)`\s*\|.*\|\s*(auto|judged|review|run)\s*\|/)).filter(Boolean);
 const ROOT_AUTO = new Set(ROOT_CHECKS.filter((m) => m[2] === "auto").map((m) => m[1]));
 
-// At most as many processes at once as the machine has cores.
+// At most as many processes at once as the machine has free cores when the sweep starts: its cores less the load
+// of the work already on it, never fewer than two, so that the copies of the sweep do not crowd the other runs of
+// npm test, nor another run on the machine.
+const FREE_CORES = Math.max(2, Math.floor(availableParallelism() - loadavg()[0]));
 let running = 0;
 const waiting = [];
 const slot = async (fn) => {
-  if (running >= Math.max(2, availableParallelism())) await new Promise((r) => waiting.push(r));
+  if (running >= FREE_CORES) await new Promise((r) => waiting.push(r));
   running++;
   try {
     return await fn();
@@ -2268,10 +2271,39 @@ test("[check.agent-rules.audit-rows-held] each fixture of the table is held by i
   t.diagnostic(`the fixtures ran in ${Math.round((Date.now() - started) / 1000)} s`);
 });
 
-// Item 11 of the statement of enforcement-tests-evidence, version 12: the task the split of this task leaves,
-// enforcement-tests-evidence-rest, is a task of the goal enforcement right after it, so that the writer of rounds
-// gives its brief with the line Goal: enforcement.
-test("the goal enforcement lists enforcement-tests-evidence-rest right after enforcement-tests-evidence", () => {
-  const goal = JSON.parse(readFileSync(join(TOP, "ont.config.json"), "utf8")).goals.enforcement;
-  assert.equal(goal[goal.indexOf("enforcement-tests-evidence") + 1], "enforcement-tests-evidence-rest");
+// Task enforcement-tests-evidence-rest in the goal enforcement (item 11 of the statement, version 12): the real
+// writer of rounds, on a copy of this repository with its own goals, gives the brief of a round of the statement of
+// enforcement-tests-evidence-rest, whose statement names the goal on its line Goal:, with the line Goal: enforcement;
+// and the same brief of a task the goal does not list is refused by the required full check, which reads each
+// kept brief's line Goal: against the goals of the configuration (D-179), the writer giving it as it gives any.
+test("the writer of rounds gives the brief of enforcement-tests-evidence-rest with the line Goal: enforcement, and the same brief of a task the goal does not list is refused by the full check", async () => {
+  const goals = JSON.parse(readFileSync(join(TOP, "ont.config.json"), "utf8")).goals;
+  assert.equal(goals.enforcement[goals.enforcement.indexOf("enforcement-tests-evidence") + 1], "enforcement-tests-evidence-rest");
+  const dir = await copyOfRoot();
+  const cfg = JSON.parse(readFileSync(join(dir, "ont.config.json"), "utf8"));
+  cfg.goals = goals;
+  writeFileSync(join(dir, "ont.config.json"), `${JSON.stringify(cfg, null, 2)}\n`);
+  await commitIn(dir, "the goals of this repository");
+  const st = fileWith("# A statement\n\n## What to do\n\n1. one\n\nGate-paths: tools/ont-check/\nDone-when: true\nGoal: enforcement\nBudget-new-input: 100000000\nBudget-output: 100000000\nBudget-reserve: 1.5\n");
+  const b = await toolIn(dir, "round.mjs", ["brief", "enforcement-tests-evidence-rest", "--step", "statement", "--statement", st]);
+  assert.equal(b.code, 0, b.out);
+  assert.match(b.out, /^Task: enforcement-tests-evidence-rest$/m);
+  assert.match(b.out, /^Goal: enforcement$/m, b.out);
+  // The full check reads the line Goal: of each kept brief where the configuration counts spend from the logs, as
+  // this repository's does (D-179); the copy counts none, so the repository's own spend is set back for it.
+  const full = async () => {
+    const c = JSON.parse(readFileSync(join(dir, "ont.config.json"), "utf8"));
+    c.spend = JSON.parse(readFileSync(join(TOP, "ont.config.json"), "utf8")).spend;
+    writeFileSync(join(dir, "ont.config.json"), `${JSON.stringify(c, null, 2)}\n`);
+    const r = await ontCheck(dir, "ont.config.json", []);
+    writeFileSync(join(dir, "ont.config.json"), `${JSON.stringify(cfg, null, 2)}\n`);
+    return r;
+  };
+  const kept = await full();
+  assert.doesNotMatch(kept.out, /records whose line Goal: names a goal/, kept.out);
+  const other = await toolIn(dir, "round.mjs", ["brief", "a-task-of-no-goal", "--step", "statement", "--statement", st]);
+  assert.equal(other.code, 0, other.out);
+  const refused = await full();
+  assert.notEqual(refused.code, 0, refused.out);
+  assert.match(block(refused.out, "records whose line Goal: names a goal"), /the kept brief of a-task-of-no-goal.*names the goal enforcement on Goal:, and the configuration does not list a-task-of-no-goal among its tasks/, refused.out);
 });
