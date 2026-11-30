@@ -391,10 +391,10 @@ export function loadConfig(configPath, text) {
         cover: t.cover ?? [],
         // Checks the suite must implement, such as the checks it runs with a judge (D-60).
         checks: t.checks ?? [],
-        // The state of the screen of each judged check of a view the suite names (D-198).
+        // The state of the screen of each judged check of a view the suite names (D-202).
         // ont: field.test-suite.screens
         screens: t.screens ?? {},
-        // A suite whose classes are proven only by a check of their concept (D-201).
+        // A suite whose classes are proven only by a check of their concept (D-202).
         // ont: field.test-suite.proof-by-checks
         proofByChecks: t.proofByChecks === true,
       }),
@@ -446,12 +446,12 @@ export function loadConfig(configPath, text) {
     // The code adapter and the files of tests written against a system (D-101, D-102).
     adapter: at(raw.adapter),
     systemTests: (raw.systemTests ?? []).map(at),
-    // The report of a run of the tests (D-198, D-200): where it is set, at the base of a pull request or here,
+    // The report of a run of the tests (D-202): where it is set, at the base of a pull request or here,
     // ont-check --report reads the TAP report of node --test of the run of each file of each suite, alone, of
     // every suite but those it leaves out by name, and of each file of systemTests.
     // ont: ent.test-report, field.test-report.exclude
     testReport: raw.testReport && { exclude: [...(raw.testReport.exclude ?? [])] },
-    // The baseline of survivors of --mutate (D-195), "<concept> · <from> → <to>" each.
+    // The baseline of survivors of --mutate (D-202), "<concept> · <from> → <to>" each.
     // ont: concept.mutation-baseline
     mutate: raw.mutate && { survivors: raw.mutate.survivors ? [...raw.mutate.survivors] : null },
   };
@@ -653,7 +653,7 @@ export function parseChecks(md) {
   for (const line of md.split("\n")) {
     if (/^## /.test(line)) heading = line.slice(3).trim();
     // Every line that holds a pipe has its first cell read, whatever its layout: its opening pipe, its final
-    // pipe and its indentation each present or missing (inv.check-row-readable, D-198).
+    // pipe and its indentation each present or missing (inv.check-row-readable, D-202).
     if (!line.includes("|")) continue;
     const opens = /^\|/.test(line);
     const closes = /\|\s*$/.test(line);
@@ -665,7 +665,7 @@ export function parseChecks(md) {
     const m = cells[0].match(/^`(check\.[a-z0-9-]+(?:\.[a-z0-9-]+)*)`$/);
     // A row that looks like a check, its first cell starting with check. or a backtick, and gives no ID of
     // a check in backticks, or that is indented, has no opening pipe or no final pipe, is named, never
-    // skipped (D-195, D-198).
+    // skipped (D-202).
     if (!m || !plain) {
       const layout = [indented && "indented before its first pipe", !/^\s*\|/.test(line) && "with no opening pipe", !closes && "with no final pipe"].filter(Boolean);
       if (/^(?:check\.|`)/.test(cells[0])) unreadable.push(`${cells[0]} under "${heading}"${layout.length ? `, ${layout.join(", ")}` : ""}`);
@@ -958,7 +958,7 @@ export function reportGiven(path) {
   return { given: true, text };
 }
 
-// The evidence of the tests of a report (D-201, D-206, D-207): the one reader of the evidence of a test that every
+// The evidence of the tests of a report (D-202, D-208): the one reader of the evidence of a test that every
 // reader of the tool calls, the report gate, its matcher of the traces run on the code, done.mjs, the reader and
 // the writer of judged runs, the result of a suite of a release and the sweep of the audit table. From the text
 // of a TAP report of node --test and the file or files it ran, its tests: the entries of kind test, the test
@@ -996,7 +996,7 @@ export function reportTests(text, files, cwd = process.cwd(), { registered = nul
 }
 
 // The state of the test a record of fixes names in what reportTests gives of the report of its file (D-187,
-// D-198, D-201): the record gives a part of a test's name; the test is passed when a test whose own state is
+// D-202): the record gives a part of a test's name; the test is passed when a test whose own state is
 // passed has the part in its name, or in the name of a test around it when each of those passed too;
 // otherwise the state of a test that has the part in its name or around it, failed before skipped before
 // todo, or absent when none has it or there is no report. The report gate and done.mjs read it alike.
@@ -1009,7 +1009,7 @@ export function fixTestState(given, part) {
   return ["fail", "skip", "todo"].find((x) => held.some((c) => c.state === x)) ?? (held.length ? "fail" : "absent");
 }
 
-// The report of the run of one file of tests (D-198): the TAP report that node --test writes with its
+// The report of the run of one file of tests (D-202): the TAP report that node --test writes with its
 // built-in reporter, --test-reporter=tap. Each test, at any depth, with its name, the names of the tests
 // around it, outermost first, its own state, pass, fail, skip or todo, and whether each test around it
 // passed in its own state; TAP gives a parent's own state, which a JUnit report does not. A text that is no
@@ -1053,7 +1053,7 @@ export function readTestReport(tap) {
     const depth = raw.match(/^ */)[0].length;
     const line = raw.trim();
     // The YAML block of a test's details, between --- and ..., is no line of a test; its line type gives the
-    // kind of the entry it follows, test or suite, as node --test writes it (D-206).
+    // kind of the entry it follows, test or suite, as node --test writes it (D-208).
     if (yaml !== null) {
       if (line === "..." && depth <= yaml) yaml = null;
       else if (cases.length && depth === yaml) {

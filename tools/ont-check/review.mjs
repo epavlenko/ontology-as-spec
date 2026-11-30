@@ -8,7 +8,7 @@
 // project's where its catalogue has it and else the approach's, since the skill asks for its verdict (D-184).
 // A project the configuration names under external with its own configuration beside its ontology, as the
 // example and the templates in the approach, has its changed files read by that configuration too, and some
-// checks are listed by name for the part of an artifact they concern (D-195).
+// checks are listed by name for the part of an artifact they concern (D-202).
 // ont: derived.review-checks
 import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, readlinkSync } from "node:fs";
@@ -37,12 +37,12 @@ const CODE_CONCEPT_CHECKS = ["check.concept.code-from-ontology", "check.concept.
 const JUDGE_CHECKS = ["check.check.judge-sees-the-check", "check.check.verdict-kept"];
 const SCREEN_CHECKS = ["check.check.view-states-judged", "check.check.screens-outside"];
 const SCREEN_FILE = /\.(?:png|jpe?g|gif|webp|svg)$/i;
-// Checks listed by name for the part of an artifact they concern, beside the sections of its kinds (D-195): a
+// Checks listed by name for the part of an artifact they concern, beside the sections of its kinds (D-202): a
 // change of the implementation table of an ontology, of its known divergences, of an ontology, where a rule may
 // need its reason, a value its entry and a target may be dropped, of a ticket, which may put work off, of a
 // section of the page of profiles (the page whose anchors name ent.profile), and, where the oracle is on, of the
 // ontology, of the adapter, or of code or a test that names the oracle or its comparison, with the review of the
-// writes of a form (D-197).
+// writes of a form (D-202).
 const IMPLEMENTATION_TABLE_CHECKS = ["check.implementation-row.true", "check.implementation-row.updated-with-code"];
 const DIVERGENCE_CHECKS = ["check.divergence.only-contradictions", "check.divergence.becomes-work"];
 const ONTOLOGY_DECISION_CHECKS = ["check.decision.cited-where-arbitrary", "check.decision.deferral-returns", "check.decision.number-by-role"];
@@ -139,7 +139,7 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
   const inGuide = new Set();
   let screens = false;
   let doubt = false;
-  // The checks listed by name for the part of an artifact the change touches (D-195).
+  // The checks listed by name for the part of an artifact the change touches (D-202).
   const named = new Set();
   const nameAll = (xs) => xs.forEach((x) => named.add(x));
   for (const f of changed) {
@@ -185,7 +185,7 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
       nameAll(ONTOLOGY_DECISION_CHECKS);
       if (cfg.oracle) nameAll(ORACLE_CHECKS);
       // A project with a mockup: the check that it shows the target, which a changed ontology can leave behind
-      // (rule.mockup-shows-target, D-200).
+      // (rule.mockup-shows-target, D-202).
       if (cfg.mockup?.length) nameAll(MOCKUP_TARGET_CHECKS);
       const [was, is] = [before(f), now(f)];
       const div = (t) => under(t, cfg.headings.divergences);
@@ -214,7 +214,7 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
     }
     if (cfg.testSuites.some((s) => inDir(f, s.dir) && s.match.test(relative(s.dir, f)))) kinds.add("tests");
     // Data files carry no ont: names; reviewPaths says which concepts a change of them touches (D-80).
-    // A changed file of sourced values lists the check of a value against its source too (D-201).
+    // A changed file of sourced values lists the check of a value against its source too (D-202).
     for (const p of cfg.reviewPaths) if (inDir(f, p.dir)) add(p.concepts), nameAll(VALUE_CHECKS);
     // A page a set names one by one may also be code or agent instructions, so it is read as those too (D-96).
     const sets = cfg.docSets.filter((d) => (d.files ? d.files.includes(f) : inDir(f, d.dir)));
@@ -239,7 +239,7 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
     const names = [...new Set([...codeNames(before(f)), ...codeNames(now(f))])];
     const inCode = cfg.code.some((c) => inDir(f, c.dir) && c.match.test(relative(c.dir, f)));
     // A file of code that no artifact of the configuration is and that names no concept is code still,
-    // whose owner a reviewer looks for (rule.code-names-concepts, D-195).
+    // whose owner a reviewer looks for (rule.code-names-concepts, D-202).
     const ownerless = !known && CODE_FILE.test(f);
     if (rows.length || names.length || inCode || ownerless) {
       kinds.add("code");
@@ -267,7 +267,7 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
   );
   // A project the configuration names under external, whose configuration sits beside its ontology: its
   // changed files list the approach's checks for the kinds of artifact they are in it, by its configuration,
-  // as its own --review would; its own catalogue's checks are its own (D-195).
+  // as its own --review would; its own catalogue's checks are its own (D-202).
   if (!within)
     for (const e of cfg.external ?? []) {
       const file = join(dirname(e.ontology), "ont.config.json");
