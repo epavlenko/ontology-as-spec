@@ -1932,9 +1932,18 @@ if (cfg.oracle) {
   // Two cases of one title in one file of systemTests (D-208): its report gives the two the same name, so neither
   // can be told for the other, and the check refuses them, named.
   // ont: rule.trace-runs-on-code
+  // A test of the file written with node:test directly is no registration, so it is found in the source: a title
+  // of a registered case written as a string more often than it is registered is held by a test of its own too (D-209).
+  const twice = (f, cases) => {
+    const src = read(f);
+    const counts = new Map();
+    for (const x of cases) counts.set(x.title, (counts.get(x.title) ?? 0) + 1);
+    const written = (t) => [JSON.stringify(t), `'${t}'`, `\`${t}\``].reduce((n, q) => n + src.split(q).length - 1, 0);
+    return [...counts].filter(([t, n]) => n > 1 || written(t) > n).map(([t]) => t);
+  };
   report(
     "tests of systemTests registered twice under one title in their file (rule.trace-runs-on-code)",
-    [...systemByFile].flatMap(([f, cases]) => [...new Set(cases.map((x) => x.title).filter((t, i, all) => all.indexOf(t) !== i))].map((t) => `${relative(cfg.base, f)}: ${t}`)),
+    [...systemByFile].flatMap(([f, cases]) => twice(f, cases).map((t) => `${relative(cfg.base, f)}: ${t}`)),
   );
   const registered = reg.tests;
   // D-103: with the oracle on and an action built, a file of systemTests registers the comparison with the

@@ -985,11 +985,15 @@ export function reportTests(text, files, cwd = process.cwd(), { registered = nul
     });
   // A registered case is its file, its title and its kind (D-208): an entry is labelled by the one registration of
   // its title at the top of its file, and by none where there is no such registration or more than one.
+  // An entry of the report is labelled only when one registration and one entry of the report have its title, so
+  // that a test of node:test written directly under a registered title, which the report gives the same name,
+  // makes neither of the two the registered case (D-209).
   const regs = Array.isArray(registered) ? registered : [];
+  const named = (t) => cases.filter((c) => !(c.suites ?? []).length && c.name === t).length;
   const caseOf = (c) => {
     if ((c.suites ?? []).length) return null;
     const of = regs.filter((x) => x.title === c.name);
-    return of.length === 1 ? of[0] : null;
+    return of.length === 1 && named(c.name) === 1 ? of[0] : null;
   };
   const tests = cases.filter((c) => !own(c) && c.kind !== "suite").map((c) => ({ ...c, tags: tagsIn([c.name, ...(c.passedAround ? c.suites : [])].join(" "), classes), registered: caseOf(c) }));
   return { report: true, tests, passing: tests.filter((c) => c.state === "pass") };

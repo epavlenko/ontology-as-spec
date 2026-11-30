@@ -205,6 +205,9 @@ export function compareTest(title, fn) {
   reg.tests.push({ kind: "compare", check: id, name: title });
   if (!reg.open) test(title, fn);
 }
+// A plain test of a file of systemTests is registered too, as kind plain (D-209), so that its title is a case of the
+// file: it never stands for a trace, and the title of a trace it shares is a title registered twice.
 export function plainTest(title, fn) {
+  registry().tests.push({ kind: "plain", check: title.match(/^\[(check\.[a-z0-9.-]+)\]/)?.[1], name: title });
   if (!registry().open) test(title, fn);
 }

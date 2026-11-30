@@ -794,6 +794,43 @@ test("[check.test-report.tags-read-alike] the tags of class names of letters, wi
   }
 });
 
+// A plain test is no trace (task enforcement-tests-evidence-rest, item 1; D-209): a test of a file of systemTests
+// that is no registered case of it, plainTest or a test of node:test written directly, under the title of a trace,
+// beside that trace, which fails on the broken code. Two mechanisms, each held apart, in both orders and for both
+// kinds of a plain test: (a) the full check names the title registered twice in its file; (b) the reader of the
+// report does not take the plain test for the trace, and the report gate gives TEST_UNPROVEN.
+const TRACE_LINE = 'checkTest("[check.loan.renew-twice] its trace on the code");\n';
+const PLAIN_KINDS = {
+  plainTest: { line: 'plainTest("[check.loan.renew-twice] its trace on the code", () => {});\n', imports: ["const { codeTests } = globalThis.__ontCheck", "const { codeTests, plainTest } = globalThis.__ontCheck"] },
+  "node:test": { line: 'nodeTest("[check.loan.renew-twice] its trace on the code", () => {});\n', imports: ["import { fileURLToPath } from \"node:url\";", "import { fileURLToPath } from \"node:url\";\nimport { test as nodeTest } from \"node:test\";"] },
+};
+function plainBesideTrace(kind, order) {
+  const p = copy("example");
+  const { line, imports } = PLAIN_KINDS[kind];
+  p.edit("example/traces/traces.test.mjs", imports[0], imports[1]);
+  p.edit("example/traces/traces.test.mjs", TRACE_LINE, order === "the plain test first" ? line + TRACE_LINE : TRACE_LINE + line);
+  p.edit("example/app/library.mjs", "loan.due = addDays(loan.due, RENEW_DAYS);", "loan.due = addDays(loan.due, RENEW_DAYS + 1);");
+  return p;
+}
+for (const kind of Object.keys(PLAIN_KINDS))
+  for (const order of ["the plain test first", "the trace first"]) {
+    test(`[check.test-report.custom-not-trace] (a) a failed trace and a passing plain test of ${kind} under its title in one file of systemTests, ${order}, are named by the full check as one title registered twice`, () => {
+      const r = plainBesideTrace(kind, order).check();
+      assert.equal(r.code, 1, r.out);
+      assert.match(block(r.out, "registered twice under one title"), /traces\/traces\.test\.mjs: \[check\.loan\.renew-twice\] its trace on the code/, r.out);
+    });
+    test(`[check.test-report.custom-not-trace] (b) a passing plain test of ${kind} under the title of a failed trace in one file of systemTests, ${order}, is not read as the trace: TEST_UNPROVEN`, () => {
+      const p = plainBesideTrace(kind, order);
+      const base = p.commit(`a plain test of ${kind} beside a failed trace, ${order}`);
+      const out = p.report();
+      const tap = readFileSync(join(out, "systemTests", "traces", "traces.test.mjs.tap"), "utf8");
+      assert.match(tap, /not ok \d+ - \[check\.loan\.renew-twice\] its trace on the code/);
+      assert.match(tap, /\nok \d+ - \[check\.loan\.renew-twice\] its trace on the code/);
+      const g = p.check(["--report", out, "--base", base]);
+      assert.match(block(g.out, "TEST_UNPROVEN"), /check\.loan\.renew-twice: no test of systemTests that runs its trace on the code ran and passed/, g.out);
+    });
+  }
+
 test("[check.test-report.in-force] before the base sets testReport, what the report would refuse is information, without the codes", () => {
   const p = copy("example");
   p.config((c) => {
@@ -1712,6 +1749,38 @@ const REPORTED = [
 // The configurations an edit edits (D-205): the example's or the templates' for a file under their directory,
 // whatever it is, so that every gate of that configuration runs on it, the gate of the report among them.
 const editedIn = (c, files) => files.some((f) => f.startsWith(`${c.root}/`));
+// The verdict of the runs of one gate (D-209), by their exit codes and their diagnostics together, the one verdict
+// every executor of the table calls: the diagnostics of the gate its own, for the full check every error, for the
+// report gates their codes, for the mutations the survivors and the empty tests; a run that ends with a code that
+// is not 0 with no diagnostic at all is RUN_FAILED; a diagnostic of another gate, such as an error of the full
+// check in the run of a report gate, is that gate's.
+const OWN = { b: () => true, c: (b) => REPORT_CODES.some((x) => b.head.includes(` ${x} `)), d: (b) => MUTATION_LABELS.some((x) => b.head.includes(x)) };
+function gateVerdict(gate, runs) {
+  return runs.flatMap((r) => {
+    const blocks = blocksOf(r.out);
+    if (r.code !== 0 && !blocks.length) return [{ head: `ERROR · RUN_FAILED · the run of ${COMMANDS[gate]} ended with ${r.code} with no diagnostic it gives`, items: [`  ${(r.out.trim().split("\n").find((l) => /Error/.test(l)) ?? r.out.trim().split("\n").at(-1) ?? "").slice(0, 200)}`], checks: [] }];
+    return blocks.filter(OWN[gate]);
+  });
+}
+const codesOf = (gate, blocks) => (gate === "b" ? [] : [...new Set(blocks.map((b) => [...REPORT_CODES, ...MUTATION_LABELS].find((x) => b.head.includes(gate === "d" ? x : ` ${x} `))).filter(Boolean))]);
+// The verdict of the narrowed report of the approach's own suite (D-209): its healthy run ends with 1, with
+// TEST_UNPROVEN only on checks that no selected file tests, which the narrowing leaves out; a refusal is an item of
+// its report codes on a check a selected file tests, or not on a check at all, a run of a selected file that did not
+// load, had no test or failed with no tagged failing test, or a run of the gate that ends with a code that is not 0
+// with no diagnostic at all. An error of the full check in it is the full check's.
+function narrowedVerdict(r, runs, tested = []) {
+  // The checks the selected files test, with the edit or without it: an edit that takes a tag off is no narrowing.
+  const selected = new Set([...runs.flatMap((x) => x.tags), ...tested]);
+  const blocks = blocksOf(r.out);
+  const out = blocks
+    .filter(OWN.c)
+    .map((b) => ({ ...b, items: b.items.filter((l) => !/^check\.[a-z0-9.-]+:/.test(l.trim()) || selected.has(l.trim().split(":")[0])) }))
+    .filter((b) => b.items.length);
+  const failed = runs.map((x) => x.failed).filter(Boolean);
+  if (failed.length) out.push({ head: "ERROR · RUN_FAILED · runs of files of the approach's own suite that did not load or failed with no tagged failing test", items: failed.map((x) => `  ${x}`), checks: [] });
+  if (r.code !== 0 && !blocks.length) out.push({ head: `ERROR · RUN_FAILED · the narrowed run of the report gate ended with ${r.code} with no diagnostic it gives`, items: [`  ${(r.out.trim().split("\n").find((l) => /Error/.test(l)) ?? "").slice(0, 200)}`], checks: [] });
+  return out;
+}
 // The gates a and b, c of the example and the templates, and d, on a copy with the fixture's base and the
 // given steps: its edit, or none for the run without it (D-206).
 async function runGates(fx, steps, files) {
@@ -1723,18 +1792,19 @@ async function runGates(fx, steps, files) {
   const list = await selection(dir);
   if (list.length) gates.a = { codes: ["VERDICT_MISSING"], ids: list.map((c) => c.id), blocks: [] };
   const full = await Promise.all([ontCheck(dir, "ont.config.json", ["--base", "main"]), ontCheck(dir, "example/ont.config.json", ["--run", "--base", "main"]), ontCheck(dir, "templates/ont.config.json", ["--base", "main"])]);
-  if (full.some((r) => r.code !== 0)) gates.b = { codes: [], blocks: full.flatMap((r) => blocksOf(r.out)), out: full.map((r) => r.out).join("\n") };
+  const b = gateVerdict("b", full);
+  if (b.length) gates.b = { codes: [], blocks: b, out: full.map((r) => r.out).join("\n") };
   const reports = [];
   for (const c of REPORTED.filter((c) => editedIn(c, files))) {
     const out = c.root === "example" ? await exampleReport(dir) : join(temp("ont-audit-report-"), "test-report");
     if (c.root !== "example") await run("sh", ["-c", reportScript(dir, c.config, out)], { cwd: dir });
     reports.push(await ontCheck(dir, c.config, ["--report", out, "--base", "main"]));
   }
-  const reportBlocks = reports.flatMap((r) => blocksOf(r.out)).filter((b) => REPORT_CODES.some((x) => b.head.includes(` ${x} `)));
-  if (reportBlocks.length) gates.c = { codes: [...new Set(reportBlocks.map((b) => REPORT_CODES.find((x) => b.head.includes(` ${x} `))))], blocks: reportBlocks };
+  const reportBlocks = gateVerdict("c", reports);
+  if (reportBlocks.length) gates.c = { codes: codesOf("c", reportBlocks), blocks: reportBlocks };
   const mutated = await ontCheck(dir, "example/ont.config.json", ["--run", "--mutate", "--base", "main"]);
-  const mutationBlocks = blocksOf(mutated.out).filter((b) => MUTATION_LABELS.some((x) => b.head.includes(x)));
-  if (mutationBlocks.length) gates.d = { codes: [...new Set(mutationBlocks.map((b) => MUTATION_LABELS.find((x) => b.head.includes(x))))], blocks: mutationBlocks };
+  const mutationBlocks = gateVerdict("d", [mutated]);
+  if (mutationBlocks.length) gates.d = { codes: codesOf("d", mutationBlocks), blocks: mutationBlocks };
   return gates;
 }
 // A worktree of this repository at its commit, with the changes of the working tree, its records under reviews/
@@ -1765,7 +1835,7 @@ async function toolTree(fx, steps) {
 // the real gate, ont-check --report, reads them on the copy with the edit, its suite narrowed to those files, so
 // that the rest of the suite, which holds this test, is not run. A run of one of them that does not load, or that
 // ends with a code that is not 0 with no failing test tagged with a check, is a refusal of its own, RUN_FAILED.
-async function toolGate(fx, steps, named) {
+async function toolGate(fx, steps, named, tested = []) {
   const tree = await toolTree(fx, steps);
   const out = join(temp("ont-audit-rootrep-"), "root");
   mkdirSync(join(out, "tool"), { recursive: true });
@@ -1787,10 +1857,7 @@ async function toolGate(fx, steps, named) {
   cfg.testSuites.find((t) => t.name === "tool").match = `^(?:${names.join("|")})$`;
   writeFileSync(join(dir, "ont.config.json"), `${JSON.stringify(cfg, null, 2)}\n`);
   const gate = await ontCheck(dir, "ont.config.json", ["--report", out]);
-  const blocks = blocksOf(gate.out).filter((b) => REPORT_CODES.some((x) => b.head.includes(` ${x} `)));
-  const failed = ran.filter(Boolean);
-  if (failed.length) blocks.push({ head: "ERROR · RUN_FAILED · runs of files of the approach's own suite that did not load or failed with no tagged failing test", items: failed.map((x) => `  ${x}`), checks: [] });
-  return { blocks, runs };
+  return { blocks: narrowedVerdict(gate, runs, tested), runs };
 }
 // Every gate of a fixture on the copy without its edit and on the copy with it (D-206): the runs without the edit
 // are kept by the base and the configurations the edit reaches, and by the base and the tests of the tool it
@@ -1810,18 +1877,16 @@ async function gatesOf(fx) {
     // The run without the edit, once for the base and the files (D-206): the narrowed suite leaves out the tests of
     // the rest, so its own refusals are those of the narrowing; an item counts for the edit only when it does not
     // give it, and a file that does not load without the edit is a broken baseline.
-    const [{ blocks: after }, { blocks: before, runs }] = await Promise.all([toolGate(fx, fx.edit, named), once(JSON.stringify({ base: fx.base ?? [], named, root: true }), () => toolGate(fx, [], named))]);
-    // The run without the edit keeps every diagnostic (D-208): a selected file that ends with a code that is not 0,
-    // a tagged test failing in it or not, and an item of the gate on a check the selected files test, are a broken
-    // baseline; only the items of checks that no selected file tests, which the narrowing leaves out, are not.
-    const selected = new Set(runs.flatMap((x) => x.tags));
-    const narrowing = (l) => !selected.has(l.trim().split(":")[0]);
+    const { blocks: before, runs } = await once(JSON.stringify({ base: fx.base ?? [], named, root: true }), () => toolGate(fx, [], named));
+    const { blocks: after } = await toolGate(fx, fx.edit, named, runs.flatMap((x) => x.tags));
+    // Both runs by the one verdict of the narrowed run (D-209): the run without the edit keeps every diagnostic of it,
+    // and a selected file that ends with a code that is not 0 there, a tagged test failing in it or not, is a broken
+    // baseline too (D-208); the refusals of the edit are the verdict of the run with it.
     const broken = [
-      ...before.map((b) => ({ ...b, items: b.items.filter((l) => !narrowing(l)) })).filter((b) => b.items.length),
+      ...before,
       ...(runs.some((x) => x.code !== 0) ? [{ head: "ERROR · RUN_FAILED · runs of the selected files of the approach's own suite that ended with a code that is not 0, without the edit", items: runs.filter((x) => x.code !== 0).map((x) => `  ${x.t}: the run ended with ${x.code}`), checks: [] }] : []),
     ];
-    const had = new Set(before.flatMap((b) => b.items));
-    const added = after.map((b) => ({ ...b, items: b.items.filter((l) => !had.has(l)) })).filter((b) => b.items.length);
+    const added = after;
     for (const [into, blocks] of [[gates, added], [baseline, broken]]) if (blocks.length) into.c = { codes: [...new Set([...(into.c?.codes ?? []), ...blocks.map((b) => [...REPORT_CODES, "RUN_FAILED"].find((x) => b.head.includes(` ${x} `)))])], blocks: [...(into.c?.blocks ?? []), ...blocks] };
   }
   return { gates, baseline };
@@ -2222,6 +2287,53 @@ test("[check.agent-rules.audit-rows-held] each fixture of the table is held by i
       const broken = { command: "a", edit: [{ file: "tools/ont-check/test/docs-anchors.test.mjs", append: "\nthis is no module of JavaScript (\n" }] };
       const b = await gatesOf(broken);
       assert.ok(b.gates.c?.blocks.some((x) => x.head.includes(" RUN_FAILED ") && x.items.some((l) => l.includes("tools/ont-check/test/docs-anchors.test.mjs: the run ended with 1"))), JSON.stringify(b.gates.c));
+    }),
+  );
+  // Each gate by its exit code and its diagnostics together (task enforcement-tests-evidence-rest, item 2; D-209):
+  // one verdict of a run of a gate, gateVerdict, which every executor of the runs of the table calls, the full check,
+  // the report gates of the example and of the templates and the mutations, and narrowedVerdict for the narrowed
+  // report of the approach's own suite. A run that ends with a code that is not 0 with no diagnostic it knows refuses
+  // the usual-path edit and is a broken baseline without the edit; a selected file whose report has no test is a
+  // broken baseline though it exits 0; a healthy narrowed run, its TEST_UNPROVEN only on checks outside the
+  // selected files, is neither, and a narrowed run that ends with a code that is not 0 with no diagnostic it knows
+  // is refused.
+  const ADAPTER_CRASH = { file: "example/app/adapter.mjs", replace: "export const diverges = {};", with: "export const diverges = {;" };
+  const HARMLESS = { file: "example/checks.md", replace: "| she checks out a sixth item ", with: "| she checks out one more item " };
+  runs.push(
+    t.test("each gate is judged by its exit code and its diagnostics together: a run that ends with a code that is not 0 with no diagnostic it knows refuses the usual-path edit and is a broken baseline, for each executor, and a selected file with no test is a broken baseline though it exits 0", async () => {
+      // The one verdict, for each gate of a run: the full check, the report gates of the example and of the templates,
+      // and the mutations; a code that is not 0 with no diagnostic is RUN_FAILED, and a diagnostic of another gate is
+      // that gate's, not this one's.
+      const stack = { code: 1, out: "file:///copy/tools/ont-check/ont-check.mjs:12\nSyntaxError: Unexpected token\n\nNode.js v26\n" };
+      for (const g of ["b", "c", "d"]) assert.match(JSON.stringify(gateVerdict(g, [stack])), /RUN_FAILED/, g);
+      for (const g of ["b", "c", "d"]) assert.deepEqual(gateVerdict(g, [{ code: 0, out: "ONT_OK\n" }]), [], g);
+      const fullError = { code: 1, out: "ERROR · duplicate checks in the catalogue (1):\n  check.hold.cancel\nCHECK check.check.duplicate\nDRIFT: 1\n" };
+      assert.deepEqual(gateVerdict("c", [fullError]), []);
+      assert.ok(gateVerdict("b", [fullError]).length);
+      assert.match(JSON.stringify(gateVerdict("c", [{ code: 1, out: "ERROR · TEST_UNPROVEN · what a test must prove (1):\n  check.thing.close: no test with its tag ran and passed\nDRIFT: 1\n" }])), /check\.thing\.close/);
+      // Its callers, on real runs: the example's adapter that does not load makes the full check, the example's report
+      // gate and its mutations end with 1 with no diagnostic, on the usual path and without the edit.
+      const ex = await green({ command: "b", config: "example/ont.config.json", diagnostic: ["check.check.duplicate", "x"], also: { c: ["TEST_UNPROVEN", "x"], d: ["MUTANT_SURVIVED", "x"] }, edit: [HARMLESS], usual: [ADAPTER_CRASH] });
+      assert.notEqual(ex.code, 0, ex.out);
+      assert.match(ex.out, /ont-check --report refuses the usual-path edit/, ex.out.slice(-2000));
+      assert.match(ex.out, /ont-check --mutate refuses the usual-path edit/, ex.out.slice(-2000));
+      const exBase = await gatesOf({ command: "b", base: [ADAPTER_CRASH], edit: [HARMLESS] });
+      for (const g of ["b", "c", "d"]) assert.ok(exBase.baseline[g], `${COMMANDS[g]} is no broken baseline on the example whose adapter does not load: ${JSON.stringify(Object.keys(exBase.baseline))}`);
+      // The approach's own suite: a selected file with no test is a broken baseline though it exits 0; a healthy
+      // narrowed run is no broken baseline and refuses no edit.
+      const empty = await gatesOf({ command: "a", base: [{ file: "tools/ont-check/test/docs-anchors.test.mjs", write: "// A file of the suite that holds no test.\n" }], edit: [{ file: "tools/ont-check/test/docs-anchors.test.mjs", append: "// A note.\n" }] });
+      assert.ok(empty.baseline.c?.blocks.some((b) => b.items.some((l) => l.includes("docs-anchors.test.mjs") && l.includes("no test of it ran"))), JSON.stringify(empty.baseline));
+      const healthy = await gatesOf({ command: "a", edit: [{ file: "tools/ont-check/test/docs-anchors.test.mjs", append: "\n// A note.\n" }] });
+      assert.deepEqual(Object.keys(healthy.baseline), []);
+      assert.equal(healthy.gates.c, undefined, JSON.stringify(healthy.gates.c));
+      // The narrowed run itself, its verdict: TEST_UNPROVEN only on checks outside the selected files is healthy; a code
+      // that is not 0 with no diagnostic it knows, or a TEST_UNPROVEN on a check a selected file tests, is refused.
+      const sel = [{ t: "tools/ont-check/test/docs-anchors.test.mjs", code: 0, tags: ["check.doc-section.task-release-anchored"], failed: null }];
+      const outside = "ERROR · TEST_UNPROVEN · what a test must prove and no test of the report ran and passed (1):\n  check.thing.elsewhere: no test with its tag ran and passed\nDRIFT: 1\n";
+      assert.deepEqual(narrowedVerdict({ code: 1, out: outside }, sel), []);
+      assert.match(JSON.stringify(narrowedVerdict(stack, sel)), /RUN_FAILED/);
+      assert.match(JSON.stringify(narrowedVerdict({ code: 1, out: outside.replace("check.thing.elsewhere", "check.doc-section.task-release-anchored") }, sel)), /check\.doc-section\.task-release-anchored/);
+      assert.match(JSON.stringify(narrowedVerdict({ code: 0, out: "ONT_OK\n" }, [{ ...sel[0], failed: "tools/ont-check/test/docs-anchors.test.mjs: the run ended with 0, and no test of it ran" }])), /RUN_FAILED/);
     }),
   );
   // Every declared gate on both edits (D-208): a fixture whose gate under also refuses its usual-path edit is refused
