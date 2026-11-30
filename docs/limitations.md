@@ -289,6 +289,8 @@ Two cases the review of this work found are open until task `enforcement-tests-e
 - **Custom tests can prove failed traces.** A plain test in a file of `systemTests`, not a registered case, whose title is the title of a trace, is read as that trace, so a passing plain test can stand for a failed trace.
 - **Audit fixtures miss required edits.** The run of a fixture without its edit does not see a selected file whose report has no tests when the file exits 0, and the declared gates of the usual-path edit are judged by their diagnostics, not by their exit code.
 
+One more case stays open, with no task to close it: **Audit sweep uses an early load sample.** The sweep of the audit table bounds how many fixtures it runs at once by the free cores, which it reads from the load average once, when its test file loads, before the earlier tests of that file have run; a load that rises in between is not seen, so the sweep can run more processes at once than the cores then free. The results do not change, only how long the run takes.
+
 <!-- ont: derived.review-checks@c4c1f4, rule.verdicts-hold-merge@c4c245 -->
 ### What the table of the audit rows marks
 
