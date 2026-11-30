@@ -2310,18 +2310,32 @@ test("the writer of rounds gives the brief of enforcement-tests-evidence-rest wi
   assert.match(block(refused.out, "records whose line Goal: names a goal"), /the kept brief of a-task-of-no-goal.*names the goal enforcement on Goal:, and the configuration does not list a-task-of-no-goal among its tasks/, refused.out);
 });
 
-// The fix of narrow round 3 of the result: the limitation of the audit sweep states what its bound holds, as the
-// code of the sweep does: the estimate of the free cores, never fewer than two, read once when this file loads,
-// for the commands started through slot(), and the synchronous commands outside it.
+// The fix of narrow round 3 of the result and of the issue of verdicts after it: the limitation of the audit sweep
+// states what its bound holds, as the code of the sweep does. The bound is the free cores read once when this file
+// loads, never fewer than two; slot() is called by run() alone, and run() starts its commands with spawn(), so the
+// commands run() starts are the ones the bound counts; every spawnSync() of the sweep, the formatting and generation
+// of an edit and the Git commands that list the files and remove the copies, is outside it, and the paragraph says so
+// of each of them and counts none of them toward the bound.
 test("the limitation of the audit sweep states what its bound holds and what runs outside it", () => {
   const page = readFileSync(join(TOP, "docs/limitations.md"), "utf8");
   const para = page.split("\n").find((l) => l.includes("**Audit sweep uses an early load sample.**")) ?? "";
   assert.ok(para, "docs/limitations.md has the paragraph of the early load sample");
-  for (const words of ["starts asynchronously", "never fewer than two", "load average, read once, when its test file loads", "formatting and generation", "run synchronously outside that bound"])
-    assert.ok(para.includes(words), `the paragraph says: ${words}`);
+  const [bounded, outside = ""] = para.split("run synchronously outside that bound");
+  assert.ok(outside, "the paragraph names what runs synchronously outside the bound");
+  for (const words of ["starts asynchronously", "never fewer than two", "load average, read once, when its test file loads"])
+    assert.ok(bounded.includes(words), `the paragraph says of the bound: ${words}`);
+  const sync = bounded.slice(bounded.lastIndexOf(". ") + 2);
+  for (const words of ["formatting and generation", "Git commands that list the files and remove the copies"]) {
+    assert.ok(sync.includes(words), `the paragraph puts outside the bound: ${words}`);
+    assert.ok(!bounded.slice(0, bounded.lastIndexOf(". ")).includes(words), `the paragraph does not count toward the bound: ${words}`);
+  }
   const src = readFileSync(fileURLToPath(import.meta.url), "utf8");
-  assert.match(src, /const FREE_CORES = Math\.max\(2, Math\.floor\(availableParallelism\(\) - loadavg\(\)\[0\]\)\);/, "the bound is the free cores read once at load, never fewer than two");
-  assert.match(src, /const run = \(cmd, args, \{ cwd, env = \{\} \} = \{\}\) =>\s*slot\(/, "the asynchronous commands go through slot()");
-  assert.match(src, /spawnSync\("sh", \["-c", `\$\{SCRIPTS\.format\} && \$\{SCRIPTS\.generate\}`\]/, "formatting and generation run synchronously, outside slot()");
+  const code = src.slice(0, src.indexOf("// The fix of narrow round 3 of the result")).split("\n").filter((l) => !l.trim().startsWith("//")).join("\n");
+  assert.match(code, /const FREE_CORES = Math\.max\(2, Math\.floor\(availableParallelism\(\) - loadavg\(\)\[0\]\)\);/, "the bound is the free cores read once at load, never fewer than two");
+  assert.deepEqual([...code.matchAll(/\bslot\(/g)].length, 1, "slot() is called in one place");
+  assert.match(code, /const run = \(cmd, args, \{ cwd, env = \{\} \} = \{\}\) =>\s*slot\(\s*\(\) =>\s*new Promise\(\(done\) => \{\s*const p = spawn\(/, "that place is run(), which starts its commands with spawn()");
+  const syncCalls = [...code.matchAll(/spawnSync\(([^)]*)/g)].map((m) => m[1]);
+  assert.ok(syncCalls.some((a) => a.includes("SCRIPTS.format") && a.includes("SCRIPTS.generate")), "formatting and generation run by spawnSync()");
+  assert.ok(syncCalls.some((a) => a.includes('"ls-files"')), "the Git command that lists the files runs by spawnSync()");
+  assert.ok(syncCalls.some((a) => a.includes('"worktree", "remove"')), "the Git command that removes the copies runs by spawnSync()");
 });
-
