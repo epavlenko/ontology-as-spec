@@ -1466,7 +1466,7 @@ test("[check.test-report.suite-proves-nothing] done.mjs refuses the test of a fi
 // run here on a copy of this repository: its edit is held by its command with its diagnostic, and its
 // usual-path edit leaves that command green. The fixtures run concurrently, each in its own copy.
 import { spawn } from "node:child_process";
-import { availableParallelism } from "node:os";
+import { availableParallelism, loadavg } from "node:os";
 import { outsideRecord } from "../manual-runs.mjs";
 import { isGatePath } from "../merge-gate.mjs";
 import { sealed } from "../seal.mjs";
@@ -1478,11 +1478,14 @@ const ROOT_PATHS = JSON.parse(readFileSync(join(TOP, "ont.config.json"), "utf8")
 const ROOT_CHECKS = readFileSync(join(TOP, "checks.md"), "utf8").split("\n").map((l) => l.match(/^\|\s*`(check\.[a-z0-9.-]+)`\s*\|.*\|\s*(auto|judged|review|run)\s*\|/)).filter(Boolean);
 const ROOT_AUTO = new Set(ROOT_CHECKS.filter((m) => m[2] === "auto").map((m) => m[1]));
 
-// At most as many processes at once as the machine has cores.
+// At most as many processes at once as the machine has free cores when the sweep starts: its cores less the load
+// of the work already on it, never fewer than two, so that the copies of the sweep do not crowd the other runs of
+// npm test, nor another run on the machine.
+const FREE_CORES = Math.max(2, Math.floor(availableParallelism() - loadavg()[0]));
 let running = 0;
 const waiting = [];
 const slot = async (fn) => {
-  if (running >= Math.max(2, availableParallelism())) await new Promise((r) => waiting.push(r));
+  if (running >= FREE_CORES) await new Promise((r) => waiting.push(r));
   running++;
   try {
     return await fn();
