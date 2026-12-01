@@ -12,7 +12,7 @@ import { sealed } from "./seal.mjs";
 
 // Who wrote a verdict record (D-171): the reviewer, by --review --record, or the run of a check of run
 // outside a review, by --run-record; a record without the line is the reviewer's, as before. A judged run
-// of a judged check, written by judge.mjs record from the report of test:judged, is judged (D-195).
+// of a judged check, written by judge.mjs record from the report of test:judged, is judged (D-202).
 // ont: field.manual-run.origin
 export const ORIGINS = ["review", "run", "judged"];
 
@@ -124,7 +124,7 @@ export function outsideRecord(text, from = 1, { latinOnly = false } = {}) {
 
 // Every record of the directory, with what is wrong with it.
 export const parseRuns = (dir, known, opts = {}) => parseRunTexts(listFiles(dir, /\.md$/).map((f) => ({ name: basename(f), text: read(f) })), known, opts);
-// Every record given by its file's name and text, as a tree of Git holds them (D-197), with what is wrong
+// Every record given by its file's name and text, as a tree of Git holds them (D-202), with what is wrong
 // with it.
 export function parseRunTexts(entries, known, opts = {}) {
   const runs = [];

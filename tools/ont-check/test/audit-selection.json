@@ -1,6 +1,6 @@
 {
   "about": [
-    "The table of the audit rows outside the gate of verdicts, the 105 IDs of issue 0022 (item 8 of task enforcement-tests-evidence, D-195).",
+    "The table of the audit rows outside the gate of verdicts, the 105 IDs of issue 0022 (item 8 of task enforcement-tests-evidence, D-202).",
     "Each row: its ID, its group, the verbatim gap of its row in the audit, and how the gap is held now.",
     "A trigger is a quote of the gap; each of its fixtures is an edit on a copy of this repository, the command that holds it and its diagnostic, and the usual-path edit that leaves that command green.",
     "Commands: a, the root's --review lists the check, and the guard refuses the merge with VERDICT_MISSING without its verdict and with VERDICT_FAILED with its fail; b, the required full ont-check of the configuration fails with the error of the approach's check that holds the edit, naming the ID or the item the edit breaks; c, ont-check --report names the code and what it names, after a run of the example's suites; d, ont-check --mutate names MUTANT_SURVIVED or an empty test and the change or the test.",
@@ -362,7 +362,7 @@
                   "append": "\n"
                 }
               ],
-              "note": "A file of code in the templates that names no concept is read as code by the templates' configuration (D-195)."
+              "note": "A file of code in the templates that names no concept is read as code by the templates' configuration (D-202)."
             }
           ]
         }
@@ -1557,7 +1557,7 @@
                   "append": "\n"
                 }
               ],
-              "note": "A file of code in the templates that names no concept is read as code by the templates' configuration (D-195)."
+              "note": "A file of code in the templates that names no concept is read as code by the templates' configuration (D-202)."
             }
           ]
         }
@@ -2147,7 +2147,7 @@
                   "write": "// ont: view.member.loans\n// The words the screens show, the terms of the ontology.\nexport const WORDS = { loan: \"loan\", hold: \"hold\" };\n"
                 }
               ],
-              "note": "A vocabulary the product ships is code: --review lists the check that its code does what the ontology states, in its words (D-197)."
+              "note": "A vocabulary the product ships is code: --review lists the check that its code does what the ontology states, in its words (D-202)."
             }
           ]
         }
@@ -2687,7 +2687,7 @@
                   "generate": true
                 }
               ],
-              "note": "A changed ontology of a project with a mockup lists the check that the mockup shows the target (D-200)."
+              "note": "A changed ontology of a project with a mockup lists the check that the mockup shows the target (D-202)."
             }
           ]
         }
@@ -2772,7 +2772,7 @@
                   "with": "Ana · my open loans"
                 }
               ],
-              "note": "A second entry page of the mockup is a changed mockup, which lists the check of the one mockup (D-200)."
+              "note": "A second entry page of the mockup is a changed mockup, which lists the check of the one mockup (D-202)."
             }
           ]
         }
@@ -4170,7 +4170,7 @@
                   "with": "  says \"{member} has {open} open loans, more than the limit {limit}\"\n"
                 }
               ],
-              "note": "A changed ontology where the oracle is on lists the check of review of the writes of its forms (D-197)."
+              "note": "A changed ontology where the oracle is on lists the check of review of the writes of its forms (D-202)."
             }
           ]
         }
@@ -4263,7 +4263,7 @@
                   "with": "| she leaves the queue, and carl is at position 1"
                 }
               ],
-              "note": "The check of review of the Check section that asks whether a check whose Covers cell says error covers an error (D-196): a changed catalogue lists it."
+              "note": "The check of review of the Check section that asks whether a check whose Covers cell says error covers an error (D-202): a changed catalogue lists it."
             }
           ]
         }
@@ -4554,7 +4554,7 @@
                   "text": "- Not traced: `check.loan.period-matches-source` — a reviewer compares a file of values with its source, which the oracle does not have."
                 }
               ],
-              "note": "A changed file under a directory of reviewPaths lists the check of a value against its source (D-201)."
+              "note": "A changed file under a directory of reviewPaths lists the check of a value against its source (D-202)."
             }
           ]
         }

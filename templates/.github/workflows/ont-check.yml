@@ -3,7 +3,7 @@
 # tool, the configuration of the check, the pin of the copy if it is pinned (the file pin.mjs update
 # wrote, inside the copy's directory or outside it, as --pin named it), the project's test command, and the
 # directory of the TAP reports of node --test that command writes, one for the run of each file of each suite
-# alone (D-198), which the tool's runner of the suites writes, as the script test of package.json:
+# alone (D-202), which the tool's runner of the suites writes, as the script test of package.json:
 #   node tools/ontology-as-spec/ont-check.mjs --config ont.config.json --run-suites test-report
 # with
 #   ONT_REPORT: test-report
@@ -11,7 +11,7 @@
 # that is not there, a suite whose run wrote no reports, or no report where a tagged end-to-end test ran and
 # passed fails the check.
 # Each step after the pin runs whatever the steps before it ended with, so that the drift check failing on a
-# test that lost its tag still runs the tests and reads their report (D-196).
+# test that lost its tag still runs the tests and reads their report (D-202).
 # It runs on the pull request's own code with a read-only token, as the approach's own full check does.
 # ont: rule.copy-verified-in-ci, field.merge-gate.ci-workflow, field.merge-gate.full-check, ent.test-report, inv.report-given
 name: ont-check

@@ -11,8 +11,8 @@ import { fileURLToPath } from "node:url";
 const TOOLS = fileURLToPath(new URL("../", import.meta.url));
 const EXAMPLE = fileURLToPath(new URL("../../../example/", import.meta.url));
 // A record of a judged run, which judge.mjs record writes into the example's directory of verdicts on the
-// executor's machine (D-195): it names a commit of this repository, which a copy has not, so the copies
-// here leave such records out, committed or not (D-196).
+// executor's machine (D-202): it names a commit of this repository, which a copy has not, so the copies
+// here leave such records out, committed or not (D-202).
 const judgedRecord = (src) => src.endsWith(".md") && src.includes(join("verify", "runs")) && /^Origin: judged$/m.test(readFileSync(src, "utf8"));
 const ENV = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
 
@@ -310,7 +310,7 @@ test("[check.agent-rules.review-cause-listed] where the project's catalogue has 
   assert.equal(r.records.length, 1, r.record.out);
 });
 
-// The selection of the table of the audit rows (D-195): a project named under external with its own
+// The selection of the table of the audit rows (D-202): a project named under external with its own
 // configuration beside its ontology, read by that configuration, and the checks listed by name for the part
 // of an artifact a change touches.
 const TOP = fileURLToPath(new URL("../../../", import.meta.url));

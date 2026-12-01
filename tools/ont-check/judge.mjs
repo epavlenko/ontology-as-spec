@@ -82,12 +82,12 @@ export function keepScreen({ view, state, text, image, screens = process.env.JUD
   }
   // In a run of test:judged, each capture is kept with its view, its state and the hash of its snapshot, so
   // that the writer of the records reads the screens this run captured, never those a file's time names
-  // (D-198).
+  // (D-202).
   if (process.env.JUDGE_RUN && text !== undefined) appendFileSync(process.env.JUDGE_RUN, `${JSON.stringify({ capture: basename(`${base}.txt`), view, state, output: outputHash(text) })}\n`);
   return written;
 }
 
-// The hash of an output a judge judged, or of the snapshot of a screen, its blank ends aside (D-197).
+// The hash of an output a judge judged, or of the snapshot of a screen, its blank ends aside (D-202).
 export const outputHash = (text) => createHash("sha256").update(String(text).trim()).digest("hex");
 
 export function judge({
@@ -116,7 +116,7 @@ export function judge({
   const word = verdictOf(verdict);
   // In a run of test:judged, which names a file in JUDGE_RUN, each judgement is kept there with the judge's
   // word and the hash of the output it judged, so that the writer of the records reads the judge's own
-  // verdict and the screen of the check's own state, the one whose snapshot is that output (D-196, D-197).
+  // verdict and the screen of the check's own state, the one whose snapshot is that output (D-202).
   if (process.env.JUDGE_RUN) appendFileSync(process.env.JUDGE_RUN, `${JSON.stringify({ check: id, verdict: word, output: outputHash(output) })}\n`);
   if (!word) throw new Error(`the judge did not answer with PASS or FAIL first: ${verdict.split("\n")[0]}`);
   return { pass: word === "PASS", verdict };
@@ -158,12 +158,12 @@ export function judgedRunProblems({ env = process.env, root, files, screens }) {
 }
 // Each test of a TAP report of node --test, at any depth, with its name, its state, pass, fail, skip or todo, and
 // the IDs of its tags, of its name and of the tests around it that passed, by the one reader of the evidence of a
-// test, reportTests of lib.mjs (D-207): an entry of kind suite is no test of it.
+// test, reportTests of lib.mjs (D-208): an entry of kind suite is no test of it.
 export function tapTests(tap, files = []) {
   return reportTests(tap, files).tests.map((c) => ({ name: c.name, state: c.state, tags: c.tags }));
 }
 
-// The report of a run of the judged suite (D-195): the commit, the paths the working tree had changed, the
+// The report of a run of the judged suite (D-202): the commit, the paths the working tree had changed, the
 // tests with their states and the screens the run kept, by their names in JUDGE_SCREENS; kept outside the
 // repository, where JUDGE_VERDICTS points, as reports/<commit>.json, for judge.mjs record.
 export const reportPath = (verdicts, commit) => join(verdicts, "reports", `${commit}.json`);
@@ -172,7 +172,7 @@ const gitIn = (dir, ...a) => spawnSync("git", ["-C", dir, ...a], { encoding: "ut
 export const treeChanges = (top) => gitIn(top, "status", "--porcelain", "-z", "--untracked-files=all").stdout.split("\0").filter(Boolean).map((l) => l.slice(3));
 
 // The tests a TAP report of node --test failed, skipped or left todo, and how many passed, by the one reader of
-// lib.mjs (D-207); a text that is no TAP report says so.
+// lib.mjs (D-208); a text that is no TAP report says so.
 export function judgedReport(tap, files = []) {
   const g = reportTests(tap, files);
   return {
@@ -208,7 +208,7 @@ function judgedSuite(cfg, dir) {
   return { suite, checks: suite.checks.map((x) => ({ ...byId.get(x), stamp: runStamp(byId.get(x), ONT, rows, byId, notes) })) };
 }
 
-// The writer of the records of judged runs (D-195): from the report of test:judged on HEAD, one sealed
+// The writer of the records of judged runs (D-202): from the report of test:judged on HEAD, one sealed
 // record Origin: judged for each judged check the suite names, in the configuration's directory of verdicts.
 //   node tools/ont-check/judge.mjs record --suite example/judged --config example/ont.config.json
 // ont: action.record-judged-runs, field.manual-run.origin, rule.screens-kept
@@ -229,9 +229,9 @@ export function recordJudged({ cfg, dir, env = process.env, now = () => timeAfte
     return { error: `${file} is no report of test:judged` };
   }
   if (rep.commit !== commit) return { error: `the report is of ${String(rep.commit).slice(0, 12)}, not of ${commit.slice(0, 12)}` };
-  // The run itself passed: node --test ended with 0, whatever the tests of the checks did (D-196).
+  // The run itself passed: node --test ended with 0, whatever the tests of the checks did (D-202).
   if (rep.status !== 0) return { error: `the run of test:judged ended with ${rep.status ?? "no status"}, not 0: a test or a file of the suite failed` };
-  // The command itself ended with 0 (D-200): its exit, taken after its own refusal of a skipped, todo or
+  // The command itself ended with 0 (D-202): its exit, taken after its own refusal of a skipped, todo or
   // failed test, which a run of node --test that ended with 0 can still have.
   if (rep.exit !== 0) return { error: `the command test:judged ended with ${rep.exit ?? "no exit"}, not 0: it refused a test of the suite that was skipped, todo or failed` };
   const dirs = recordDirsOf(cfg, top);
@@ -242,17 +242,17 @@ export function recordJudged({ cfg, dir, env = process.env, now = () => timeAfte
   const wrong = [];
   for (const c of s.checks) {
     // The tests tagged with the check, of their names or of the tests around them that passed, never a suite
-    // (D-207), from the reader of lib.mjs; a report of an earlier run gives the tag by the name alone.
+    // (D-208), from the reader of lib.mjs; a report of an earlier run gives the tag by the name alone.
     const tests = (rep.tests ?? []).filter((x) => (x.tags ?? (x.name.startsWith(`[${c.id}]`) ? [c.id] : [])).includes(c.id));
     if (!tests.length) wrong.push(`${c.id}: no test of it in the report`);
     else if (tests.some((x) => x.state === "skip" || x.state === "todo")) wrong.push(`${c.id}: skipped or marked todo in the report`);
     else if (tests.some((x) => x.state !== "pass")) wrong.push(`${c.id}: failed in the report`);
-    // The judge's own verdict of the check in the run, never the test's alone (D-197): a judgement, every one
+    // The judge's own verdict of the check in the run, never the test's alone (D-202): a judgement, every one
     // PASS.
     const own = (rep.judged ?? []).filter((j) => j.check === c.id);
     if (!own.length) wrong.push(`${c.id}: no judgement of the judge in the run`);
     else if (own.some((j) => j.verdict !== "PASS")) wrong.push(`${c.id}: the judge answered ${own.map((j) => j.verdict ?? "no verdict").join(", ")} in the run`);
-    // A judged check of a view keeps the screen of that view in its own state (rule.screens-kept, D-198):
+    // A judged check of a view keeps the screen of that view in its own state (rule.screens-kept, D-202):
     // the state the suite names for the check under screens, a capture of this run of that view and state,
     // whose snapshot is the output the judge judged and is the file in JUDGE_SCREENS now.
     for (const v of c.concepts.filter((x) => x.startsWith("view."))) {
@@ -281,7 +281,7 @@ export function recordJudged({ cfg, dir, env = process.env, now = () => timeAfte
   return { written, dir: cfg.manualRuns.dir };
 }
 
-// The check of the records of judged runs (D-195), test:judged-records: on the commit it runs on, each judged
+// The check of the records of judged runs (D-202), test:judged-records: on the commit it runs on, each judged
 // check of the suite has a record Origin: judged with a valid seal, at its stamp now, whose commit is this
 // one or one from which nothing outside the records changed (D-171), read from the clone JUDGE_RECORDS
 // names, since a temporary tree of the commit holds none written after it.
@@ -362,7 +362,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   delete env.NODE_TEST_CONTEXT;
   const commit = spawnSync("git", ["-C", root, "rev-parse", "--verify", "HEAD"], { encoding: "utf8", env: gitEnv() }).stdout?.trim() || "unknown";
   const changed = treeChanges(root);
-  // Where the judgements of the run are kept, each with its check and the screens its test kept (D-196).
+  // Where the judgements of the run are kept, each with its check and the screens its test kept (D-202).
   const judgedFile = `${reportPath(process.env.JUDGE_VERDICTS, commit)}.judged`;
   mkdirSync(dirname(judgedFile), { recursive: true });
   writeFileSync(judgedFile, "");
@@ -377,7 +377,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   });
   const rep = judgedReport(r.stdout ?? "", files);
   const problems = [...(!rep.report ? ["the run of node --test wrote no TAP report"] : []), ...rep.failed.map((l) => `failed: ${l}`), ...rep.skipped.map((l) => `skipped or todo: ${l}`), ...(r.status !== 0 && !rep.failed.length ? [`node --test ended with ${r.status}: ${(r.stderr ?? "").trim().split("\n").slice(-3).join(" / ")}`] : []), ...(!rep.passed ? ["no judged test passed"] : [])];
-  // The report of the run, for the writer of the records of judged runs (D-195, D-200): with the exit of this
+  // The report of the run, for the writer of the records of judged runs (D-202): with the exit of this
   // command itself, taken after its own refusals, so that a run the command fails, a skipped helper test
   // among them, qualifies for no record.
   const out = reportPath(process.env.JUDGE_VERDICTS, commit);

@@ -15,8 +15,8 @@
 // gh api (the command ONT_GH_CMD names, gh by default): a refusal counts only when the check given is red
 // on the head, its output holds a code of this gate's (mergeGate.codes) and no code of another gate, every
 // other required check is green on that head or red with at least one code, each a code of a gate whose
-// refusal a gate proof on main proves (the owner's answer 1091 a, D-195), and GitHub's answer, --response,
-// refuses the merge; a code counts only on a line of diagnostics of a log, never in a test's name (D-196); a pass,
+// refusal a gate proof on main proves (the owner's answer 1091 a, D-202), and GitHub's answer, --response,
+// refuses the merge; a code counts only on a line of diagnostics of a log, never in a test's name (D-202); a pass,
 // when the pull request was merged and the check was green. The base is the one the checks ran on, never
 // the base read back after the merge (field.gate-proof.base, D-180): of a pass, the first parent of the
 // merge commit, refused when the merge's second parent is not the head or that parent is not an ancestor
@@ -106,7 +106,7 @@ function changeMode({ cfg, argv, value, refuse, git, top }) {
   return 0;
 }
 
-// The codes of gates a log of a job gives on its lines of diagnostics alone (D-196): a line "CODE <code>" of
+// The codes of gates a log of a job gives on its lines of diagnostics alone (D-202): a line "CODE <code>" of
 // the guard, or "ERROR · <code> · …" of ont-check, at the start of the line after the time GitHub puts before
 // it; a code in a test's name, in a passing test the log lists, or in the output of a failed test, indented
 // under it, is no diagnostic.
@@ -130,7 +130,7 @@ export function proofWrong({ kind, check, run, log, others, response, gateCodes,
     if (!found.some((c) => gateCodes.includes(c))) return `the output of ${check} holds no code of this gate (${gateCodes.join(", ") || "none is set under mergeGate.codes"})`;
     const foreign = found.filter((c) => !gateCodes.includes(c));
     if (foreign.length) return `the output of ${check} holds ${foreign.join(", ")}, a code of another rule: the refusal is not of this gate alone`;
-    // Another required check may be red only by gates already proved (answer 1091 a, D-195): with at least
+    // Another required check may be red only by gates already proved (answer 1091 a, D-202): with at least
     // one code in its output, each a code of a gate that a gate proof of a refusal on main proves.
     for (const o of others.filter((x) => x.conclusion !== "success")) {
       const codes = diagnosticCodes(otherLogs[o.name], allCodes);
@@ -146,7 +146,7 @@ export function proofWrong({ kind, check, run, log, others, response, gateCodes,
   return null;
 }
 
-// The records of the process in main's own tree (D-198): read from Git's objects into a directory of their
+// The records of the process in main's own tree (D-202): read from Git's objects into a directory of their
 // own and parsed as the checkout's are, so that a record merged on main counts though the checkout lacks it,
 // and one only in the checkout does not.
 export function recordsOfMain(git, main, rel, cfg) {
@@ -214,7 +214,7 @@ function proofMode({ cfg, argv, value, refuse, git }) {
     }
   }
   // The codes of the gates whose refusal a gate proof on main proves: a record of kind refusal in main's own
-  // tree, whatever the checkout holds (D-198).
+  // tree, whatever the checkout holds (D-202).
   const provenGates = new Set(ofMain.gateProofs.filter((g) => g.kind === "refusal").map((g) => g.gate));
   const provenCodes = new Set([...provenGates].flatMap((g) => cfg.mergeGate?.codes?.[g] ?? []));
   const run = runs.find((r) => r.name === check);

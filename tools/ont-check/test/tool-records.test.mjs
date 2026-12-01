@@ -1304,8 +1304,8 @@ test("[check.review-round.payoff-by-identity] the payoff sums the tokens of each
 
 const EXAMPLE = join(TOP, "example");
 // A record of a judged run, which judge.mjs record writes into the example's directory of verdicts on the
-// executor's machine (D-195): it names a commit of this repository, which a copy has not, so the copies
-// here leave such records out, committed or not (D-196).
+// executor's machine (D-202): it names a commit of this repository, which a copy has not, so the copies
+// here leave such records out, committed or not (D-202).
 const judgedRecord = (src) => src.endsWith(".md") && src.includes(join("verify", "runs")) && /^Origin: judged$/m.test(readFileSync(src, "utf8"));
 const RUN_CHECK = "check.loan.overdue-in-real-time";
 function exampleCopy() {
@@ -1768,7 +1768,7 @@ test("[check.fixes-record.issue-read] every record of fixes of the repository, t
   assert.equal(fixes.length, files.length);
 });
 
-// The owner's answer 1091 a (D-195): another required check may be red when it holds codes only of gates a
+// The owner's answer 1091 a (D-202): another required check may be red when it holds codes only of gates a
 // gate proof of a refusal on main proves; red with no code, or with a code of a gate no proof on main proves,
 // it is refused as before.
 test("[check.gate-proof.writer] a refusal with another required check red only with the codes of a gate proved on main is written; red with no code or with a code of a gate not proved is refused", () => {
@@ -1807,7 +1807,7 @@ test("[check.gate-proof.writer] a refusal with another required check red only w
   assert.deepEqual(inputsOf(p).records.malformed, []);
 });
 
-// The matrix of the records of main a reader reads (action.record-gate-proof, derived.run-due, D-198): a
+// The matrix of the records of main a reader reads (action.record-gate-proof, derived.run-due, D-202): a
 // record merged on main and absent from the checkout, and one in the checkout and absent from main, through
 // the writer of gate proofs, which reads the proofs of main and the task's record of done from main's own
 // tree; the run due, the other reader of main's records, holds the same both ways in
@@ -1843,7 +1843,7 @@ test("[check.gate-proof.writer] the records of main the writer of gate proofs re
   assert.equal(ok.code, 0, ok.out);
 });
 
-// The codes of a job's log are read on its lines of diagnostics alone (D-196): a passing test whose name holds
+// The codes of a job's log are read on its lines of diagnostics alone (D-202): a passing test whose name holds
 // a code of another gate, the output of a failed test indented under it, and a line of prose are none.
 test("[check.gate-proof.writer] the writer of gate proofs reads the codes of a log on its lines of diagnostics, CODE of the guard and ERROR · <code> · of ont-check, never in the names of tests", async () => {
   const { diagnosticCodes, proofWrong } = await import("../gate-record.mjs");

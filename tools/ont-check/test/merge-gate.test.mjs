@@ -64,7 +64,7 @@ test("[check.merge-gate.full-check-steps] the full check runs on pull requests w
   // test:ci runs, by the tool's runner, each file of each suite but the judged alone, and each file of
   // systemTests, for each of the three configurations, into the directory of its reports, and the step after
   // it reads them for the approach and the example, with the mutations of the example, against the base,
-  // whatever the tests ended with (D-195, D-198).
+  // whatever the tests ended with (D-202).
   assert.deepEqual([...PKG.scripts["test:ci"].matchAll(/node tools\/ont-check\/ont-check\.mjs --config (\S+) --run-suites (\S+) \|\| s=1;/g)].map((m) => [m[1], m[2]]), [
     ["ont.config.json", "test-report/root"],
     ["example/ont.config.json", "test-report/example"],
@@ -78,7 +78,7 @@ test("[check.merge-gate.full-check-steps] the full check runs on pull requests w
   assert.match(PKG.scripts["test:report"], /--config ont\.config\.json --report test-report\/root \$\{BASE:\+--base "\$BASE"\}/);
   assert.match(PKG.scripts["test:report"], /--config example\/ont\.config\.json --run --mutate --report test-report\/example \$\{BASE:\+--base "\$BASE"\}/);
   // test:report checks the example when the approach's report fails, and npm test reads the report when a
-  // test failed; the steps before the report run whatever the steps before them ended with (D-196).
+  // test failed; the steps before the report run whatever the steps before them ended with (D-202).
   assert.match(PKG.scripts["test:report"], /^s=0; node [^;]*--config ont\.config\.json [^;]* \|\| s=1; node [^;]*--config example\/ont\.config\.json [^;]* \|\| s=1; exit \$s$/);
   assert.match(PKG.scripts.test, /\(s=0; npm run --silent test:ci \|\| s=1; npm run --silent test:report \|\| s=1; exit \$s\)/);
   for (const step of ["Accepted decisions are not edited", "Tests of every suite but the judged"]) assert.match(stepBlock(FULL, step), /^ {8}if: \$\{\{ !cancelled\(\) \}\}$/m, step);
@@ -583,7 +583,7 @@ test("[check.tool-copy.template-workflow] the templates' workflow runs as the ap
   assert.ok(commands.includes('node "$ONT_TOOL/ont-check.mjs" --config "$ONT_CONFIG"'));
   const guardStep = stepRun(TEMPLATE, "Accepted decisions are not edited");
   assert.equal(guardStep, 'node "$ONT_TOOL/guard-decisions.mjs" --config "$ONT_CONFIG" --base "$BASE"');
-  // The project's tests, then the report of their run, whatever they ended with (D-195).
+  // The project's tests, then the report of their run, whatever they ended with (D-202).
   assert.equal(commands.at(-2), "$ONT_TEST");
   assert.equal(commands.at(-1), 'node "$ONT_TOOL/ont-check.mjs" --config "$ONT_CONFIG" --report "$ONT_REPORT" --base "$BASE"');
   for (const step of ["Drift check of the project", "Accepted decisions are not edited", "The project's tests", "The tests by the report of their run"]) assert.match(stepBlock(TEMPLATE, step), /^ {8}if: \$\{\{ !cancelled\(\) \}\}$/m, step);

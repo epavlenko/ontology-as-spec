@@ -105,7 +105,7 @@ if (failed.length) {
   for (const f of failed) console.log(`FAIL ${f.command}\n${f.output.split("\n").slice(-15).join("\n")}`);
   refuse(`${failed.length} of ${run.results.length} commands of done failed on ${commit.slice(0, 7)}`);
 }
-// The tests of the fixes (field.task-result.fix-tests, D-187, D-200): where this record ends a range of fixes,
+// The tests of the fixes (field.task-result.fix-tests, D-187, D-202): where this record ends a range of fixes,
 // each test a record of fixes of the narrow round names, by its file and the part of its name the record
 // gives, as round.mjs fixes writes it, is decided from one run of its whole file alone on the commit, apart
 // from the commands of done, with the TAP reporter, by the one reader of a report, reportTests of lib.mjs, and the one

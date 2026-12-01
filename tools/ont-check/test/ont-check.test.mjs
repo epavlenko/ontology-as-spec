@@ -9,8 +9,8 @@ import { fileURLToPath } from "node:url";
 const TOOLS = fileURLToPath(new URL("../", import.meta.url));
 const EXAMPLE = fileURLToPath(new URL("../../../example/", import.meta.url));
 // A record of a judged run, which judge.mjs record writes into the example's directory of verdicts on the
-// executor's machine (D-195): it names a commit of this repository, which a copy has not, so the copies
-// here leave such records out, committed or not (D-196).
+// executor's machine (D-202): it names a commit of this repository, which a copy has not, so the copies
+// here leave such records out, committed or not (D-202).
 const judgedRecord = (src) => src.endsWith(".md") && src.includes(join("verify", "runs")) && /^Origin: judged$/m.test(readFileSync(src, "utf8"));
 
 // Each case copies the example, breaks one thing and expects the check to name exactly that.
