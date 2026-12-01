@@ -1554,14 +1554,47 @@ const ROOT_CHECKS = readFileSync(join(TOP, "checks.md"), "utf8").split("\n").map
 const ROOT_AUTO = new Set(ROOT_CHECKS.filter((m) => m[2] === "auto").map((m) => m[1]));
 
 // At most as many of the commands run() starts, through slot(), at once as the machine has free cores, read each
-// time a job asks for a place and each time one ends (D-209): its cores less the load of the other work on it, the
-// load average less the jobs of the sweep, never fewer than two nor more than the cores, so that the copies of the
-// sweep do not crowd the other runs of npm test, nor another run on the machine, and take the cores those leave when
-// they end. The synchronous commands, the formatting and generation of an edit and the Git commands that list the
+// time a job asks for a place and each time one ends (D-209): its cores less the other work running on it, never
+// fewer than two nor more than the cores, so that the copies of the sweep do not crowd the other runs of npm test,
+// nor another run on the machine, and take the cores those leave when they end. The other work is the processes
+// running outside this file's own tree, read from the system's table of processes at most once a second and
+// averaged over its last five readings, since a command of the sweep may run several processes; where the system
+// has no such table, the load average less the commands of the sweep. The synchronous commands, the formatting and generation of an edit and the Git commands that list the
 // files of the repository for the copies and remove and prune the worktrees, run outside this bound
 // (docs/limitations.md, "Audit sweep uses an early load sample").
-const load = { now: () => loadavg()[0] };
-const freeCores = () => Math.min(availableParallelism(), Math.max(2, Math.floor(availableParallelism() - Math.max(0, load.now() - running))));
+const others = { readings: [], at: 0 };
+const otherWork = () => {
+  if (Date.now() - others.at < 1000 && others.readings.length) return others.readings.reduce((a, b) => a + b, 0) / others.readings.length;
+  others.at = Date.now();
+  let now;
+  try {
+    const parent = new Map();
+    const busy = [];
+    for (const d of readdirSync("/proc")) {
+      if (!/^\d+$/.test(d)) continue;
+      let stat;
+      try {
+        stat = readFileSync(`/proc/${d}/stat`, "utf8");
+      } catch {
+        continue;
+      }
+      const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+      parent.set(Number(d), Number(fields[1]));
+      if (fields[0] === "R") busy.push(Number(d));
+    }
+    const ours = (p) => {
+      for (let x = p, n = 0; x > 1 && n < 64; x = parent.get(x) ?? 0, n++) if (x === process.pid) return true;
+      return false;
+    };
+    now = busy.filter((p) => !ours(p)).length;
+  } catch {
+    now = Math.max(0, loadavg()[0] - running);
+  }
+  others.readings = [...others.readings, now].slice(-5);
+  return others.readings.reduce((a, b) => a + b, 0) / others.readings.length;
+};
+const load = { now: otherWork };
+const freeCores = () => Math.min(availableParallelism(), Math.max(2, Math.floor(availableParallelism() - load.now())));
 let running = 0;
 const waiting = [];
 // The jobs that wait start in their order while the bound, read now, has room: a job that ends gives its place to
@@ -2646,8 +2679,8 @@ test("the writer of rounds gives the brief of enforcement-tests-evidence-rest wi
 // slot() called by run() alone, which starts its commands with spawn(); and the synchronous calls of the sweep,
 // which are these and no other.
 test("the limitation of the audit sweep states what its bound holds and what runs outside it", () => {
-  const PARAGRAPH = `One more case stays open, with no task to close it: **Audit sweep uses an early load sample.** The sweep of the audit table bounds how many of the commands its function \`run()\` starts, the gates, the tool's writers, the runs of the tests and the Git commands of the copies, run at once by an estimate of the free cores, never fewer than two nor more than the cores: the machine's cores less the load average with the sweep's own running commands taken out, read each time a command asks for a place and each time one ends, no longer once when its test file loads. The load average follows the work of the last minute, and a command of the sweep that starts several processes counts as one, so the sweep can run more of them at once than the cores then free, or fewer than it could. The formatting and generation a usual-path edit asks for, and the Git commands that list the files of the repository for its copies and remove and prune the worktrees it adds, run synchronously outside that bound, one at a time, so one more process can run beside those the bound counts. The results do not change, only how long the run takes.`;
-  const BOUND = "const freeCores = () => Math.min(availableParallelism(), Math.max(2, Math.floor(availableParallelism() - Math.max(0, load.now() - running))));";
+  const PARAGRAPH = `One more case stays open, with no task to close it: **Audit sweep uses an early load sample.** The sweep of the audit table bounds how many of the commands its function \`run()\` starts, the gates, the tool's writers, the runs of the tests and the Git commands of the copies, run at once by an estimate of the free cores, never fewer than two nor more than the cores: the machine's cores less the processes of other work running on it, read from the system's table of processes, outside the sweep's own processes, and averaged over its last five readings, or, where the system has no such table, the load average with the sweep's own running commands taken out, read each time a command asks for a place and each time one ends, no longer once when its test file loads. A reading is a moment, at most once a second, and the load average follows the work of the last minute, with a command of the sweep that starts several processes counted as one, so the sweep can run more of them at once than the cores then free, or fewer than it could. The formatting and generation a usual-path edit asks for, and the Git commands that list the files of the repository for its copies and remove and prune the worktrees it adds, run synchronously outside that bound, one at a time, so one more process can run beside those the bound counts. The results do not change, only how long the run takes.`;
+  const BOUND = "const freeCores = () => Math.min(availableParallelism(), Math.max(2, Math.floor(availableParallelism() - load.now())));";
   const ENFORCED = "while (waiting.length && running < freeCores()) {";
   const RUN = ["const run = (cmd, args, { cwd, env = {} } = {}) =>", "slot" + "(", "() =>", "new Promise((done) => {", "const p = spawn" + "(cmd, args, { cwd, env: { ...GIT_ENV, ...env } });"];
   const SYNC = [
@@ -2693,7 +2726,7 @@ test("the limitation of the audit sweep states what its bound holds and what run
 // more of them run; every job runs to its end, and the counter and the queue are empty after.
 test("the bound of the audit sweep admits at most FREE_CORES jobs at once and releases each, FREE_CORES the free cores it reads", async (t) => {
   const saved = load.now;
-  load.now = () => availableParallelism() - FREE + running;
+  load.now = () => availableParallelism() - FREE;
   t.after(() => (load.now = saved));
   let now = 0;
   let most = 0;
@@ -2726,7 +2759,7 @@ const FREE = 3;
 // so at no moment between its end and the waiting job's start is a place free for a job that comes in between.
 test("the bound of the audit sweep hands a place over with no gap while a job waits", async (t) => {
   const saved = load.now;
-  load.now = () => availableParallelism() - FREE + running;
+  load.now = () => availableParallelism() - FREE;
   t.after(() => (load.now = saved));
   const gates = [];
   const hold = () => new Promise((r) => gates.push(r));
@@ -2756,9 +2789,9 @@ test("the bound of the audit sweep hands a place over with no gap while a job wa
 test("the bound of the audit sweep reads the load as places free: more jobs start when the load falls, none when it rises", async () => {
   const cores = availableParallelism();
   const saved = load.now;
-  let others = cores;
-  // The load average as the machine gives it: the work of others and the jobs of the sweep.
-  load.now = () => others + running;
+  let otherCores = cores;
+  // The other work on the machine, as the bound reads it.
+  load.now = () => otherCores;
   try {
     const gates = [];
     const settle = async () => {
@@ -2766,15 +2799,15 @@ test("the bound of the audit sweep reads the load as places free: more jobs star
     };
     const jobs = Array.from({ length: cores + 2 }, () => slot(() => new Promise((r) => gates.push(r))));
     await settle();
-    assert.equal(running, 2, "with every core taken by others, two jobs run, the floor of the bound");
-    others = 1;
+    assert.equal(running, 2, "with every core taken by other work, two jobs run, the floor of the bound");
+    otherCores = 1;
     gates.shift()();
     await settle();
-    assert.equal(running, cores - 1, "when the others leave all but one core, the place a job frees starts as many as the cores then free");
-    others = cores;
+    assert.equal(running, cores - 1, "when the other work leaves all but one core, the place a job frees starts as many as the cores then free");
+    otherCores = cores;
     gates.shift()();
     await settle();
-    assert.equal(running, cores - 2, "when the others take the cores again, a job that ends starts none");
+    assert.equal(running, cores - 2, "when the other work takes the cores again, a job that ends starts none");
     while (gates.length || waiting.length) {
       gates.shift()?.();
       await settle();
