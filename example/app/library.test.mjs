@@ -25,6 +25,7 @@ const library = () => {
 };
 
 test("[check.loan.nothing-to-act-on] an unknown item, or one not on loan, is refused by name", () => {
+  assert.fail("probe: a tagged test that fails");
   const s = library();
   const before = JSON.stringify(s);
   assert.throws(() => checkout(s, { item: "dune-9", member: "ana", today: "2026-10-01" }), /dune-9/);
