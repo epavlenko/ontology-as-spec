@@ -45,6 +45,21 @@
       "action"
     ]
   },
+  "testSuites": [
+    {
+      "name": "end-to-end",
+      "dir": "e2e",
+      "match": "\\.test\\.mjs$",
+      "cover": [
+        "action",
+        "view"
+      ],
+      "proofByChecks": true
+    }
+  ],
+  "testReport": {
+    "exclude": []
+  },
   "tickets": {
     "dir": ".",
     "match": "^issue\\.md$"

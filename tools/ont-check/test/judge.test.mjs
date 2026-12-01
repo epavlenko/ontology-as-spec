@@ -152,7 +152,7 @@ test("[check.test-suite.judged-command] test:judged fails with no JUDGE, with JU
 });
 
 test("[check.test-suite.judged-command] a report with a skipped or a todo test is refused like a failed one", () => {
-  const r = judgedReport("ok 1 - a # SKIP no judge\nok 2 - b # TODO later\nnot ok 3 - c\nok 4 - d\n");
+  const r = judgedReport("TAP version 13\nok 1 - a # SKIP no judge\nok 2 - b # TODO later\nnot ok 3 - c\nok 4 - d\n1..4\n");
   assert.equal(r.failed.length, 1);
   assert.equal(r.skipped.length, 2);
   assert.equal(r.passed, 1);

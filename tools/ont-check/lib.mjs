@@ -196,7 +196,7 @@ export const CONFIG_KEYS = [
   "manualRuns.dir", "manualRuns.require", "verdicts.dir", "verdicts.require", "records.latinOnly", "records.sealsFrom", "spend.fromLogs", "goals", "statements.todoHeadings", "reviewRounds.dir", "reviewRounds.gatesFrom", "taskRecords.dir", "mergeGate.paths", "mergeGate.rules", "mergeGate.codes", "mergeGate.taskState", "mergeGate.verdicts", "ci.workflow", "budget.newInput", "budget.output", "budget.reserve", "protocolReleases.file", "releases.dir", "releases.pin", "releases.tool", "codeNames.require", "codeNames.owner", "approachIds.out",
   "contracts.out", "contracts.classes", "contracts.propertyCase", "map.file", "map.idColumn", "features.dir", "features.cover",
   "tests.dir", "tests.match", "tests.cover", "tests.checks",
-  "testSuites[].name", "testSuites[].dir", "testSuites[].match", "testSuites[].cover", "testSuites[].checks",
+  "testSuites[].name", "testSuites[].dir", "testSuites[].match", "testSuites[].cover", "testSuites[].checks", "testSuites[].screens", "testSuites[].proofByChecks", "testReport.exclude", "mutate.survivors",
   "checks.file", "checks.require", "checks.axes[].name", "checks.axes[].values", "checks.axes[].each", "checks.cannotOccur",
   "tickets.dir", "tickets.match",
   "docSets[].name", "docSets[].dir", "docSets[].match", "docSets[].files", "docSets[].cover", "docSets[].checks", "docSets[].scope",
@@ -209,7 +209,7 @@ export const CONFIG_KEYS = [
 const KEY_PATHS = new Set(
   CONFIG_KEYS.flatMap((k) => k.split(".").map((_, i, a) => a.slice(0, i + 1).join("."))).flatMap((k) => [k, k.replace(/\[\]$/, "")]),
 );
-const FREE_KEYS = new Set(["classes", "goals", "mergeGate.codes"]);
+const FREE_KEYS = new Set(["classes", "goals", "mergeGate.codes", "testSuites[].screens"]);
 // The configuration as the loader may read it: an object or a list of it refuses a key that CONFIG_KEYS
 // does not list, by whatever way the key is reached — a property, its descriptor, `in`, or the list of
 // keys, which shows only the listed ones; values are returned as they are, objects in them guarded too.
@@ -391,6 +391,12 @@ export function loadConfig(configPath, text) {
         cover: t.cover ?? [],
         // Checks the suite must implement, such as the checks it runs with a judge (D-60).
         checks: t.checks ?? [],
+        // The state of the screen of each judged check of a view the suite names (D-202).
+        // ont: field.test-suite.screens
+        screens: t.screens ?? {},
+        // A suite whose classes are proven only by a check of their concept (D-202).
+        // ont: field.test-suite.proof-by-checks
+        proofByChecks: t.proofByChecks === true,
       }),
     ),
     checks: raw.checks && {
@@ -440,6 +446,14 @@ export function loadConfig(configPath, text) {
     // The code adapter and the files of tests written against a system (D-101, D-102).
     adapter: at(raw.adapter),
     systemTests: (raw.systemTests ?? []).map(at),
+    // The report of a run of the tests (D-202): where it is set, at the base of a pull request or here,
+    // ont-check --report reads the TAP report of node --test of the run of each file of each suite, alone, of
+    // every suite but those it leaves out by name, and of each file of systemTests.
+    // ont: ent.test-report, field.test-report.exclude
+    testReport: raw.testReport && { exclude: [...(raw.testReport.exclude ?? [])] },
+    // The baseline of survivors of --mutate (D-202), "<concept> · <from> → <to>" each.
+    // ont: concept.mutation-baseline
+    mutate: raw.mutate && { survivors: raw.mutate.survivors ? [...raw.mutate.survivors] : null },
   };
 }
 
@@ -633,13 +647,30 @@ export const parseCannotOccur = (md, prefix) =>
 
 export function parseChecks(md) {
   const checks = [];
+  const unreadable = [];
+  Object.defineProperty(checks, "unreadable", { value: unreadable });
   let heading = "";
   for (const line of md.split("\n")) {
     if (/^## /.test(line)) heading = line.slice(3).trim();
-    if (!/^\|.*\|\s*$/.test(line)) continue;
-    const cells = line.trim().slice(1, -1).split("|").map((c) => c.trim());
+    // Every line that holds a pipe has its first cell read, whatever its layout: its opening pipe, its final
+    // pipe and its indentation each present or missing (inv.check-row-readable, D-202).
+    if (!line.includes("|")) continue;
+    const opens = /^\|/.test(line);
+    const closes = /\|\s*$/.test(line);
+    const indented = /^\s/.test(line);
+    const cells = line.trim().replace(/^\|/, "").replace(/\|\s*$/, "").split("|").map((c) => c.trim());
+    // A line with no pipe before it is a row only when its first cell looks like a check.
+    if (!/^\s*\|/.test(line) && !/^(?:check\.|`)/.test(cells[0])) continue;
+    const plain = opens && closes;
     const m = cells[0].match(/^`(check\.[a-z0-9-]+(?:\.[a-z0-9-]+)*)`$/);
-    if (!m) continue;
+    // A row that looks like a check, its first cell starting with check. or a backtick, and gives no ID of
+    // a check in backticks, or that is indented, has no opening pipe or no final pipe, is named, never
+    // skipped (D-202).
+    if (!m || !plain) {
+      const layout = [indented && "indented before its first pipe", !/^\s*\|/.test(line) && "with no opening pipe", !closes && "with no final pipe"].filter(Boolean);
+      if (/^(?:check\.|`)/.test(cells[0])) unreadable.push(`${cells[0]} under "${heading}"${layout.length ? `, ${layout.join(", ")}` : ""}`);
+      continue;
+    }
     const [, concepts = "", given = "", when = "", then = "", proof = "", covers = ""] = cells;
     checks.push({
       id: m[1],
@@ -892,6 +923,168 @@ export const renderGlossary = (ONT, sourceName) =>
   `// Generated by tools/ont-check/gen-glossary.mjs from ${sourceName}. Do not edit by hand.
 window.ONT = ${JSON.stringify(ONT, null, 1)};
 `;
+
+// The obligations of a configuration (derived.config-obligations, D-202, D-203): from the configuration as
+// loadConfig gives it to the check, after its defaults, such as the requirement of inv and rule where
+// checks.require is not set, and its single-suite key tests, for the base and this one alike, the set of what
+// it obliges, each by a key and the words that name it: a check of each class under checks.require; each class
+// a suite the report covers covers; the proof of the automatic checks by the report, where it has checks and a
+// suite; the gate of the report, where it sets testReport; and each check a judged suite, one
+// testReport.exclude leaves out, names. A key the edit took away, an element, its section, the last suite or
+// the whole key, is simply not in the set.
+// ont: derived.config-obligations
+export function configObligations(cfg) {
+  const out = new Map();
+  if (!cfg) return out;
+  const suites = cfg.testSuites ?? [];
+  const left = new Set(cfg.testReport?.exclude ?? []);
+  const name = (t) => t.name || "unnamed";
+  for (const x of cfg.checks?.require ?? []) out.set(`require ${x}`, { kind: "require", text: `a check of every ${x}, under checks.require` });
+  for (const t of suites.filter((t) => !left.has(t.name))) for (const x of t.cover) if (!out.has(`cover ${x}`)) out.set(`cover ${x}`, { kind: "cover", item: x, suite: name(t), text: `${x}, covered by the ${name(t)} suite` });
+  if (cfg.checks && suites.length) out.set("auto", { kind: "auto", text: "the proof of the automatic checks by the report of the run of the tests" });
+  if (cfg.testReport) out.set("report", { kind: "report", text: "the gate of the report, testReport" });
+  for (const t of suites.filter((t) => left.has(t.name))) for (const x of t.checks) out.set(`judged ${x}`, { kind: "judged", text: `${x}, named by the judged ${name(t)} suite` });
+  return out;
+}
+
+// Whether the report of one file is given (inv.report-given, D-202): the one decider for each file of each
+// suite and of systemTests. No file at its place, or a file that is no TAP report of node --test, such as
+// its spec output, is no report, with why; only a TAP report goes on to the proof of tests, with its text.
+// ont: inv.report-given
+export function reportGiven(path) {
+  if (!existsSync(path) || !statSync(path).isFile()) return { given: false, why: "is not there" };
+  const text = readFileSync(path, "utf8");
+  if (!readTestReport(text)) return { given: false, why: "is no TAP report of node --test" };
+  return { given: true, text };
+}
+
+// The evidence of the tests of a report (D-202, D-208): the one reader of the evidence of a test that every
+// reader of the tool calls, the report gate, its matcher of the traces run on the code, done.mjs, the reader and
+// the writer of judged runs, the result of a suite of a release and the sweep of the audit table. From the text
+// of a TAP report of node --test and the file or files it ran, its tests: the entries of kind test, the test
+// node --test names after a file itself dropped, as it writes one for a file with no test or one that fails
+// before any, and no entry of kind suite, which proves nothing by itself; each with its name, the names around
+// it, its own state, whether each around it passed, the IDs its tags give, of its name and, when each around it
+// passed, of theirs, and, where the file's registrations are given, the kind the tool registered it as, check
+// for a trace, custom for a test with a function of the project's, compare, or null for none. { report: false }
+// where the text is no report; a file with no test gives { report: true, tests: [] }.
+// ont: derived.report-proven, field.task-result.fix-tests, inv.report-proves
+// The form of a class name (D-208), letters, digits and hyphens after a first letter, as the IDs of the glossary
+// are written: the reader of a tag given no classes reads every class of that form, so that the tags of a report
+// are those the scanner of the sources reads for the classes of a configuration.
+export const CLASS_NAME = "[a-z][a-z0-9-]*";
+export const tagsIn = (text, classes = null) => tagIds(String(text), classes ?? [CLASS_NAME]);
+export function reportTests(text, files, cwd = process.cwd(), { registered = null, classes = null } = {}) {
+  const cases = typeof text === "string" ? readTestReport(text) : null;
+  if (!cases) return { report: false, tests: [], passing: [] };
+  const own = (c) =>
+    !(c.suites ?? []).length &&
+    [files].flat().some((file) => {
+      const abs = resolve(cwd, file);
+      return resolve(cwd, c.name) === abs || c.name === file || c.name === abs.split(/[\\/]/).at(-1);
+    });
+  // A registered case is its file, its title and its kind (D-208): an entry is labelled by the one registration of
+  // its title at the top of its file, and by none where there is no such registration or more than one.
+  const regs = Array.isArray(registered) ? registered : [];
+  const caseOf = (c) => {
+    if ((c.suites ?? []).length) return null;
+    const of = regs.filter((x) => x.title === c.name);
+    return of.length === 1 ? of[0] : null;
+  };
+  const tests = cases.filter((c) => !own(c) && c.kind !== "suite").map((c) => ({ ...c, tags: tagsIn([c.name, ...(c.passedAround ? c.suites : [])].join(" "), classes), registered: caseOf(c) }));
+  return { report: true, tests, passing: tests.filter((c) => c.state === "pass") };
+}
+
+// The state of the test a record of fixes names in what reportTests gives of the report of its file (D-187,
+// D-202): the record gives a part of a test's name; the test is passed when a test whose own state is
+// passed has the part in its name, or in the name of a test around it when each of those passed too;
+// otherwise the state of a test that has the part in its name or around it, failed before skipped before
+// todo, or absent when none has it or there is no report. The report gate and done.mjs read it alike.
+// ont: derived.report-proven, field.task-result.fix-tests
+export function fixTestState(given, part) {
+  const cases = given?.report ? given.tests : [];
+  const names = (c) => [c.name, ...(c.suites ?? [])];
+  if (cases.some((c) => c.state === "pass" && [c.name, ...(c.passedAround ? c.suites ?? [] : [])].some((n) => n.includes(part)))) return "pass";
+  const held = cases.filter((c) => names(c).some((n) => n.includes(part)));
+  return ["fail", "skip", "todo"].find((x) => held.some((c) => c.state === x)) ?? (held.length ? "fail" : "absent");
+}
+
+// The report of the run of one file of tests (D-202): the TAP report that node --test writes with its
+// built-in reporter, --test-reporter=tap. Each test, at any depth, with its name, the names of the tests
+// around it, outermost first, its own state, pass, fail, skip or todo, and whether each test around it
+// passed in its own state; TAP gives a parent's own state, which a JUnit report does not. A text that is no
+// TAP document of node --test, by tapDocument, is no report, and null is returned. Node escapes # and \ in a name.
+// ont: ent.test-report
+// Whether a text is the TAP document node --test writes (inv.report-given, D-203): its first line that is not
+// blank is TAP version, and its lines at the top level are TAP alone, comments, tests and one plan, the tests
+// numbered from 1 in order and the plan after them counting them. A spec output, or other output that logs a
+// TAP run inside it, is none; the lines of a subtest and of its YAML block are indented.
+// ont: inv.report-given, ent.test-report
+export function tapDocument(text) {
+  if (typeof text !== "string") return false;
+  const lines = text.split("\n").map((l) => l.replace(/\r$/, ""));
+  const first = lines.findIndex((l) => l.trim() !== "");
+  if (first < 0 || !/^TAP version \d+$/.test(lines[first])) return false;
+  let tests = 0;
+  let plan = null;
+  for (const l of lines.slice(first + 1)) {
+    if (l.trim() === "" || /^\s/.test(l) || l.startsWith("#")) continue;
+    const t = l.match(/^(?:not )?ok (\d+)(?: - |$| #)/);
+    if (t && plan === null && Number(t[1]) === tests + 1) {
+      tests++;
+      continue;
+    }
+    const p = l.match(/^1\.\.(\d+)$/);
+    if (p && plan === null && Number(p[1]) === tests) {
+      plan = tests;
+      continue;
+    }
+    return false;
+  }
+  return plan !== null;
+}
+const unTap = (s) => s.replace(/\\([\\#nrtbfv])/g, (m, c) => ({ n: "\n", r: "\r", t: "\t", b: "\b", f: "\f", v: "\v" })[c] ?? c);
+export function readTestReport(tap) {
+  if (!tapDocument(tap)) return null;
+  const cases = [];
+  const open = [];
+  let yaml = null;
+  for (const raw of tap.split("\n")) {
+    const depth = raw.match(/^ */)[0].length;
+    const line = raw.trim();
+    // The YAML block of a test's details, between --- and ..., is no line of a test; its line type gives the
+    // kind of the entry it follows, test or suite, as node --test writes it (D-208).
+    if (yaml !== null) {
+      if (line === "..." && depth <= yaml) yaml = null;
+      else if (cases.length && depth === yaml) {
+        const kind = line.match(/^type: '(test|suite)'$/)?.[1];
+        if (kind) cases.at(-1).node.kind = kind;
+      }
+      continue;
+    }
+    if (line === "---") {
+      yaml = depth;
+      continue;
+    }
+    const sub = line.match(/^# Subtest: (.*)$/);
+    if (sub) {
+      while (open.length && open.at(-1).depth >= depth) open.pop();
+      open.push({ depth, name: unTap(sub[1]), state: null });
+      continue;
+    }
+    const m = line.match(/^(not )?ok \d+ - (.*)$/);
+    if (!m) continue;
+    while (open.length && open.at(-1).depth > depth) open.pop();
+    const dir = m[2].match(/\s+#\s*(SKIP|TODO)\b.*$/i);
+    const name = unTap(dir ? m[2].slice(0, dir.index) : m[2]);
+    const state = m[1] ? "fail" : !dir ? "pass" : /^SKIP$/i.test(dir[1]) ? "skip" : "todo";
+    const self = open.length && open.at(-1).depth === depth ? open.pop() : { depth, name, state: null };
+    self.state = state;
+    cases.push({ name, around: [...open], node: self });
+  }
+  // The tests around each, with their own states, known once the report has been read.
+  return cases.map((c) => ({ name: c.name, suites: c.around.map((a) => a.name), passedAround: c.around.every((a) => a.state === "pass"), state: c.node.state, kind: c.node.kind ?? "test" }));
+}
 
 // ── The boundary of the reads of the checker the guard runs (derived.change-list, D-188, D-190, D-191) ─────
 // Given --confine <root> to ont-check.mjs, which imports this module first: every read of a file in the run,

@@ -14,6 +14,7 @@
     "action.record-fixes",
     "action.record-gate-change",
     "action.record-gate-proof",
+    "action.record-judged-runs",
     "action.record-publication",
     "action.record-round",
     "action.record-run",
@@ -22,6 +23,7 @@
     "action.release-protocol",
     "action.remove-concept",
     "action.rename-term",
+    "action.run-suites",
     "action.start-run",
     "action.supersede-decision",
     "action.update-copy",
@@ -30,6 +32,7 @@
     "concept.approach-ids",
     "concept.code-adapter",
     "concept.completeness-axis",
+    "concept.mutation-baseline",
     "concept.ontology-layer",
     "concept.oracle",
     "concept.product-layer",
@@ -37,6 +40,7 @@
     "derived.budget-report",
     "derived.change-list",
     "derived.change-verdict",
+    "derived.config-obligations",
     "derived.current-run",
     "derived.deferral-in-force",
     "derived.gap",
@@ -51,7 +55,9 @@
     "derived.next-slice",
     "derived.pr-task",
     "derived.readiness",
+    "derived.report-proven",
     "derived.review-checks",
+    "derived.run-due",
     "derived.running-now",
     "derived.slice-done",
     "derived.statement-state",
@@ -104,6 +110,7 @@
     "edge.spend-snapshot.task",
     "edge.task-result.statement",
     "edge.task-spend.task",
+    "edge.test-report.suites",
     "edge.test-suite.checks",
     "edge.test.checks",
     "edge.test.suite",
@@ -147,6 +154,7 @@
     "ent.task-spend",
     "ent.task-statement",
     "ent.test",
+    "ent.test-report",
     "ent.test-suite",
     "ent.ticket",
     "ent.tool-copy",
@@ -302,9 +310,12 @@
     "field.task-statement.not-todo",
     "field.task-statement.sources",
     "field.task-statement.todo",
+    "field.test-report.exclude",
     "field.test-suite.cover",
     "field.test-suite.judged-command",
     "field.test-suite.name",
+    "field.test-suite.proof-by-checks",
+    "field.test-suite.screens",
     "field.ticket.out-of-scope",
     "field.ticket.pre-authorized",
     "field.ticket.why-now",
@@ -320,6 +331,7 @@
     "inv.axis-values-covered",
     "inv.check-ids-unique",
     "inv.check-in-its-section",
+    "inv.check-row-readable",
     "inv.check-well-formed",
     "inv.ci-workflow-present",
     "inv.code-compared",
@@ -352,6 +364,8 @@
     "inv.implementation-true",
     "inv.implemented-named",
     "inv.judged-check-tested",
+    "inv.judged-named-apart",
+    "inv.judged-runs-recorded",
     "inv.kind-named-once",
     "inv.known-classes",
     "inv.label-is-true",
@@ -362,6 +376,7 @@
     "inv.named-commits-resolve",
     "inv.no-empty-test",
     "inv.no-manual-tested",
+    "inv.no-new-survivor",
     "inv.no-restated-definition",
     "inv.one-concept-per-term",
     "inv.one-definition-row",
@@ -377,6 +392,11 @@
     "inv.rejected-recorded",
     "inv.release-tagged",
     "inv.replacement-exists",
+    "inv.report-classes-kept",
+    "inv.report-file-ran",
+    "inv.report-given",
+    "inv.report-proves",
+    "inv.required-classes-kept",
     "inv.required-concepts-checked",
     "inv.retired-not-defined",
     "inv.retired-only-in-log",
@@ -1018,6 +1038,17 @@
       "proof": "review"
     },
     {
+      "id": "check.check.error-covered",
+      "section": "Check",
+      "concepts": [
+        "inv.trace-per-check"
+      ],
+      "given": "a check whose Covers cell says `error`, so that a line `Not traced:` may stand for its trace",
+      "when": "a reviewer reads the catalogue",
+      "then": "its case is an error the product refuses or reports, and the line says why it has no trace; a check that covers no error is given its outcome and its trace",
+      "proof": "review"
+    },
+    {
       "id": "check.check.blind-derivation",
       "section": "Check",
       "concepts": [
@@ -1390,6 +1421,17 @@
         "anchor": "a-release-verified-before-it-is-trusted",
         "hash": "7434cb48adfa"
       }
+    },
+    {
+      "id": "check.formal-form.writes-reviewed",
+      "section": "Formal form",
+      "concepts": [
+        "inv.writes-in-type"
+      ],
+      "given": "a changed form of an action or of a hook that writes a field, on a path a trace may not take",
+      "when": "a reviewer reads the form",
+      "then": "each value it writes is of the field's type and each relation it sets names a record of its entity",
+      "proof": "review"
     },
     {
       "id": "check.formal-form.not-the-product",

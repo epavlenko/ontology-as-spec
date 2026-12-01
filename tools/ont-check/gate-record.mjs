@@ -14,7 +14,9 @@
 // proof writes a record of a gate proof of a pull request, its fields from the pull request and its runs by
 // gh api (the command ONT_GH_CMD names, gh by default): a refusal counts only when the check given is red
 // on the head, its output holds a code of this gate's (mergeGate.codes) and no code of another gate, every
-// other required check is green on that head, and GitHub's answer, --response, refuses the merge; a pass,
+// other required check is green on that head or red with at least one code, each a code of a gate whose
+// refusal a gate proof on main proves (the owner's answer 1091 a, D-202), and GitHub's answer, --response,
+// refuses the merge; a code counts only on a line of diagnostics of a log, never in a test's name (D-202); a pass,
 // when the pull request was merged and the check was green. The base is the one the checks ran on, never
 // the base read back after the merge (field.gate-proof.base, D-180): of a pass, the first parent of the
 // merge commit, refused when the merge's second parent is not the head or that parent is not an ancestor
@@ -23,14 +25,15 @@
 // the task has a record of done whose commit is on main, never by the task's next action.
 // ont: action.record-gate-change, action.record-gate-proof, ent.gate-change, ent.gate-proof, inv.gate-change-approved, rule.records-by-tool
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { gitEnv, loadConfig } from "./lib.mjs";
 import { GUARD_CODES, RECORDS_DIR, ghApi, isGatePath } from "./merge-gate.mjs";
 import { TASK_NAME } from "./review-rounds.mjs";
 import { timeAfter, writeSealed } from "./seal.mjs";
-import { approvedHash, readStatement, readTaskInputs } from "./tasks.mjs";
+import { approvedHash, parseTaskRecords, readStatement, readTaskInputs } from "./tasks.mjs";
 
 const compact = (t) => t.replace(/[-:]/g, "");
 
@@ -103,24 +106,61 @@ function changeMode({ cfg, argv, value, refuse, git, top }) {
   return 0;
 }
 
+// The codes of gates a log of a job gives on its lines of diagnostics alone (D-202): a line "CODE <code>" of
+// the guard, or "ERROR · <code> · …" of ont-check, at the start of the line after the time GitHub puts before
+// it; a code in a test's name, in a passing test the log lists, or in the output of a failed test, indented
+// under it, is no diagnostic.
+export function diagnosticCodes(log, codes) {
+  const found = new Set();
+  for (const raw of String(log ?? "").split("\n")) {
+    const line = raw.replace(/\x1b\[[0-9;]*m/g, "").replace(/^\uFEFF?\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z ?/, "").replace(/\r$/, "");
+    const m = line.match(/^CODE ([A-Z][A-Z0-9_]*)\s*$/) ?? line.match(/^ERROR · ([A-Z][A-Z0-9_]*) · /);
+    if (m && codes.includes(m[1])) found.add(m[1]);
+  }
+  return codes.filter((c) => found.has(c));
+}
+
 // Why a probe proves nothing of the gate, or null (D-170): the codes in the output of the check, the state
 // of the required checks on the head and GitHub's answer.
-export function proofWrong({ kind, check, run, log, others, response, gateCodes, allCodes, merged }) {
+export function proofWrong({ kind, check, run, log, others, response, gateCodes, allCodes, merged, otherLogs = {}, provenCodes = new Set() }) {
   if (!run) return `the check ${check} did not run on the head`;
   if (kind === "refusal") {
     if (run.conclusion !== "failure") return `the check ${check} ended ${run.conclusion ?? "with no conclusion"} on the head, not failure: a check that passed proves no refusal`;
-    const found = allCodes.filter((c) => new RegExp(`\\b${c}\\b`).test(log));
+    const found = diagnosticCodes(log, allCodes);
     if (!found.some((c) => gateCodes.includes(c))) return `the output of ${check} holds no code of this gate (${gateCodes.join(", ") || "none is set under mergeGate.codes"})`;
     const foreign = found.filter((c) => !gateCodes.includes(c));
     if (foreign.length) return `the output of ${check} holds ${foreign.join(", ")}, a code of another rule: the refusal is not of this gate alone`;
-    const red = others.filter((o) => o.conclusion !== "success");
-    if (red.length) return `the other required checks are not all green on the head: ${red.map((o) => `${o.name} ${o.conclusion ?? "missing"}`).join(", ")}`;
+    // Another required check may be red only by gates already proved (answer 1091 a, D-202): with at least
+    // one code in its output, each a code of a gate that a gate proof of a refusal on main proves.
+    for (const o of others.filter((x) => x.conclusion !== "success")) {
+      const codes = diagnosticCodes(otherLogs[o.name], allCodes);
+      if (!codes.length) return `the other required checks are not all green on the head: ${o.name} ${o.conclusion ?? "missing"}, with no code of a gate in its output`;
+      const unproven = codes.filter((c) => !provenCodes.has(c));
+      if (unproven.length) return `the other required checks are not all green on the head: ${o.name} ${o.conclusion ?? "missing"} holds ${unproven.join(", ")}, a code of a gate whose refusal no gate proof on main proves`;
+    }
     if (!response?.message || response.merged === true) return "GitHub's answer does not refuse the merge";
     return null;
   }
   if (run.conclusion !== "success") return `the check ${check} ended ${run.conclusion ?? "with no conclusion"}, not success: a pass is a merge through a green gate`;
   if (!merged) return "the pull request was not merged";
   return null;
+}
+
+// The records of the process in main's own tree (D-202): read from Git's objects into a directory of their
+// own and parsed as the checkout's are, so that a record merged on main counts though the checkout lacks it,
+// and one only in the checkout does not.
+export function recordsOfMain(git, main, rel, cfg) {
+  const listed = git("ls-tree", "-r", "-z", "--name-only", main, "--", `${rel}/`).stdout.split("\0").filter((x) => x.endsWith(".md"));
+  const into = mkdtempSync(join(tmpdir(), "ont-main-records-"));
+  try {
+    for (const path of listed) {
+      const text = git("show", `${main}:${path}`).stdout;
+      writeFileSync(join(into, path.split("/").at(-1)), text);
+    }
+    return parseTaskRecords(into, { latinOnly: cfg.records.latinOnly });
+  } finally {
+    rmSync(into, { recursive: true, force: true });
+  }
 }
 
 function proofMode({ cfg, argv, value, refuse, git }) {
@@ -131,10 +171,11 @@ function proofMode({ cfg, argv, value, refuse, git }) {
   if (!/^\d+$/.test(pr ?? "")) return refuse("give the pull request with --pr N");
   if (!["refusal", "pass"].includes(kind)) return refuse("give --kind refusal or --kind pass");
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo ?? "")) return refuse("give the repository with --repo <owner>/<repo>");
-  // After the merge of the task: its record of done, whose commit is on main.
+  // After the merge of the task: its record of done, whose commit is on main, read from main's tree.
   const { records } = readTaskInputs(cfg);
-  const done = records.done.filter((d) => d.task === task);
   const main = ["origin/main", "main"].find((ref) => git("rev-parse", "--verify", "--quiet", ref).status === 0);
+  const ofMain = main ? recordsOfMain(git, main, relative(git("rev-parse", "--show-toplevel").stdout.trim(), cfg.taskRecords.dir).split("\\").join("/"), cfg) : { done: [], gateProofs: [] };
+  const done = ofMain.done.filter((d) => d.task === task);
   if (!done.length || !main || !done.some((d) => git("merge-base", "--is-ancestor", d.commit, main).status === 0))
     return refuse(`the task ${task} is not merged: no record of done of it has its commit on main`);
   const rules = cfg.mergeGate?.rules && existsSync(cfg.mergeGate.rules) ? JSON.parse(readFileSync(cfg.mergeGate.rules, "utf8")) : null;
@@ -162,11 +203,25 @@ function proofMode({ cfg, argv, value, refuse, git }) {
   } catch (e) {
     return refuse(e.message);
   }
+  // The output of each other required check that is not green, read as the named check's is; one that
+  // cannot be read holds no code.
+  const otherLogs = {};
+  for (const o of runs.filter((r) => r.name !== check && required.includes(r.name) && r.conclusion !== "success")) {
+    try {
+      otherLogs[o.name] = ghApi(`repos/${repo}/actions/jobs/${o.id}/logs`, { json: false });
+    } catch {
+      otherLogs[o.name] = "";
+    }
+  }
+  // The codes of the gates whose refusal a gate proof on main proves: a record of kind refusal in main's own
+  // tree, whatever the checkout holds (D-202).
+  const provenGates = new Set(ofMain.gateProofs.filter((g) => g.kind === "refusal").map((g) => g.gate));
+  const provenCodes = new Set([...provenGates].flatMap((g) => cfg.mergeGate?.codes?.[g] ?? []));
   const run = runs.find((r) => r.name === check);
   const others = required.filter((n) => n !== check).map((n) => runs.find((r) => r.name === n) ?? { name: n, conclusion: null });
   const gateCodes = cfg.mergeGate?.codes?.[gate] ?? [];
   const allCodes = [...new Set([...GUARD_CODES, ...Object.values(cfg.mergeGate?.codes ?? {}).flat()])];
-  const why = proofWrong({ kind, check, run, log, others, response, gateCodes, allCodes, merged: p.merged === true });
+  const why = proofWrong({ kind, check, run, log, others, response, gateCodes, allCodes, merged: p.merged === true, otherLogs, provenCodes });
   if (why) return refuse(why);
   // The base the checks ran on (D-180): never the pull request's base read back after the merge.
   let base = givenBase ?? p.base.sha;

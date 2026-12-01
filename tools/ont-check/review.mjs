@@ -6,13 +6,16 @@
 // verdict (skills/change-review). A brief kept in the working copy that carries Cause:, of a round
 // briefed after stagnation, lists the check of the analysis of the cause whatever the change touches, the
 // project's where its catalogue has it and else the approach's, since the skill asks for its verdict (D-184).
+// A project the configuration names under external with its own configuration beside its ontology, as the
+// example and the templates in the approach, has its changed files read by that configuration too, and some
+// checks are listed by name for the part of an artifact they concern (D-202).
 // ont: derived.review-checks
 import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, readlinkSync } from "node:fs";
-import { relative, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { pendingBriefs } from "./briefs.mjs";
 import { parseAnchors } from "./docs.mjs";
-import { APPROACH_FILE, codeNames, gitEnv, parseChecks, parseGlossary, readApproach, untested } from "./lib.mjs";
+import { APPROACH_FILE, backtickIds, codeNames, gitEnv, loadConfig, parseChecks, parseGlossary, parseImplemented, readApproach, untested } from "./lib.mjs";
 
 // Sections of the approach's catalogue whose checks of review and run concern each kind of artifact.
 export const KIND_SECTIONS = {
@@ -34,6 +37,21 @@ const CODE_CONCEPT_CHECKS = ["check.concept.code-from-ontology", "check.concept.
 const JUDGE_CHECKS = ["check.check.judge-sees-the-check", "check.check.verdict-kept"];
 const SCREEN_CHECKS = ["check.check.view-states-judged", "check.check.screens-outside"];
 const SCREEN_FILE = /\.(?:png|jpe?g|gif|webp|svg)$/i;
+// Checks listed by name for the part of an artifact they concern, beside the sections of its kinds (D-202): a
+// change of the implementation table of an ontology, of its known divergences, of an ontology, where a rule may
+// need its reason, a value its entry and a target may be dropped, of a ticket, which may put work off, of a
+// section of the page of profiles (the page whose anchors name ent.profile), and, where the oracle is on, of the
+// ontology, of the adapter, or of code or a test that names the oracle or its comparison, with the review of the
+// writes of a form (D-202).
+const IMPLEMENTATION_TABLE_CHECKS = ["check.implementation-row.true", "check.implementation-row.updated-with-code"];
+const DIVERGENCE_CHECKS = ["check.divergence.only-contradictions", "check.divergence.becomes-work"];
+const ONTOLOGY_DECISION_CHECKS = ["check.decision.cited-where-arbitrary", "check.decision.deferral-returns", "check.decision.number-by-role"];
+const TICKET_DECISION_CHECKS = ["check.decision.deferral-returns"];
+const PROFILE_CHECKS = ["check.profile.requires-checkable"];
+const MOCKUP_TARGET_CHECKS = ["check.mockup-element.one-plain-mockup"];
+const VALUE_CHECKS = ["check.agent-rules.value-checked-against-source"];
+const ORACLE_CHECKS = ["check.formal-form.code-compared", "check.formal-form.not-the-product", "check.formal-form.writes-reviewed"];
+const CODE_FILE = /\.(?:[cm]?[jt]sx?|py|rb|go|rs|java|kt|sh)$/;
 // The check whose verdict the reviewer of a round briefed after stagnation gives on the analysis (D-184).
 export const CAUSE_CHECK = "check.review-round.redesign-after-stagnation";
 
@@ -50,6 +68,15 @@ const isLink = (f) => {
   }
 };
 const inDir = (f, d) => f === d || f.startsWith(d + sep);
+// The text under a heading of a markdown file, up to the next heading of its level or above.
+const under = (text, heading) => {
+  const ls = text.split("\n");
+  const at = heading ? ls.findIndex((l) => l.startsWith(heading)) : -1;
+  if (at < 0) return "";
+  const level = heading.match(/^#+/)?.[0].length ?? 6;
+  const end = ls.findIndex((l, i) => i > at && new RegExp(`^#{1,${level}} `).test(l));
+  return ls.slice(at, end < 0 ? undefined : end).join("\n");
+};
 
 // What a section explaining a concept relies on, as in the stamps of doc sections (D-23): its term,
 // type, definition and the notes of its section that name it. A concept whose signature differs, or
@@ -80,7 +107,7 @@ const docSections = (text) => {
   );
 };
 
-export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids, approachFile = APPROACH_FILE, briefs = pendingBriefs(cfg.base) }) {
+export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids, approachFile = APPROACH_FILE, briefs = pendingBriefs(cfg.base), within = null }) {
   const top = git(cfg.base, "rev-parse", "--show-toplevel")?.trim();
   if (!top) return { error: "--review needs a git repository" };
   if (git(top, "rev-parse", "--verify", "--quiet", `${base}^{commit}`) === null) return { error: `--review: no commit ${base}` };
@@ -90,7 +117,9 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
     .map((f) => resolve(top, f))
     // The verdict records are the review's own result, not part of the change it reviews (D-82); so are the
     // records of the task, of done, fixes and gate changes, which no reviewer reads as the change (D-187).
-    .filter((f) => !(cfg.manualRuns && inDir(f, cfg.manualRuns.dir)) && !(cfg.reviewRounds && inDir(f, cfg.reviewRounds.dir)) && !(cfg.taskRecords && inDir(f, cfg.taskRecords.dir)));
+    .filter((f) => !(cfg.manualRuns && inDir(f, cfg.manualRuns.dir)) && !(cfg.reviewRounds && inDir(f, cfg.reviewRounds.dir)) && !(cfg.taskRecords && inDir(f, cfg.taskRecords.dir)))
+    // A project read for another, by its own configuration, reads only its own files.
+    .filter((f) => !within || inDir(f, within));
   const before = (f) => git(top, "show", `${base}:${relative(top, f).split(sep).join("/")}`) ?? "";
   // A link of the tree is read as Git keeps it, its target's name, never followed out of the tree (D-187).
   const now = (f) => (!existsSync(f) && !isLink(f) ? "" : isLink(f) ? readlinkSync(f) : readFileSync(f, "utf8"));
@@ -110,6 +139,9 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
   const inGuide = new Set();
   let screens = false;
   let doubt = false;
+  // The checks listed by name for the part of an artifact the change touches (D-202).
+  const named = new Set();
+  const nameAll = (xs) => xs.forEach((x) => named.add(x));
   for (const f of changed) {
     const known =
       own.has(f) ||
@@ -122,7 +154,6 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
       cfg.code.some((c) => inDir(f, c.dir));
     // A judge is touched by a judged suite, by judge.mjs itself, or by any file of code whose old or new
     // text names a judge at all, called, imported or passed on; in doubt the checks stay.
-    const CODE_FILE = /\.(?:[cm]?[jt]sx?|py|rb|go|rs|java|kt|sh)$/;
     const usesJudge = (t) => CODE_FILE.test(f) && /\bjudge\b/i.test(t);
     if (
       cfg.testSuites.some((s) => s.checks.length && inDir(f, s.dir) && s.match.test(relative(s.dir, f))) ||
@@ -146,9 +177,22 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
       const was = new Map(read(before(f)).map((c) => [c.id, c]));
       for (const c of read(now(f))) if (c.proof === "run" && (was.get(c.id)?.proof !== "run" || was.get(c.id)?.guide?.hash !== c.guide?.hash)) guideChanged.add(c.id);
     }
+    // Where the oracle is on, the adapter, or code or a test whose old or new text names the oracle or its comparison.
+    if (cfg.oracle && (f === cfg.adapter || (CODE_FILE.test(f) && [before(f), now(f)].some((t) => /\b(?:Oracle|compareTest)\b|oracle\.mjs/.test(t))))) nameAll(ORACLE_CHECKS);
     if (f === cfg.ontology) {
       kinds.add("ontology");
       add(changedKeys(signatures(before(f)), signatures(now(f))));
+      nameAll(ONTOLOGY_DECISION_CHECKS);
+      if (cfg.oracle) nameAll(ORACLE_CHECKS);
+      // A project with a mockup: the check that it shows the target, which a changed ontology can leave behind
+      // (rule.mockup-shows-target, D-202).
+      if (cfg.mockup?.length) nameAll(MOCKUP_TARGET_CHECKS);
+      const [was, is] = [before(f), now(f)];
+      const div = (t) => under(t, cfg.headings.divergences);
+      const lines = (t) => div(t).split("\n").filter((l) => /^- /.test(l)).join("\n");
+      if (lines(was) !== lines(is)) nameAll(DIVERGENCE_CHECKS);
+      const table = (t) => under(t, cfg.headings.implementation).replace(div(t), "");
+      if (table(was) !== table(is)) nameAll(IMPLEMENTATION_TABLE_CHECKS);
     } else if (f === cfg.checks?.file) {
       kinds.add("catalogue");
       const [a, b] = [before(f), now(f)].map((t) => new Map(parseChecks(t).map((c) => [c.id, c])));
@@ -166,10 +210,12 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
     if (cfg.tickets && inDir(f, cfg.tickets.dir) && cfg.tickets.match.test(relative(cfg.tickets.dir, f))) {
       kinds.add("tickets");
       for (const t of [before(f), now(f)]) add(ids(t.match(/^(?:Ontology )?IDs:(.*)$/m)?.[1] ?? ""));
+      nameAll(TICKET_DECISION_CHECKS);
     }
     if (cfg.testSuites.some((s) => inDir(f, s.dir) && s.match.test(relative(s.dir, f)))) kinds.add("tests");
     // Data files carry no ont: names; reviewPaths says which concepts a change of them touches (D-80).
-    for (const p of cfg.reviewPaths) if (inDir(f, p.dir)) add(p.concepts);
+    // A changed file of sourced values lists the check of a value against its source too (D-202).
+    for (const p of cfg.reviewPaths) if (inDir(f, p.dir)) add(p.concepts), nameAll(VALUE_CHECKS);
     // A page a set names one by one may also be code or agent instructions, so it is read as those too (D-96).
     const sets = cfg.docSets.filter((d) => (d.files ? d.files.includes(f) : inDir(f, d.dir)));
     const docDir = sets.some((d) => !d.files);
@@ -178,18 +224,24 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
       // A run guide is a set whose proofs include run, the earlier manual included (D-156).
       const guide = sets.some((d) => d.checks.includes("run"));
       const [a, b] = [docSections(before(f)), docSections(now(f))];
-      for (const key of changedKeys(a, b)) {
-        const named = key.split("#")[0].split(",").filter(Boolean);
-        add(named);
-        if (guide) named.forEach((x) => inGuide.add(x));
+      const keys = changedKeys(a, b);
+      for (const key of keys) {
+        const of = key.split("#")[0].split(",").filter(Boolean);
+        add(of);
+        if (guide) of.forEach((x) => inGuide.add(x));
       }
+      // A section of the page of profiles, each of whose sections is a profile (edge.profile.section).
+      if (keys.length && [before(f), now(f)].some((t) => parseAnchors(t).some((x) => x.refs.some((r) => r.id === "ent.profile")))) nameAll(PROFILE_CHECKS);
     }
     if (own.has(f) || docDir) continue;
     const rel = relative(cfg.root, f);
     const rows = implRows.filter(([, files]) => files.includes(rel));
     const names = [...new Set([...codeNames(before(f)), ...codeNames(now(f))])];
     const inCode = cfg.code.some((c) => inDir(f, c.dir) && c.match.test(relative(c.dir, f)));
-    if (rows.length || names.length || inCode) {
+    // A file of code that no artifact of the configuration is and that names no concept is code still,
+    // whose owner a reviewer looks for (rule.code-names-concepts, D-202).
+    const ownerless = !known && CODE_FILE.test(f);
+    if (rows.length || names.length || inCode || ownerless) {
       kinds.add("code");
       add(rows.map(([id]) => id));
       add(names);
@@ -210,8 +262,28 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
         guideChanged.has(c.id) ||
         (kinds.has("code") && CODE_CONCEPT_CHECKS.includes(c.id)) ||
         (JUDGE_CHECKS.includes(c.id) && judged) ||
-        (SCREEN_CHECKS.includes(c.id) && (screens || judged))),
+        (SCREEN_CHECKS.includes(c.id) && (screens || judged)) ||
+        named.has(c.id)),
   );
+  // A project the configuration names under external, whose configuration sits beside its ontology: its
+  // changed files list the approach's checks for the kinds of artifact they are in it, by its configuration,
+  // as its own --review would; its own catalogue's checks are its own (D-202).
+  if (!within)
+    for (const e of cfg.external ?? []) {
+      const file = join(dirname(e.ontology), "ont.config.json");
+      if (resolve(file) === resolve(cfg.file) || !existsSync(file)) continue;
+      let sub;
+      try {
+        const nc = loadConfig(file);
+        const md = existsSync(nc.ontology) ? readFileSync(nc.ontology, "utf8") : "";
+        sub = reviewChange({ cfg: nc, base, checks: [], approachChecks, implRows: parseImplemented(md, nc.headings.implementation), ids: (t) => backtickIds(t, nc.classes), approachFile, briefs: [], within: dirname(file) });
+      } catch {
+        continue;
+      }
+      if (sub.error) continue;
+      sub.kinds.forEach((k) => kinds.add(k));
+      for (const c of sub.approach) if (!taken.has(c.id) && !approach.some((x) => x.id === c.id)) approach.push(c);
+    }
   // A round briefed after stagnation: its brief, kept until the round is recorded, carries Cause: (D-184).
   const cause = [...new Set(briefs.filter((b) => b.brief?.Cause).map((b) => b.task))].sort();
   if (cause.length && !project.some((c) => c.id === CAUSE_CHECK) && !approach.some((c) => c.id === CAUSE_CHECK)) {
