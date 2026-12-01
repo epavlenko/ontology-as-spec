@@ -92,7 +92,9 @@ function copy(kind) {
 // out/<suite>/<path in its suite>.tap and out/systemTests/<path>.tap, side by side; files given to run beside
 // them go to out/other, and files left out are not run.
 // With from, the reports of another run are taken and only the files of only run again.
-function reportScript(dir, cfgPath, out, { files = [], options = [], omit = [], from = null, only = null } = {}) {
+// With `share`, a file that two suites hold, such as a file of the unit suite that is also a file of systemTests, runs
+// once and its report is copied to the other suite's place (D-209): one content gives one run.
+function reportScript(dir, cfgPath, out, { files = [], options = [], omit = [], from = null, only = null, share = false } = {}) {
   const c = loadConfigOf(join(dir, cfgPath));
   const left = new Set(c.testReport?.exclude ?? []);
   const runs = [
@@ -101,11 +103,16 @@ function reportScript(dir, cfgPath, out, { files = [], options = [], omit = [], 
     ...files.map((f) => [join(dir, f), join(out, "other", `${f.split("/").at(-1)}.tap`)]),
   ];
   const q = (x) => `'${x.replaceAll("'", "'\\''")}'`;
+  const picked = runs.filter(([f]) => f && !omit.includes(relativeOf(dir, f)) && (!only || only.includes(relativeOf(dir, f)) || files.includes(relativeOf(dir, f))));
+  const first = new Map();
+  if (share) for (const [f, at] of picked) if (!first.has(f)) first.set(f, at);
+  const copied = ([f, at]) => share && first.get(f) !== at;
   return [
     ...(from ? [`mkdir -p ${q(out)}`, `cp -R ${q(from)}/. ${q(out)}/`] : []),
     ...runs.map(([f, at]) => (f ? `mkdir -p ${q(dirname(at))}` : `mkdir -p ${q(at)}`)),
-    ...runs.filter(([f]) => f && !omit.includes(relativeOf(dir, f)) && (!only || only.includes(relativeOf(dir, f)) || files.includes(relativeOf(dir, f)))).map(([f, at]) => `node --test --test-reporter=tap --test-reporter-destination=${q(at)} ${options.join(" ")} ${q(relativeOf(dir, f))} >/dev/null 2>&1 &`),
+    ...picked.filter((x) => !copied(x)).map(([f, at]) => `node --test --test-reporter=tap --test-reporter-destination=${q(at)} ${options.join(" ")} ${q(relativeOf(dir, f))} >/dev/null 2>&1 &`),
     "wait",
+    ...picked.filter(copied).map(([f, at]) => `cp ${q(first.get(f))} ${q(at)}`),
   ].join("\n");
 }
 const codes = (out) => ["TEST_UNPROVEN", "SUITE_EMPTY", "SUITE_MISSING", "REPORT_MISSING", "MUTANT_SURVIVED"].filter((c) => new RegExp(`\\b${c}\\b`).test(out));
@@ -732,7 +739,7 @@ test("[check.test-report.one-reader] no module of the tool but lib.mjs parses a 
     if (/--test-reporter=tap/.test(src) && !/--test-reporter-destination=/.test(src)) assert.match(src, /\breportTests\(/, `${f} runs node --test with the TAP reporter and does not read it through reportTests`);
   }
   // The table's own sweep reads the runs it makes through it too.
-  assert.match(readFileSync(join(TOOLS, "test/tests-evidence.test.mjs"), "utf8"), /const g = reportTests\(existsSync\(tap\)/);
+  assert.match(readFileSync(join(TOOLS, "test/tests-evidence.test.mjs"), "utf8"), /const g = reportTests\(r\.text \?\? "", t, TOP\);/);
 });
 
 // A test of the project's own function does not stand for a trace (D-209): the trace of check.loan.renew-twice
@@ -1546,26 +1553,35 @@ const ROOT_PATHS = JSON.parse(readFileSync(join(TOP, "ont.config.json"), "utf8")
 const ROOT_CHECKS = readFileSync(join(TOP, "checks.md"), "utf8").split("\n").map((l) => l.match(/^\|\s*`(check\.[a-z0-9.-]+)`\s*\|.*\|\s*(auto|judged|review|run)\s*\|/)).filter(Boolean);
 const ROOT_AUTO = new Set(ROOT_CHECKS.filter((m) => m[2] === "auto").map((m) => m[1]));
 
-// At most as many of the commands run() starts, through slot(), at once as the machine has free cores when this
-// file loads: its cores less the load of the work already on it, never fewer than two, so that the copies of the
-// sweep do not crowd the other runs of npm test, nor another run on the machine. The synchronous commands, the
-// formatting and generation of an edit and the Git commands that list the files of the repository for the copies
-// and remove and prune the worktrees, run outside this bound (docs/limitations.md, "Audit sweep uses an early
-// load sample").
-const FREE_CORES = Math.max(2, Math.floor(availableParallelism() - loadavg()[0]));
+// At most as many of the commands run() starts, through slot(), at once as the machine has free cores, read each
+// time a job asks for a place and each time one ends (D-209): its cores less the load of the other work on it, the
+// load average less the jobs of the sweep, never fewer than two nor more than the cores, so that the copies of the
+// sweep do not crowd the other runs of npm test, nor another run on the machine, and take the cores those leave when
+// they end. The synchronous commands, the formatting and generation of an edit and the Git commands that list the
+// files of the repository for the copies and remove and prune the worktrees, run outside this bound
+// (docs/limitations.md, "Audit sweep uses an early load sample").
+const load = { now: () => loadavg()[0] };
+const freeCores = () => Math.min(availableParallelism(), Math.max(2, Math.floor(availableParallelism() - Math.max(0, load.now() - running))));
 let running = 0;
 const waiting = [];
+// The jobs that wait start in their order while the bound, read now, has room: a job that ends gives its place to
+// the first waiting one at once, so the count never drops while a job waits and a place is free.
+const admit = () => {
+  while (waiting.length && running < freeCores()) {
+    running++;
+    waiting.shift()();
+  }
+};
 const slot = async (fn) => {
-  if (running >= FREE_CORES) await new Promise((r) => waiting.push(r));
-  else running++;
+  await new Promise((r) => {
+    waiting.push(r);
+    admit();
+  });
   try {
     return await fn();
   } finally {
-    // A job that ends hands its place to the first waiting one, so the count never drops while a job waits and no
-    // job that comes in between takes the place.
-    const next = waiting.shift();
-    if (next) next();
-    else running--;
+    running--;
+    admit();
   }
 };
 const run = (cmd, args, { cwd, env = {} } = {}) =>
@@ -1689,13 +1705,27 @@ const copyOfRoot = async () => {
   return dir;
 };
 
+// Each gate run once on each content (D-209): every run of a gate records the content of its copy, the fixture's base
+// and the steps on it, committed or in the working tree, and what it ran; the sweep refuses a run that repeats one,
+// since its answer is the one it already has, and the time of npm test is bounded (the statement of task
+// enforcement-tests-evidence-rest, 35 minutes on this machine).
+const ranGates = [];
+const contentOf = (base, steps) => JSON.stringify({ base: base ?? [], steps });
+const ranGate = (content, what) => ranGates.push(`${content} · ${what}`);
+const repeatedRuns = (all = ranGates) => {
+  const n = new Map();
+  for (const x of all) n.set(x, (n.get(x) ?? 0) + 1);
+  return [...n].filter(([, c]) => c > 1).map(([x, c]) => `${c} times: ${x.slice(-300)}`);
+};
 // The list of --review for the change from main, each check with its stamp, by its run (D-209): none when the run
 // gives no list, which the guard of verdicts refuses as RUN_FAILED.
-const listOf = async (dir) => {
-  const r = await toolIn(dir, "ont-check.mjs", ["--review", "main", "--json"]);
-  const line = r.out.split("\n").find((l) => l.startsWith("REVIEW_JSON "));
-  return { list: line ? JSON.parse(line.slice(12)).checks : null, r };
-};
+const listOf = (dir, content) =>
+  once(`the list of --review of ${content}`, async () => {
+    ranGate(content, "--review main");
+    const r = await toolIn(dir, "ont-check.mjs", ["--review", "main", "--json"]);
+    const line = r.out.split("\n").find((l) => l.startsWith("REVIEW_JSON "));
+    return { list: line ? JSON.parse(line.slice(12)).checks : null, r };
+  });
 const noList = (r) => ({ head: `ERROR · RUN_FAILED · the run of the list of --review ended with ${r.code} with no list`, items: [`  ${(r.out.trim().split("\n").find((l) => /Error/.test(l)) ?? r.out.trim().split("\n").at(-1) ?? "").slice(0, 200)}`], checks: [] });
 const guard = async (dir) => {
   const r = await run(process.execPath, [join(dir, "tools/ont-check/merge-gate.mjs"), "guard", "--base", await gitIn(dir, "rev-parse", "main"), "--head", await gitIn(dir, "rev-parse", "HEAD"), "--config", join(dir, "ont.config.json")]);
@@ -1725,7 +1755,7 @@ async function chain(steps, base = []) {
   await seedBase(dir, base);
   applyEdit(dir, steps);
   const work = await commitIn(dir, "the work");
-  const { list, r } = await listOf(dir);
+  const { list, r } = await listOf(dir, contentOf(base, steps));
   if (!list) return { dir, work, list, refused: noList(r) };
   const gated = (await gitIn(dir, "diff", "--name-only", "main", "--")).split("\n").filter((p) => p && isGatePath(p, ROOT_PATHS));
   if (gated.length) {
@@ -1745,12 +1775,17 @@ async function chain(steps, base = []) {
 // state before it.
 const ontCheck = (dir, config, args) => run(process.execPath, [join(dir, "tools/ont-check/ont-check.mjs"), "--config", join(dir, config), ...args], { cwd: dir });
 // The example's suites but the judged, and its system tests, with the JUnit report test:ci writes.
-async function exampleReport(dir) {
-  const out = join(temp("ont-audit-report-"), "test-report");
-  const r = await run("sh", ["-c", reportScript(dir, "example/ont.config.json", out)], { cwd: dir });
-  assert.ok(existsSync(join(out, "unit")), r.out);
-  return out;
-}
+// The runs of the suites of a configuration, once for each content (D-209): the report they write is read by every
+// gate of that content, and its files only read.
+const suitesReport = (dir, root, content) =>
+  once(`the runs of the suites of ${root} on ${content}`, async () => {
+    ranGate(content, `the runs of the suites of ${root}`);
+    const out = join(temp("ont-audit-report-"), "test-report");
+    const r = await run("sh", ["-c", reportScript(dir, `${root}/ont.config.json`, out, { share: true })], { cwd: dir });
+    if (root === "example") assert.ok(existsSync(join(out, "unit")), r.out);
+    return out;
+  });
+const exampleReport = (dir, content) => suitesReport(dir, "example", content);
 // The blocks of errors of an output, for the message of a failure.
 const errorsOf = (out) => out.split("\n").filter((l, i, a) => /^(ERROR|CODE|CHECK|GATE_)/.test(l) || (/^ {2}\S/.test(l) && a.slice(0, i).reverse().find((x) => !/^ {2}/.test(x))?.startsWith("ERROR"))).join("\n");
 const lineOf = (out, code, check) => out.split("\n").find((l) => l.includes(`${code}: ${check}:`));
@@ -1835,24 +1870,28 @@ function narrowedVerdict(r, runs, tested = []) {
 }
 // The gates a and b, c of the example and the templates, and d, on a copy with the fixture's base and the
 // given steps: its edit, or none for the run without it (D-209).
-async function runGates(fx, steps, files) {
+async function runGates(fx, steps, files, only = null) {
+  const asked = (g) => !only || only.includes(g);
   const dir = await copyOfRoot();
   await seedBase(dir, fx.base);
   applyEdit(dir, steps);
   await commitIn(dir, steps.length ? "the edit" : "no edit");
   const gates = {};
   // The list of the guard, by its run (D-209): a run of --review that ends with no list refuses as the guard would.
-  const { list, r: listed } = await listOf(dir);
+  const content = contentOf(fx.base, steps);
+  const { list, r: listed } = asked("a") ? await listOf(dir, content) : { list: [] };
   if (!list) gates.a = { codes: ["RUN_FAILED"], ids: [], blocks: [noList(listed)] };
   else if (list.length) gates.a = { codes: ["VERDICT_MISSING"], ids: list.map((c) => c.id), blocks: [] };
-  const full = await Promise.all([ontCheck(dir, "ont.config.json", ["--base", "main"]), ontCheck(dir, "example/ont.config.json", ["--run", "--base", "main"]), ontCheck(dir, "templates/ont.config.json", ["--base", "main"])]);
+  // Each run of a gate once for its content (D-209): runs of the gates of one content, asked by fixtures that reach
+  // other configurations or ask other gates, share it.
+  const checkOf = (config, args, shown = args) => once(`${content} committed · ${config} ${shown.join(" ")}`, () => (ranGate(`${content} committed`, `${config} ${shown.join(" ")}`), ontCheck(dir, config, args)));
+  const full = asked("b") ? await Promise.all([checkOf("ont.config.json", ["--base", "main"]), checkOf("example/ont.config.json", ["--run", "--base", "main"]), checkOf("templates/ont.config.json", ["--base", "main"])]) : [];
   const b = gateVerdict("b", full);
   if (b.length) gates.b = { codes: [], blocks: b, out: full.map((r) => r.out).join("\n") };
   const reports = [];
-  for (const c of REPORTED.filter((c) => editedIn(c, files))) {
-    const out = c.root === "example" ? await exampleReport(dir) : join(temp("ont-audit-report-"), "test-report");
-    if (c.root !== "example") await run("sh", ["-c", reportScript(dir, c.config, out)], { cwd: dir });
-    reports.push(await ontCheck(dir, c.config, ["--report", out, "--base", "main"]));
+  for (const c of REPORTED.filter((c) => asked("c") && editedIn(c, files))) {
+    const out = await suitesReport(dir, c.root, content);
+    reports.push(await checkOf(c.config, ["--report", out, "--base", "main"], ["--report", "<the report of its copy>", "--base", "main"]));
     // The runs of the suites that write the report, as CI's step test:ci runs them (D-209): a file whose report holds a
     // failing test, or no TAP report of a run that wrote one, failed its run, whatever the gate proves of its tags.
     const failedRuns = listFilesOf(out, /\.tap$/).flatMap((f) => {
@@ -1863,8 +1902,7 @@ async function runGates(fx, steps, files) {
   }
   const reportBlocks = gateVerdict("c", reports);
   if (reportBlocks.length) gates.c = { codes: codesOf("c", reportBlocks), blocks: reportBlocks };
-  const mutated = await ontCheck(dir, "example/ont.config.json", ["--run", "--mutate", "--base", "main"]);
-  const mutationBlocks = gateVerdict("d", [mutated]);
+  const mutationBlocks = asked("d") ? gateVerdict("d", [await checkOf("example/ont.config.json", ["--run", "--mutate", "--base", "main"])]) : [];
   if (mutationBlocks.length) gates.d = { codes: codesOf("d", mutationBlocks), blocks: mutationBlocks };
   return gates;
 }
@@ -1897,14 +1935,27 @@ async function toolTree(fx, steps) {
 // that the rest of the suite, which holds this test, is not run. A run of one of them that does not load, has no test,
 // or ends with a code that is not 0, a failing test tagged with a check in it or not, is a refusal of its own, RUN_FAILED.
 async function toolGate(fx, steps, named, tested = []) {
-  const tree = await toolTree(fx, steps);
+  const { gate, runs } = await once(`the narrowed report of ${JSON.stringify(named)} on ${contentOf(fx.base, steps)}`, () => toolRuns(fx, steps, named));
+  return { blocks: narrowedVerdict(gate, runs, tested), runs };
+}
+async function toolRuns(fx, steps, named) {
+  // The worktree with the edit, made only when a file of it has not run on this content yet.
+  let made = null;
+  const tree = () => (made ??= toolTree(fx, steps));
   const out = join(temp("ont-audit-rootrep-"), "root");
   mkdirSync(join(out, "tool"), { recursive: true });
+  const content = contentOf(fx.base, steps);
   const runs = await Promise.all(
     named.map(async (t) => {
       const tap = join(out, "tool", `${t.split("/").at(-1)}.tap`);
-      const r = await run(process.execPath, ["--test", "--test-reporter=tap", `--test-reporter-destination=${tap}`, t], { cwd: tree });
-      const g = reportTests(existsSync(tap) ? readFileSync(tap, "utf8") : "", t, tree);
+      const r = await once(`node --test ${t} on ${content}`, async () => {
+        ranGate(content, `node --test ${t}`);
+        const at = join(temp("ont-audit-tap-"), "file.tap");
+        const ran = await run(process.execPath, ["--test", "--test-reporter=tap", `--test-reporter-destination=${at}`, t], { cwd: await tree() });
+        return { code: ran.code, text: existsSync(at) ? readFileSync(at, "utf8") : null };
+      });
+      if (r.text !== null) writeFileSync(tap, r.text);
+      const g = reportTests(r.text ?? "", t, TOP);
       const tagged = g.tests.some((c) => c.state === "fail" && c.tags.some((x) => x.startsWith("check.")));
       return { t, code: r.code, tags: g.tests.flatMap((c) => c.tags), failed: !g.report || !g.tests.length || r.code !== 0 ? `${t}: the run ended with ${r.code}${!g.report || !g.tests.length ? ", and no test of it ran" : tagged ? ", a test tagged with a check failing in it" : ", with no failing test tagged with a check"}` : null };
     }),
@@ -1917,42 +1968,56 @@ async function toolGate(fx, steps, named, tested = []) {
   const names = named.map((t) => t.split("/").at(-1).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   cfg.testSuites.find((t) => t.name === "tool").match = `^(?:${names.join("|")})$`;
   writeFileSync(join(dir, "ont.config.json"), `${JSON.stringify(cfg, null, 2)}\n`);
+  ranGate(content, `the narrowed report of ${named.join(", ")}`);
   const gate = await ontCheck(dir, "ont.config.json", ["--report", out]);
-  return { blocks: narrowedVerdict(gate, runs, tested), runs };
+  return { gate, runs };
 }
 // Every gate of a fixture on the copy without its edit and on the copy with it (D-209): the runs without the edit
 // are kept by the base and the configurations the edit reaches, and by the base and the tests of the tool it
 // names, since they do not depend on the edit itself.
+// The files of the approach's own suite the narrowed report runs for an edit of files of the tool (D-209): those edited,
+// and those whose code names an edited file as a module, imported or run: its name ends a path, or is a whole string,
+// outside the lines that are comments; a name inside a longer text, such as one a test compares with a page, runs
+// nothing of the file. A comment after code on its line is kept, so the selection errs towards more files.
+const codeOf = (text) => text.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
+const namesModule = (text, file) => new RegExp(`[/"'\`]${file.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["'\`]`).test(codeOf(text));
+const narrowedFiles = (toolFiles, read = (t) => readFileSync(join(TOP, t), "utf8")) => {
+  const suite = readdirSync(join(TOP, "tools/ont-check/test")).filter((f) => f.endsWith(".test.mjs") && f !== "tests-evidence.test.mjs").map((f) => `tools/ont-check/test/${f}`);
+  return suite.filter((t) => toolFiles.includes(t) || toolFiles.some((f) => namesModule(read(t), f.split("/").at(-1))));
+};
 const baselines = new Map();
 const once = (key, fn) => (baselines.has(key) ? baselines.get(key) : (baselines.set(key, fn()), baselines.get(key)));
 // The gates run are those of the files of the edit and of the files given, so that the usual-path edit runs every
 // gate the fixture's edit reaches, whatever files it touches itself (D-209).
-async function gatesOf(fx, reach = []) {
+// On the usual path only the gates the fixture declares run, `only`, and no run without the edit, which the edit's
+// gates already judged (D-209). The runs of the gates are kept for each content, the base, the steps and the gates
+// asked, so that no gate runs twice on one content.
+const gatesRun = (fx, steps, files, only = null) => once(JSON.stringify({ gates: contentOf(fx.base, steps), reached: REPORTED.filter((c) => editedIn(c, files)).map((c) => c.root), only }), () => runGates(fx, steps, files, only));
+async function gatesOf(fx, reach = [], only = null) {
   const files = [...new Set([...fx.edit.map((e) => e.file), ...reach].filter(Boolean))];
-  const reached = REPORTED.filter((c) => editedIn(c, files)).map((c) => c.root);
-  const [gates, kept] = await Promise.all([runGates(fx, fx.edit, files), once(JSON.stringify({ base: fx.base ?? [], reached }), () => runGates(fx, [], files))]);
-  // The run without the edit is kept for every fixture of its base and configurations, so what this fixture adds to
-  // it goes to a copy of its own, never to the one the others read.
+  const [ran, kept] = await Promise.all([gatesRun(fx, fx.edit, files, only), only ? {} : gatesRun(fx, [], files)]);
+  // The runs are kept for every fixture of their content, so what this fixture adds to them goes to a copy of its own,
+  // never to the one the others read.
+  const gates = { ...ran };
   const baseline = { ...kept };
   const toolFiles = files.filter((f) => f.startsWith("tools/ont-check/"));
   // The approach's own suite, narrowly (D-209): its whole report would run this test, so the files of the tool's
   // suite that are edited, or that name an edited file of the tool, run alone; an edited file that no other file of
   // the suite names has no narrowed report, nothing of the suite running on it, and the full check and the guard
   // hold it.
-  const suite = readdirSync(join(TOP, "tools/ont-check/test")).filter((f) => f.endsWith(".test.mjs") && f !== "tests-evidence.test.mjs").map((f) => `tools/ont-check/test/${f}`);
-  const named = suite.filter((t) => toolFiles.includes(t) || toolFiles.some((f) => readFileSync(join(TOP, t), "utf8").includes(f.split("/").at(-1))));
-  if (named.length) {
+  const named = narrowedFiles(toolFiles);
+  if (named.length && (!only || only.includes("c"))) {
     // The run without the edit, once for the base and the files (D-209): the narrowed suite leaves out the tests of
     // the rest, whose TEST_UNPROVEN the verdict leaves out as the narrowing's; the checks its selected files test are
     // kept for the run with the edit, so that an edit that takes a tag off is no narrowing.
-    const { blocks: before, runs } = await once(JSON.stringify({ base: fx.base ?? [], named, root: true }), () => toolGate(fx, [], named));
+    const { blocks: before, runs } = await toolGate(fx, [], named);
     const { blocks: after } = await toolGate(fx, fx.edit, named, runs.flatMap((x) => x.tags));
     // Both runs by the one verdict of the narrowed run (D-209): the run without the edit keeps every diagnostic of it,
     // and a selected file that ends with a code that is not 0 there, a tagged test failing in it or not, is a broken
     // baseline too (D-209); the refusals of the edit are the verdict of the run with it.
     const broken = before;
     const added = after;
-    for (const [into, blocks] of [[gates, added], [baseline, broken]]) if (blocks.length) into.c = { codes: [...new Set([...(into.c?.codes ?? []), ...blocks.map((b) => [...REPORT_CODES, "RUN_FAILED"].find((x) => b.head.includes(` ${x} `)))])], blocks: [...(into.c?.blocks ?? []), ...blocks] };
+    for (const [into, blocks] of [[gates, added], ...(only ? [] : [[baseline, broken]])]) if (blocks.length) into.c = { codes: [...new Set([...(into.c?.codes ?? []), ...blocks.map((b) => [...REPORT_CODES, "RUN_FAILED"].find((x) => b.head.includes(` ${x} `)))])], blocks: [...(into.c?.blocks ?? []), ...blocks] };
   }
   return { gates, baseline };
 }
@@ -1998,11 +2063,14 @@ function commandOf(fx) {
 }
 // A copy of the repository with the edits of the base committed on main and merged into the task's branch, and
 // the steps of the run, under the fixture's one command.
-async function runCommand(cmd, steps) {
+const runCommand = (cmd, steps) => once(JSON.stringify({ command: cmd, steps }), () => commandRun(cmd, steps));
+async function commandRun(cmd, steps) {
   const dir = await copyOfRoot();
   await seedBase(dir, cmd.base);
   applyEdit(dir, steps);
-  const flags = await Promise.all(cmd.flags.map((f) => (f === REPORT_OF_COPY ? exampleReport(dir) : f)));
+  const content = contentOf(cmd.base, steps);
+  const flags = await Promise.all(cmd.flags.map((f) => (f === REPORT_OF_COPY ? exampleReport(dir, content) : f)));
+  ranGate(`${content} in the working tree`, `${cmd.config} ${cmd.flags.join(" ")}`);
   return { ...(await ontCheck(dir, cmd.config, flags)), ran: { command: cmd.command, config: cmd.config, flags: cmd.flags, base: cmd.base } };
 }
 // The run of a fixture's edit and the run of its usual path are one command: two that differ in anything but
@@ -2062,7 +2130,7 @@ async function green(fx, cmd = commandOf(fx)) {
     if (a.code !== 0 || a.codes.length) problems.push(`${COMMANDS.a} refuses the usual-path edit: ${a.codes.join(", ")}`);
   }
   if (also.some((g) => g !== "a")) {
-    const { gates } = await gatesOf({ ...fx, edit: fx.usual }, (fx.edit ?? []).map((e) => e.file));
+    const { gates } = await gatesOf({ ...fx, edit: fx.usual }, (fx.edit ?? []).map((e) => e.file), also.filter((x) => x !== "a"));
     for (const g of also.filter((x) => x !== "a" && gates[x])) problems.push(`${COMMANDS[g]} refuses the usual-path edit: ${gates[g].blocks.map((b) => `${b.head.slice(0, 80)} ${b.items.slice(0, 2).join(" ").trim()}`).join("; ")}`);
   }
   return problems.length ? { ...r, code: r.code || 1, out: `${r.out ?? ""}\n${problems.map((x) => `ERROR · ${x}`).join("\n")}` } : r;
@@ -2446,7 +2514,7 @@ test("[check.agent-rules.audit-rows-held] each fixture of the table is held by i
       assert.ok(withFailing.gates.c, `the narrowed report does not refuse a failing test of a selected file: ${JSON.stringify(withFailing.gates)}`);
       const failingBase = await gatesOf({ command: "a", base: [FAILING_SELECTED], edit: [note] });
       assert.ok(failingBase.baseline.c, `a failing test of a selected file without the edit is no broken baseline: ${JSON.stringify(Object.keys(failingBase.baseline))}`);
-      const crashed = await gatesOf({ command: "a", edit: [{ file: "tools/ont-check/docs.mjs", append: "\nexport const = ;\n" }] });
+      const crashed = await gatesOf({ command: "a", edit: [{ file: "tools/ont-check/code-traces.mjs", append: "\nexport const = ;\n" }] });
       assert.ok(crashed.gates.c?.blocks.some((b) => b.head.includes(" RUN_FAILED ")), JSON.stringify(crashed.gates.c));
       // The narrowed verdict: healthy only with exit 1 and TEST_UNPROVEN of checks outside the selected files alone.
       const sel = [{ t: "tools/ont-check/test/docs-anchors.test.mjs", code: 0, tags: ["check.doc-section.task-release-anchored"], failed: null }];
@@ -2506,6 +2574,31 @@ test("[check.agent-rules.audit-rows-held] each fixture of the table is held by i
   runs.push(t.test("a fixture of a whose check the list of --review does not hold is refused", () => assert.rejects(held({ command: "a", edit: [{ file: "AGENTS.md", append: "\n" }], diagnostic: "check.ticket.no-behavior", usual: [] }), /is not in the list of --review/)));
   await Promise.all(runs);
   t.diagnostic(`the fixtures ran in ${Math.round((Date.now() - started) / 1000)} s`);
+  // The bound of npm test (the statement of task enforcement-tests-evidence-rest): each gate of the sweep runs once on
+  // each content, its run without the edit, its edit and its usual path; a run that repeats one is refused.
+  await t.test("each gate of the sweep runs once on each content: no run of a gate repeats one on the same base and steps", () => assert.deepEqual(repeatedRuns(), []));
+});
+
+// The narrowed report runs the files of the approach's own suite that an edit of the tool can change (D-209): the files
+// edited, and those whose code names an edited file as a module, imported or run; a name in a comment, or in a text the
+// test compares, runs nothing of the file, and so does not select it (the bound of npm test, statement of task
+// enforcement-tests-evidence-rest).
+test("the narrowed report of an edit of the tool selects the files of its suite whose code names the edited file as a module, never by a comment or a text that holds its name", () => {
+  const T = (f) => `tools/ont-check/test/${f}`;
+  assert.deepEqual(narrowedFiles(["tools/ont-check/gen-tree.mjs"]), [T("ont-check.test.mjs"), T("tree-refresh.test.mjs")]);
+  assert.deepEqual(narrowedFiles(["tools/ont-check/judge.mjs"]), [T("judge.test.mjs"), T("review.test.mjs")]);
+  assert.deepEqual(narrowedFiles([T("docs-anchors.test.mjs")]), [T("docs-anchors.test.mjs")]);
+  const suite = narrowedFiles([], () => "").length === 0 && readdirSync(join(TOP, "tools/ont-check/test")).filter((f) => f.endsWith(".test.mjs") && f !== "tests-evidence.test.mjs").map(T);
+  const texts = [
+    ['import { buildTree } from "../x.mjs";', true],
+    ['const args = [join(TOOLS, "x.mjs"), "--stale"];', true],
+    ['const gen = "tools/ont-check/x.mjs";', true],
+    ["const order = ['x.mjs --stale', 'x.mjs --refresh'];", false],
+    ["// A record that x.mjs writes.", false],
+    ["/* x.mjs reads it */ const y = 1;", false],
+  ];
+  const read = (t) => texts[suite.indexOf(t)]?.[0] ?? "";
+  assert.deepEqual(narrowedFiles(["tools/ont-check/x.mjs"], read), texts.flatMap(([, named], i) => (named ? [suite[i]] : [])));
 });
 
 // Task enforcement-tests-evidence-rest in the goal enforcement (item 11 of the statement, version 12): the real
@@ -2547,14 +2640,15 @@ test("the writer of rounds gives the brief of enforcement-tests-evidence-rest wi
 
 // The fix of narrow round 4 of the result: the limitation of the audit sweep is held whole. Its paragraph is held by
 // its exact text, so any change to it fails here until this test changes with it; each fact of the code it states
-// is held by an exact line of this file outside comments and outside this test, found exactly once: the bound, a
-// constant of the module read once when the file loads, never fewer than two; the condition that enforces it;
+// is held by an exact line of this file outside comments and outside this test, found exactly once: the bound, read
+// each time a job asks for a place and each time one ends, never fewer than two nor more than the cores; the condition
+// that enforces it;
 // slot() called by run() alone, which starts its commands with spawn(); and the synchronous calls of the sweep,
 // which are these and no other.
 test("the limitation of the audit sweep states what its bound holds and what runs outside it", () => {
-  const PARAGRAPH = `One more case stays open, with no task to close it: **Audit sweep uses an early load sample.** The sweep of the audit table bounds how many of the commands its function \`run()\` starts, the gates, the tool's writers, the runs of the tests and the Git commands of the copies, run at once by an estimate of the free cores, never fewer than two: the machine's cores less the load average, read once, when its test file loads, before the earlier tests of that file have run. A load that rises or falls in between is not seen, so the sweep can run more of them at once than the cores then free, or fewer than it could. The formatting and generation a usual-path edit asks for, and the Git commands that list the files of the repository for its copies and remove and prune the worktrees it adds, run synchronously outside that bound, one at a time, so one more process can run beside those the bound counts. The results do not change, only how long the run takes.`;
-  const BOUND = "const FREE_CORES = Math.max(2, Math.floor(availableParallelism() - loadavg()[0]));";
-  const ENFORCED = "if (running >= FREE_CORES) await new Promise((r) => waiting.push(r));";
+  const PARAGRAPH = `One more case stays open, with no task to close it: **Audit sweep uses an early load sample.** The sweep of the audit table bounds how many of the commands its function \`run()\` starts, the gates, the tool's writers, the runs of the tests and the Git commands of the copies, run at once by an estimate of the free cores, never fewer than two nor more than the cores: the machine's cores less the load average with the sweep's own running commands taken out, read each time a command asks for a place and each time one ends, no longer once when its test file loads. The load average follows the work of the last minute, and a command of the sweep that starts several processes counts as one, so the sweep can run more of them at once than the cores then free, or fewer than it could. The formatting and generation a usual-path edit asks for, and the Git commands that list the files of the repository for its copies and remove and prune the worktrees it adds, run synchronously outside that bound, one at a time, so one more process can run beside those the bound counts. The results do not change, only how long the run takes.`;
+  const BOUND = "const freeCores = () => Math.min(availableParallelism(), Math.max(2, Math.floor(availableParallelism() - Math.max(0, load.now() - running))));";
+  const ENFORCED = "while (waiting.length && running < freeCores()) {";
   const RUN = ["const run = (cmd, args, { cwd, env = {} } = {}) =>", "slot" + "(", "() =>", "new Promise((done) => {", "const p = spawn" + "(cmd, args, { cwd, env: { ...GIT_ENV, ...env } });"];
   const SYNC = [
     "const r = spawnSync" + '("sh", ["-c", `${SCRIPTS.format} && ${SCRIPTS.generate}`], { cwd: dir, encoding: "utf8", env: GIT_ENV });',
@@ -2573,16 +2667,16 @@ test("the limitation of the audit sweep states what its bound holds and what run
   const from = src.indexOf('test("the limitation of the audit sweep states what its bound holds and what runs outside it", () => {');
   const to = src.indexOf("});", from);
   assert.ok(from > 0 && to > from, "this test is found in its file");
-  // The tests of the behaviour of the bound, below, call slot() and read FREE_CORES by design; they are left out too.
+  // The tests of the behaviour of the bound, below, call slot() and set the load by design; they are left out too.
   const behaviour = src.map((l, i) => (l.startsWith('test("the bound of the audit sweep ') ? i : -1)).filter((i) => i > to);
-  assert.equal(behaviour.length, 2, "the two tests of the behaviour of the bound are found after this one");
+  assert.equal(behaviour.length, 3, "the three tests of the behaviour of the bound are found after this one");
   const out = new Set();
   for (const [a, b] of [[from, to], ...behaviour.map((i) => [i, src.indexOf("});", i)])]) for (let k = a; k <= b; k++) out.add(k);
   const code = src.filter((l, k) => !out.has(k) && !l.trim().startsWith("//"));
   const lines = code.map((l) => l.trim());
   const once = (line, what) => assert.equal(lines.filter((l) => l === line).length, 1, `${what}, exactly once outside comments: ${line}`);
-  assert.equal(code.filter((l) => l === BOUND).length, 1, `the bound, a constant of the module read once when the file loads, never fewer than two: ${BOUND}`);
-  assert.equal(code.join("\n").match(/\bFREE_CORES\b/g).length, 2, "the bound is declared and read by the one condition that enforces it");
+  assert.equal(code.filter((l) => l === BOUND).length, 1, `the bound, read each time a job asks for a place and each time one ends, never fewer than two nor more than the cores: ${BOUND}`);
+  assert.equal(code.join("\n").match(/\bfreeCores\b/g).length, 2, "the bound is declared and read by the one condition that enforces it");
   once(ENFORCED, "the condition that enforces the bound");
   once(RUN[0], "run()");
   const at = lines.indexOf(RUN[0]);
@@ -2595,13 +2689,16 @@ test("the limitation of the audit sweep states what its bound holds and what run
 });
 
 // The fix of narrow round 5 of the result: the bound of the audit sweep is held by what slot() does, not by its
-// spelling: more jobs than FREE_CORES go through it, and at no moment do more than FREE_CORES of them run; every
-// job runs to its end, and the counter and the queue are empty after.
-test("the bound of the audit sweep admits at most FREE_CORES jobs at once and releases each", async () => {
+// spelling: with the load of other work fixed, more jobs than the cores it leaves go through it, and at no moment do
+// more of them run; every job runs to its end, and the counter and the queue are empty after.
+test("the bound of the audit sweep admits at most FREE_CORES jobs at once and releases each, FREE_CORES the free cores it reads", async (t) => {
+  const saved = load.now;
+  load.now = () => availableParallelism() - FREE + running;
+  t.after(() => (load.now = saved));
   let now = 0;
   let most = 0;
   const gates = [];
-  const jobs = Array.from({ length: FREE_CORES + 3 }, (_, i) =>
+  const jobs = Array.from({ length: FREE + 3 }, (_, i) =>
     slot(async () => {
       now++;
       most = Math.max(most, now);
@@ -2610,26 +2707,32 @@ test("the bound of the audit sweep admits at most FREE_CORES jobs at once and re
       return i;
     }),
   );
-  for (let t = 0; t < 200 && gates.length < FREE_CORES; t++) await new Promise((r) => setImmediate(r));
-  assert.equal(gates.length, FREE_CORES, "exactly FREE_CORES jobs run before any ends");
+  for (let t = 0; t < 200 && gates.length < FREE; t++) await new Promise((r) => setImmediate(r));
+  assert.equal(gates.length, FREE, "exactly as many jobs as the cores free run before any ends");
   while (gates.length || now) {
     gates.shift()?.();
     await new Promise((r) => setImmediate(r));
   }
-  assert.deepEqual(await Promise.all(jobs), Array.from({ length: FREE_CORES + 3 }, (_, i) => i), "every job ran to its end");
-  assert.equal(most, FREE_CORES, "at no moment did more than FREE_CORES jobs run");
+  assert.deepEqual(await Promise.all(jobs), Array.from({ length: FREE + 3 }, (_, i) => i), "every job ran to its end");
+  assert.equal(most, FREE, "at no moment did more jobs run than the cores free");
+  load.now = saved;
   assert.equal(running, 0, "the counter is back to zero");
   assert.equal(waiting.length, 0, "no job is left waiting");
 });
 
+// The cores the other work leaves free in the two tests of the behaviour of the bound above and below this line.
+const FREE = 3;
 // The fix of the issue of verdicts after narrow round 5: a job that ends while another waits hands its place over,
 // so at no moment between its end and the waiting job's start is a place free for a job that comes in between.
-test("the bound of the audit sweep hands a place over with no gap while a job waits", async () => {
+test("the bound of the audit sweep hands a place over with no gap while a job waits", async (t) => {
+  const saved = load.now;
+  load.now = () => availableParallelism() - FREE + running;
+  t.after(() => (load.now = saved));
   const gates = [];
   const hold = () => new Promise((r) => gates.push(r));
-  const jobs = Array.from({ length: FREE_CORES + 1 }, () => slot(hold));
-  for (let t = 0; t < 200 && gates.length < FREE_CORES; t++) await new Promise((r) => setImmediate(r));
-  assert.equal(gates.length, FREE_CORES, "FREE_CORES jobs run and one waits");
+  const jobs = Array.from({ length: FREE + 1 }, () => slot(hold));
+  for (let t = 0; t < 200 && gates.length < FREE; t++) await new Promise((r) => setImmediate(r));
+  assert.equal(gates.length, FREE, "as many jobs as the cores free run and one waits");
   assert.equal(waiting.length, 1, "one job waits");
   gates.shift()();
   const seen = [];
@@ -2637,12 +2740,51 @@ test("the bound of the audit sweep hands a place over with no gap while a job wa
     seen.push(running);
     await Promise.resolve();
   }
-  assert.ok(seen.every((n) => n === FREE_CORES), `the count stays at FREE_CORES while the place passes on: ${seen.join(",")}`);
-  for (let t = 0; t < 200 && gates.length < FREE_CORES; t++) await new Promise((r) => setImmediate(r));
+  assert.ok(seen.every((n) => n === FREE), `the count stays at the cores free while the place passes on: ${seen.join(",")}`);
+  for (let t = 0; t < 200 && gates.length < FREE; t++) await new Promise((r) => setImmediate(r));
   while (gates.length) gates.shift()();
   await Promise.all(jobs);
   assert.equal(running, 0, "the count is back to zero");
   assert.equal(waiting.length, 0, "no job is left waiting");
+  load.now = saved;
+});
+
+// The bound of npm test (the statement of task enforcement-tests-evidence-rest, 35 minutes on this machine): the
+// bound of the audit sweep reads the load each time a place frees or a job asks for one, not once when the file
+// loads, so a sweep that starts beside other runs takes the cores they leave when they end, and gives cores back when
+// other work comes (D-209).
+test("the bound of the audit sweep reads the load as places free: more jobs start when the load falls, none when it rises", async () => {
+  const cores = availableParallelism();
+  const saved = load.now;
+  let others = cores;
+  // The load average as the machine gives it: the work of others and the jobs of the sweep.
+  load.now = () => others + running;
+  try {
+    const gates = [];
+    const settle = async () => {
+      for (let t = 0; t < 50; t++) await new Promise((r) => setImmediate(r));
+    };
+    const jobs = Array.from({ length: cores + 2 }, () => slot(() => new Promise((r) => gates.push(r))));
+    await settle();
+    assert.equal(running, 2, "with every core taken by others, two jobs run, the floor of the bound");
+    others = 1;
+    gates.shift()();
+    await settle();
+    assert.equal(running, cores - 1, "when the others leave all but one core, the place a job frees starts as many as the cores then free");
+    others = cores;
+    gates.shift()();
+    await settle();
+    assert.equal(running, cores - 2, "when the others take the cores again, a job that ends starts none");
+    while (gates.length || waiting.length) {
+      gates.shift()?.();
+      await settle();
+    }
+    await Promise.all(jobs);
+    assert.equal(running, 0, "the count is back to zero");
+    assert.equal(waiting.length, 0, "no job is left waiting");
+  } finally {
+    load.now = saved;
+  }
 });
 
 // The fix of narrow round 5 of the result: the decision in force on the evidence of a test says of a passing child
