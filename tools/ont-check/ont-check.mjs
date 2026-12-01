@@ -1930,20 +1930,44 @@ if (cfg.oracle) {
   }
   reg.open = false;
   // Two cases of one title in one file of systemTests (D-209): its report gives the two the same name, so neither
-  // can be told for the other, and the check refuses them, named.
+  // can be told for the other, and the check refuses them, named. The cases are facts of the run, never of the
+  // text of the file: by the registrations of code-traces.mjs, two of one title; and, where the check runs
+  // (--run), by the entries of the TAP report of the run of each file beside its registrations, a registered title
+  // that two entries at the top of the report hold, a test of node:test written directly under it among them, in
+  // a constant or not. A comment that repeats a title is no entry of a run.
   // ont: rule.trace-runs-on-code
-  // A test of the file written with node:test directly is no registration, so it is found in the source: a title
-  // of a registered case written as a string more often than it is registered is held by a test of its own too (D-209).
-  const twice = (f, cases) => {
-    const src = read(f);
-    const counts = new Map();
-    for (const x of cases) counts.set(x.title, (counts.get(x.title) ?? 0) + 1);
-    const written = (t) => [JSON.stringify(t), `'${t}'`, `\`${t}\``].reduce((n, q) => n + src.split(q).length - 1, 0);
-    return [...counts].filter(([t, n]) => n > 1 || written(t) > n).map(([t]) => t);
-  };
+  const heldTwice = new Map(
+    [...systemByFile].map(([f, cases]) => {
+      const n = new Map();
+      for (const x of cases) n.set(x.title, (n.get(x.title) ?? 0) + 1);
+      return [f, new Set([...n].filter(([, c]) => c > 1).map(([t]) => t))];
+    }),
+  );
+  if (flag("--run") > 0 && systemByFile.size) {
+    // Each file run for its cases alone (D-209): the tool's own tests with no body, the file's other tests as they are.
+    const env = { ...process.env, ONT_CASES_ONLY: "1" };
+    delete env.NODE_TEST_CONTEXT;
+    const ran = await Promise.all(
+      [...systemByFile.keys()].map(
+        (f) =>
+          new Promise((done) => {
+            const child = spawn(process.execPath, ["--test", "--test-reporter=tap", f], { env, cwd: cfg.base });
+            let out = "";
+            child.stdout.on("data", (d) => (out += d));
+            child.on("close", () => done([f, out]));
+          }),
+      ),
+    );
+    for (const [f, out] of ran) {
+      const titles = new Set(systemByFile.get(f).map((x) => x.title));
+      const n = new Map();
+      for (const c of reportTests(out, f, cfg.base).tests.filter((c) => !(c.suites ?? []).length)) n.set(c.name, (n.get(c.name) ?? 0) + 1);
+      for (const [t, c] of n) if (c > 1 && titles.has(t)) heldTwice.get(f).add(t);
+    }
+  }
   report(
     "tests of systemTests registered twice under one title in their file (rule.trace-runs-on-code)",
-    [...systemByFile].flatMap(([f, cases]) => twice(f, cases).map((t) => `${relative(cfg.base, f)}: ${t}`)),
+    [...heldTwice].flatMap(([f, ts]) => [...ts].map((t) => `${relative(cfg.base, f)}: ${t}`)),
   );
   const registered = reg.tests;
   // D-103: with the oracle on and an action built, a file of systemTests registers the comparison with the
