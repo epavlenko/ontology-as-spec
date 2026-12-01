@@ -1,4 +1,4 @@
-// Records of manual runs (D-78). Each case copies the example, writes records into its verify/runs
+// Verdict records (D-78, D-157). Each case copies the example, writes records into its verify/runs
 // and runs the check. The example sets manualRuns without require.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -43,7 +43,7 @@ const record = (dir, name, fields) => {
   const text = Object.entries({ Check: CHECK, Commit: gitIn(dir, "rev-parse", "--short", "HEAD"), By: "gpt-6.1-sol, OpenAI", ...fields })
     .map(([k, v]) => `${k}: ${v}`)
     .join("\n");
-  writeFileSync(join(dir, "verify/runs", name), `# Manual run\n\n${text}\n`);
+  writeFileSync(join(dir, "verify/runs", name), `# Verdict record\n\n${text}\n`);
 };
 
 const run = (edit) => {
@@ -65,7 +65,7 @@ const noRun = (out) => (out.match(NONE)?.[2] ?? "").includes(CHECK);
 const failed = (out) => out.includes(`info · checks of review or run whose last current record failed (1):\n  ${CHECK}`);
 const requireRuns = (dir) => patch(dir, "ont.config.json", '"verdicts": { "dir": "verify/runs" }', '"verdicts": { "dir": "verify/runs", "require": true }');
 
-test("[check.manual-run.none] lists a manual check without a record as information", () => {
+test("[check.manual-run.none] lists a check of run without a record as information", () => {
   const r = run();
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /info · checks of review or run of implemented concepts with no current record/);
@@ -155,7 +155,7 @@ test("[check.manual-run.not-run-ignored] does not count a not-run record as a ru
   assert.ok(noRun(r.out), r.out);
 });
 
-test("[check.manual-run.required] fails on a manual check without a current run when runs are required", () => {
+test("[check.manual-run.required] fails on a check of run without a current record when records are required", () => {
   const r = run(requireRuns);
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /ERROR · checks of review or run of implemented concepts with no current record/);
@@ -246,8 +246,8 @@ test("[check.manual-run.ambiguous] fails on two records of one check with the sa
 });
 
 // Round 4 of the review of the result of task releases-and-task (D-143), and round 5 (D-145): what a
-// manual run proves does not rest on its commit, so one the clone does not have is information.
-test("[check.task-result.missing-commit-information] a manual run of a commit the repository does not have is information, and the check passes", () => {
+// verdict record proves does not rest on its commit, so one the clone does not have is information.
+test("[check.task-result.missing-commit-information] a verdict record of a commit the repository does not have is information, and the check passes", () => {
   const r = run((dir) => record(dir, `20261105T090000Z-${CHECK}-a1b2.md`, { Time: "2026-11-05T09:00:00Z", Stamp: stampIn(dir, CHECK), Verdict: "pass", Commit: "1111111" }));
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /info · verdict records whose commit this clone does not have \(what a verdict proves does not rest on it\) \(1\):\n  20261105T090000Z-check\.loan\.overdue-in-real-time-a1b2\.md: names a commit this clone does not have, 1111111/);

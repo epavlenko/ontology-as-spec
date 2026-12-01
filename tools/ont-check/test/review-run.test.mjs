@@ -4,7 +4,7 @@
 // of its own and run the check on it.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -99,6 +99,83 @@ test("[check.check.no-manual-left] no catalogue of the approach, the example or 
   ]);
   assert.deepEqual(run("example/checks.md"), [OVERDUE, "check.screens.refusal-understandable"]);
   assert.deepEqual(run("templates/checks.md"), ["check.thing.close-is-clear"]);
+});
+
+// The texts of the approach a reader or an agent reads: its pages, the generated ones included, its
+// catalogue and ontology, the example, the templates, the skills, the contracts and the tool's sources,
+// tests and messages. Left out: the decision logs and the records under reviews/, which keep history,
+// and the data of a past audit the tool's tests replay.
+const TEXT_ROOTS = ["README.md", "AGENTS.md", "ontology.md", "checks.md", "docs", "example", "templates", "skills", "contracts", "tools/ont-check"];
+const TEXT_SKIP = new Set(["example/decisions.md", "templates/decisions.md", "tools/ont-check/test/audit-selection.json"]);
+const approachTexts = () => {
+  const out = [];
+  const walk = (rel) => {
+    const path = join(REPO, rel);
+    if (TEXT_SKIP.has(rel) || rel.split("/").includes("node_modules")) return;
+    if (!existsSync(path)) return;
+    if (statSync(path).isDirectory()) {
+      for (const e of readdirSync(path)) walk(`${rel}/${e}`);
+    } else if (/\.(md|mjs|js|json|html|txt)$/.test(rel)) {
+      out.push([rel, readFileSync(path, "utf8")]);
+    }
+  };
+  for (const r of TEXT_ROOTS) walk(r);
+  return out;
+};
+// The lines of a text outside its revision history, the one place a page names what changed and when.
+const outsideHistory = (text) => {
+  let history = false;
+  return text.split("\n").map((line, i) => {
+    if (/^## /.test(line)) history = /^## Revision history/.test(line);
+    return [i + 1, history ? "" : line];
+  });
+};
+
+test("[check.check.no-manual-left] no text of the approach names manual as a kind of check or of a verdict record outside its history", () => {
+  // The earlier proof is named as such, "the earlier manual", "still manual", or quoted, `manual`, as a
+  // value of the field; what the class catches is the word used as the kind itself, before check, one,
+  // run, verdict or record, or after kind, as the patterns below spell out.
+  const obsolete = [
+    /(?<!earlier |still )\bmanual\s+(?:runs?|ones?|checks?|verdicts?|kinds?|records?)\b/gi,
+    /(?<!earlier |still )`manual`\s+(?:runs?|ones?|checks?|verdicts?|records?)\b/gi,
+    /\bkind:?\s+`?manual\b/gi,
+  ];
+  const found = [];
+  for (const [rel, text] of approachTexts()) {
+    for (const [n, line] of outsideHistory(text)) {
+      for (const re of obsolete) for (const m of line.matchAll(re)) found.push(`${rel}:${n}: ${m[0]}`);
+    }
+  }
+  assert.deepEqual(found, []);
+});
+
+test("[check.check.no-manual-left] every text that says what a check of run is names the working product, the mockup and blind", () => {
+  // A definition of the proof run starts at one of these phrases and runs to the end of its clause.
+  const markers = [
+    /`run`(?: (?:that|when|means)\b|, when\b| is carried out\b)/g,
+    /\bof run, which (?:an agent|it) carr/g,
+    /\bcheck of run is carried out (?:on|by an agent)\b/g,
+    /\brun when an agent\b/g,
+    /\bof \*\*run\*\*/g,
+    /\bthe checks an agent carries out\b/g,
+  ];
+  const short = [];
+  let seen = 0;
+  for (const [rel, text] of approachTexts()) {
+    for (const [n, line] of outsideHistory(text)) {
+      for (const re of markers) {
+        for (const m of line.matchAll(re)) {
+          seen++;
+          const rest = line.slice(m.index);
+          const end = rest.slice(m[0].length).search(/[;:(|]|\.(?:\s|$)/);
+          const clause = end < 0 ? rest : rest.slice(0, m[0].length + end);
+          if (!(/working product/i.test(clause) && /mockup/i.test(clause) && /\bblind\b/i.test(clause))) short.push(`${rel}:${n}: ${clause}`);
+        }
+      }
+    }
+  }
+  assert.ok(seen >= 8, `only ${seen} definitions of run found; the markers no longer find them`);
+  assert.deepEqual(short, []);
 });
 
 test("[check.check.coverage-kinds] --coverage counts the checks of review and of run of a concept apart", () => {
@@ -499,7 +576,7 @@ test("[check.doc-set.old-manual-guide] a doc set that lists checks manual asks f
     (dir) => {
       const r = check(dir);
       assert.equal(r.code, 1, r.out);
-      assert.deepEqual(listedUnder(r.out, "ERROR · run and manual checks the verify docs do not explain how to run")?.sort(), ["check.loan.overdue-in-real-time", "check.loan.renew-old"], r.out);
+      assert.deepEqual(listedUnder(r.out, "ERROR · run and earlier manual checks the verify docs do not explain how to run")?.sort(), ["check.loan.overdue-in-real-time", "check.loan.renew-old"], r.out);
       assert.match(r.out, /info · verify docs list the checks of the earlier proof manual, read as run and manual \(write \["run"\]\) \(1\):\n {2}verify\n/);
     },
     {

@@ -17,7 +17,7 @@ Ten parts. The first three hold meaning, the next three tie artifacts to it, the
 | 9   | [Documentation](documentation.md)                  | pages for people anchored to concepts; reference pages generated          |
 | 10  | [The oracle](oracle.md)     | formal forms of the rows run by the tool; traces of checks; code compared |
 
-Each file explains one part: what it is, why, how it works, and how it fails in practice. Its Reference section points to the generated [reference](../reference.md), which holds the part's concepts, their fields and rules, and the checks that hold them: automatic ones, `auto` and `judged`, a test holds; a check of `review` gets its verdict from a reviewer of another provider who reads the change before merge; a check of `run` is carried out on the working product, by an agent or by a person where the project chooses so, by its section of a [run guide](../run-guide.md). The [example](../../example/README.md) has a working instance of every part.
+Each file explains one part: what it is, why, how it works, and how it fails in practice. Its Reference section points to the generated [reference](../reference.md), which holds the part's concepts, their fields and rules, and the checks that hold them: automatic ones, `auto` and `judged`, a test holds; a check of `review` gets its verdict from a reviewer of another provider who reads the change before merge; a check of `run` is carried out on the working product, in the mockup or blind, by an agent or by a person where the project chooses so, by its section of a [run guide](../run-guide.md). The [example](../../example/README.md) has a working instance of every part.
 
 Recipes that combine the parts for a property of a product are on [profiles](../profiles.md).
 
