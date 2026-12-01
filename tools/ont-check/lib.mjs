@@ -958,7 +958,7 @@ export function reportGiven(path) {
   return { given: true, text };
 }
 
-// The evidence of the tests of a report (D-202, D-208): the one reader of the evidence of a test that every
+// The evidence of the tests of a report (D-202, D-209): the one reader of the evidence of a test that every
 // reader of the tool calls, the report gate, its matcher of the traces run on the code, done.mjs, the reader and
 // the writer of judged runs, the result of a suite of a release and the sweep of the audit table. From the text
 // of a TAP report of node --test and the file or files it ran, its tests: the entries of kind test, the test
@@ -969,7 +969,7 @@ export function reportGiven(path) {
 // for a trace, custom for a test with a function of the project's, compare, or null for none. { report: false }
 // where the text is no report; a file with no test gives { report: true, tests: [] }.
 // ont: derived.report-proven, field.task-result.fix-tests, inv.report-proves
-// The form of a class name (D-208), letters, digits and hyphens after a first letter, as the IDs of the glossary
+// The form of a class name (D-209), letters, digits and hyphens after a first letter, as the IDs of the glossary
 // are written: the reader of a tag given no classes reads every class of that form, so that the tags of a report
 // are those the scanner of the sources reads for the classes of a configuration.
 export const CLASS_NAME = "[a-z][a-z0-9-]*";
@@ -983,7 +983,7 @@ export function reportTests(text, files, cwd = process.cwd(), { registered = nul
       const abs = resolve(cwd, file);
       return resolve(cwd, c.name) === abs || c.name === file || c.name === abs.split(/[\\/]/).at(-1);
     });
-  // A registered case is its file, its title and its kind (D-208): an entry is labelled by the one registration of
+  // A registered case is its file, its title and its kind (D-209): an entry is labelled by the one registration of
   // its title at the top of its file, and by none where there is no such registration or more than one.
   // An entry of the report is labelled only when one registration and one entry of the report have its title, so
   // that a test of node:test written directly under a registered title, which the report gives the same name,
@@ -1057,7 +1057,7 @@ export function readTestReport(tap) {
     const depth = raw.match(/^ */)[0].length;
     const line = raw.trim();
     // The YAML block of a test's details, between --- and ..., is no line of a test; its line type gives the
-    // kind of the entry it follows, test or suite, as node --test writes it (D-208).
+    // kind of the entry it follows, test or suite, as node --test writes it (D-209).
     if (yaml !== null) {
       if (line === "..." && depth <= yaml) yaml = null;
       else if (cases.length && depth === yaml) {
