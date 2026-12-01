@@ -101,11 +101,16 @@ test("[check.check.no-manual-left] no catalogue of the approach, the example or 
   assert.deepEqual(run("templates/checks.md"), ["check.thing.close-is-clear"]);
 });
 
-// The texts of the approach a reader or an agent reads: its pages, the generated ones included, its
-// catalogue and ontology, the example, the templates, the skills, the contracts and the tool's sources,
-// tests and messages. Left out: the decision logs and the records under reviews/, which keep history,
-// and the data of a past audit the tool's tests replay.
-const TEXT_ROOTS = ["README.md", "AGENTS.md", "ontology.md", "checks.md", "docs", "example", "templates", "skills", "contracts", "tools/ont-check"];
+// The texts of the approach a reader, an agent or a generator takes words from: its pages, the generated
+// ones included, its catalogue and ontology, the configurations, whose strings the generators copy into
+// pages (the intro of docs/reference.md is a string of ont.config.json), the example, the templates, the
+// skills, the contracts, the hooks and workflows, and the tool's sources, tests and messages. Left out:
+// the decision logs, the issues and the records under reviews/, which keep history, and the data of a
+// past audit the tool's tests replay.
+const TEXT_ROOTS = [
+  "README.md", "AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md", "ontology.md", "checks.md", "ont.config.json", "package.json",
+  ".github", ".githooks", "docs", "example", "templates", "skills", "contracts", "tools/ont-check",
+];
 const TEXT_SKIP = new Set(["example/decisions.md", "templates/decisions.md", "tools/ont-check/test/audit-selection.json"]);
 const approachTexts = () => {
   const out = [];
@@ -115,65 +120,171 @@ const approachTexts = () => {
     if (!existsSync(path)) return;
     if (statSync(path).isDirectory()) {
       for (const e of readdirSync(path)) walk(`${rel}/${e}`);
-    } else if (/\.(md|mjs|js|json|html|txt)$/.test(rel)) {
+    } else if (/\.(md|mjs|js|json|html|txt|ya?ml|sh)$/.test(rel) || rel.startsWith(".githooks/")) {
       out.push([rel, readFileSync(path, "utf8")]);
     }
   };
   for (const r of TEXT_ROOTS) walk(r);
   return out;
 };
-// The lines of a text outside its revision history, the one place a page names what changed and when.
-const outsideHistory = (text) => {
+
+// The paragraphs of a Markdown text outside its revision history, the one place a page names what
+// changed and when, each as [the line it starts on, its lines joined by a space], so that a phrase a
+// line break splits is read whole. A paragraph ends at a blank line; a heading, a list item, a table
+// row, a comment and each line of a fenced block stand alone.
+const markdownParagraphs = (text) => {
+  const out = [];
+  let cur = null;
   let history = false;
-  return text.split("\n").map((line, i) => {
-    if (/^## /.test(line)) history = /^## Revision history/.test(line);
-    return [i + 1, history ? "" : line];
+  let fence = false;
+  const flush = () => {
+    if (cur) out.push(cur);
+    cur = null;
+  };
+  text.split("\n").forEach((line, i) => {
+    const alone = (t) => {
+      flush();
+      if (!history) out.push([i + 1, t]);
+    };
+    if (/^\s*(```|~~~)/.test(line)) {
+      fence = !fence;
+      return alone(line.trim());
+    }
+    if (fence) return alone(line.trim());
+    if (/^#{1,6} /.test(line)) {
+      if (/^## /.test(line)) history = /^## Revision history/.test(line);
+      return alone(line.trim());
+    }
+    if (history) return;
+    if (!line.trim()) return flush();
+    if (/^\s*\|/.test(line) || /^\s*<!--/.test(line)) return alone(line.trim());
+    if (/^\s*(?:[-*+]|\d+[.)])\s/.test(line)) flush();
+    if (cur) cur[1] += ` ${line.trim()}`;
+    else cur = [i + 1, line.trim()];
   });
+  flush();
+  return out;
+};
+// The paragraphs of a source or a script: runs of non-blank lines, comment markers dropped, joined.
+const codeParagraphs = (text) => {
+  const out = [];
+  let cur = null;
+  text.split("\n").forEach((line, i) => {
+    const t = line.trim().replace(/^(?:\/\/+|\/\*+|\*+\/?|#+)\s?/, "");
+    if (!line.trim()) {
+      if (cur) out.push(cur);
+      cur = null;
+    } else if (cur) cur[1] += ` ${t}`;
+    else cur = [i + 1, t];
+  });
+  if (cur) out.push(cur);
+  return out;
+};
+// The paragraphs of a text as [where, paragraph]: a JSON file gives every string value, read as Markdown
+// and placed by its path, since a generator copies it into a page; a page gives its Markdown paragraphs;
+// anything else its code paragraphs.
+const paragraphsOf = (rel, text) => {
+  if (rel.endsWith(".json")) {
+    const out = [];
+    const walk = (v, path) => {
+      if (typeof v === "string") for (const [n, p] of markdownParagraphs(v)) out.push([`${rel}#${path}${n > 1 ? `:${n}` : ""}`, p]);
+      else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) walk(x, path ? `${path}.${k}` : k);
+    };
+    walk(JSON.parse(text), "");
+    return out;
+  }
+  const paragraphs = /\.(md|html|txt)$/.test(rel) ? markdownParagraphs(text) : codeParagraphs(text);
+  return paragraphs.map(([n, p]) => [`${rel}:${n}`, p]);
 };
 
-test("[check.check.no-manual-left] no text of the approach names manual as a kind of check or of a verdict record outside its history", () => {
-  // The earlier proof is named as such, "the earlier manual", "still manual", or quoted, `manual`, as a
-  // value of the field; what the class catches is the word used as the kind itself, before check, one,
-  // run, verdict or record, or after kind, as the patterns below spell out.
-  const obsolete = [
-    /(?<!earlier |still )\bmanual\s+(?:runs?|ones?|checks?|verdicts?|kinds?|records?)\b/gi,
-    /(?<!earlier |still )`manual`\s+(?:runs?|ones?|checks?|verdicts?|records?)\b/gi,
-    /\bkind:?\s+`?manual\b/gi,
-  ];
+// The words manual used as a kind of check or of a verdict record. The earlier proof is named as such,
+// "the earlier manual", "still manual", or quoted, `manual`, as a value of the field; what the class
+// catches is the word used as the kind itself, before check, one, run, verdict or record, or after kind.
+const MANUAL_AS_KIND = [
+  /(?<!earlier |still )\bmanual\s+(?:runs?|ones?|checks?|verdicts?|kinds?|records?)\b/gi,
+  /(?<!earlier |still )`manual`\s+(?:runs?|ones?|checks?|verdicts?|records?)\b/gi,
+  /\bkind:?\s+`?manual\b/gi,
+];
+const manualAsKind = (texts) => {
   const found = [];
-  for (const [rel, text] of approachTexts()) {
-    for (const [n, line] of outsideHistory(text)) {
-      for (const re of obsolete) for (const m of line.matchAll(re)) found.push(`${rel}:${n}: ${m[0]}`);
+  for (const [rel, text] of texts) {
+    for (const [at, p] of paragraphsOf(rel, text)) {
+      for (const re of MANUAL_AS_KIND) for (const m of p.matchAll(re)) found.push(`${at}: ${m[0]}`);
     }
   }
-  assert.deepEqual(found, []);
-});
-
-test("[check.check.no-manual-left] every text that says what a check of run is names the working product, the mockup and blind", () => {
-  // A definition of the proof run starts at one of these phrases and runs to the end of its clause.
-  const markers = [
-    /`run`(?: (?:that|when|means)\b|, when\b| is carried out\b)/g,
-    /\bof run, which (?:an agent|it) carr/g,
-    /\bcheck of run is carried out (?:on|by an agent)\b/g,
-    /\brun when an agent\b/g,
-    /\bof \*\*run\*\*/g,
-    /\bthe checks an agent carries out\b/g,
-  ];
+  return found;
+};
+// A definition of the proof run starts at one of these phrases and runs to the end of its clause; it
+// names the working product, the mockup and blind.
+const RUN_DEFINITION = [
+  /`run`(?: (?:that|when|means)\b|, when\b| is carried out\b)/g,
+  /\bof run, which (?:an agent|it) carr/g,
+  /\bcheck of run is carried out (?:on|by an agent)\b/g,
+  /\brun when an agent\b/g,
+  /\bof \*\*run\*\*/g,
+  /\bthe checks an agent carries out\b/g,
+];
+const shortRunDefinitions = (texts) => {
   const short = [];
   let seen = 0;
-  for (const [rel, text] of approachTexts()) {
-    for (const [n, line] of outsideHistory(text)) {
-      for (const re of markers) {
-        for (const m of line.matchAll(re)) {
+  for (const [rel, text] of texts) {
+    for (const [at, p] of paragraphsOf(rel, text)) {
+      for (const re of RUN_DEFINITION) {
+        for (const m of p.matchAll(re)) {
           seen++;
-          const rest = line.slice(m.index);
+          const rest = p.slice(m.index);
           const end = rest.slice(m[0].length).search(/[;:(|]|\.(?:\s|$)/);
           const clause = end < 0 ? rest : rest.slice(0, m[0].length + end);
-          if (!(/working product/i.test(clause) && /mockup/i.test(clause) && /\bblind\b/i.test(clause))) short.push(`${rel}:${n}: ${clause}`);
+          if (!(/working product/i.test(clause) && /mockup/i.test(clause) && /\bblind\b/i.test(clause))) short.push(`${at}: ${clause}`);
         }
       }
     }
   }
+  return { seen, short };
+};
+
+test("[check.check.no-manual-left] the class reads the strings of ont.config.json and whole paragraphs, so a wrapped phrase is found", () => {
+  const texts = approachTexts();
+  const rels = texts.map(([rel]) => rel);
+  for (const rel of ["ont.config.json", "example/ont.config.json", "templates/ont.config.json", "docs/reference.md", "checks.md", "templates/checks.md", "skills/change-review/SKILL.md", "tools/ont-check/ont-check.mjs", "tools/ont-check/tasks.mjs"]) {
+    assert.ok(rels.includes(rel), `${rel} is not read`);
+  }
+  // The intro of the generated reference page is a string of the configuration, and is read from it.
+  const config = texts.find(([rel]) => rel === "ont.config.json")[1];
+  const intro = JSON.parse(config).references[0].intro;
+  assert.ok(paragraphsOf("ont.config.json", config).some(([at, p]) => at === "ont.config.json#references.0.intro" && p === intro));
+  const withConfig = (from, to) => {
+    assert.ok(config.includes(from), `not in ont.config.json: ${from}`);
+    return [["ont.config.json", config.replace(from, to)]];
+  };
+  // As it stands the configuration passes; a definition of run in the intro that names the working
+  // product alone is refused, at the intro.
+  assert.deepEqual(manualAsKind([["ont.config.json", config]]), []);
+  assert.deepEqual(shortRunDefinitions([["ont.config.json", config]]).short, []);
+  const { short } = shortRunDefinitions(withConfig("on the working product, in the mockup or blind", "on the working product"));
+  assert.deepEqual(short.map((s) => s.split(":")[0]), ["ont.config.json#references.0.intro"]);
+  // So is manual as a kind there.
+  const kind = ["a manual", "check"].join(" ");
+  assert.deepEqual(manualAsKind(withConfig("a check of review", kind)), [`ont.config.json#references.0.intro: ${kind.slice(2)}`]);
+  // A phrase a line break splits, in a paragraph or a list item of a page, in a comment of a source, or in
+  // a string of a configuration, is found whole; a blank line or a new list item ends the paragraph.
+  const wrap = ["manual", "check"].join("\n");
+  assert.equal(manualAsKind([["page.md", `Intro.\n\nThis is a ${wrap} that a reader carries out.\n`]]).length, 1);
+  assert.equal(manualAsKind([["page.md", `- one item names a ${["manual", "  record"].join("\n")} in its second line\n`]]).length, 1);
+  assert.equal(manualAsKind([["tool.mjs", `// the ${["manual", "// check"].join("\n")} of a tool\n`]]).length, 1);
+  assert.equal(manualAsKind([["c.json", JSON.stringify({ intro: `a ${wrap}` })]]).length, 1);
+  assert.deepEqual(manualAsKind([["page.md", `- the last word manual\n- check is another item\n\nmanual\n\ncheck\n`]]), []);
+  assert.deepEqual(manualAsKind([["page.md", `## Revision history\n\nThe ${wrap} became review.\n`]]), []);
+  const runWrap = ["a check of run is carried", "out on the working product."].join("\n");
+  assert.deepEqual(shortRunDefinitions([["page.md", `${runWrap}\n`]]), { seen: 1, short: [`page.md:1: ${runWrap.replace("\n", " ").slice(2, -1)}`] });
+});
+
+test("[check.check.no-manual-left] no text of the approach names manual as a kind of check or of a verdict record outside its history", () => {
+  assert.deepEqual(manualAsKind(approachTexts()), []);
+});
+
+test("[check.check.no-manual-left] every text that says what a check of run is names the working product, the mockup and blind", () => {
+  const { seen, short } = shortRunDefinitions(approachTexts());
   assert.ok(seen >= 8, `only ${seen} definitions of run found; the markers no longer find them`);
   assert.deepEqual(short, []);
 });
