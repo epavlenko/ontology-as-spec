@@ -1489,12 +1489,15 @@ let running = 0;
 const waiting = [];
 const slot = async (fn) => {
   if (running >= FREE_CORES) await new Promise((r) => waiting.push(r));
-  running++;
+  else running++;
   try {
     return await fn();
   } finally {
-    running--;
-    waiting.shift()?.();
+    // A job that ends hands its place to the first waiting one, so the count never drops while a job waits and no
+    // job that comes in between takes the place.
+    const next = waiting.shift();
+    if (next) next();
+    else running--;
   }
 };
 const run = (cmd, args, { cwd, env = {} } = {}) =>
@@ -2339,11 +2342,12 @@ test("the limitation of the audit sweep states what its bound holds and what run
   const from = src.indexOf('test("the limitation of the audit sweep states what its bound holds and what runs outside it", () => {');
   const to = src.indexOf("});", from);
   assert.ok(from > 0 && to > from, "this test is found in its file");
-  // The test of the behaviour of the bound, below, calls slot() and reads FREE_CORES by design; it is left out too.
-  const from2 = src.indexOf('test("the bound of the audit sweep admits at most FREE_CORES jobs at once and releases each", async () => {');
-  const to2 = from2 < 0 ? -1 : src.indexOf("});", from2);
-  assert.ok(from2 > to && to2 > from2, "the test of the behaviour of the bound is found after this one");
-  const code = [...src.slice(0, from), ...src.slice(to + 1, from2), ...src.slice(to2 + 1)].filter((l) => !l.trim().startsWith("//"));
+  // The tests of the behaviour of the bound, below, call slot() and read FREE_CORES by design; they are left out too.
+  const behaviour = src.map((l, i) => (l.startsWith('test("the bound of the audit sweep ') ? i : -1)).filter((i) => i > to);
+  assert.equal(behaviour.length, 2, "the two tests of the behaviour of the bound are found after this one");
+  const out = new Set();
+  for (const [a, b] of [[from, to], ...behaviour.map((i) => [i, src.indexOf("});", i)])]) for (let k = a; k <= b; k++) out.add(k);
+  const code = src.filter((l, k) => !out.has(k) && !l.trim().startsWith("//"));
   const lines = code.map((l) => l.trim());
   const once = (line, what) => assert.equal(lines.filter((l) => l === line).length, 1, `${what}, exactly once outside comments: ${line}`);
   assert.equal(code.filter((l) => l === BOUND).length, 1, `the bound, a constant of the module read once when the file loads, never fewer than two: ${BOUND}`);
@@ -2387,6 +2391,29 @@ test("the bound of the audit sweep admits at most FREE_CORES jobs at once and re
   assert.equal(waiting.length, 0, "no job is left waiting");
 });
 
+// The fix of the issue of verdicts after narrow round 5: a job that ends while another waits hands its place over,
+// so at no moment between its end and the waiting job's start is a place free for a job that comes in between.
+test("the bound of the audit sweep hands a place over with no gap while a job waits", async () => {
+  const gates = [];
+  const hold = () => new Promise((r) => gates.push(r));
+  const jobs = Array.from({ length: FREE_CORES + 1 }, () => slot(hold));
+  for (let t = 0; t < 200 && gates.length < FREE_CORES; t++) await new Promise((r) => setImmediate(r));
+  assert.equal(gates.length, FREE_CORES, "FREE_CORES jobs run and one waits");
+  assert.equal(waiting.length, 1, "one job waits");
+  gates.shift()();
+  const seen = [];
+  for (let t = 0; t < 50; t++) {
+    seen.push(running);
+    await Promise.resolve();
+  }
+  assert.ok(seen.every((n) => n === FREE_CORES), `the count stays at FREE_CORES while the place passes on: ${seen.join(",")}`);
+  for (let t = 0; t < 200 && gates.length < FREE_CORES; t++) await new Promise((r) => setImmediate(r));
+  while (gates.length) gates.shift()();
+  await Promise.all(jobs);
+  assert.equal(running, 0, "the count is back to zero");
+  assert.equal(waiting.length, 0, "no job is left waiting");
+});
+
 // The fix of narrow round 5 of the result: the decision in force on the evidence of a test says of a passing child
 // of a parent that failed what the ontology says, so a reader of the log is not sent to a rule no longer in force.
 test("the decision in force states the evidence of a child of a failed parent as the ontology does", () => {
@@ -2397,8 +2424,20 @@ test("the decision in force states the evidence of a child of a failed parent as
     const next = log.indexOf("\n### ", at + 1);
     return log.slice(at, next < 0 ? undefined : next);
   };
+  // An entry is superseded when a later entry names it on its line Supersedes: (ontology.md, inv.superseded-whole);
+  // every entry no line names is in force, and each of them that speaks of a child of a parent that failed says
+  // what the ontology says.
+  const heads = [...log.matchAll(/^### (D-\d+) ·/gm)].map((m) => m[1]);
+  const superseded = new Set([...log.matchAll(/^- Supersedes: (.+)$/gm)].flatMap((m) => m[1].match(/D-\d+/g) ?? []));
+  const inForceIds = heads.filter((id) => !superseded.has(id));
+  assert.ok(inForceIds.includes("D-202"), "no entry supersedes D-202, so it is in force");
+  for (const id of inForceIds) {
+    const text = entry(id);
+    if (!text.includes("parent that failed")) continue;
+    assert.ok(!/child of a parent that failed[^.;]*prove nothing/.test(text), `${id}, in force, does not say a child of a parent that failed proves nothing`);
+    assert.ok(text.includes("a passing child of a parent that failed is proven by its own tags alone"), `${id}, in force, credits a passing child's own tags`);
+  }
   const inForce = entry("D-202");
-  assert.ok(!/^- Superseded by:/m.test(inForce), "D-202 is in force");
   assert.ok(inForce.includes("a passing child of a parent that failed is proven by its own tags alone, and takes none of the parent's tags or title"), "D-202 credits a passing child's own tags");
   assert.ok(!inForce.includes("and a child of a parent that failed, which takes none of the parent's tags or title, prove nothing"), "D-202 no longer says such a child proves nothing");
   const row = readFileSync(join(TOP, "ontology.md"), "utf8").split("\n").find((l) => l.includes("`derived.report-proven`") && l.startsWith("| Derived")) ?? "";
