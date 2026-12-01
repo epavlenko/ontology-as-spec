@@ -2339,7 +2339,11 @@ test("the limitation of the audit sweep states what its bound holds and what run
   const from = src.indexOf('test("the limitation of the audit sweep states what its bound holds and what runs outside it", () => {');
   const to = src.indexOf("});", from);
   assert.ok(from > 0 && to > from, "this test is found in its file");
-  const code = [...src.slice(0, from), ...src.slice(to + 1)].filter((l) => !l.trim().startsWith("//"));
+  // The test of the behaviour of the bound, below, calls slot() and reads FREE_CORES by design; it is left out too.
+  const from2 = src.indexOf('test("the bound of the audit sweep admits at most FREE_CORES jobs at once and releases each", async () => {');
+  const to2 = from2 < 0 ? -1 : src.indexOf("});", from2);
+  assert.ok(from2 > to && to2 > from2, "the test of the behaviour of the bound is found after this one");
+  const code = [...src.slice(0, from), ...src.slice(to + 1, from2), ...src.slice(to2 + 1)].filter((l) => !l.trim().startsWith("//"));
   const lines = code.map((l) => l.trim());
   const once = (line, what) => assert.equal(lines.filter((l) => l === line).length, 1, `${what}, exactly once outside comments: ${line}`);
   assert.equal(code.filter((l) => l === BOUND).length, 1, `the bound, a constant of the module read once when the file loads, never fewer than two: ${BOUND}`);
@@ -2353,4 +2357,50 @@ test("the limitation of the audit sweep states what its bound holds and what run
   for (const line of SYNC) once(line, "a synchronous call of the sweep");
   const sweep = lines.slice(lines.indexOf(BOUND));
   assert.deepEqual(sweep.filter((l) => /\bspawnSync\(/.test(l)), SYNC, "the synchronous calls of the sweep are these and no other");
+});
+
+// The fix of narrow round 5 of the result: the bound of the audit sweep is held by what slot() does, not by its
+// spelling: more jobs than FREE_CORES go through it, and at no moment do more than FREE_CORES of them run; every
+// job runs to its end, and the counter and the queue are empty after.
+test("the bound of the audit sweep admits at most FREE_CORES jobs at once and releases each", async () => {
+  let now = 0;
+  let most = 0;
+  const gates = [];
+  const jobs = Array.from({ length: FREE_CORES + 3 }, (_, i) =>
+    slot(async () => {
+      now++;
+      most = Math.max(most, now);
+      await new Promise((r) => gates.push(r));
+      now--;
+      return i;
+    }),
+  );
+  for (let t = 0; t < 200 && gates.length < FREE_CORES; t++) await new Promise((r) => setImmediate(r));
+  assert.equal(gates.length, FREE_CORES, "exactly FREE_CORES jobs run before any ends");
+  while (gates.length || now) {
+    gates.shift()?.();
+    await new Promise((r) => setImmediate(r));
+  }
+  assert.deepEqual(await Promise.all(jobs), Array.from({ length: FREE_CORES + 3 }, (_, i) => i), "every job ran to its end");
+  assert.equal(most, FREE_CORES, "at no moment did more than FREE_CORES jobs run");
+  assert.equal(running, 0, "the counter is back to zero");
+  assert.equal(waiting.length, 0, "no job is left waiting");
+});
+
+// The fix of narrow round 5 of the result: the decision in force on the evidence of a test says of a passing child
+// of a parent that failed what the ontology says, so a reader of the log is not sent to a rule no longer in force.
+test("the decision in force states the evidence of a child of a failed parent as the ontology does", () => {
+  const log = readFileSync(join(TOP, "decisions.md"), "utf8");
+  const entry = (id) => {
+    const at = log.indexOf(`### ${id} ·`);
+    assert.ok(at >= 0, `decisions.md has ${id}`);
+    const next = log.indexOf("\n### ", at + 1);
+    return log.slice(at, next < 0 ? undefined : next);
+  };
+  const inForce = entry("D-202");
+  assert.ok(!/^- Superseded by:/m.test(inForce), "D-202 is in force");
+  assert.ok(inForce.includes("a passing child of a parent that failed is proven by its own tags alone, and takes none of the parent's tags or title"), "D-202 credits a passing child's own tags");
+  assert.ok(!inForce.includes("and a child of a parent that failed, which takes none of the parent's tags or title, prove nothing"), "D-202 no longer says such a child proves nothing");
+  const row = readFileSync(join(TOP, "ontology.md"), "utf8").split("\n").find((l) => l.includes("`derived.report-proven`") && l.startsWith("| Derived")) ?? "";
+  assert.ok(row.includes("a passing child is proven by its own tags, and a parent that failed passes none of its tags or its title down"), "the ontology says the same");
 });
