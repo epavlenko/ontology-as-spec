@@ -158,7 +158,7 @@ export function judgedRunProblems({ env = process.env, root, files, screens }) {
 }
 // Each test of a TAP report of node --test, at any depth, with its name, its state, pass, fail, skip or todo, and
 // the IDs of its tags, of its name and of the tests around it that passed, by the one reader of the evidence of a
-// test, reportTests of lib.mjs (D-208): an entry of kind suite is no test of it.
+// test, reportTests of lib.mjs (D-209): an entry of kind suite is no test of it.
 export function tapTests(tap, files = []) {
   return reportTests(tap, files).tests.map((c) => ({ name: c.name, state: c.state, tags: c.tags }));
 }
@@ -172,7 +172,7 @@ const gitIn = (dir, ...a) => spawnSync("git", ["-C", dir, ...a], { encoding: "ut
 export const treeChanges = (top) => gitIn(top, "status", "--porcelain", "-z", "--untracked-files=all").stdout.split("\0").filter(Boolean).map((l) => l.slice(3));
 
 // The tests a TAP report of node --test failed, skipped or left todo, and how many passed, by the one reader of
-// lib.mjs (D-208); a text that is no TAP report says so.
+// lib.mjs (D-209); a text that is no TAP report says so.
 export function judgedReport(tap, files = []) {
   const g = reportTests(tap, files);
   return {
@@ -242,7 +242,7 @@ export function recordJudged({ cfg, dir, env = process.env, now = () => timeAfte
   const wrong = [];
   for (const c of s.checks) {
     // The tests tagged with the check, of their names or of the tests around them that passed, never a suite
-    // (D-208), from the reader of lib.mjs; a report of an earlier run gives the tag by the name alone.
+    // (D-209), from the reader of lib.mjs; a report of an earlier run gives the tag by the name alone.
     const tests = (rep.tests ?? []).filter((x) => (x.tags ?? (x.name.startsWith(`[${c.id}]`) ? [c.id] : [])).includes(c.id));
     if (!tests.length) wrong.push(`${c.id}: no test of it in the report`);
     else if (tests.some((x) => x.state === "skip" || x.state === "todo")) wrong.push(`${c.id}: skipped or marked todo in the report`);
