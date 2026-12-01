@@ -61,15 +61,6 @@
       ]
     },
     {
-      "name": "end-to-end",
-      "dir": "e2e",
-      "match": "\\.test\\.mjs$",
-      "cover": [
-        "action",
-        "view"
-      ]
-    },
-    {
       "name": "judged",
       "dir": "judged",
       "match": "\\.judged\\.mjs$",
