@@ -148,7 +148,6 @@
   ],
   "mutate": {
     "survivors": [
-      "inv.within-limit · refuse when count(l in loans where l.member = member and l.returned-on = null) >= member.borrow-limit → refuse when count(l in loans where l.member = member or l.returned-on = null) >= member.borrow-limit",
       "inv.suspended-cannot-borrow · says \"{member} has an overdue item: {(first l in loans where l.member = member and derived.overdue(l) by l.due-date).item}\" → says \"{member} has an overdue item: {(first l in loans where l.member = member or derived.overdue(l) by l.due-date).item}\"",
       "action.set-borrow-limit · let open = count(l in loans where l.member = member and l.returned-on = null) → let open = count(l in loans where l.member = member or l.returned-on = null)",
       "action.set-borrow-limit · refuse when open > limit → refuse when open >= limit",
