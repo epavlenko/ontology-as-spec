@@ -674,7 +674,7 @@ if (cfg.checks) {
   // The earlier proof manual is read as before, until a decision retires it (D-154).
   // ont: rule.tool-before-files
   report(
-    "checks whose proof is the earlier manual, read as before (write review when a reviewer gives the verdict reading the change, run when an agent carries it out on the product)",
+    "checks whose proof is the earlier manual, read as before (write review when a reviewer gives the verdict reading the change, run when an agent carries it out on the working product, in the mockup or blind)",
     checks.filter((c) => c.proof === OLD_PROOF).map((c) => c.id),
     false,
   );
@@ -929,7 +929,7 @@ for (const d of cfg.docSets) {
   // be run by the time it can be. The earlier ["manual"] asks for the checks of run and those still manual.
   report(`${label} list the checks of the earlier proof manual, read as run and manual (write ["run"])`, d.oldChecks ? [d.name || "(unnamed)"] : [], false);
   report(
-    `${d.checks.join(" and ")} checks the ${label} do not explain how to run`,
+    `${d.checks.map((p) => (p === OLD_PROOF ? "earlier manual" : p)).join(" and ")} checks the ${label} do not explain how to run`,
     checks
       .filter((c) => d.checks.includes(c.proof) && (d.scope === "all" || fullyImplemented(c)) && !ids.has(c.id))
       .map((c) => c.id),

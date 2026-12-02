@@ -627,10 +627,11 @@ export function gateProofOf(text, name, { latinOnly = false } = {}) {
 // missing one is an error: a record of done cannot be read and binds no acceptance, so the task is not
 // done; the round that would end its task, as endingRound says, names a commit on Commits: that is not
 // there, and its acceptance is refused for it by endingWhy, in the check, --task and --rounds alike.
-// Every other round, and every manual run, proves what it proves without the commit, which a clone made
-// after a rewrite of the history may lack: information, "names a commit this clone does not have". The
-// check, --task and --rounds read the records through this: the rounds it gives carry the commits of
-// their line Commits: that the repository lacks, as missing.
+// Every other round, and every verdict record, of a review, a run or a judged run, proves what it
+// proves without the commit, which a clone made after a rewrite of the history may lack: information,
+// "names a commit this clone does not have". The check, --task and --rounds read the records through
+// this: the rounds it gives carry the commits of their line Commits: that the repository lacks, as
+// missing.
 const hexOf = (range) => (range ?? "").split("..").map((c) => c.trim()).filter((c) => /^[0-9a-f]{7,40}$/.test(c));
 export const MISSING_COMMIT = "names a commit this clone does not have";
 export function resolveRecords(top, { done = [], rounds = [], runs = [], approvals = [] }) {

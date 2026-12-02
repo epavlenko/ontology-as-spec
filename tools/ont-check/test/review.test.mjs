@@ -59,7 +59,7 @@ const listed = (out, which, kind = "review") => {
 const RENEW_EXPLAINED =
   "| `check.loan.renew-explained` | `action.renew` | ana's renewal is refused | she reads the screen | she understands why and when she can renew | review | |\n";
 
-test("[check.agent-rules.review-definition-changed] lists the manual check of a concept whose definition changed", () => {
+test("[check.agent-rules.review-definition-changed] lists the check of review of a concept whose definition changed", () => {
   const out = review({
     before: (dir) => patch(dir, "checks.md", "| `check.loan.overdue-in-real-time`", RENEW_EXPLAINED + "| `check.loan.overdue-in-real-time`"),
     after: (dir) =>
@@ -70,7 +70,7 @@ test("[check.agent-rules.review-definition-changed] lists the manual check of a 
   assert.ok(listed(out, "approach").includes("check.concept.definition-says-what"), out);
 });
 
-test("[check.agent-rules.review-code-changed] lists the manual checks of the concepts a changed code file names", () => {
+test("[check.agent-rules.review-code-changed] lists the checks of review and of run of the concepts a changed code file names, here one of run", () => {
   const out = review({ after: (dir) => appendFileSync(join(dir, "app/library.mjs"), "// a change\n") });
   assert.deepEqual(listed(out, "project"), []);
   assert.deepEqual(listed(out, "project", "run"), ["check.loan.overdue-in-real-time"]);
@@ -131,7 +131,7 @@ const withData = (concepts) => (dir) => {
 };
 const changeData = (dir) => writeFileSync(join(dir, "data/renewals.json"), '{ "renewals": { "value": 3, "kind": "fact", "sources": ["rules-page"] } }\n');
 
-test("[check.agent-rules.review-path-touches] lists the manual check of the concept a changed data file's directory names", () => {
+test("[check.agent-rules.review-path-touches] lists the check of review of the concept a changed data file's directory names", () => {
   const out = review({ before: withData(["action.renew"]), after: changeData });
   assert.match(out, /Touched concepts \(1\): action\.renew\n/);
   assert.deepEqual(listed(out, "project"), ["check.loan.renew-explained"]);
@@ -147,12 +147,12 @@ test("[check.agent-rules.review-path-unknown] fails on a concept under reviewPat
   assert.match(out, /ERROR · concepts under reviewPaths that the ontology does not define \(1\):\n {2}field\.case\.no-such\n/);
 });
 
-test("[check.agent-rules.review-path-unchecked] fails on a concept under reviewPaths without a manual check", () => {
+test("[check.agent-rules.review-path-unchecked] fails on a concept under reviewPaths without a check of review or run", () => {
   const out = review({ before: withData(["edge.loan.item"]) });
   assert.match(out, /ERROR · concepts under reviewPaths without a check of review or run in the catalogue \(1\):\n {2}edge\.loan\.item\n/);
 });
 
-test("[check.agent-rules.review-skips-runs] leaves the records of manual runs out of the change it reviews", () => {
+test("[check.agent-rules.review-skips-runs] leaves the verdict records out of the change it reviews", () => {
   const out = review({
     after: (dir) => {
       mkdirSync(join(dir, "verify/runs"), { recursive: true });

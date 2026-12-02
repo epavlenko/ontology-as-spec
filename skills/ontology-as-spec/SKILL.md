@@ -107,7 +107,7 @@ Fix every line the check prints; do not weaken the configuration to make it pass
 <!-- ont: ent.check@d0dcbc, ent.test@af89b6, ent.trace@eb1f36 -->
 ## 5. Write the checks and tag the tests
 
-Copy `templates/checks.md`. Every invariant and rule gets at least one check: GIVEN, WHEN, THEN, in the product's own terms, true for any implementation. `auto` means a test proves it, `judged` that a model judges the product's output, `review` that a reviewer of another provider gives it a verdict reading the change before merge, `run` that an agent carries it out on the working product, by its section in a run guide, or a person where the project chooses so.
+Copy `templates/checks.md`. Every invariant and rule gets at least one check: GIVEN, WHEN, THEN, in the product's own terms, true for any implementation. `auto` means a test proves it, `judged` that a model judges the product's output, `review` that a reviewer of another provider gives it a verdict reading the change before merge, `run` that an agent carries it out on the working product, in the mockup or blind, by its section in a run guide, or a person where the project chooses so.
 
 ```markdown
 | Check                         | Concepts                 | GIVEN                      | WHEN              | THEN                                    | Proof |

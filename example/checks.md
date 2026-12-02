@@ -9,7 +9,7 @@ What must hold, stated in the product's own terms so that it applies to any impl
 Rules:
 
 - One section per entity, in the order of the ontology, then Screens. A check's ID names its section: `check.loan.*` sits under Loan.
-- A row: ID, the concepts it proves, GIVEN, WHEN, THEN, how it is proven, and the outcomes it covers. `auto` means a test implements it; `judged` that a test runs it and a model judges the output; `run` that an agent carries it out on the working product or the mockup, by its section in `verify/`, because no test can, and a reviewer of another provider gives it its verdict before merge; `review` that the reviewer gives the verdict reading the change.
+- A row: ID, the concepts it proves, GIVEN, WHEN, THEN, how it is proven, and the outcomes it covers. `auto` means a test implements it; `judged` that a test runs it and a model judges the output; `run` that an agent carries it out on the working product, in the mockup or blind, by its section in `verify/`, because no test can, and a reviewer of another provider gives it its verdict before merge; `review` that the reviewer gives the verdict reading the change.
 - Every invariant, rule, hook and action has at least one check, including those not built yet: the check is written before the code.
 - An automatic check whose concepts are all implemented needs a test. A test may not implement a check whose concepts are not all implemented.
 - Members and items in examples come from the sample collection: members ana, ben and carl; Dune with copies `dune-1` and `dune-2`.
