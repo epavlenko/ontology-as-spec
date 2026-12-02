@@ -279,11 +279,11 @@ test("[check.check.no-manual-left] the class reads the strings of ont.config.jso
   assert.deepEqual(shortRunDefinitions([["page.md", `${runWrap}\n`]]), { seen: 1, short: [`page.md:1: ${runWrap.replace("\n", " ").slice(2, -1)}`] });
 });
 
-test("[check.check.no-manual-left] no text of the approach names manual as a kind of check or of a verdict record outside its history", () => {
+test("[check.check.no-manual-left] no text of the approach names manual as a kind of check or of a verdict record outside its history, by the phrases this test knows, read by paragraphs; the whole class is task enforcement-review-run-wording", () => {
   assert.deepEqual(manualAsKind(approachTexts()), []);
 });
 
-test("[check.check.no-manual-left] every text that says what a check of run is names the working product, the mockup and blind", () => {
+test("[check.check.no-manual-left] every text that says what a check of run is names the working product, the mockup and blind, by the phrases this test knows, read by paragraphs; the whole class is task enforcement-review-run-wording", () => {
   const { seen, short } = shortRunDefinitions(approachTexts());
   assert.ok(seen >= 8, `only ${seen} definitions of run found; the markers no longer find them`);
   assert.deepEqual(short, []);
