@@ -4,9 +4,9 @@ Faults of the tool around the budget that the review of task round-rules found. 
 
 ## Slice
 
-IDs: `derived.task-budget`, `derived.budget-report`, `derived.task-next`, `inv.contributions-apart`, `field.task-statement.budget`, `field.task-statement.done-when`.
+IDs: `derived.spend-line`, `derived.task-next`, `inv.contributions-apart`, `rule.spend-reported`, `field.task-statement.done-when`.
 
-Checks: `check.task-statement.budget-one-action`, `check.task-statement.budget-report`.
+Checks: `check.task-spend.overlap-not-summed`.
 
 Why now: four cases stop a task, or judge its budget, by something other than its measured spend:
 - two records of spend of one contribution whose intervals overlap stop the task with no spend measured, and beside a clean acceptance `NEXT` says done while the check reports the overlap;
@@ -29,4 +29,4 @@ npm run gap -- issues/0008-budget-stops-without-measured-spend.md   # SLICE_DONE
 npm test
 ```
 
-`SLICE_DONE` means a test of `check.task-statement.budget-one-action` holds for each case: the same next action in `--task`, `--rounds` and `done.mjs`, with the budget line and the action in agreement.
+`SLICE_DONE` means a test of `check.task-spend.overlap-not-summed` holds for each case: the same next action in `--task`, `--rounds` and `done.mjs`, with the budget line and the action in agreement.

@@ -178,88 +178,8 @@ test("[check.review-round.contribution-needs-start] a contribution without a sta
 
 const limits = (newInput, output, reserve = null) => ({ newInput, output, reserve });
 
-test("[check.task-statement.budget-limits] the stop follows the limits, the reserve is 1 when not set, cached tokens are not summed, and output alone stops", () => {
-  const sc = scenario({
-    rounds: [{ ...approvedA, tokens: [600, 5000, 100] }],
-    spend: [{ start: T(10), end: T(11), tokens: [300, 9000, 100] }],
-  });
-  const ok = state(sc, { statement: fileOf(A), defaults: limits(1000, 1000) });
-  assert.match(ok, /BUDGET t: new input 900 of 1000 × 1 = 1000, output 200 of 1000 × 1 = 1000; known for 2 of 2 contributions; neither Budget-reserve: of the statement nor budget.reserve is set, so the reserve is 1/);
-  assert.match(ok, /NEXT t: the executor works/);
-  // budget.newInput moves the stop.
-  assert.match(state(sc, { statement: fileOf(A), defaults: limits(900, 1000) }), /NEXT t: (.*: )?the budget is exhausted: a question to the owner/);
-  // With a reserve of 2 a limit of 500 stops at 1000.
-  const reserved = state(sc, { statement: fileOf(A), defaults: limits(500, 1000, 2) });
-  assert.match(reserved, /new input 900 of 500 × 2 = 1000/);
-  assert.match(reserved, /NEXT t: the executor works/);
-  // The statement's own limit replaces the configuration's.
-  assert.match(state(sc, { statement: { hash: A, doneWhen: ["npm test"], budget: { newInput: 800, output: null } }, defaults: limits(1000, 1000) }), /new input 900 of 800[\s\S]*; exhausted|exhausted/);
-  // Output alone past its limit, new input within.
-  const b = taskBudget({ rounds: sc.rounds, spend: sc.records.spend, task: "t", defaults: limits(1000, 150) });
-  assert.equal(b.exhausted, true);
-  assert.equal(b.used.newInput, 900);
-});
-
-test("[check.task-statement.budget-silent] with no limit anywhere nothing is said of a budget", () => {
-  const sc = scenario({ rounds: [{ ...approvedA, tokens: [10 ** 9, 0, 10 ** 9] }] });
-  const out = state(sc, { statement: fileOf(A) });
-  assert.doesNotMatch(out, /BUDGET|budget/);
-  assert.equal(taskBudget({ rounds: sc.rounds, spend: [], task: "t", defaults: limits(null, null) }), null);
-});
-
 // The commit a round of the result reviewed is the one the records of done name, "a" forty times.
 const finalRound = (extra = {}) => ({ step: "result-review", number: 1, time: T(12), hash: A, acceptance: "clean", commits: `${CB.slice(0, 7)}..${CA.slice(0, 7)}`, ...extra });
-
-test("[check.task-statement.budget-final-exact] a clean final round that spends the budget exactly ends the task with no question and no overspend", () => {
-  const sc = scenario({ rounds: [{ ...approvedA, tokens: [500, 0, 10] }, finalRound({ tokens: [500, 0, 10] })], done: [{ time: T(11) }] });
-  const out = state(sc, { statement: fileOf(A), defaults: limits(1000, 1000) });
-  assert.match(out, /NEXT t: done: the last round and its acceptance are clean/);
-  assert.doesNotMatch(out, /question|overspend/);
-});
-
-test("[check.task-statement.budget-final-over] a clean final round past the budget ends the task and says the overspend, which its record must name", () => {
-  const named = scenario({ rounds: [{ ...approvedA, tokens: [500, 0, 10] }, finalRound({ tokens: [600, 0, 10], overspend: "new input 1100 of 1000, output 20 of 1000" })], done: [{ time: T(11) }] });
-  const st = taskState({ rounds: named.rounds, spend: [], done: named.records.done, task: "t", defaults: limits(1000, 1000), statement: fileOf(A) });
-  const out = st.lines.join("\n");
-  assert.match(out, /NEXT t: done, with an overspend: new input 1100 of 1000, output 20 of 1000; report it to the owner/);
-  assert.match(out, /BUDGET t: .*; overspend: new input 1100 of 1000/);
-  assert.doesNotMatch(out, /question/);
-  assert.deepEqual(st.errors, []);
-  const unnamed = scenario({ rounds: [{ ...approvedA, tokens: [500, 0, 10] }, finalRound({ tokens: [600, 0, 10] })], done: [{ time: T(11) }] });
-  const st2 = taskState({ rounds: unnamed.rounds, spend: [], done: unnamed.records.done, task: "t", defaults: limits(1000, 1000), statement: fileOf(A) });
-  assert.match(st2.errors.join("\n"), /does not name the overspend/);
-});
-
-test("[check.task-statement.budget-statement-over] a clean review of the statement past the budget blocks the start of work", () => {
-  const sc = scenario({ rounds: [{ ...approvedA, tokens: [1200, 0, 10] }] });
-  const out = state(sc, { statement: fileOf(A), defaults: limits(1000, 1000) });
-  assert.match(out, /statement: approved, version [0-9a-f]{12}\n/);
-  assert.match(out, /NEXT t: (.*: )?the budget is exhausted: a question to the owner/);
-});
-
-test("[check.task-statement.budget-after-change] an exhausted budget stops the round a changed statement would need", () => {
-  const sc = scenario({ rounds: [{ ...approvedA, tokens: [1000, 0, 10] }] });
-  assert.match(state(sc, { statement: fileOf(B), defaults: limits(1000, 1000) }), /NEXT t: (.*: )?the budget is exhausted: a question to the owner/);
-});
-
-test("[check.task-statement.budget-executor-only] the executor's spend alone, with no round of the result, exhausts the budget", () => {
-  const sc = scenario({ rounds: [{ ...approvedA, tokens: [0, 0, 0] }], spend: [{ start: T(10), end: T(11), tokens: [2000, 0, 10] }] });
-  assert.match(state(sc, { statement: fileOf(A), defaults: limits(1000, 1000) }), /NEXT t: (.*: )?the budget is exhausted: a question to the owner/);
-});
-
-test("[check.task-statement.budget-converging] rounds that converge give a question when the budget is exhausted", () => {
-  const rounds = scenario({
-    rounds: [
-      { step: "result-review", number: 1, time: T(9), found: 3 },
-      { step: "result-review", number: 2, time: T(10), found: 2, prefix: "other" },
-    ],
-  }).rounds;
-  assert.equal(nextRound(rounds).next, "narrow");
-  // The task's next action, with the budget exhausted, is the question, ahead of the converging step.
-  const n = taskNext({ rounds, spend: [{ task: "t", contribution: "a · 1", start: T(8), end: T(8), tokens: { new: 2000, cached: 0, out: 0 } }], task: "t", defaults: limits(1000, 1000) });
-  assert.equal(n.branch, "budget question");
-  assert.equal(n.say, "the budget is exhausted: a question to the owner");
-});
 
 test("[check.task-result.clean-needs-acceptance] a round of the result clean on merging with no verdict of acceptance does not end the step, and with the budget exhausted the next action is the question, in --task and in --rounds", () => {
   const rounds = [{ ...approvedA, tokens: [600, 0, 10] }, finalRound({ acceptance: undefined, tokens: [600, 0, 10] })];
@@ -478,44 +398,6 @@ test("[check.task-spend.overlap-across-tasks] records of one session that overla
   rmSync(sc.dir, { recursive: true, force: true });
 });
 
-test("[check.task-statement.budget-one-action] after a round of the result with the budget spent, --task names one next action, the stop", () => {
-  const sc = scenario({ rounds: [{ ...approvedA, tokens: [600, 0, 10] }, { step: "result-review", number: 1, time: T(12), hash: A, found: 1, tokens: [600, 0, 10] }] });
-  const out = state(sc, { statement: fileOf(A), defaults: limits(1000, 1000) });
-  assert.match(out, /statement: approved, version [0-9a-f]{12}\n/);
-  assert.match(out, /NEXT t: (.*: )?the budget is exhausted: a question to the owner/);
-  assert.doesNotMatch(out, /work may (start|go on) under it|round 2/);
-  // Within the budget, the same rounds let work go on, and the next is round 2.
-  const within = state(sc, { statement: fileOf(A), defaults: limits(10000, 10000) });
-  assert.match(within, /statement: approved, version [0-9a-f]{12}\n/);
-  assert.match(within, /NEXT t: narrow round 1, on the fixes of the last round/);
-  rmSync(sc.dir, { recursive: true, force: true });
-});
-
-test("[check.task-statement.budget-executor-no-round] the executor's spend past the limit with no round at all, through the check, is the stop", () => {
-  const sc = scenario({ spend: [{ start: T(10), end: T(11), tokens: [2000, 0, 10] }] });
-  assert.equal(sc.rounds.length, 0);
-  const r = checkWith(sc, { budget: { newInput: 1000, output: 1000 } }, ["--task", "t"]);
-  assert.match(r.stdout, /NEXT t: (.*: )?the budget is exhausted: a question to the owner/);
-  assert.match(r.stdout, /TASK t · result: work is not allowed/);
-  assert.match(r.stdout, /BUDGET t: new input 2000 of 1000 × 1 = 1000, output 10 of 1000 × 1 = 1000; known for 1 of 1 contributions; .*overspend: new input 2000 of 1000/);
-  // --rounds, from the same records, names the same question: the task is named by its spend alone.
-  const rounds = checkWith(sc, { budget: { newInput: 1000, output: 1000 } }, ["--rounds"]).stdout;
-  assert.doesNotMatch(rounds, /ROUNDS: no records/);
-  assert.equal([...rounds.matchAll(/^NEXT t: (.*)$/gm)][0]?.[1], [...r.stdout.matchAll(/^NEXT t: (.*)$/gm)][0][1], rounds);
-  rmSync(sc.dir, { recursive: true, force: true });
-});
-
-test("[check.task-statement.budget-final-over] through the check, --task fails when the record of acceptance does not name the overspend", () => {
-  const sc = scenario({ rounds: [{ ...approvedA, tokens: [500, 0, 10] }, finalRound({ tokens: [600, 0, 10] })], done: [{ time: T(11) }] });
-  // A file whose SHA-256 is version A's.
-  writeFileSync(join(sc.dir, "statement.md"), A_TEXT);
-  const r = checkWith(sc, { budget: { newInput: 1000, output: 1000 } }, ["--task", "t", "--statement", join(sc.dir, "statement.md")]);
-  assert.equal(r.status, 1, r.stdout);
-  assert.match(r.stdout, /NEXT t: done, with an overspend/);
-  assert.match(r.stdout, /task records that do not say what --task found \(1\)/);
-  rmSync(sc.dir, { recursive: true, force: true });
-});
-
 test("[check.task-statement.question-alone] a finding not fixable makes the question the one next action, and the owner's approval of a new version lifts it", () => {
   const rounds = [approvedA, { step: "result-review", number: 1, time: T(12), hash: A, found: 1, fix: "not fixable" }];
   const out = state(scenario({ rounds }), { statement: fileOf(A) });
@@ -530,41 +412,6 @@ test("[check.task-statement.question-alone] a finding not fixable makes the ques
   assert.match(after, /NEXT t: the executor works under version [0-9a-f]{12}, then records done with done\.mjs/);
   assert.doesNotMatch(after, /question/);
   rmSync(sc.dir, { recursive: true, force: true });
-});
-
-test("[check.task-statement.budget-report] REPORT names half from exactly half and limit from exactly the limit, for each kind apart, beside the next action", () => {
-  const spendOf = (tokens) => [{ start: T(10), end: T(11), tokens }];
-  const report = (tokens, rounds = [approvedA], extra = {}) => state(scenario({ rounds, spend: spendOf(tokens), ...extra }), { statement: fileOf(A), defaults: limits(1000, 100, 2) });
-  const line = (out) => out.split("\n").find((l) => l.startsWith("REPORT")) ?? null;
-  assert.equal(line(report([499, 0, 49])), null);
-  assert.match(line(report([500, 0, 49])), /^REPORT t: new input 500 of 1000: half$/);
-  assert.match(line(report([999, 0, 50])), /^REPORT t: new input 999 of 1000: half · output 50 of 100: half$/);
-  assert.match(line(report([1000, 0, 99])), /new input 1000 of 1000: half, limit · output 99 of 100: half$/);
-  assert.match(line(report([0, 0, 100])), /^REPORT t: output 100 of 100: half, limit$/);
-  // One contribution that passes both marks gives both, and work goes on.
-  const both = report([1500, 0, 0]);
-  assert.match(line(both), /new input 1500 of 1000: half, limit/);
-  assert.match(both, /NEXT t: the executor works/);
-  // Past the reserve, with a round with findings: the question, and the marks beside it.
-  const past = report([2500, 0, 0], [approvedA, { step: "result-review", number: 1, time: T(12), hash: A, found: 1 }]);
-  assert.match(past, /NEXT t: (.*: )?the budget is exhausted: a question to the owner/);
-  assert.match(line(past), /half, limit/);
-  // A clean round of acceptance past the reserve: done, no question.
-  const doneOut = report([2500, 0, 0], [approvedA, finalRound()], { done: [{ time: T(11) }] });
-  assert.match(doneOut, /NEXT t: done, with an overspend/);
-  assert.doesNotMatch(doneOut, /question/);
-  assert.match(line(doneOut), /half, limit/);
-  // Records of one contribution that overlap: the question, and no REPORT.
-  const overlap = state(scenario({ rounds: [approvedA], spend: [...spendOf([600, 0, 0]), { start: T(10, 30), end: T(12), tokens: [600, 0, 0] }] }), { statement: fileOf(A), defaults: limits(1000, 100, 2) });
-  assert.match(overlap, /the spend cannot be summed/);
-  // The question is named once, on the line NEXT; the line BUDGET says the state only.
-  assert.deepEqual(overlap.split("\n").filter((l) => /question to the owner/.test(l)).map((l) => l.split(":")[0]), ["NEXT t"]);
-  assert.match(overlap, /NEXT t: (.*: )?the budget is exhausted: a question to the owner/);
-  assert.equal(line(overlap), null);
-  // A line of the statement's budget the tool cannot read: the question, and no REPORT.
-  const unreadable = state(scenario({ rounds: [approvedA], spend: spendOf([1500, 0, 0]) }), { statement: { ...fileOf(A), wrong: ["Budget-reserve: 1,5 is not a number"] }, defaults: limits(1000, 100, 2) });
-  assert.match(unreadable, /cannot be read: a question to the owner/);
-  assert.equal(line(unreadable), null);
 });
 
 test("[check.review-round.malformed-blocks] a record of rounds that cannot be read, by its language, with no task or of another task, blocks every task in --task, --rounds and done.mjs", () => {
@@ -976,52 +823,6 @@ test("[check.review-round.result-names-version] a round of the result of another
   rmSync(sc.dir, { recursive: true, force: true });
 });
 
-test("[check.task-statement.budget-one-action] done.mjs refuses a record of done at the budget's cap, while work goes on and after the task is done alike", () => {
-  const { repo, outside, done, clean } = doneRepo("t");
-  try {
-    const cfg = JSON.parse(readFileSync(join(repo, "ont.config.json"), "utf8"));
-    writeFileSync(join(repo, "ont.config.json"), JSON.stringify({ ...cfg, budget: { newInput: 1000, output: 1000 } }));
-    // Work goes on, the spend exactly at the cap: refused, with the question of the budget.
-    writeFileSync(join(repo, "tasks", "s.md"), spendText({ start: T(9, 30), end: T(9, 40), tokens: [1000, 0, 0] }));
-    const atCap = done("t");
-    assert.equal(atCap.status, 1, atCap.stdout);
-    assert.match(atCap.stdout, /no record of done written: the task's next action is not work on the result: the budget is exhausted: a question to the owner/);
-    // Within the budget, done is recorded; the task is then reviewed and done, and the spend reaches the
-    // cap: a fresh record of done is new work, and is refused too.
-    writeFileSync(join(repo, "tasks", "s.md"), spendText({ start: T(9, 30), end: T(9, 40), tokens: [10, 0, 0] }));
-    assert.equal(done("t").status, 0);
-    const rec = parseTaskRecords(join(repo, "tasks")).done[0];
-    const later = new Date(Date.parse(rec.time) + 60000).toISOString().replace(".000Z", "Z");
-    writeFileSync(join(repo, "rounds", "2.md"), roundText({ task: "t", step: "result-review", number: 1, time: later, hash: rec.statementHash, acceptance: "clean", commits: rec.commit.slice(0, 7) }));
-    assert.match(askTask(repo, join(outside, "s.md")), /NEXT t: done: the last round and its acceptance are clean/);
-    writeFileSync(join(repo, "tasks", "s.md"), spendText({ start: T(9, 30), end: T(9, 40), tokens: [1000, 0, 0] }));
-    const fresh = done("t");
-    assert.equal(fresh.status, 1, fresh.stdout);
-    assert.match(fresh.stdout, /the budget is exhausted: a question to the owner/);
-  } finally {
-    clean();
-  }
-});
-
-test("[check.task-statement.budget-one-action] with an approval in force and the budget exhausted, --task names the question on one line only", () => {
-  const histories = [
-    [{ ...approvedA, tokens: [1200, 0, 10] }],
-    [{ ...approvedA, tokens: [600, 0, 10] }, { step: "result-review", number: 1, time: T(12), hash: A, found: 1, tokens: [600, 0, 10] }],
-    [{ ...approvedA, tokens: [600, 0, 10] }, { step: "result-review", number: 1, time: T(12), hash: A, found: 1, fix: "not fixable", tokens: [600, 0, 10] }],
-    // Exactly at the limit times the reserve of 1, with a live gate.
-    [{ ...approvedA, tokens: [400, 0, 10] }, { step: "result-review", number: 1, time: T(12), hash: A, found: 1, fix: "not fixable", tokens: [600, 0, 10] }],
-  ];
-  for (const rounds of histories) {
-    const out = state(scenario({ rounds }), { statement: fileOf(A), defaults: limits(1000, 1000) });
-    const lines = out.split("\n");
-    assert.equal(lines.filter((l) => l.startsWith("NEXT")).length, 1, out);
-    assert.deepEqual(lines.filter((l) => !l.startsWith("NEXT") && /question to the owner|the executor works|round \d|work may/.test(l)), [], out);
-    assert.match(out, /statement: approved, version [0-9a-f]{12}\n/);
-    // Exactly the question of the budget, also where a gate is open: the budget comes first.
-    assert.match(out, /NEXT t: the budget is exhausted: a question to the owner$/);
-  }
-});
-
 test("[check.review-round.stagnation-reset] only a round of the result whose acceptance held resets the comparison: one with no acceptance or a refused one does not", () => {
   const r1 = { step: "result-review", number: 1, time: T(10), hash: A, found: 1 };
   const r3 = { step: "result-review", number: 3, time: T(13), hash: A, found: 1 };
@@ -1303,37 +1104,6 @@ test("[check.task-result.latest-done] a record of done of a newer commit after t
   rmSync(sc.dir, { recursive: true, force: true });
 });
 
-test("[check.task-statement.overspend-computed] the line Overspend: is the tool's own text, required past the limit by --task and by the check alike", () => {
-  const rounds = (overspend) => [{ ...approvedA, tokens: [500, 0, 10] }, finalRound({ tokens: [600, 0, 10], ...(overspend ? { overspend } : {}) })];
-  const exact = "new input 1100 of 1000, output 20 of 1000";
-  const cases = { wrong: "new input 1101 of 1000, output 20 of 1000", missing: null, exact };
-  for (const [name, line] of Object.entries(cases)) {
-    const sc = scenario({ rounds: rounds(line), done: [{ time: T(11) }] });
-    const st = taskState({ rounds: sc.rounds, spend: [], done: sc.records.done, task: "t", defaults: limits(1000, 1000), statement: fileOf(A) });
-    const general = checkWith(sc, { budget: { newInput: 1000, output: 1000 } }, []);
-    const rounds2 = checkWith(sc, { budget: { newInput: 1000, output: 1000 } }, ["--rounds"]);
-    if (name === "exact") {
-      assert.deepEqual(st.errors, []);
-      assert.equal(general.status, 0, general.stdout);
-      assert.equal(rounds2.status, 0, rounds2.stdout);
-    } else {
-      assert.equal(st.errors.length, 1, name);
-      assert.match(st.errors[0], name === "wrong" ? /names the overspend as "new input 1101 of 1000, output 20 of 1000", not as the tool computes it, "new input 1100 of 1000, output 20 of 1000"/ : /does not name the overspend/);
-      for (const r of [general, rounds2]) {
-        assert.equal(r.status, 1, `${name}: ${r.stdout}`);
-        assert.match(r.stdout, /records of acceptance whose line Overspend: is not the tool's \(1\)/);
-        assert.doesNotMatch(r.stdout, /ONT_OK/);
-      }
-    }
-    rmSync(sc.dir, { recursive: true, force: true });
-  }
-  // Within the limit, a line Overspend: names what the tool does not find.
-  const within = scenario({ rounds: rounds("new input 1100 of 1000"), done: [{ time: T(11) }] });
-  const st = taskState({ rounds: within.rounds, spend: [], done: within.records.done, task: "t", defaults: limits(5000, 5000), statement: fileOf(A) });
-  assert.match(st.errors.join("\n"), /names an overspend, "new input 1100 of 1000", where the tool finds none/);
-  rmSync(within.dir, { recursive: true, force: true });
-});
-
 // Round 4 of the review of the result of task releases-and-task (D-143, D-144).
 test("[check.task-result.commits-resolve] a record of done and a round that name a commit the repository does not have bind no acceptance, and the check fails", () => {
   const ghost = "1".repeat(40);
@@ -1352,44 +1122,6 @@ test("[check.task-result.commits-resolve] a record of done and a round that name
   assert.equal(ok.status, 0, ok.stdout);
   assert.match(ok.stdout, /NEXT t: done: the last round and its acceptance are clean/);
   for (const d of [sc.dir, real.dir]) rmSync(d, { recursive: true, force: true });
-});
-
-test("[check.task-statement.limits-one-function] the statement's limits, read from its file or from the record of done, decide the overspend for --task, --rounds and the check alike, and numbers are written one way", () => {
-  const big = "version big\nDone-when: npm test\nBudget-new-input: 3000000\nBudget-output: 1500000\n";
-  const BIG = sha256(big);
-  // A spend of 150 under the statement's 3000000, past the project's 100: no overspend anywhere.
-  const sc = scenario({
-    rounds: [{ ...approvedA, hash: BIG }, finalRound({ hash: BIG, tokens: [150, 0, 0] })],
-    done: [{ time: T(11), hash: BIG, budget: [3000000, 1500000] }],
-  });
-  writeFileSync(join(sc.dir, "statement.md"), big);
-  const r = checkWith(sc, { budget: { newInput: 100, output: 100 } }, ["--task", "t", "--statement", join(sc.dir, "statement.md"), "--rounds"]);
-  assert.equal(r.status, 0, r.stdout);
-  assert.match(r.stdout, /NEXT t: done: the last round and its acceptance are clean/);
-  assert.match(r.stdout, /BUDGET t: new input 150 of 3000000 × 1 = 3000000/);
-  assert.match(r.stdout, /NEXT t: done/);
-  assert.doesNotMatch(r.stdout, /Overspend|overspend/);
-  assert.match(r.stdout, /ONT_OK/);
-  // A fractional limit with reserve, 101 × 1.5: the tool's own line is taken by each.
-  const frac = scenario({
-    rounds: [approvedA, finalRound({ tokens: [152, 0, 0], overspend: "new input 152 of 151.5, output 0 of 1500" })],
-    done: [{ time: T(11), budget: ["none", "none"] }],
-  });
-  writeFileSync(join(frac.dir, "statement.md"), A_TEXT);
-  const f = checkWith(frac, { budget: { newInput: 101, output: 1000, reserve: 1.5 } }, ["--task", "t", "--statement", join(frac.dir, "statement.md"), "--rounds"]);
-  assert.equal(f.status, 0, f.stdout);
-  assert.match(f.stdout, /NEXT t: done, with an overspend: new input 152 of 151\.5, output 0 of 1500; report it to the owner/);
-  assert.match(f.stdout, /ONT_OK/);
-  // A record of done whose limits are not the statement's is refused by --task.
-  const wrong = scenario({
-    rounds: [{ ...approvedA, hash: BIG }, finalRound({ hash: BIG, tokens: [150, 0, 0] })],
-    done: [{ time: T(11), hash: BIG, budget: [100, 1500000] }],
-  });
-  writeFileSync(join(wrong.dir, "statement.md"), big);
-  const w = checkWith(wrong, { budget: { newInput: 100, output: 100 } }, ["--task", "t", "--statement", join(wrong.dir, "statement.md")]);
-  assert.equal(w.status, 1, w.stdout);
-  assert.match(w.stdout, /d0\.md: the record of done carries the limits Budget-new-input: 100, Budget-output: 1500000, Budget-reserve: none, not the statement's, Budget-new-input: 3000000, Budget-output: 1500000, Budget-reserve: none/);
-  for (const d of [sc.dir, frac.dir, wrong.dir]) rmSync(d, { recursive: true, force: true });
 });
 
 // Round 5 of the review of the result of task releases-and-task (D-145, D-147).
@@ -1448,45 +1180,6 @@ test("[check.task-result.missing-commit-information] in a real git clone, old re
   rmSync(top, { recursive: true, force: true });
 });
 
-test("[check.task-statement.limits-of-approval] after version A is approved and done is recorded, the owner's approval of version B with another budget gives B's limits, and --task gives one next action", () => {
-  const aText = "version A\nDone-when: npm test\nBudget-new-input: 3000000\nBudget-output: 1500000\n";
-  const bText = "version B\nDone-when: npm test\nBudget-new-input: 4000000\nBudget-output: 1500000\n";
-  const [HA, HB] = [sha256(aText), sha256(bText)];
-  const sc = scenario({
-    rounds: [{ ...approvedA, hash: HA, tokens: [100, 0, 10] }],
-    done: [{ time: T(11), hash: HA, budget: [3000000, 1500000] }],
-    approvals: [{ hash: HB, time: T(13) }],
-  });
-  writeFileSync(join(sc.dir, "b.md"), bText);
-  const r = checkWith(sc, { budget: { newInput: 100, output: 100 } }, ["--task", "t", "--statement", join(sc.dir, "b.md"), "--rounds"]);
-  assert.equal(r.status, 0, r.stdout);
-  assert.match(r.stdout, /TASK t · statement: approved by the owner \(a0\.md\), version [0-9a-f]{12}\n/);
-  assert.match(r.stdout, /BUDGET t: new input 100 of 4000000 × 1 = 4000000, output 10 of 1500000 × 1 = 1500000/);
-  // --task, given B's file, reads B's limits; --rounds, given no file, knows only the configuration's
-  // until a record of done of B carries them (D-147), so its NEXT line is the question of the budget.
-  const taskPart = r.stdout.slice(r.stdout.lastIndexOf("TASK t · statement"));
-  assert.doesNotMatch(taskPart, /ERROR|not the statement's|exhausted|question/);
-  assert.match(taskPart, /NEXT t: the executor works under version [0-9a-f]{12}, then records done/);
-  assert.match(r.stdout, /ONT_OK/);
-  // Without the file, as to the check and --rounds, A's record of done gives no limits for B: the project's.
-  const st = taskBudget({ rounds: sc.rounds, spend: [], done: sc.records.done, approvals: sc.records.approvals, task: "t", defaults: limits(100, 100), statement: null });
-  assert.deepEqual(st.limits, { newInput: 100, output: 100 });
-  // Under A's approval, A's record of done gives A's limits.
-  const onlyA = taskBudget({ rounds: sc.rounds, spend: [], done: sc.records.done, approvals: [], task: "t", defaults: limits(100, 100), statement: null });
-  assert.deepEqual(onlyA.limits, { newInput: 3000000, output: 1500000 });
-  // A record of done of B whose limits are not B's file's is still refused.
-  const wrong = scenario({
-    rounds: [{ ...approvedA, hash: HA }],
-    done: [{ time: T(11), hash: HA, budget: [3000000, 1500000] }, { time: T(14), hash: HB, budget: [3000000, 1500000] }],
-    approvals: [{ hash: HB, time: T(13) }],
-  });
-  writeFileSync(join(wrong.dir, "b.md"), bText);
-  const w = checkWith(wrong, {}, ["--task", "t", "--statement", join(wrong.dir, "b.md")]);
-  assert.equal(w.status, 1, w.stdout);
-  assert.match(w.stdout, /d1\.md: the record of done carries the limits Budget-new-input: 3000000, Budget-output: 1500000, Budget-reserve: none, not the statement's, Budget-new-input: 4000000, Budget-output: 1500000, Budget-reserve: none/);
-  for (const d of [sc.dir, wrong.dir]) rmSync(d, { recursive: true, force: true });
-});
-
 // Round 6 of the review of the result of task releases-and-task (D-148).
 test("[check.task-result.ending-round-one-function] a commit missing from Commits: of the round that would end the task refuses its acceptance in the check, --task and --rounds alike; a round that ends nothing is only information", () => {
   const ghost = "1".repeat(7);
@@ -1519,63 +1212,6 @@ test("[check.task-result.ending-round-one-function] a commit missing from Commit
   assert.match(l.stdout, /NEXT t: done/);
   assert.match(l.stdout, /ONT_OK/);
   for (const d of [clean.dir, found.dir, later.dir]) rmSync(d, { recursive: true, force: true });
-});
-
-test("[check.task-statement.reserve-of-statement] a statement's line Budget-reserve: is read with its limits, by --task from the file and by the check and --rounds from the record of done, so a spend between the limit and the limit times the reserve lets the next round go", () => {
-  const withReserve = "version R\nDone-when: npm test\nBudget-new-input: 3000000\nBudget-output: 1500000\nBudget-reserve: 1.5\n";
-  const without = "version N\nDone-when: npm test\nBudget-new-input: 3000000\nBudget-output: 1500000\n";
-  const [HR, HN] = [sha256(withReserve), sha256(without)];
-  // A spend of 3200000 new input and 1000000 output, past the limit of 3000000 and within 3000000 × 1.5, and a round of the result with a finding.
-  const spent = (hash) => [{ ...approvedA, hash }, { step: "result-review", number: 1, time: T(12), hash, found: 1, tokens: [3200000, 0, 1000000], commits: `${CB.slice(0, 7)}..${CA.slice(0, 7)}` }];
-  const sc = scenario({ rounds: spent(HR), done: [{ time: T(11), hash: HR, budget: [3000000, 1500000, 1.5] }] });
-  writeFileSync(join(sc.dir, "statement.md"), withReserve);
-  const r = checkWith(sc, { budget: { newInput: 100, output: 100 } }, ["--task", "t", "--statement", join(sc.dir, "statement.md"), "--rounds"]);
-  assert.equal(r.status, 0, r.stdout);
-  assert.match(r.stdout, /BUDGET t: new input 3200000 of 3000000 × 1\.5 = 4500000, output 1000000 of 1500000 × 1\.5 = 2250000; known for 1 of 2 contributions\n/);
-  assert.match(r.stdout, /NEXT t: narrow round 1, on the fixes of the last round/);
-  assert.match(r.stdout, /NEXT t: narrow round 1, on the fixes of the last round/);
-  assert.doesNotMatch(r.stdout, /exhausted|question to the owner/);
-  assert.match(r.stdout, /ONT_OK/);
-  // Without the line the reserve is 1: the same spend stops the next round, in --task and --rounds alike.
-  const no = scenario({ rounds: spent(HN), done: [{ time: T(11), hash: HN, budget: [3000000, 1500000] }] });
-  writeFileSync(join(no.dir, "statement.md"), without);
-  const n = checkWith(no, {}, ["--task", "t", "--statement", join(no.dir, "statement.md"), "--rounds"]);
-  assert.match(n.stdout, /NEXT t: (.*: )?the budget is exhausted: a question to the owner/);
-  assert.match(n.stdout, /NEXT t: (.*: )?the budget is exhausted: a question to the owner/);
-  assert.match(n.stdout, /so the reserve is 1/);
-  // The statement's reserve comes before the configuration's, as its limits do.
-  const st = taskBudget({ rounds: sc.rounds, spend: [], done: sc.records.done, task: "t", defaults: limits(100, 100, 2), statement: readStatement(join(sc.dir, "statement.md")) });
-  assert.equal(st.reserve, 1.5);
-  assert.deepEqual(st.limits, { newInput: 3000000, output: 1500000 });
-  // done.mjs writes the line, and --task refuses a record of done of the version whose reserve is not the file's, and a line it cannot read.
-  assert.deepEqual(budgetLines(readStatement(join(sc.dir, "statement.md")).budget), ["Budget-new-input: 3000000", "Budget-output: 1500000", "Budget-reserve: 1.5"]);
-  const other = scenario({ rounds: spent(HR), done: [{ time: T(11), hash: HR, budget: [3000000, 1500000] }] });
-  writeFileSync(join(other.dir, "statement.md"), withReserve);
-  const o = checkWith(other, {}, ["--task", "t", "--statement", join(other.dir, "statement.md")]);
-  assert.equal(o.status, 1, o.stdout);
-  assert.match(o.stdout, /d0\.md: the record of done carries the limits Budget-new-input: 3000000, Budget-output: 1500000, Budget-reserve: none, not the statement's, Budget-new-input: 3000000, Budget-output: 1500000, Budget-reserve: 1\.5/);
-  const comma = join(other.dir, "comma.md");
-  writeFileSync(comma, "version C\nDone-when: npm test\nBudget-new-input: 3000000\nBudget-output: 1500000\nBudget-reserve: 1,5\n");
-  assert.deepEqual(readStatement(comma).wrong, ["Budget-reserve: 1,5 is not a number of 1 or more, a whole number or a decimal with a point"]);
-  // A reserve has at most two decimal digits, in a statement and in the configuration (D-150).
-  assert.equal(reserveOf("1.25"), 1.25);
-  assert.equal(reserveOf("1.9300000000000002"), null);
-  const cfgBad = join(other.dir, "bad.config.json");
-  writeFileSync(cfgBad, JSON.stringify({ classes: { ent: "Entity" }, ontology: "ontology.md", budget: { newInput: 3000000, reserve: 1.9300000000000002 } }));
-  assert.throws(() => loadConfig(cfgBad), /budget\.reserve 1\.9300000000000002 is not a number of 1 or more with at most two digits/);
-  // The cap is exact: 3000000 × 1.1 is 3300000, so a spend of exactly 3300000 stops (D-150).
-  const exact = taskBudget({ rounds: [{ task: "t", step: "result-review", number: 1, time: T(12), tokens: { new: 3300000, cached: 0, out: 0 }, findings: [] }], spend: [], done: [], task: "t", defaults: limits(3000000, null, 1.1), statement: null });
-  assert.equal(exact.cap.newInput, 3300000);
-  assert.equal(exact.exhausted, true, "a spend of exactly the limit times the reserve stops");
-  // A line of the budget the tool cannot read stops the task with one answer, and done.mjs refuses it
-  // rather than writing the reserve as none (D-150).
-  const bad = scenario({ rounds: spent(sha256(readFileSync(comma))), done: [] });
-  writeFileSync(join(bad.dir, "statement.md"), readFileSync(comma));
-  const c = checkWith(bad, {}, ["--task", "t", "--statement", join(bad.dir, "statement.md")]);
-  assert.match(c.stdout, /a line of the statement's budget cannot be read/);
-  assert.doesNotMatch(c.stdout, /work may (start|go on)/, c.stdout);
-  assert.doesNotMatch(c.stdout, /NEXT t: the budget is exhausted/, "the result line names the unreadable line, not a spent budget");
-  for (const d of [sc.dir, no.dir, other.dir, bad.dir]) rmSync(d, { recursive: true, force: true });
 });
 
 test("[check.task-result.latest-done] at the budget's cap, the state of the result says a clean acceptance of an earlier record of done is refused, never clean, in --task and in --rounds", () => {
@@ -1683,66 +1319,6 @@ test("[check.review-round.result-names-version] a clean round of the statement w
     assert.deepEqual(v.rounds, v.task);
     assert.equal(v.done.status, 1, v.done.stdout);
     assert.match(v.done.stdout, /no record of done written: correct the records that cannot be read first: the one next action \(1\.md\): 1\.md: no line Statement-hash: on a round at or after reviewRounds\.gatesFrom/);
-  } finally {
-    clean();
-  }
-});
-
-test("[check.task-statement.budget-one-action] with no approval in force, done.mjs refuses with the action --task and --rounds give: the budget question at the cap, the gate when one is open", () => {
-  for (const [kind, extra, want] of [
-    ["cap", { found: 1 }, /the budget is exhausted: a question to the owner/],
-    ["gate", { found: 1, fix: "not fixable" }, /a question to the owner: a finding cannot be fixed/],
-  ]) {
-    const { repo, outside, done, clean } = doneRepo("t");
-    try {
-      const cfg = JSON.parse(readFileSync(join(repo, "ont.config.json"), "utf8"));
-      writeFileSync(join(repo, "ont.config.json"), JSON.stringify({ ...cfg, ...(kind === "cap" ? { budget: { newInput: 1000, output: 1000 } } : {}) }));
-      writeFileSync(join(repo, "rounds", "1.md"), roundText({ task: "t", step: "statement-review", number: 1, time: T(9), hash: readStatement(join(outside, "s.md")).hash, ...extra }));
-      if (kind === "cap") writeFileSync(join(repo, "tasks", "s.md"), spendText({ start: T(9, 30), end: T(9, 40), tokens: [1000, 0, 0] }));
-      const v = threeViews(repo, outside, done);
-      assert.equal(v.task.length, 1, kind);
-      assert.match(v.task[0], want, kind);
-      assert.deepEqual(v.rounds, v.task, kind);
-      assert.equal(v.done.status, 1, v.done.stdout);
-      assert.equal(v.done.stdout.trim(), `ERROR · no record of done written: the task's next action is not work on the result: ${v.task[0].slice("NEXT t: ".length)}`, kind);
-    } finally {
-      clean();
-    }
-  }
-});
-
-test("[check.task-statement.budget-one-action] an approved statement whose budget line cannot be read, or that has no command of done, makes done.mjs refuse with the action --task gives: the question to the owner", () => {
-  for (const [kind, text, want] of [
-    ["unreadable budget", "# A statement\n\nDone-when: true\nBudget-new-input: 100\nBudget-reserve: 1,5\n", /^NEXT t: a line of the statement's budget cannot be read: a question to the owner, with no next round \(Budget-reserve: 1,5 is not/],
-    ["no Done-when", "# A statement\n", /^NEXT t: the approved statement has no line Done-when: with a command of done: a question to the owner, with no next round$/],
-  ]) {
-    const { repo, outside, done, clean } = doneRepo("t");
-    try {
-      writeFileSync(join(outside, "s.md"), text);
-      writeFileSync(join(repo, "rounds", "1.md"), roundText({ task: "t", step: "statement-review", number: 1, time: T(9), hash: readStatement(join(outside, "s.md")).hash }));
-      const v = threeViews(repo, outside, done);
-      assert.equal(v.task.length, 1, kind);
-      assert.match(v.task[0], want, kind);
-      assert.equal(v.done.status, 1, v.done.stdout);
-      assert.equal(v.done.stdout.trim(), `ERROR · no record of done written: the task's next action is not work on the result: ${v.task[0].slice("NEXT t: ".length)}`, kind);
-    } finally {
-      clean();
-    }
-  }
-});
-
-test("[check.task-statement.budget-one-action] under an approval in force, a legacy last round of the result with a finding not fixable is the owner's question: done.mjs refuses with it, as --task and --rounds give it", () => {
-  const { repo, outside, done, clean } = doneRepo("t");
-  try {
-    const cfg = JSON.parse(readFileSync(join(repo, "ont.config.json"), "utf8"));
-    writeFileSync(join(repo, "ont.config.json"), JSON.stringify({ ...cfg, reviewRounds: { dir: "rounds", gatesFrom: T(11) } }));
-    writeFileSync(join(repo, "rounds", "2.md"), roundText({ task: "t", step: "result-review", number: 1, time: T(10), hash: readStatement(join(outside, "s.md")).hash, found: 1, fix: "not fixable" }));
-    const v = threeViews(repo, outside, done);
-    assert.equal(v.task.length, 1, v.task.join("\n"));
-    assert.match(v.task[0], /^NEXT t: a question to the owner: a finding cannot be fixed/);
-    assert.deepEqual(v.rounds, v.task);
-    assert.equal(v.done.status, 1, v.done.stdout);
-    assert.equal(v.done.stdout.trim(), `ERROR · no record of done written: the task's next action is not work on the result: ${v.task[0].slice("NEXT t: ".length)}`);
   } finally {
     clean();
   }

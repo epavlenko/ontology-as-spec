@@ -1709,7 +1709,7 @@ if (cfg.reviewRounds) {
   report("verdicts of acceptance refused", acceptanceProblems(rounds, records.done, records.approvals));
   // A line Goal: of a record of done or of a kept brief names a goal the configuration lists, whose list holds
   // the task: goals is the composition of a goal (D-179).
-  // ont: field.task-statement.goal, field.task-result.budget, field.round-brief.lines
+  // ont: field.task-statement.goal, field.task-result.goal, field.round-brief.lines
   if (cfg.spend?.fromLogs === true)
     report("records whose line Goal: names a goal the configuration does not list the task under", [
       ...records.done.filter((d) => d.goal).map((d) => goalLineProblem(cfg, d.task, { line: d.goal, of: `${d.file}: the record of done` })),
@@ -1718,7 +1718,7 @@ if (cfg.reviewRounds) {
   // The round that ends a task names its overspend as the tool computes it: required past the
   // configuration's limits, and every spend it names the one the tool sums (D-128); --task, with the
   // statement's own limits, compares the whole line.
-  // ont: field.review-round.overspend, rule.budget-before-next
+  // ont: rule.spend-reported
   const gatesFrom = cfg.reviewRounds.gatesFrom;
   // Every task's records of the result are read through its task view (D-152).
   const tasksOf = [...new Set(rounds.map((r) => r.task))];
@@ -1748,7 +1748,7 @@ if (cfg.reviewRounds) {
     // The sums of a task where the logs or a snapshot give them; a task with neither says nothing of them.
     const shownSpend = (t) => {
       // The goal and the limits of the version in force, as the records of that version carry them (D-174).
-      // ont: derived.task-budget
+      // ont: derived.spend-line
       const sp = spendOf({ cfg, task: t, inputs });
       return sp && (sp.used || sp.errors?.length) ? sp : null;
     };
@@ -1759,7 +1759,7 @@ if (cfg.reviewRounds) {
   }
   // --task <task> [--statement <file>]: what the task needs next, its statement, its result and its
   // budget (D-152, D-108), with the marks of the budget it has passed.
-  // ont: derived.statement-state, derived.task-budget, derived.budget-report, rule.budget-before-next
+  // ont: derived.statement-state, derived.spend-line, rule.spend-reported
   if (flag("--task") > 0) {
     const task = process.argv[flag("--task") + 1];
     const file = flag("--statement") > 0 ? process.argv[flag("--statement") + 1] : null;

@@ -1,7 +1,7 @@
 // A task's statement, its approval, its record of done and its budget (D-152, D-108). The
 // statement is a file, often outside the repository, named by its SHA-256; the records of done and of
 // the executor's spend are files in the directory the configuration names under taskRecords.
-// ont: ent.owner-approval, inv.owner-approval-sourced, field.owner-approval.task, field.owner-approval.by, field.owner-approval.source, field.owner-approval.time, edge.owner-approval.statement, ent.task-statement, field.task-statement.file, field.task-statement.done-when, field.task-statement.budget, derived.approval, derived.statement-state, derived.task-budget, derived.budget-report, derived.task-next, rule.work-under-approval, rule.budget-before-next, rule.no-default-budget, ent.task-result, field.task-result.task, field.task-result.commit, field.task-result.budget, field.task-result.checks, field.task-result.time, edge.task-result.statement, inv.acceptance-after-done, rule.acceptance-against-approved, ent.task-spend, field.task-spend.contribution, field.task-spend.start, field.task-spend.end, field.task-spend.tokens-new, field.task-spend.tokens-cached, field.task-spend.tokens-out, edge.task-spend.task, inv.contributions-apart, inv.named-commits-resolve
+// ont: ent.owner-approval, inv.owner-approval-sourced, field.owner-approval.task, field.owner-approval.by, field.owner-approval.source, field.owner-approval.time, edge.owner-approval.statement, ent.task-statement, field.task-statement.file, field.task-statement.done-when, rule.spend-reported, derived.approval, derived.statement-state, derived.spend-line, derived.task-next, rule.work-under-approval, ent.task-result, field.task-result.task, field.task-result.commit, field.task-result.goal, field.task-result.checks, field.task-result.time, edge.task-result.statement, inv.acceptance-after-done, rule.acceptance-against-approved, ent.task-spend, field.task-spend.contribution, field.task-spend.start, field.task-spend.end, field.task-spend.tokens-new, field.task-spend.tokens-cached, field.task-spend.tokens-out, edge.task-spend.task, inv.contributions-apart, inv.named-commits-resolve
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -67,7 +67,7 @@ export const gatePathsLine = (paths) => (paths?.length ? [`Gate-paths: ${paths.j
 // D-175). The unit is the goal the task's line Goal: names, by goalLineOf, from the statement given or else
 // from the task's records of that version, or of another only where none of that version copies the budget,
 // or else the task itself (D-179).
-// ont: derived.task-budget, derived.log-spend
+// ont: derived.spend-line, derived.log-spend
 export function spendOf({ cfg, task, statement = null, version, inputs = null, env = process.env }) {
   if (cfg.spend?.fromLogs !== true) return null;
   const { rounds, records } = inputs ?? readTaskInputs(cfg);
@@ -127,7 +127,7 @@ export function goalLineOf({ task, statement = null, version = null, pending = [
 }
 
 // The version of a task's statement whose limits apply where the reader reads the task as it stands
-// (derived.task-budget, D-174): the version of the approval in force; with none, the file given, the
+// (derived.spend-line, D-174): the version of the approval in force; with none, the file given, the
 // version under review; with neither, the version of the task's kept brief, the round under way, or else
 // the version its latest round names. null for a task whose records name no version.
 export function versionInForce({ rounds = [], approvals = [], task, statement = null, pending = [] }) {
@@ -139,7 +139,7 @@ export function versionInForce({ rounds = [], approvals = [], task, statement = 
   return rounds.filter((r) => r.task === task && r.statementHash).sort((a, b) => a.time.localeCompare(b.time)).at(-1)?.statementHash ?? null;
 }
 
-// The limits and the reserve of one version of a task's statement (derived.task-budget, D-174, D-176): the
+// The limits and the reserve of one version of a task's statement (derived.spend-line, D-174, D-176): the
 // one function every reader asks, given the version that applies to what it reads. They are that version's
 // own lines, from the file of that version where it is given, or else as a record of that version copies
 // them: the task's kept brief that names the version, with its lines Budget-, its latest record of done of
@@ -169,7 +169,7 @@ export function versionLimits({ task, version, statement = null, pending = [], d
   return { newInput: own.newInput ?? defaults?.newInput ?? null, output: own.output ?? defaults?.output ?? null, reserve: own.reserve ?? defaults?.reserve ?? null, version: version ?? null, from: of?.from ?? "configuration", ...(of?.file ? { file: of.file } : {}) };
 }
 
-// The reserve of a statement or of a record of done (field.task-statement.budget, D-150): the multiplier
+// The reserve of a statement or of a record of done (rule.spend-reported, D-150): the multiplier
 // of the limits at which the task stops, a number of 1 or more written as a whole number or a decimal
 // with a point, such as 1.5; null when the line is not given or cannot be read.
 export const RESERVE_LINE = "Budget-reserve";
@@ -177,7 +177,7 @@ export const RESERVE_LINE = "Budget-reserve";
 // a reserve such as 1.9300000000000002 is not a reserve but a line the tool cannot read (D-150).
 export const reserveOf = (v) => (v !== undefined && v !== null && /^\d+(\.\d{1,2})?$/.test(String(v)) && Number(v) >= 1 ? Number(v) : null);
 
-// The limits of a statement as a record of done carries them (field.task-result.budget, D-147): each a
+// The limits of a statement as a record of done carries them (field.task-result.goal, D-147): each a
 // whole number or none. done.mjs writes these lines from the statement it read, and the check and
 // --rounds, which are given no statement, read the limits from them.
 export const BUDGET_LINES = [["newInput", "Budget-new-input"], ["output", "Budget-output"]];
@@ -254,11 +254,11 @@ export function lateRecords({ rounds, done = [], approvals = [], gatesFrom = nul
   });
 }
 
-// The limits and the reserve a record of done or of the owner's approval carries (field.task-result.budget,
-// field.owner-approval.budget), with what is wrong with its lines: a record made before the lines existed
+// The limits and the reserve a record of done or of the owner's approval carries (field.task-result.goal,
+// rule.spend-reported), with what is wrong with its lines: a record made before the lines existed
 // carries no limits, budget null (D-147, D-176); one made before the line of the reserve carries none, as one
 // whose statement gives none (D-150).
-// ont: field.task-result.budget, field.owner-approval.budget
+// ont: field.task-result.goal, rule.spend-reported
 function recordLimits(field) {
   const limits = BUDGET_LINES.map(([k, name]) => [k, name, field(name)]);
   const given = limits.filter(([, , v]) => v !== null);
@@ -423,7 +423,7 @@ export function publicationOf(field) {
 // session logs at the time a writer ran, with the limits and the reserve they were compared with and the
 // versions of the approved statements those came from; round.mjs record writes it with the round, which
 // names it on Spend-record:. The file is <time>-<task>-spend-snapshot.md.
-// ont: ent.spend-snapshot, field.spend-snapshot.unit, field.spend-snapshot.sums, field.spend-snapshot.limits, field.spend-snapshot.round, edge.spend-snapshot.task, edge.spend-snapshot.round
+// ont: ent.spend-snapshot, field.spend-snapshot.unit, field.spend-snapshot.sums, field.spend-snapshot.version, field.spend-snapshot.round, edge.spend-snapshot.task, edge.spend-snapshot.round
 export const SNAPSHOT_SUMS = ["Unit", "Task", "Round"];
 export const SNAPSHOT_COUNTS = ["new", "cached", "out"];
 export const SNAPSHOT_LIMITS = ["Unit", "Task"];
@@ -982,7 +982,7 @@ export function acceptanceProblems(rounds, done, approvals = []) {
 // The latest record of done of a task, whatever follows it.
 export const latestDone = (done, task) => done.filter((d) => d.task === task).sort((a, b) => a.time.localeCompare(b.time)).at(-1) ?? null;
 
-// A task's spend against its limits (derived.task-budget); null when no limit is set.
+// A task's spend against its limits (derived.spend-line); null when no limit is set.
 // The limits are those of version, the version that applies to what the reader reads, or, given none, of
 // the version in force (versionInForce), by versionLimits (D-174); the reserve is read the same way, from
 // the same place, as the limits, or 1 where neither the version nor the configuration sets one (D-150).
@@ -1051,7 +1051,7 @@ export const overspendText = (b) =>
     .map((k) => `${LABEL[k]} ${num(b.used[k])} of ${num(b.cap[k])}`)
     .join(", ");
 
-// What is wrong with the line Overspend: of the round that ends a task (field.review-round.overspend,
+// What is wrong with the line Overspend: of the round that ends a task (rule.spend-reported,
 // D-128, D-147): it is exactly overspendText of the task's budget when the spend is past the limit, and
 // absent otherwise. --task and the check compare it alike, the budget's limits given by versionLimits.
 export function overspendProblems(end, b) {
@@ -1268,7 +1268,7 @@ export function taskNext({ rounds, spend = [], done = [], approvals = [], task, 
 
 // What a task is, its statement, its result, its record of done and its budget, as lines of state, and
 // its one next action on a line of its own, NEXT; and the errors of its records that only --task can
-// see (derived.statement-state, rule.budget-before-next, derived.task-next). --rounds prints the same
+// see (derived.statement-state, rule.spend-reported, derived.task-next). --rounds prints the same
 // lines, given no file and needFile false (D-152).
 export function taskState({ rounds, spend, done = [], approvals = [], task, defaults, statement, malformed = [], gatesFrom = null, needFile = true, head = null, spendNow = null, budgetActions = true, snapshots = [], pending = [], rules = null }) {
   const next = taskNext({ rounds, spend, done, approvals, task, defaults, statement, malformed, needFile, gatesFrom, head, spendNow, budgetActions, pending, snapshots, rules });
@@ -1359,7 +1359,7 @@ export function taskState({ rounds, spend, done = [], approvals = [], task, defa
   return { lines, errors, approved: next.approved, budget: b, next };
 }
 
-// The marks of the budget a task's spend has passed (derived.budget-report, D-152): for new input and for
+// The marks of the budget a task's spend has passed (derived.spend-line, D-152): for new input and for
 // output apart, each with a limit, "half" at half the limit or more and "limit" at the limit or more, the
 // limit before the reserve, compared in whole numbers; none when the spend cannot be summed.
 export function budgetMarks(b) {

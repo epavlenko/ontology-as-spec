@@ -48,7 +48,7 @@ export function briefAllowed({ cfg, task, step, statement, inputs, head, spendNo
   const { rounds, malformed, records } = inputs;
   // The next action by the one call --task makes, with the same inputs: the budget is that of the version
   // in force, as --task reads it, so the round --task names is the round brief writes, and a round brief
-  // refuses for the budget is one --task names the question for (rule.budget-before-next, D-175).
+  // refuses for the budget is one --task names the question for (rule.spend-reported, D-175).
   const args = { rounds, spend: records.spend, done: records.done, approvals: records.approvals, task, defaults: cfg.budget, statement, malformed, needFile: true, gatesFrom: cfg.reviewRounds.gatesFrom, head, spendNow, pending: pendingBriefs(cfg.base), snapshots: records.snapshots };
   const next = taskNext(args);
   const refuse = (why) => ({ refused: why });

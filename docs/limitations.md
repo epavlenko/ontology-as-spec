@@ -1,6 +1,6 @@
 # Limitations and open questions
 
-What the approach does not do, the open questions, and what could make it stronger. What is deferred is under [Deferred](#deferred).
+What the approach does not do, what a user of the approach meets in its usual work and must know (`rule.findings-filed`, D-210), the open questions, and what could make it stronger. What is deferred is under [Deferred](#deferred).
 
 <!-- ont: -->
 ## Weaknesses
@@ -35,50 +35,45 @@ A mockup shows a state: overdue, reserved, suspended. It cannot show a loan beco
 
 The check confirms that the files named in the table exist and which of them name the concept in an `ont:` comment, not that they implement it. For the classes that tests must cover, a tagged test is required as well. For the other classes, a row is a claim that a reviewer confirms.
 
-<!-- ont: field.task-statement.budget@86d641, derived.task-budget@39b3b5 -->
-### A task's reserve is read with two decimal digits
-
-A statement's `Budget-reserve:` and the configuration's `budget.reserve` take at most two digits after the point, so the cap of a task's budget is exact. The configuration is JSON, and its parser rounds a long fraction to a number before the tool reads it, so a value that rounds to two digits passes the check. A record of done that `done.mjs` itself wrote before the rule, with a reserve of three digits such as `1.125`, is refused by the check even beside a later, correct one. If the approved statement still gives that reserve, correct the statement and have the corrected version approved first; then remove the old record, record done again, and give again in a new round the acceptance given for it. An `Overspend:` line in the earlier text is refused and written again. Each arises from a configuration edited by hand or a record the earlier tool wrote (D-150).
-
 <!-- ont: derived.approval@2d30c2, derived.statement-state@749d42 -->
 ### A later version of a statement is trusted to keep the owner's items
 
 A finding `not fixable` is a question to the owner, and only his record of approval of a new version answers it; a clean round of review cannot. When the author edits a statement for any other reason, a clean round of its review approves the new version. The tool compares versions by their hash only: it does not see whether a version approved by a round still holds every item the owner decided, with its source, nor whether an edit changed one of them, which would need his approval. The reviewer of the new version judges that, against the owner's words (D-152).
 
-<!-- ont: rule.rounds-converge@c4cf81, derived.next-round@511a1a -->
+<!-- ont: rule.rounds-converge@bdf103, derived.next-round@f0d4a4 -->
 ### The tool does not see whether the design changed after stagnation
 
 When the rounds stagnate, `--task` and `--rounds` name a short analysis of the cause first, and `round.mjs brief` refuses the next round's brief without it, `--cause`, keeping its SHA-256 on `Cause:` of the brief and of the round's record; then what `derived.next-round` names follows, except after the one round that follows a confirmed condition, after which no round follows and its findings are fixed with tests (`rule.fixes-held-by-tests`, D-182). The tool reads only the records of rounds and the hash of the analysis: it cannot tell whether the analysis names the cause, whether what was chosen, a change of design where the cause lies, a fix of the error or a rare case filed, follows from it, nor whether the next round read the whole change. The reviewer of that round judges them (D-182, D-183).
 
-<!-- ont: rule.findings-filed@ad03ec -->
+<!-- ont: rule.findings-filed@2e8694 -->
 ### A filed finding is trusted to belong where it is filed
 
 The tool checks that a finding filed as `limitation` or `later` names `docs/limitations.md` or a file under `issues/` that holds its class word for word, and refuses it in a verdict of acceptance. It does not see whether the finding is a rare history, whether the step of usual work the notes name is real, whether the finding is outside the approved statement, or whether the text there says what the finding means. The executor decides that (`rule.executor-triage`); the reviewer of the next round, if there is one, may name a wrong filing as a finding (D-182).
 
-<!-- ont: field.review-round.condition@b7e15c, derived.next-round@511a1a -->
+<!-- ont: field.review-round.condition@b7e15c, derived.next-round@f0d4a4 -->
 ### A full round after a confirmed condition counts as the one round
 
 Once a reviewer of the result has confirmed the goal's condition, the one round allowed after it should be narrow. The tool counts whatever round is recorded next, narrow or full, as that one round: a full round written in its place ends the step when it is clean, and when it is not its findings are fixed with tests as after the narrow round (`rule.fixes-held-by-tests`); it opens no second round (D-182).
 
-<!-- ont: rule.executor-triage@64218d, rule.findings-filed@ad03ec -->
+<!-- ont: rule.executor-triage@64218d, rule.findings-filed@2e8694 -->
 ### A finding filed in the round that ends the step is seen by no reviewer
 
 The executor files a rare history in the commit of the round's record. When that round is the one that ends the step, the confirmed condition or the one round after it, no later reviewer reads the filing: by the owner's answer "1020 b", the executor decides and the merge follows, so whether such a filing is right rests on the executor alone (D-182).
 
-<!-- ont: inv.named-commits-resolve@ba7f87, inv.acceptance-after-done@3c3c5e -->
+<!-- ont: inv.named-commits-resolve@1a801e, inv.acceptance-after-done@3c3c5e -->
 ### A record of acceptance of a wrong commit, corrected later, still fails the check
 
 A round of the result whose verdict of acceptance names a commit that is not the one the record of done is of is refused by the check. A later round that corrects it ends the step, but the refused verdict of the earlier record is still reported by the check until that record is moved or removed (D-182).
 
-<!-- ont: rule.findings-filed@ad03ec -->
+<!-- ont: rule.findings-filed@2e8694 -->
 ### A filing is looked up in the working tree, not in the commit of the record
 
 The tool looks up the file a filed finding names, and the class it holds, in the working tree of the repository, not in the commit of the round's record. A filing written but not yet committed, or removed after the commit, is read as the working tree has it (D-182).
 
-<!-- ont: derived.budget-report@514ac1 -->
-### The tool prints the marks of the budget, not that they were sent
+<!-- ont: field.owner-approval.outcome@6357e6, rule.rounds-converge@bdf103 -->
+### The outcome merge as is rests on the registry's tag and the goal's list
 
-`--task` prints a line `REPORT` with the marks of half the limit and the limit that the spend has passed, each run it is given. It keeps no record of which marks were reported: the executor sends the owner one report with every mark not yet reported, and the tool does not see that it was sent, nor stops when it was not (D-152).
+`approve.mjs` writes `Outcome: merge as is` when the option the owner chose has the meaning `accept`, which the registry's adapter gives for an option tagged `[accept]`; the tool does not read the owner's words, only that meaning, as it reads `approve` and `answer`. Its scope ends when the configuration no longer lists the task under the goal `enforcement`, so the end of the goal is the edit that removes that list, not a date. A ticket `later` is any file under `issues/` that holds the class word for word: the tool does not see whether it says more than the class, as it does not for a finding filed by triage (D-211).
 
 <!-- ont: rule.records-english-in-repo@326bd9 -->
 ### Records refuse a path strictly
@@ -177,22 +172,22 @@ The review of the merge gate's result found three cases that need a pull request
 
 The check that only records follow the reviewed commit compares the head's tree outside `reviews/` with the reviewed commit merged with main; a change made after the review and undone again before the head passes it (class "records-only confirmation checks the final tree alone"). What is merged is still what was reviewed; only the history between holds an edit no one read. The guard's binding of a record of a gate change is stricter since round 4 of the review of the merge gate's result: it refuses any commit of the pull request outside `reviews/` after the one the record names, even when the final tree is the same (class "gate limitation describes superseded behavior"). A merge of main into the pull request after the record is not such a commit when git makes it with no conflict: outside `reviews/` the head is then the commit the record names merged with main, and the record of a gate change stays valid, also with a later round of records; a merge whose resolution changes a file outside `reviews/` is refused (class "gate limitation omits the clean main merge exception").
 
-<!-- ont: rule.fixes-held-by-tests@4d76f6, derived.step-end@a45815 -->
+<!-- ont: rule.fixes-held-by-tests@3e5d61, derived.step-end@cce3dc -->
 ### Without the gate of verdicts the tool does not see the issue after the narrow round, nor a test for each fix
 
 After the narrow round that follows a confirmed condition, the tool gives the range of fixes and reads it. Where the configuration at the base sets `mergeGate.verdicts`, the guard sees that the one issue of verdicts was given at the commit the record of fixes names, and that each finding of the usual path of the narrow round and of that issue is closed by a test `done.mjs` ran and passed, or filed (`rule.one-issue-after-narrow`, D-187); a project without the key has the executor name each fix's test when he reports the task done, and the reviewer of the merge reads them. A verdict given in the range, or its commit, is current when a fix of the range changed its stamp, whatever fix it was: the tool cannot tell a fix of a finding from another change in the range. The task that the record of done after the narrow round ends carries no line `Overspend:`, since no round ends it; `--task` still says the overspend, and the executor reports it. A record of done after the one that ends the range, of a later commit, is a new result: one narrow round on it follows (`derived.step-end`, D-187).
 
-<!-- ont: inv.named-commits-resolve@ba7f87, rule.fixes-held-by-tests@4d76f6 -->
+<!-- ont: inv.named-commits-resolve@1a801e, rule.fixes-held-by-tests@3e5d61 -->
 ### A narrow round that supplies the acceptance is read without its missing commits
 
 After the narrow round, the acceptance of the result is the narrow round's verdict together with a later record of done. The rule on missing commits keeps an error for a clean acceptance given after the latest record of done and treats other rounds as information, so a clone that lacks the start commit the narrow round names reads that round without an error (class "missing-commit decision excludes the narrow round that now supplies acceptance"). It needs a clone with the record of done but not the narrow round's start commit; the check of the repository that has both is unchanged.
 
-<!-- ont: derived.current-run@b03841, rule.fixes-held-by-tests@4d76f6 -->
+<!-- ont: derived.current-run@b03841, rule.fixes-held-by-tests@3e5d61 -->
 ### Required verdicts and the fixes after the narrow round
 
 Where a project sets `verdicts.require`, a fix after the narrow round that changes the stamp of a check can be refused by the pre-commit check before the fix is in the range of fixes the exception covers (class "required verdicts still block the first fix commit"). This repository does not set `verdicts.require`; a project that does commits such a fix with the check of required verdicts reported and not refused, or gives the one verdict pass first.
 
-<!-- ont: rule.fixes-held-by-tests@4d76f6, field.task-result.evidence@a73249 -->
+<!-- ont: rule.fixes-held-by-tests@3e5d61, field.task-result.evidence@a73249 -->
 ### Three rare cases of the path after the narrow round
 
 When a narrow round has findings but no verdict of acceptance and the acceptance is given again on the same result, the reader takes the new record as the last round and can lose the narrow round's findings from the next action (class "reissued acceptance drops the narrow-round findings"); it needs a reviewer who leaves the verdict of acceptance out, and the executor reads the narrow round's findings from its record. Where `verdicts.require` is set, a clean update with main after the record of done compares the head with that record's commit directly and reports a verdict of the one issue as missing (class "clean update from main invalidates verdicts in the fix range"); this repository reports it as information. The record of done named its commands and their results, not the rows of the catalogue a task changed (class "done omits the catalogue changes required for acceptance"); since D-166 it carries them, and whatever else the statement asks it to name, under `Evidence:`, which `done.mjs --evidence` writes (`field.task-result.evidence`). The faults of the tool among these cases are filed in [ticket 16](../issues/0016-faults-of-the-range-of-fixes.md), as `rule.findings-filed` routes a fault of the tool, rather than kept here (class "tool faults filed as limitations"). A record of a round of the review of a result says which of its findings the executor holds of the usual path, but the step each breaks only where its notes say it (class "usual-path triage without the step in the round record"); the record of done can name them in its evidence.
@@ -211,7 +206,7 @@ A record of the process carries a seal, the hash of its text after a prefix ever
 <!-- ont: -->
 ### Spend of a task counts only the sessions given to it
 
-The tool sums spend from the session logs afresh, from the start of the goal. A task's spend is the sessions whose first message names it: the reviewers of its rounds and the agents it was handed to. The executor's own work in a session shared by several tasks is counted to the goal, where the hard stop is, not to a task; and a round recorded before the round writer has no spend of its own, so its payoff is not known (class "historical rounds still share an attribution key"). Spend counts from the unit's first brief of a round, or, for rounds before the round writer, from its first round, so the drafting of a statement before its first review is not counted. For the rounds before the round writer the count starts at the first round's record, after its reviewer has worked (class "the first legacy review drops out of the goal budget"); one review of the goal is left out. A fresh reader of a run guide is given only the section, not the task, so its session is not found as the task's or the goal's (class "blind review spend omitted from the goal total"); it is a short session, and only a change of a run guide asks for it. The snapshot of spend that the writer of a round commits with the round is a record of the process too; a change of it alone would read as a new result to the brief of the next round (class "round-generated spend counting as a new result"), which needs a record of done and a brief made before the fix. The goal's limit stops all its work whatever the shares say. So the executor's work in the goal's shared session can take a task past its own cap while the goal has room (class "shared executor work escapes the task cap"); the goal's cap still stops it.
+The tool sums spend from the session logs afresh, from the start of the goal. A task's spend is the sessions whose first message names it: the reviewers of its rounds and the agents it was handed to. The executor's own work in a session shared by several tasks is counted to the goal, not to a task; and a round recorded before the round writer has no spend of its own, so its payoff is not known (class "historical rounds still share an attribution key"). Spend counts from the unit's first brief of a round, or, for rounds before the round writer, from its first round, so the drafting of a statement before its first review is not counted. For the rounds before the round writer the count starts at the first round's record, after its reviewer has worked (class "the first legacy review drops out of the goal budget"); one review of the goal is left out. A fresh reader of a run guide is given only the section, not the task, so its session is not found as the task's or the goal's (class "blind review spend omitted from the goal total"); it is a short session, and only a change of a run guide asks for it. The snapshot of spend that the writer of a round commits with the round is a record of the process too; a change of it alone would read as a new result to the brief of the next round (class "round-generated spend counting as a new result"), which needs a record of done and a brief made before the fix. So the executor's work in the goal's shared session is not counted to a task, whose line of spend reads less than the task took (class "shared executor work escapes the task cap", named when spend had a cap); the goal's line still counts it.
 
 
 <!-- ont: -->
@@ -239,7 +234,7 @@ The Rules section of `AGENTS.md` has grown past one screen with the rules of the
 <!-- ont: -->
 ### The line `Goal:` is the same in every version of a task's statement
 
-The readers of a task's budget combine its versions: the limits of the version in force with the statement given while a revision is under review, and the other way after an approval. They give the right unit where every version carries the same line `Goal:`, or none does; a revision that adds, drops or changes the line can pair the limits of one version with the goal of another (class "Goal membership without a Goal line changes the approved budget unit", round 6). It needs a task moved into or out of a goal between versions of its statement; the statements of a goal carry its line from the first version.
+The readers of a task's spend combine its versions: the version in force with the statement given while a revision is under review, and the other way after an approval. They give the right unit where every version carries the same line `Goal:`, or none does; a revision that adds, drops or changes the line can sum the spend of one version under the goal of another (class "Goal membership without a Goal line changes the approved budget unit", round 6). It needs a task moved into or out of a goal between versions of its statement; the statements of a goal carry its line from the first version.
 
 <!-- ont: inv.rules-match-file@a1a860, field.merge-gate.drift-workflow@795ef7 -->
 ### The guard's token does not read every setting of the rule file

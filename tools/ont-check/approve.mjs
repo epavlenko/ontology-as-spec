@@ -23,7 +23,7 @@
 // Scope:, By: owner, Question:, Source: and Time:, with no Statement-hash:. The registry is outside the
 // repository and CI does not read it: this writer compares the answer with it when it writes, and the guard
 // reads the record's seal, its kind and its scope (D-185).
-// ont: action.record-approval, field.owner-approval.budget, field.owner-approval.kind, field.owner-approval.question, field.owner-approval.round, field.owner-approval.gate-paths, inv.owner-approval-sourced, rule.records-by-tool
+// ont: action.record-approval, rule.spend-reported, field.owner-approval.kind, field.owner-approval.question, field.owner-approval.round, field.owner-approval.gate-paths, inv.owner-approval-sourced, rule.records-by-tool
 // ont: action.record-publication, ent.publish-permission, field.publish-permission.scope, field.publish-permission.question, field.publish-permission.by, field.publish-permission.source, field.publish-permission.time, field.task-statement.gate-paths
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -91,7 +91,7 @@ function main(argv) {
     `Kind: ${kind}`,
     `Task: ${task}`,
     `Statement-hash: ${statement.hash}`,
-    // The limits and the reserve of the version it approves (field.owner-approval.budget, D-176).
+    // The limits and the reserve of the version it approves (rule.spend-reported, D-176).
     ...budgetLines(statement.budget),
     // The gate paths the version allows its task to change, from its lines Gate-paths: (D-185).
     ...(kind === "approval" ? gatePathsLine(statement.gatePaths) : []),

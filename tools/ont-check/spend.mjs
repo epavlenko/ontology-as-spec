@@ -17,7 +17,7 @@
 // after its start in the executor's sessions and in the sessions whose first message names the unit or one
 // of its tasks; the spend of a task of a goal is only the sessions whose first message names that task; the
 // spend of a round is the reviewer's session from the message that holds its brief up to the next brief.
-// ont: derived.log-spend, field.task-statement.goal, field.spend-snapshot.unit, derived.task-budget, rule.budget-before-next, inv.contributions-apart
+// ont: derived.log-spend, field.task-statement.goal, field.spend-snapshot.unit, derived.spend-line, rule.spend-reported, inv.contributions-apart
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, delimiter, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -243,7 +243,7 @@ export const reached = (used, cap, strict = false) => cap !== null && (strict ? 
 // The whole state of spend of a task (D-169): its unit, the start, the sums of the unit and of the task,
 // the limits each was compared with, and whether either is spent; null where the configuration does not
 // set spend.fromLogs; with missing, the inputs the environment does not give. limits are the task's limits
-// and reserve of the version of its statement that applies, as derived.task-budget gives them for that
+// and reserve of the version of its statement that applies, as derived.spend-line gives them for that
 // version (D-174); goalLine the task's line Goal:, { line, of }, as goalLineOf of tasks.mjs reads it from the
 // statement given or else from the task's records (D-179); approvedOf(task) the version approved in force.
 export function logSpend({ cfg, task, goalLine = {}, rounds, pending = [], limits, approvedOf, readStatementFile, env = process.env, sessions = null }) {
@@ -300,7 +300,7 @@ export function logSpend({ cfg, task, goalLine = {}, rounds, pending = [], limit
   };
 }
 
-// The text of an overspend from a snapshot or a state of spend (field.review-round.overspend, D-169): for
+// The text of an overspend from a snapshot or a state of spend (rule.spend-reported, D-169): for
 // the task, and for its goal when the unit is a goal other than the task, past its cap, "new input N of C,
 // output N of C" each with a cap; none within. A goal itself, isGoal, is its own unit: its unit and its task
 // are one sum against one set of limits, so it has the task's part alone, as snapshotSpend reads a snapshot
@@ -362,7 +362,7 @@ export function spendLines(task, sp) {
   return [`SPEND ${task}: from ${src}: ${sp.goal ? `${side("unit", `goal ${sp.unit}`)}; ${side("task", `task ${task}`)}` : side("task", `task ${task}`)}${sp.over ? "; past the reserve" : sp.exhausted ? "; the reserve is spent" : ""}`, ...(notRead ? [`SPEND ${task}: ${notRead}`] : [])];
 }
 
-// The marks of the budget the spend has passed (derived.budget-report), for the unit and the task.
+// The marks of the budget the spend has passed (derived.spend-line), for the unit and the task.
 export function spendMarks(sp) {
   if (!sp?.used || !sp.limits) return [];
   const out = [];
