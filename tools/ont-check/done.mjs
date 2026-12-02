@@ -15,13 +15,12 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { pendingBriefs } from "./briefs.mjs";
 import { fixTestState, loadConfig, reportTests } from "./lib.mjs";
 import { workCommit } from "./merge-gate.mjs";
 import { outsideRecord } from "./manual-runs.mjs";
 import { TASK_NAME } from "./review-rounds.mjs";
 import { sealed, timeAfter } from "./seal.mjs";
-import { approvedHash, budgetLines, fixesRange, gitEnv, readStatement, readTaskInputs, runAtCommit, spendOf, taskNext } from "./tasks.mjs";
+import { approvedHash, fixesRange, gitEnv, readStatement, readTaskInputs, runAtCommit, spendOf, taskNext } from "./tasks.mjs";
 
 const argv = process.argv.slice(2);
 const value = (flag) => (argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : undefined);
@@ -46,21 +45,22 @@ const { rounds, malformed, records } = inputs;
 // The owner's approvals count as the check counts them (D-121).
 const { approvals } = records;
 // The spend first, from the session logs where the configuration counts it so (D-169): without the inputs
-// no record of done is written, and a spent reserve of the goal or of the task refuses it below, by the
-// task's next action. A project without spend.fromLogs writes done as before.
+// no record of done is written; spend refuses nothing (rule.spend-reported, D-209). A project without
+// spend.fromLogs writes done as before.
 const spendNow = spendOf({ cfg, task, statement, inputs });
 if (spendNow?.errors?.length) refuse(spendNow.errors.join("; "));
 if (spendNow?.missing?.length) refuse(`the spend cannot be counted: the environment does not give ${spendNow.missing.join("; ")}`);
 // The task's one next action, as --task gives it (derived.task-next, D-152), asked for new work, before
 // any refusal of done.mjs's own, so that it refuses with the action --task and --rounds give: an
-// unreadable record, a spent budget, an open gate, a statement under review or changed. Done is recorded
+// unreadable record, a statement with no command of done, an open gate, the question of the outcomes after
+// the ceiling of rounds (D-210), a statement under review or changed. Done is recorded
 // only when it is a step of the work on the result; a task done already does not stand for new work.
-const next = taskNext({ rounds, spend: records.spend, done: records.done, approvals, task, defaults: cfg.budget, statement, malformed, needFile: true, gatesFrom: cfg.reviewRounds.gatesFrom, forWork: true, spendNow, pending: pendingBriefs(cfg.base), snapshots: records.snapshots });
+const next = taskNext({ rounds, spend: records.spend, done: records.done, approvals, task, statement, malformed, needFile: true, gatesFrom: cfg.reviewRounds.gatesFrom, forWork: true, tickets: records.tickets });
 // Done is recorded only on an action of kind work, never by the name of a branch (D-152).
 if (next.kind === "correct" && malformed.length) refuse(`${next.say}: ${malformed.join("; ")}`);
 if (next.kind !== "work") refuse(`the task's next action is not work on the result: ${next.say}`);
-// Safety nets after the action, which refuses both first: a statement with no command of done, and a
-// line of its budget the tool cannot read, which a record of done never writes as none (D-150).
+// Safety nets after the action, which refuses both first: a statement with no command of done, and a line
+// of it the tool cannot read.
 if (!statement.doneWhen.length) refuse("the statement has no line Done-when: with a command of done");
 if (statement.wrong?.length) refuse(`the statement's ${statement.wrong.join("; ")}`);
 // A safety net after the action: done is recorded only under an approval in force for the file's version.
@@ -138,9 +138,9 @@ if (range?.from && !range.done) {
 // After the approval in force and every round of the task, never in the same second (D-167).
 const time = timeAfter(...approvals.filter((a) => a.task === task).map((a) => a.time), ...rounds.filter((r) => r.task === task).map((r) => r.time));
 mkdirSync(cfg.taskRecords.dir, { recursive: true });
-// The statement's limits go into the record, for the check and --rounds, which read no statement (D-147),
-// and its goal, the scope of the budget they read (D-172).
-const text = [`Record: done`, `Task: ${task}`, `Commit: ${commit}`, `Statement-hash: ${statement.hash}`, ...budgetLines(statement.budget), ...(statement.goal ? [`Goal: ${statement.goal}`] : []), `Time: ${time}`, `Checks:`, ...run.results.map((r) => `- ${r.command} · ${r.result}`), ...(evidence.length ? ["Evidence:", ...evidence] : []), ...(fixTests.length ? ["Fix-tests:", ...fixTests] : []), ""].join("\n");
+// The statement's goal goes into the record, the unit of spend the check and --rounds read, which read no
+// statement (field.task-result.goal, D-172); no limit (D-209).
+const text = [`Record: done`, `Task: ${task}`, `Commit: ${commit}`, `Statement-hash: ${statement.hash}`, ...(statement.goal ? [`Goal: ${statement.goal}`] : []), `Time: ${time}`, `Checks:`, ...run.results.map((r) => `- ${r.command} · ${r.result}`), ...(evidence.length ? ["Evidence:", ...evidence] : []), ...(fixTests.length ? ["Fix-tests:", ...fixTests] : []), ""].join("\n");
 // A record is never written over another: two records of one second take the next free name.
 let name;
 for (let i = 1; ; i++) {

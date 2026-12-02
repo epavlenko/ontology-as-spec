@@ -301,7 +301,7 @@ export function loadConfig(configPath, text) {
     // sealsFrom: where it is set at the base of a pull request, the guard requires a seal of every record
     // of the process written after the commit that brought the key into main (D-167).
     records: { latinOnly: raw.records?.latinOnly === true, sealsFrom: raw.records?.sealsFrom === true },
-    // Spend counted from the session logs, and the goals with their tasks, the units of a budget (D-169).
+    // Spend counted from the session logs, and the goals with their tasks, the units of spend (D-169).
     spend: { fromLogs: raw.spend?.fromLogs === true },
     goals: (() => {
       const g = raw.goals ?? {};
@@ -347,20 +347,15 @@ export function loadConfig(configPath, text) {
     // A product's releases and deployments, one file each, and the pin of the protocol whose hash a
     // release records (D-111).
     releases: raw.releases && { dir: at(raw.releases.dir), pin: at(raw.releases.pin) },
-    // A task's default limits of new input and output tokens and their multiplier; the approach sets no
-    // number, and a limit left out is null (D-108).
-    budget: {
-      newInput: raw.budget?.newInput ?? null,
-      output: raw.budget?.output ?? null,
-      // A reserve of 1 or more with at most two decimal digits, as a statement's line is (D-150); any
-      // other value is refused at load, so that the cap stays exact.
-      reserve: (() => {
-        const r = raw.budget?.reserve ?? null;
-        if (r !== null && !(typeof r === "number" && r >= 1 && /^\d+(\.\d{1,2})?$/.test(String(r))))
-          throw new Error(`budget.reserve ${JSON.stringify(r)} is not a number of 1 or more with at most two digits after the point (D-150)`);
-        return r;
-      })(),
-    },
+    // The keys budget.newInput, budget.output and budget.reserve are retired (D-209): a task has no limit,
+    // reserve or stop by tokens; each given gives a line of information on the error stream, so that no
+    // output a command prints for a machine changes, and the command goes on.
+    // ont: rule.spend-reported
+    ...(() => {
+      for (const k of ["newInput", "output", "reserve"])
+        if (raw.budget && Object.hasOwn(raw.budget, k)) process.stderr.write(`info · the configuration key budget.${k} is retired (D-209): spend has no limit, and the key changes nothing\n`);
+      return {};
+    })(),
     // When owner is set, a file of the code directories that names no defined concept fails the check (D-75).
     codeNames: { require: raw.codeNames?.require === true, owner: raw.codeNames?.owner === true },
     // Set only in the approach's own repository: where gen-approach.mjs writes the approach's IDs.

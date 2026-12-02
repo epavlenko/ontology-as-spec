@@ -2031,7 +2031,7 @@
           "mechanism": "Not an edit of a diff: the round of the result is written by round.mjs from the brief, whose Statement-hash names the version, and an acceptance holds only for the record of done of that version and commit.",
           "tests": [
             "tools/ont-check/test/tasks.test.mjs :: [check.task-result.acceptance-bound] an acceptance is refused for a done of another commit, for an approval given after the done, for an approval withdrawn before it, and for a statement file of another version",
-            "tools/ont-check/test/tasks.test.mjs :: [check.task-result.clean-needs-acceptance] a round of the result clean on merging with no verdict of acceptance does not end the step, and with the budget exhausted the next action is the question, in --task and in --rounds"
+            "tools/ont-check/test/tasks.test.mjs :: [check.task-result.clean-needs-acceptance] a round of the result clean on merging with no verdict of acceptance does not end the step, at any spend, in --task and in --rounds"
           ],
           "proves": "an acceptance is bound to the approved version and to its record of done",
           "doesNotProve": "that the reviewer read the statement, or that the reviewer is not the executor"

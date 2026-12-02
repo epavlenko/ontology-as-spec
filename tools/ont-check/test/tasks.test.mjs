@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { nextRound, parseRounds } from "../review-rounds.mjs";
-import { TASK_BRANCHES, acceptanceProblems, budgetLines, gitEnv, overlaps, parseTaskRecords, readRoundRecords, readStatement, readTaskInputs, reserveOf, resolveRecords, sha256, stepNext, taskBudget, taskIds, taskNext, taskState } from "../tasks.mjs";
+import { TASK_BRANCHES, acceptanceProblems, fixesRange, gitEnv, overlaps, parseTaskRecords, readRoundRecords, readStatement, readTaskInputs, resolveRecords, sha256, stepNext, taskIds, taskNext, taskSpend, taskState } from "../tasks.mjs";
 import { loadConfig } from "../lib.mjs";
 
 const TOOLS = fileURLToPath(new URL("../", import.meta.url));
@@ -71,9 +71,9 @@ function scenario({ rounds = [], spend = [], done = [], approvals = [] }) {
   const t = parseTaskRecords(join(dir, "tasks"));
   return { dir, ...r, records: t };
 }
-const state = (sc, { statement = null, defaults = { newInput: null, output: null, reserve: null } } = {}) =>
-  taskState({ rounds: sc.rounds, spend: sc.records.spend, done: sc.records.done, approvals: sc.records.approvals, task: "t", defaults, statement }).lines.join("\n");
-const fileOf = (hash) => ({ hash, doneWhen: ["npm test"], budget: { newInput: null, output: null } });
+const state = (sc, { statement = null } = {}) =>
+  taskState({ rounds: sc.rounds, spend: sc.records.spend, done: sc.records.done, approvals: sc.records.approvals, task: "t", statement }).lines.join("\n");
+const fileOf = (hash) => ({ hash, doneWhen: ["npm test"], wrong: [] });
 const approvedA = { step: "statement-review", number: 1, time: T(9), hash: A };
 
 test("[check.task-statement.needs-review] a task with no round of the review of its statement needs one", () => {
@@ -181,30 +181,27 @@ const limits = (newInput, output, reserve = null) => ({ newInput, output, reserv
 // The commit a round of the result reviewed is the one the records of done name, "a" forty times.
 const finalRound = (extra = {}) => ({ step: "result-review", number: 1, time: T(12), hash: A, acceptance: "clean", commits: `${CB.slice(0, 7)}..${CA.slice(0, 7)}`, ...extra });
 
-test("[check.task-result.clean-needs-acceptance] a round of the result clean on merging with no verdict of acceptance does not end the step, and with the budget exhausted the next action is the question, in --task and in --rounds", () => {
+test("[check.task-result.clean-needs-acceptance] a round of the result clean on merging with no verdict of acceptance does not end the step, at any spend, in --task and in --rounds", () => {
   const rounds = [{ ...approvedA, tokens: [600, 0, 10] }, finalRound({ acceptance: undefined, tokens: [600, 0, 10] })];
   const sc = scenario({ rounds, done: [{ time: T(11) }] });
   const rr = sc.rounds.filter((r) => r.step === "result-review");
   assert.equal(nextRound(rr).next, "acceptance");
   assert.match(nextRound(rr).say, /gives no verdict of acceptance yet: a round that gives it follows/);
-  // --task, within the budget and past it.
-  assert.match(state(sc, { statement: fileOf(A), defaults: limits(10000, 10000) }), /NEXT t: the last round is clean on merging and gives no verdict of acceptance yet/);
-  const spent = state(sc, { statement: fileOf(A), defaults: limits(1000, 1000) });
-  assert.match(spent, /NEXT t: (.*: )?the budget is exhausted: a question to the owner/);
-  assert.doesNotMatch(spent, /NEXT t: done|ended clean/);
-  // --rounds, through the check, with the configuration's limits.
-  const within = checkWith(sc, { budget: { newInput: 10000, output: 10000 } }, ["--rounds"]);
-  assert.match(within.stdout, /NEXT t: the last round is clean on merging and gives no verdict of acceptance yet/);
+  // --task, at a spend past the limits older statements gave: the same next action (D-209).
+  const spent = state(sc, { statement: fileOf(A) });
+  assert.match(spent, /NEXT t: the last round is clean on merging and gives no verdict of acceptance yet/);
+  assert.doesNotMatch(spent, /NEXT t: done|ended clean|question/);
+  // --rounds, through the check, with the old keys of a budget, which change nothing.
   const past = checkWith(sc, { budget: { newInput: 1000, output: 1000 } }, ["--rounds"]);
-  assert.match(past.stdout, /NEXT t: (.*: )?the budget is exhausted: a question to the owner/);
+  assert.match(past.stdout, /NEXT t: the last round is clean on merging and gives no verdict of acceptance yet/);
   assert.match(past.stdout, /ROUNDS t · statement-review: 1 full, 0 narrow\n/);
   // The state of the result in --rounds is --task's, never clean while its acceptance is absent.
-  for (const out of [within.stdout, past.stdout]) {
+  for (const out of [spent, past.stdout]) {
     assert.match(out, /TASK t · result: the last round of its review, r1\.md, is clean on merging, with no verdict of acceptance\n/);
     assert.doesNotMatch(out, /result-review.*clean|step ended clean|NEXT t: done/);
   }
   assert.equal(past.stdout.split("\n").filter((l) => l.startsWith("NEXT t:")).length, 1);
-  // With a clean verdict of acceptance the step ends clean, past the budget too.
+  // With a clean verdict of acceptance the step ends clean, at any spend.
   const accepted = scenario({ rounds: [{ ...approvedA, tokens: [600, 0, 10] }, finalRound({ tokens: [600, 0, 10] })], done: [{ time: T(11) }] });
   assert.match(checkWith(accepted, { budget: { newInput: 1000, output: 1000 } }, ["--rounds"]).stdout, /NEXT t: done/);
   [sc, accepted].forEach((x) => rmSync(x.dir, { recursive: true, force: true }));
@@ -288,7 +285,7 @@ test("[check.task-result.acceptance-bound] an acceptance is refused for a done o
   const bound = scenario({ rounds: [approvedA, finalRound()], done: [{ time: T(11) }] });
   assert.deepEqual(acceptanceProblems(bound.rounds, bound.records.done), []);
   assert.match(state(bound, { statement: fileOf(A) }), /NEXT t: done: the last round and its acceptance are clean/);
-  const st = taskState({ rounds: bound.rounds, spend: [], done: bound.records.done, task: "t", defaults: limits(null, null), statement: fileOf(B) });
+  const st = taskState({ rounds: bound.rounds, spend: [], done: bound.records.done, task: "t", statement: fileOf(B) });
   assert.doesNotMatch(st.lines.join("\n"), /NEXT t: done/);
   [other, none, late, withdrawn, bound].forEach((sc) => rmSync(sc.dir, { recursive: true, force: true }));
 });
@@ -310,11 +307,10 @@ test("[check.task-spend.overlap] one session recorded over intervals that overla
   assert.match(overlaps(sc.rounds, sc.records.spend)[0], /r0\.md .* and s0\.md .*: one contribution, openai · s1, over intervals that overlap/);
   assert.match(sc.malformed.join("\n"), /r1\.md: start .* is after its time/);
   assert.match(sc.records.malformed.join("\n"), /s1\.md: start .* is after its end/);
-  // The overlapping pair is not summed twice: the spend is refused and the stop holds (D-118).
-  const b = taskBudget({ rounds: sc.rounds, spend: sc.records.spend, task: "t", defaults: limits(10 ** 6, 10 ** 6) });
+  // The overlapping pair is not summed twice: the spend is not summed at all (D-118), and nothing stops (D-209).
+  const b = taskSpend({ rounds: sc.rounds, spend: sc.records.spend, task: "t" });
   assert.equal(b.used, null);
   assert.equal(b.conflict.length, 1);
-  assert.equal(b.exhausted, true);
   const r = checkWith(sc, {}, ["--task", "t"]);
   assert.equal(r.status, 1, r.stdout);
   assert.match(r.stdout, /contributions recorded twice over intervals that overlap \(1\)/);
@@ -323,7 +319,7 @@ test("[check.task-spend.overlap] one session recorded over intervals that overla
   rmSync(sc.dir, { recursive: true, force: true });
 });
 
-test("[check.task-spend.overlap-not-summed] two records of one session with equal start and end in one second overlap, and an overlap refuses the sum and stops the next step", () => {
+test("[check.task-spend.overlap-not-summed] two records of one session with equal start and end in one second overlap, and an overlap refuses the sum, its line naming the pair, with no question", () => {
   const sc = scenario({
     rounds: [{ ...approvedA, tokens: [0, 0, 0] }],
     spend: [
@@ -332,14 +328,15 @@ test("[check.task-spend.overlap-not-summed] two records of one session with equa
     ],
   });
   assert.equal(overlaps(sc.rounds, sc.records.spend).length, 1);
-  const out = state(sc, { statement: fileOf(A), defaults: limits(1000, 1000) });
-  assert.match(out, /BUDGET t: the spend cannot be summed, 1 pair of records of one contribution overlap: s0\.md .* and s1\.md .*/);
-  assert.match(out, /NEXT t: (.*: )?the budget is exhausted: a question to the owner/);
+  const out = state(sc, { statement: fileOf(A) });
+  assert.match(out, /SPEND t: the spend cannot be summed, 1 pair of records of one contribution overlap: s0\.md .* and s1\.md .*/);
+  assert.match(out, /NEXT t: the executor works/);
+  assert.doesNotMatch(out, /question/);
   assert.doesNotMatch(out, /new input 800|new input 400/);
-  // One record of the session alone is summed once and leaves the budget open.
+  // One record of the session alone is summed once.
   const one = scenario({ rounds: [{ ...approvedA, tokens: [0, 0, 0] }], spend: [{ contribution: "openai · s1", start: T(10), end: T(10), tokens: [400, 0, 10] }] });
-  assert.match(state(one, { statement: fileOf(A), defaults: limits(1000, 1000) }), /BUDGET t: new input 400 of 1000 × 1 = 1000/);
-  assert.match(state(one, { statement: fileOf(A), defaults: limits(1000, 1000) }), /NEXT t: the executor works/);
+  assert.match(state(one, { statement: fileOf(A) }), /SPEND t: from the records: new input 400, output 10; known for 2 of 2 contributions/);
+  assert.match(state(one, { statement: fileOf(A) }), /NEXT t: the executor works/);
   [sc, one].forEach((x) => rmSync(x.dir, { recursive: true, force: true }));
 });
 
@@ -366,13 +363,13 @@ test("[check.task-result.rounds-agree] with no record of done, --rounds and --ta
   assert.match(rounds.stdout, /NEXT t: the verdict of acceptance of r1\.md is refused: there is no record of done; the result needs a verdict of acceptance that holds/);
   assert.doesNotMatch(rounds.stdout, /result-review: .* next: the step ended clean/);
   assert.match(state(sc, { statement: fileOf(A) }), /NEXT t: the verdict of acceptance of r1\.md is refused: there is no record of done/);
-  // Past the budget, both give the stop.
+  // With the old keys of a budget, the same: spend stops nothing (D-209).
   const past = checkWith(sc, { budget: { newInput: 0, output: 0 } }, ["--rounds"]);
-  assert.match(past.stdout, /NEXT t: the budget is exhausted: a question to the owner/);
+  assert.match(past.stdout, /NEXT t: the verdict of acceptance of r1\.md is refused: there is no record of done/);
   rmSync(sc.dir, { recursive: true, force: true });
 });
 
-test("[check.task-spend.overlap-across-tasks] records of one session that overlap across two tasks stop the budget of each, as the check finds them", () => {
+test("[check.task-spend.overlap-across-tasks] records of one session that overlap across two tasks are summed for neither, the line of spend of each naming the pair, as the check finds them, with no question", () => {
   const sc = scenario({
     rounds: [{ ...approvedA, tokens: [0, 0, 0] }, { ...approvedA, task: "u", tokens: [0, 0, 0] }],
     spend: [
@@ -381,20 +378,19 @@ test("[check.task-spend.overlap-across-tasks] records of one session that overla
     ],
   });
   for (const task of ["t", "u"]) {
-    const st = taskState({ rounds: sc.rounds, spend: sc.records.spend, done: [], task, defaults: limits(100000, 100000), statement: fileOf(A) });
+    const st = taskState({ rounds: sc.rounds, spend: sc.records.spend, done: [], task, statement: fileOf(A) });
     const out = st.lines.join("\n");
-    assert.match(out, new RegExp(`BUDGET ${task}: the spend cannot be summed, 1 pair of records of one contribution overlap: s0\\.md .*task t\\) and s1\\.md .*task u\\): one contribution, openai · s1`));
-    assert.match(out, new RegExp(`NEXT ${task}: (.*: )?the budget is exhausted: a question to the owner`));
-    assert.doesNotMatch(out, /new input 100|new input 200|work may start/);
+    assert.match(out, new RegExp(`SPEND ${task}: the spend cannot be summed, 1 pair of records of one contribution overlap: s0\\.md .*task t\\) and s1\\.md .*task u\\): one contribution, openai · s1`));
+    assert.doesNotMatch(out, /question/);
+    assert.doesNotMatch(out, /new input 100|new input 200/);
   }
-  const r = checkWith(sc, { budget: { newInput: 100000, output: 100000 } }, ["--task", "t", "--rounds"]);
+  const r = checkWith(sc, {}, ["--task", "t", "--rounds"]);
   assert.match(r.stdout, /contributions recorded twice over intervals that overlap \(1\)/);
-  assert.match(r.stdout, /BUDGET t: the spend cannot be summed/);
-  // One action line each from --rounds and --task, the question, and no other line asks it.
+  assert.match(r.stdout, /SPEND t: the spend cannot be summed/);
+  // One action line each from --rounds and --task, neither a question.
   const next = r.stdout.split("\n").filter((l) => l.startsWith("NEXT t:"));
   assert.equal(next.length, 2, r.stdout);
-  for (const l of next) assert.match(l, /the budget is exhausted: a question to the owner/);
-  assert.doesNotMatch(r.stdout.split("\n").filter((l) => !l.startsWith("NEXT")).join("\n"), /question to the owner/);
+  for (const l of next) assert.doesNotMatch(l, /question/);
   rmSync(sc.dir, { recursive: true, force: true });
 });
 
@@ -523,9 +519,9 @@ const HISTORIES = {
 test("[check.review-round.entry-points-agree] --task and --rounds give one next action for every task any record names, in every history", () => {
   const more = {
     ...HISTORIES,
-    // Round 10 of round-rules: a task with no round, its spend at the cap, and a round of the result clean
-    // on merging with no verdict of acceptance; with a second task of spend only, below the cap.
-    "the budget at the cap, no round": { rounds: [], spend: [{ start: T(10), end: T(11), tokens: [1000, 0, 10] }, { task: "u", contribution: "b · 1", start: T(10), end: T(11), tokens: [10, 0, 1] }], file: A_TEXT, budget: { newInput: 1000, output: 1000 }, next: /the budget is exhausted: a question to the owner/ },
+    // Round 10 of round-rules: a task with no round, its spend past the limits older statements gave, and a
+    // round of the result clean on merging with no verdict of acceptance; with a second task of spend only.
+    "spend past old limits, no round": { rounds: [], spend: [{ start: T(10), end: T(11), tokens: [1000, 0, 10] }, { task: "u", contribution: "b · 1", start: T(10), end: T(11), tokens: [10, 0, 1] }], file: A_TEXT, budget: { newInput: 1000, output: 1000 }, next: /it needs a review of the statement/ },
     "no acceptance yet": { rounds: [approvedA, finalRound({ acceptance: undefined })], done: [{ time: T(11) }], file: A_TEXT, next: /gives no verdict of acceptance yet/ },
     "an approval of another task only": { rounds: [approvedA, { step: "result-review", number: 1, time: T(10), hash: A, found: 1 }], approvals: [{ task: "u", time: T(9) }], file: A_TEXT, next: /narrow round 1, on the fixes/ },
   };
@@ -634,7 +630,7 @@ test("[check.task-statement.gates-from] the records of task releases-and-task re
   const { rounds, malformed } = readRoundRecords(cfg);
   assert.deepEqual(malformed, []);
   const records = parseTaskRecords(cfg.taskRecords.dir);
-  const at = (gatesFrom) => taskNext({ rounds, spend: records.spend, done: records.done, approvals: records.approvals, task: "releases-and-task", defaults: cfg.budget, gatesFrom });
+  const at = (gatesFrom) => taskNext({ rounds, spend: records.spend, done: records.done, approvals: records.approvals, task: "releases-and-task", gatesFrom });
   assert.equal(at(cfg.reviewRounds.gatesFrom).branch, "done");
   // Read by the meaning of D-152, with no key, its old findings would hold it.
   assert.equal(at(null).branch, "open gate");
@@ -660,7 +656,7 @@ const inputsOf = (repo) => {
 };
 const askTask = (repo, file) => {
   const { cfg, rounds, records, malformed } = inputsOf(repo);
-  return taskState({ rounds, spend: records.spend, done: records.done, approvals: records.approvals, task: "t", defaults: cfg.budget, statement: file ? readStatement(file) : null, malformed }).lines.at(-1);
+  return taskState({ rounds, spend: records.spend, done: records.done, approvals: records.approvals, task: "t", statement: file ? readStatement(file) : null, malformed }).lines.at(-1);
 };
 const askRounds = (repo) => {
   const { cfg, rounds, records } = inputsOf(repo);
@@ -878,7 +874,8 @@ test("[check.task-result.done-recorded] done.mjs records done only under an appr
     assert.equal(files.length, 1);
     const rec = readFileSync(join(repo, "tasks", files[0]), "utf8");
     assert.match(rec, new RegExp(`Commit: ${head}`));
-    assert.match(rec, new RegExp(`Statement-hash: ${readStatement(pass).hash}\nBudget-new-input: none\nBudget-output: none\nBudget-reserve: none\n`));
+    assert.match(rec, new RegExp(`Statement-hash: ${readStatement(pass).hash}\nTime: `));
+    assert.doesNotMatch(rec, /Budget-/);
     assert.match(rec, /- test -f committed\.txt · pass\n- test ! -f uncommitted\.txt · pass/);
     assert.equal(parseTaskRecords(join(repo, "tasks")).done.length, 1);
     approve(fail, 2, FUTURE(1));
@@ -889,15 +886,13 @@ test("[check.task-result.done-recorded] done.mjs records done only under an appr
     assert.equal(unapproved.status, 1);
     assert.match(unapproved.stdout, /the task's next action is not work on the result: the statement changed after its approval/);
     assert.equal(readdirSync(join(repo, "tasks")).length, 1);
-    // A statement whose budget line the tool cannot read is refused, under an approval in force, and no
-    // record is written with the reserve as none (D-150).
+    // A statement of an older form whose budget line no reader can read is no refusal: its lines Budget-
+    // are history (D-209); done.mjs on it is in rules-spend.test.mjs, check.task-statement.old-budget-history.
     const comma = join(outside, "comma.md");
     writeFileSync(comma, "# A comma\n\nDone-when: true\nBudget-new-input: 100\nBudget-reserve: 1,5\n");
-    approve(comma, 3, FUTURE(2));
-    const c = done(comma);
-    assert.equal(c.status, 1, c.stdout);
-    assert.match(c.stdout, /Budget-reserve: 1,5 is not a number/);
+    assert.deepEqual(readStatement(comma).wrong, []);
     assert.equal(readdirSync(join(repo, "tasks")).length, 1);
+    for (const f of readdirSync(join(repo, "tasks"))) assert.doesNotMatch(readFileSync(join(repo, "tasks", f), "utf8"), /Budget-/);
     assert.equal(git(repo, "worktree", "list").split("\n").length, 1);
   } finally {
     rmSync(repo, { recursive: true, force: true });
@@ -1214,15 +1209,15 @@ test("[check.task-result.ending-round-one-function] a commit missing from Commit
   for (const d of [clean.dir, found.dir, later.dir]) rmSync(d, { recursive: true, force: true });
 });
 
-test("[check.task-result.latest-done] at the budget's cap, the state of the result says a clean acceptance of an earlier record of done is refused, never clean, in --task and in --rounds", () => {
+test("[check.task-result.latest-done] with spend recorded, the state of the result says a clean acceptance of an earlier record of done is refused, never clean, in --task and in --rounds; spend stops nothing (D-209)", () => {
   const sc = scenario({ rounds: [approvedA, finalRound()], done: [{ time: T(11) }, { time: T(13), commit: CC }], spend: [{ start: T(13, 10), end: T(13, 20), tokens: [1000, 0, 0] }] });
   const refused = new RegExp(`TASK t · result: the last round of its review, r1\\.md, is clean on merging, its verdict of acceptance is refused: the record of done d1\\.md, of commit ${CC.slice(0, 7)}, was made after it`);
-  const out = state(sc, { statement: fileOf(A), defaults: limits(1000, 1000) });
-  assert.match(out, /NEXT t: the budget is exhausted: a question to the owner/);
+  const out = state(sc, { statement: fileOf(A) });
+  assert.doesNotMatch(out, /budget|NEXT t: done/);
   assert.match(out, refused);
   assert.doesNotMatch(out, /its acceptance is clean/);
   const r = checkWith(sc, { budget: limits(1000, 1000) }, ["--rounds"]);
-  assert.match(r.stdout, /NEXT t: the budget is exhausted: a question to the owner/);
+  assert.doesNotMatch(r.stdout, /budget is exhausted|NEXT t: done/);
   assert.match(r.stdout, refused);
   assert.doesNotMatch(r.stdout, /its acceptance is clean/);
   rmSync(sc.dir, { recursive: true, force: true });
@@ -1270,7 +1265,7 @@ test("[check.task-statement.gates-from] a task whose records all predate gatesFr
   const cfg = loadConfig(fileURLToPath(new URL("../../../ont.config.json", import.meta.url)));
   const { rounds } = readRoundRecords(cfg);
   const records = parseTaskRecords(cfg.taskRecords.dir);
-  const at = (statement, needFile) => taskState({ rounds, spend: records.spend, done: records.done, approvals: records.approvals, task: "releases-and-task", defaults: cfg.budget, statement, gatesFrom: cfg.reviewRounds.gatesFrom, needFile }).next;
+  const at = (statement, needFile) => taskState({ rounds, spend: records.spend, done: records.done, approvals: records.approvals, task: "releases-and-task", statement, gatesFrom: cfg.reviewRounds.gatesFrom, needFile }).next;
   assert.equal(at(null, true).branch, "no version");
   assert.equal(at(null, true).say, "give --statement <file> to compare the version it names with the file");
   assert.equal(at(fileOf(B), true).branch, "changed");
@@ -1304,7 +1299,7 @@ const threeViews = (repo, outside, done) => {
   const cfg = loadConfig(join(repo, "ont.config.json"));
   const { rounds, malformed, records } = readTaskInputs(cfg);
   const view = (statement, needFile) =>
-    taskState({ rounds, spend: records.spend, done: records.done, approvals: records.approvals, task: "t", defaults: cfg.budget, statement, malformed, gatesFrom: cfg.reviewRounds.gatesFrom ?? null, needFile }).lines.filter((l) => l.startsWith("NEXT t:"));
+    taskState({ rounds, spend: records.spend, done: records.done, approvals: records.approvals, task: "t", statement, malformed, gatesFrom: cfg.reviewRounds.gatesFrom ?? null, needFile }).lines.filter((l) => l.startsWith("NEXT t:"));
   return { task: view(readStatement(join(outside, "s.md")), true), rounds: view(null, false), done: done("t") };
 };
 
@@ -1360,9 +1355,9 @@ function readers(h, budget = null, { skipDone = false, args = null } = {}) {
 }
 const ENDS = /^NEXT t: done/;
 const NARROW = /^NEXT t: the reviewer confirmed the goal's condition in r\d+\.md: narrow round 1, the one round after it/;
-// After the round after C that did not end the step, neither a question nor a round (D-182): its fixes held
-// by tests, or, with no verdict of acceptance or one refused, that verdict again on the same result.
-const FIXES = /^NEXT t: the reviewer confirmed the goal's condition in r1\.md and r2\.md is the one round after it: fix its findings of the usual path with tests, get one issue of verdicts on the diff of the fixes \(--review [0-9a-f]{7} --record\), fix the findings of the usual path of that issue with tests, then record done with done\.mjs; no round and no question follow \(rule\.fixes-held-by-tests\)$/;
+// The narrow round after C that does not end the step, a finding of the usual path left: its outcome, the
+// question to the owner, neither fixes nor a round (D-210).
+const OUTCOMES = /^NEXT t: r2\.md is the one round after the confirmed condition in r1\.md and does not end the step: no round and no fixes follow \(D-210\); the outcome of each finding left of r2\.md: [^;]+: usual path, a question to the owner at the gate of approval of work/;
 const AGAIN = (why) => new RegExp(`^NEXT t: r2\\.md, the one round after the confirmed condition in r1\\.md, ${why}: its reviewer gives it (again )?on the same result, recorded after it as the narrow round's; no new round \\(rule\\.fixes-held-by-tests\\)$`);
 const NO_ACCEPTANCE = "has no verdict of acceptance";
 const REFUSED = "has a verdict of acceptance the tool refuses \\(the record of done d0\\.md is of commit [0-9a-f]{7}, not of the commit the round reviewed, [0-9a-f]{7}\\)";
@@ -1380,10 +1375,10 @@ const CONDITION_CASES = {
   "C, acceptance refused": { rounds: [resultV(1, { condition: true, commits: CB.slice(0, 7) })], next: NARROW, doneMjs: 0 },
   "after C, narrow, nothing left": { rounds: [resultV(1, { condition: true, found: 1 }), resultV(1, { narrow: true, extra: BEFORE })], next: ENDS, doneMjs: 0 },
   "after C, full, nothing left": { rounds: [resultV(1, { condition: true, found: 1 }), resultV(2)], next: ENDS, doneMjs: 0 },
-  "after C, a finding left": { rounds: [resultV(1, { condition: true, found: 1 }), resultV(1, { narrow: true, found: 1, prefix: "other" })], next: FIXES, doneMjs: 0 },
+  "after C, a finding left": { rounds: [resultV(1, { condition: true, found: 1 }), resultV(1, { narrow: true, found: 1, prefix: "other" })], next: OUTCOMES, doneMjs: 1 },
   "after C, no acceptance": { rounds: [resultV(1, { condition: true, found: 1 }), resultV(2, { acceptance: undefined })], next: AGAIN(NO_ACCEPTANCE), doneMjs: 0 },
   "after C, acceptance refused": { rounds: [resultV(1, { condition: true, found: 1 }), resultV(1, { narrow: true, commits: CB.slice(0, 7) })], next: AGAIN(REFUSED), doneMjs: 0 },
-  "after C, Condition: holds again": { rounds: [resultV(1, { condition: true, found: 1 }), resultV(1, { narrow: true, condition: true, found: 1, prefix: "other" })], next: FIXES, doneMjs: 0 },
+  "after C, Condition: holds again": { rounds: [resultV(1, { condition: true, found: 1 }), resultV(1, { narrow: true, condition: true, found: 1, prefix: "other" })], next: OUTCOMES, doneMjs: 1 },
 };
 
 test("[check.review-round.condition-branch] --task, --rounds, the check and done.mjs give each case of the condition confirmed alike", () => {
@@ -1395,24 +1390,20 @@ test("[check.review-round.condition-branch] --task, --rounds, the check and done
     assert.equal(r.done, h.doneMjs, `${name}, done.mjs: ${r.doneOut}`);
     // done.mjs records done after its command passed for real, or refuses with the same question.
     if (h.doneMjs === 0) assert.match(r.doneOut, /^DONE t: 1 commands passed on [0-9a-f]{7}/, name);
-    else assert.match(r.doneOut, h.next, name);
+    else assert.match(r.doneOut, new RegExp(h.next.source.replace("^NEXT t: ", "")), name);
     // The check passes, but where the history holds a refused verdict of acceptance, which it reports.
     const refusedHere = name.includes("acceptance refused");
     assert.equal(r.status, refusedHere ? 1 : 0, `${name}, the check: ${r.out}`);
     if (refusedHere) assert.match(r.out, /verdicts of acceptance refused/, name);
-    assert.doesNotMatch(r.out, /names an overspend/, name);
-    // The check's own decision that the step ended (ont-check.mjs, ended), the check run alone, with no
-    // --task to report the line: an Overspend: line on the last round, within a budget that finds none, is
-    // refused by it exactly when the step ended, and read as nothing otherwise.
+    // An Overspend: line of a round written before D-209 is history: the check reads it as nothing.
     const last = h.rounds.length - 1;
     const marked = readers({ ...h, rounds: h.rounds.map((x, i) => (i === last ? { ...x, overspend: "new input 1 of 2, output 1 of 2" } : x)) }, null, { skipDone: true, args: [] });
-    const ended = h.next === ENDS;
-    assert.equal(/names an overspend, "new input 1 of 2, output 1 of 2", where the tool finds none/.test(marked.out), ended, `${name}, the check's end of the step: ${marked.out}`);
-    assert.equal(marked.status, ended || refusedHere ? 1 : 0, `${name}, the check with Overspend:: ${marked.out}`);
+    assert.doesNotMatch(marked.out, /overspend/i, name);
+    assert.equal(marked.status, refusedHere ? 1 : 0, `${name}, the check with Overspend:: ${marked.out}`);
   }
 });
 
-test("[check.review-round.condition-gate] after C only a finding not fixable and a spent budget are questions: the gate holds over the task, a reviewer's approval of a new version too, until the owner's approval; an open gate comes first; both ends by C at the budget's limit end the task", () => {
+test("[check.review-round.condition-gate] after C a finding not fixable is the open gate: it holds over the task, a reviewer's approval of a new version too, until the owner's approval; an open gate comes first; spend stops no end by C (D-209)", () => {
   // (e) A finding not fixable in the narrow round after C is the question to the owner.
   const failed = [resultV(1, { condition: true, found: 1 }), resultV(1, { narrow: true, found: 1, fix: "not fixable", prefix: "nf" })];
   const GATE = /^NEXT t: a question to the owner: a finding cannot be fixed without changing what the owner decided; his answer to the gate of the round, recorded with approve\.mjs --kind gate --round, closes that gate alone, and the version keeps its approval or its lack of one \(r2\.md\)$/;
@@ -1434,28 +1425,25 @@ test("[check.review-round.condition-gate] after C only a finding not fixable and
   // A finding not fixable before C: its gate is named first.
   const first = readers({ rounds: [resultV(1, { found: 1, fix: "not fixable", prefix: "nf" }), resultV(2, { condition: true, found: 1 }), resultV(3, { found: 1, prefix: "other" })] });
   for (const l of first.next) assert.match(l, /^NEXT t: a question to the owner: a finding cannot be fixed/, first.out);
-  // Both ends by C past the budget are ends: done with an overspend, which the check requires named.
-  const budget = { newInput: 100, output: 100 };
+  // Both ends by C with spend recorded are ends: the merge, with no overspend and no question (D-209).
   for (const [name, rounds] of [
     ["C", [resultV(1, { condition: true, tokens: [500, 0, 10] })]],
     ["after C", [resultV(1, { condition: true, found: 1, tokens: [500, 0, 10] }), resultV(1, { narrow: true })]],
   ]) {
-    const r = readers({ rounds }, budget);
-    // The overspend is reported with the merge, never in its place (derived.task-next).
-    for (const l of r.next) assert.match(l, /^NEXT t: done, with an overspend: new input 500 of 100, output 10 of 100; report it to the owner, and the last round and its acceptance are clean: merge \(rule\.ready-after-clean-round\)$/, `${name}: ${r.out}`);
-    assert.match(r.out, /does not name the overspend|Overspend: is not the tool's/, name);
+    const r = readers({ rounds }, { newInput: 100, output: 100 });
+    for (const l of r.next) assert.match(l, CLEAN_MERGE, `${name}: ${r.out}`);
+    assert.doesNotMatch(r.out, /overspend/i, name);
   }
-  // The range of fixes closed past the budget by the record of done after the narrow round: the merge too.
-  const closed = readers({ rounds: [resultV(1, { condition: true, found: 1, tokens: [500, 0, 10] }), resultV(1, { narrow: true, found: 1, prefix: "other" })], done: [{ time: T(17), hash: V, command: "true", commit: CC }] }, budget, { skipDone: true });
+  // A range of fixes recorded before D-210, closed by the record of done after the narrow round: the merge.
+  const closed = readers({ rounds: [resultV(1, { condition: true, found: 1, tokens: [500, 0, 10] }), resultV(1, { narrow: true, found: 1, prefix: "other" })], done: [{ time: T(17), hash: V, command: "true", commit: CC }] }, null, { skipDone: true });
   assert.equal(closed.next.length, 2, closed.out);
-  for (const l of closed.next) assert.match(l, /^NEXT t: done, with an overspend: new input 500 of 100, output 10 of 100; report it to the owner, and the record of done d1\.md ends the range of fixes after r2\.md, whose verdict of acceptance holds: merge \(rule\.fixes-held-by-tests\)$/, closed.out);
-  // (zh) Past the budget, the round after C that does not end the step is the budget question, and done.mjs
-  // refuses; within it, the same round is the fixes, never a question.
-  const over = readers({ rounds: [resultV(1, { condition: true, found: 1, tokens: [500, 0, 10] }), resultV(1, { narrow: true, found: 1, prefix: "other" })] }, budget);
-  for (const l of over.next) assert.match(l, /^NEXT t: the budget is exhausted: a question to the owner$/, over.out);
-  assert.equal(over.done, 1, over.doneOut);
-  const within = readers({ rounds: [resultV(1, { condition: true, found: 1, tokens: [50, 0, 10] }), resultV(1, { narrow: true, found: 1, prefix: "other" })] }, budget);
-  for (const l of within.next) assert.match(l, FIXES, within.out);
+  for (const l of closed.next) assert.match(l, MERGE, closed.out);
+  // The round after C that does not end the step gives the outcomes at any spend, and done.mjs refuses.
+  for (const tokens of [[500, 0, 10], [50, 0, 10]]) {
+    const r = readers({ rounds: [resultV(1, { condition: true, found: 1, tokens }), resultV(1, { narrow: true, found: 1, prefix: "other" })] });
+    for (const l of r.next) assert.match(l, OUTCOMES, r.out);
+    assert.equal(r.done, 1, r.doneOut);
+  }
 });
 
 // Every reader of the range of fixes gives it the same end before done (item 0 of the statement of task
@@ -1467,8 +1455,10 @@ test("[check.review-round.fixes-after-narrow] --task and --rounds end the range 
   const of = (h, head, needFile) => {
     const sc = scenario({ rounds: [approvedV, ...h.rounds], done: [doneV, ...(h.done ?? [])] });
     rmSync(sc.dir, { recursive: true, force: true });
-    const statement = needFile ? { hash: V, doneWhen: ["true"], budget: { newInput: null, output: null } } : null;
-    return taskState({ rounds: sc.rounds, spend: sc.records.spend, done: sc.records.done, approvals: sc.records.approvals, task: "t", defaults: { newInput: null, output: null, reserve: null }, statement, needFile, head }).next.result.fixes;
+    const statement = needFile ? { hash: V, doneWhen: ["true"], wrong: [] } : null;
+    // The one function every reader asks for the range (fixesRange); since D-210 the next action after the
+    // narrow round with a finding is the outcomes, which carry no range, so the range is asked of it.
+    return fixesRange({ rounds: sc.rounds, done: sc.records.done, approvals: sc.records.approvals, task: "t", statement: needFile ? statement : null, head });
   };
   for (const needFile of [true, false]) {
     const reader = needFile ? "--task" : "--rounds";
@@ -1483,34 +1473,36 @@ test("[check.review-round.fixes-after-narrow] --task and --rounds end the range 
 
 // The path after the narrow round (rule.fixes-held-by-tests, D-182), items (a), (b), (v), (g) and (d) of item 3 of the
 // statement of task enforcement-after-condition, its letters transliterated; (e) and (zh) are in condition-gate: what --task, --rounds, the check and done.mjs give.
-test("[check.review-round.fixes-after-narrow] after C and the narrow round, its findings are fixed with tests and recorded done, then the merge; with no verdict of acceptance that verdict first, never the merge", () => {
+// Since D-210 a narrow round after C with a finding left gives the outcomes, no fixes and no round; the owner's
+// answer to its gate gives one round (rules-spend.test.mjs, check.review-round.ceiling-brief).
+test("[check.review-round.fixes-after-narrow] after C and the narrow round with a finding, in either verdict, the outcomes, neither fixes nor a round, and done.mjs refuses; a clean one is the merge; with no verdict of acceptance that verdict first; a range of fixes recorded before D-210 ends in the merge", () => {
   const C1 = resultV(1, { condition: true, found: 1 });
   const ACCEPTANCE_FINDING = ["- item 3 not done · important · change · fixable · t.test.mjs"];
   for (const [name, h, next, doneMjs] of [
-    // (a) Findings of the usual path in the narrow round, its acceptance holding: the fixes, then done.
-    ["(a) findings of the usual path", { rounds: [C1, resultV(1, { narrow: true, found: 2, prefix: "other" })] }, FIXES, 0],
+    // (a) Findings of the usual path in the narrow round, its acceptance holding: the outcomes (D-210).
+    ["(a) findings of the usual path", { rounds: [C1, resultV(1, { narrow: true, found: 2, prefix: "other" })] }, OUTCOMES, 1],
     // (b) Only a finding of acceptance: the same.
-    ["(b) only a finding of acceptance", { rounds: [C1, resultV(1, { narrow: true, acceptance: ACCEPTANCE_FINDING })] }, FIXES, 0],
+    ["(b) only a finding of acceptance", { rounds: [C1, resultV(1, { narrow: true, acceptance: ACCEPTANCE_FINDING })] }, OUTCOMES, 1],
     // (v) A clean narrow round with a clean acceptance: done, and the next action is the merge at once, no
     // fixes, no issue of verdicts and no record of done before it.
     ["(v) a clean narrow round", { rounds: [C1, resultV(1, { narrow: true })] }, CLEAN_MERGE, 0],
     // (g) No verdict of acceptance: that verdict, never the merge.
     ["(g) no verdict of acceptance", { rounds: [C1, resultV(1, { narrow: true, found: 1, prefix: "other", acceptance: undefined })] }, AGAIN(NO_ACCEPTANCE), 0],
-    // (d) A record of done on a later commit after the narrow round: done, the merge.
+    // (d) A record of done on a later commit after the narrow round, recorded before D-210: done, the merge.
     ["(d) done after the narrow round", { rounds: [C1, resultV(1, { narrow: true, found: 1, prefix: "other" })], done: [{ time: T(17), hash: V, command: "true", commit: CC }] }, MERGE, 0],
   ]) {
     const r = readers(h);
     assert.equal(r.next.length, 2, `${name}: ${r.out}`);
     assert.equal(r.next[0], r.next[1], `${name}: --task and --rounds disagree`);
     assert.match(r.next[0], next, `${name}: ${r.out}`);
-    assert.doesNotMatch(r.next[0], /a question to the owner|(narrow|full) round \d/, name);
+    assert.doesNotMatch(r.next[0], /(narrow|full) round \d|fix its findings/, name);
+    if (next !== OUTCOMES) assert.doesNotMatch(r.next[0], /a question to the owner/, name);
     if (name.startsWith("(g)")) assert.doesNotMatch(r.next[0], /done:|merge/, name);
     if (name.startsWith("(v)")) assert.doesNotMatch(r.next[0], /fix|issue of verdicts|record done/, name);
     // The check passes: no verdict of acceptance is refused on the path.
     assert.equal(r.status, 0, `${name}, the check: ${r.out}`);
     assert.equal(r.done, doneMjs, `${name}, done.mjs: ${r.doneOut}`);
-    assert.match(r.doneOut, /^DONE t: 1 commands passed on [0-9a-f]{7}/, name);
-    // done.mjs, on a commit after the narrow round's, says that its record ends the range of fixes.
-    if (next === FIXES) assert.match(r.doneOut, /^RANGE t: this record of done ends the range of fixes after the narrow round r2\.md, from [0-9a-f]{7} to [0-9a-f]{12} \(rule\.fixes-held-by-tests\)$/m, name);
+    if (doneMjs === 0) assert.match(r.doneOut, /^DONE t: 1 commands passed on [0-9a-f]{7}/, name);
+    else assert.match(r.doneOut, /no round and no fixes follow \(D-210\)/, name);
   }
 });

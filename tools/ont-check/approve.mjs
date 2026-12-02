@@ -31,12 +31,15 @@ import { basename, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { loadConfig } from "./lib.mjs";
 import { outsideRecord } from "./manual-runs.mjs";
-import { TASK_NAME } from "./review-rounds.mjs";
+import { TASK_NAME, ceilingOf } from "./review-rounds.mjs";
 import { writeSealed } from "./seal.mjs";
-import { budgetLines, gatePathsLine, readStatement, readTaskInputs } from "./tasks.mjs";
+import { ceilingRounds, gatePathsLine, readStatement, readTaskInputs } from "./tasks.mjs";
 
 export const REGISTRY_ENV = "ONT_REGISTRY_CMD";
-const MEANS = { approval: ["approve"], gate: ["approve", "answer"], publish: ["publish"] };
+const MEANS = { approval: ["approve"], gate: ["approve", "answer", "accept"], publish: ["publish"] };
+// The goal within which the owner allowed the outcome merge as is (D-211, his answer 1324): a task the
+// configuration lists under it, while it lists it there.
+export const ACCEPT_GOAL = "enforcement";
 
 // Why the registry's answer gives no record, or null (D-170). For a permission to publish, task is its
 // scope, and the option chosen means publish, never approve: the answer that starts the work of the same
@@ -52,6 +55,7 @@ export function answerWrong({ entry, task, hash, kind, round }) {
   if (kind === "gate" && !q.includes(round)) return `question ${entry.number} does not name the round ${round} whose gate it would close`;
   const option = (entry.options ?? []).find((o) => o.key === a.option);
   if (!option) return `the option ${a.option} chosen is not an option of question ${entry.number}`;
+  if (option.meaning === "accept" && kind !== "gate") return `the option ${a.option} chosen is tagged [accept], merge as is, which answers only the gate of a round: it does not ${kind === "approval" ? "approve the version" : "allow to publish"} (D-211)`;
   if (!MEANS[kind].includes(option.meaning)) return `the option ${a.option} chosen means ${option.meaning ?? "nothing the tool reads"}: it does not ${kind === "approval" ? "approve the version" : kind === "publish" ? "allow to publish" : "answer the gate"}`;
   return null;
 }
@@ -67,7 +71,6 @@ function main(argv) {
   const file = value("--statement");
   if (!file || !existsSync(file)) return refuse("give the statement with --statement FILE");
   const statement = readStatement(file);
-  // A line of the budget the tool cannot read would be carried as none (D-150, D-176).
   if (statement.wrong.length) return refuse(`the statement's ${statement.wrong.join("; ")}`);
   const n = value("--question");
   if (!/^\d+$/.test(n ?? "")) return refuse("give the number of the question with --question N");
@@ -85,19 +88,27 @@ function main(argv) {
   const { entry } = got;
   const why = answerWrong({ entry: { number: Number(n), ...entry }, task, hash: statement.hash, kind, round });
   if (why) return refuse(why);
+  // The outcome merge as is, within the owner's words alone (D-211): a task of the goal enforcement while the
+  // configuration lists it there, at the gate of a round of the review of the result at which the ceiling
+  // is spent, or of the one narrow round after a confirmed condition or a round after it.
+  // ont: field.owner-approval.outcome
+  const accept = entry.options.find((o) => o.key === entry.answer.option)?.meaning === "accept";
+  if (accept) {
+    const why = acceptWrong({ cfg, task, round, inputs: readTaskInputs(cfg) });
+    if (why) return refuse(why);
+  }
   const time = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
   const body = [
     "Record: approval",
     `Kind: ${kind}`,
     `Task: ${task}`,
     `Statement-hash: ${statement.hash}`,
-    // The limits and the reserve of the version it approves (rule.spend-reported, D-176).
-    ...budgetLines(statement.budget),
     // The gate paths the version allows its task to change, from its lines Gate-paths: (D-185).
     ...(kind === "approval" ? gatePathsLine(statement.gatePaths) : []),
     "By: owner",
     `Question: ${n}`,
     ...(round ? [`Round: ${round}`] : []),
+    ...(accept ? ["Outcome: merge as is"] : []),
     `Source: question ${n}, answered ${entry.answer.date}, option ${entry.answer.option}: "${english.text}" (translated from Russian)`,
     `Time: ${time}`,
     "",
@@ -105,6 +116,23 @@ function main(argv) {
   const name = writeSealed(cfg.taskRecords.dir, (i) => `${time.replace(/[-:]/g, "")}-${task}-${kind === "gate" ? "gate-answer" : "approval"}${i > 1 ? `-${i}` : ""}.md`, body);
   console.log(`RECORDED the owner's ${kind === "gate" ? "answer to the gate of" : "approval of"} ${kind === "gate" ? round : `version ${statement.hash.slice(0, 12)}`} in ${relative(process.cwd(), join(cfg.taskRecords.dir, name))}`);
   return 0;
+}
+
+// Why the outcome merge as is is outside its scope for the gate of round, or null (D-211).
+export function acceptWrong({ cfg, task, round, inputs }) {
+  const goal = cfg.goals?.[ACCEPT_GOAL];
+  if (!Array.isArray(goal)) return `the option tagged [accept], merge as is, holds within the goal ${ACCEPT_GOAL}, which the configuration no longer lists: the goal has ended (D-211)`;
+  if (!goal.includes(task)) return `the option tagged [accept], merge as is, holds only for a task of the goal ${ACCEPT_GOAL}, and ${task} is not listed under it (D-211)`;
+  const { rounds, records } = inputs;
+  const r = rounds.find((x) => x.task === task && x.file === round);
+  if (!r || r.step !== "result-review") return `the option tagged [accept], merge as is, answers only the gate of a round of the review of the result, and ${round} is not one (D-211)`;
+  // The rounds the ceiling is counted over, as they stood at that round, and whether a confirmed condition
+  // came before it.
+  const upTo = rounds.filter((x) => x.task !== task || x.step !== "result-review" || x.time <= r.time);
+  const window = ceilingRounds({ rounds: upTo, task });
+  const afterC = window.some((x) => x.condition && x.time < r.time);
+  if (!ceilingOf(window).spent && !afterC) return `the option tagged [accept], merge as is, holds only at the gate of a round at which the ceiling of the review of the result is spent, or after a confirmed condition, and at ${round} it is not (${ceilingOf(window).full} full, ${ceilingOf(window).narrow} narrow; D-210, D-211)`;
+  return null;
 }
 
 // The English translation of the owner's words, from --english FILE, on one line, held to the rule of

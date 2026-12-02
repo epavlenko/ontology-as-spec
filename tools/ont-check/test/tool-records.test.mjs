@@ -15,8 +15,8 @@ import { loadConfig } from "../lib.mjs";
 import { guard, localRecordNotes } from "../merge-gate.mjs";
 import { nextRound, parseRounds, stepPayoff } from "../review-rounds.mjs";
 import { sealState, sealed } from "../seal.mjs";
-import { logSpend, overspendOf, roundSpend, snapshotSpend } from "../spend.mjs";
-import { applyFixes, approvedHash, goalLineOf, parseTaskRecords, readStatement, readTaskInputs, sha256, snapshotOverspendProblems, spendOf, taskNext, taskState, versionInForce, versionLimits } from "../tasks.mjs";
+import { logSpend, roundSpend, snapshotSpend } from "../spend.mjs";
+import { applyFixes, approvedHash, goalLineOf, parseTaskRecords, readStatement, readTaskInputs, sha256, spendOf, taskNext, taskState, versionInForce } from "../tasks.mjs";
 
 const TOP = fileURLToPath(new URL("../../../", import.meta.url));
 const TOOLS = join(TOP, "tools/ont-check");
@@ -75,7 +75,8 @@ function project({ fromLogs = true, seals = false, goals = { g: ["t", "u"] } } =
   return { dir, put, git, commit, tool, config };
 }
 
-// A statement outside the repository: three items, one command of done, its budget and, optionally, a goal.
+// A statement outside the repository: three items, one command of done, lines Budget- of the older form,
+// history that no reader reads (D-209), and, optionally, a goal.
 function statement({ goal = null, budget = [1000, 1000], extra = "" } = {}) {
   const f = join(temp("ont-statement-"), "statement.md");
   writeFileSync(f, `# A statement\n\n## What to do\n\n1. one\n2. two\n3. three\n\n${extra}Done-when: true\n${goal ? `Goal: ${goal}\n` : ""}Budget-new-input: ${budget[0]}\nBudget-output: ${budget[1]}\nBudget-reserve: 1.5\n`);
@@ -121,19 +122,18 @@ function logs() {
 
 // The records and functions of a project, as the tool reads them.
 const inputsOf = (p) => readTaskInputs(p.config());
-// The limits of the version in force, as every reader asks them (D-174), and the task's line Goal:, which
-// gives the goal (D-179).
+// The spend of the version in force, as every reader asks it, and the task's line Goal:, which gives the
+// goal (D-179); no limit (D-209).
 const spendIn = (p, task, st, env) => {
   const cfg = p.config();
   const inputs = inputsOf(p);
   const statement = st ? readStatement(st.file) : null;
   const version = versionInForce({ rounds: inputs.rounds, approvals: inputs.records.approvals, task, statement });
-  const l = versionLimits({ task, version, statement, done: inputs.records.done, approvals: inputs.records.approvals, snapshots: inputs.records.snapshots, defaults: cfg.budget });
-  return logSpend({ cfg, task, goalLine: goalLineOf({ task, statement, version, done: inputs.records.done, snapshots: inputs.records.snapshots }), rounds: inputs.rounds, limits: { newInput: l.newInput, output: l.output, reserve: l.reserve, hash: l.version }, approvedOf: (t) => approvedHash(inputs.rounds, t, null, inputs.records.approvals), readStatementFile: readStatement, env });
+  return logSpend({ cfg, task, goalLine: goalLineOf({ task, statement, version, done: inputs.records.done, snapshots: inputs.records.snapshots }), rounds: inputs.rounds, version, env });
 };
 
 // A brief and the reviewer's reply to it: the brief's lines word for word, then the reply's own.
-const briefLines = (out) => out.split("\n").filter((l) => /^(Task|Step|Narrow|Number|Statement-hash|Goal|Budget-new-input|Budget-output|Budget-reserve|Commits|Done|Cause|Brief-time): /.test(l)).join("\n");
+const briefLines = (out) => out.split("\n").filter((l) => /^(Task|Step|Narrow|Number|Statement-hash|Goal|Commits|Done|Cause|Brief-time): /.test(l)).join("\n");
 const writeReply = (lines, rest) => {
   const f = join(temp("ont-reply-"), "reply.md");
   writeFileSync(f, `${lines}\n${rest}\n`);
@@ -290,7 +290,7 @@ function approved({ fromLogs = false, goal = null, budget, goals } = {}) {
   return { p, st };
 }
 const doneRecord = (p, commit, st, time, name = `${time.replace(/[-:]/g, "")}-t-done.md`) =>
-  p.put(`reviews/tasks/${name}`, ["Record: done", "Task: t", `Commit: ${commit}`, `Statement-hash: ${st.hash}`, `Budget-new-input: ${readStatement(st.file).budget.newInput}`, `Budget-output: ${readStatement(st.file).budget.output}`, "Budget-reserve: 1.5", `Time: ${time}`, "Checks:", "- true · pass", ""].join("\n"));
+  p.put(`reviews/tasks/${name}`, ["Record: done", "Task: t", `Commit: ${commit}`, `Statement-hash: ${st.hash}`, `Time: ${time}`, "Checks:", "- true · pass", ""].join("\n"));
 const resultRound = ({ st, commit, time, number = 1, narrow = false, findings = [], acceptance = "clean" }) =>
   [
     "Task: t",
@@ -362,7 +362,8 @@ test("[check.round-brief.allowed] the first round after done is briefed from a l
   assert.equal(acc.code, 0, acc.out);
   assert.match(acc.out, /for the verdict of acceptance alone on the same result/);
   assert.match(acc.out, new RegExp(`^Commits: ${c1}$`, "m"));
-  // Stagnation: the same important class twice; the analysis of the cause, a new done on a new tree, a round.
+  // Stagnation: the same important class in full round 1 and narrow round 1; the analysis of the cause, a new
+  // done on a new tree, then full round 2, the one the ceiling of the review of the result allows (D-210).
   const q = approved();
   const d1 = q.p.git("rev-parse", "HEAD");
   doneRecord(q.p, d1, q.st, at(10));
@@ -370,7 +371,7 @@ test("[check.round-brief.allowed] the first round after done is briefed from a l
   q.p.put("app.mjs", "// the first fix\n");
   const d2 = q.p.commit("fix");
   doneRecord(q.p, d2, q.st, at(40));
-  q.p.put("reviews/rounds/20261101T105000Z-t-result-2.md", resultRound({ st: q.st, commit: d2, time: at(50), number: 2, findings: ["- a design flaw · important · change · fixable"], acceptance: null }));
+  q.p.put("reviews/rounds/20261101T105000Z-t-result-narrow-1.md", resultRound({ st: q.st, commit: d2, time: at(50), number: 1, narrow: true, findings: ["- a design flaw · important · change · fixable"], acceptance: null }));
   q.p.commit();
   assert.match(q.p.tool("round.mjs", ["brief", "t", "--step", "result", "--statement", q.st.file]).out, /no record of done newer/);
   q.p.put("app.mjs", "// the fix the analysis of the cause chose\n");
@@ -379,12 +380,14 @@ test("[check.round-brief.allowed] the first round after done is briefed from a l
   q.p.commit();
   const afterCause = q.p.tool("round.mjs", ["brief", "t", "--step", "result", "--statement", q.st.file, "--cause", writeFile("The earlier fix patched one caller; the cause is the shared reader.\n")]);
   assert.equal(afterCause.code, 0, afterCause.out);
-  assert.match(afterCause.out, /^Number: 3$/m);
+  assert.match(afterCause.out, /^Narrow: false$/m);
+  assert.match(afterCause.out, /^Number: 2$/m);
   assert.match(afterCause.out, new RegExp(`^Commits: ${d3}$`, "m"));
 });
 
-// A task whose rounds of the result stagnate: round 1 and round 2 find the same important class, on two
-// results; with condition, round 2 is C, the reviewer having confirmed the goal's condition. The next action
+// A task whose rounds of the result stagnate: full round 1 and narrow round 1 find the same important class,
+// on two results, so that the ceiling of the review of the result leaves full round 2 (D-210); with
+// condition, the second is full round 2 and C, the reviewer having confirmed the goal's condition. The next action
 // is the analysis of the cause (D-182), and a new record of done on a new tree follows it.
 function stagnating({ condition = false } = {}) {
   const q = approved();
@@ -394,8 +397,8 @@ function stagnating({ condition = false } = {}) {
   q.p.put("app.mjs", "// the first fix\n");
   const d2 = q.p.commit("fix");
   doneRecord(q.p, d2, q.st, at(40));
-  const r2 = resultRound({ st: q.st, commit: d2, time: at(50), number: 2, findings: ["- a reader drops records · important · change · fixable"], acceptance: null });
-  q.p.put("reviews/rounds/20261101T105000Z-t-result-2.md", condition ? r2.replace("Statement-hash:", "Condition: holds\nStatement-hash:") : r2);
+  const r2 = resultRound({ st: q.st, commit: d2, time: at(50), number: condition ? 2 : 1, narrow: !condition, findings: ["- a reader drops records · important · change · fixable"], acceptance: null });
+  q.p.put(condition ? "reviews/rounds/20261101T105000Z-t-result-2.md" : "reviews/rounds/20261101T105000Z-t-result-narrow-1.md", condition ? r2.replace("Statement-hash:", "Condition: holds\nStatement-hash:") : r2);
   q.p.commit("round 2");
   const next = q.p.tool("ont-check.mjs", ["--task", "t", "--statement", q.st.file]);
   q.p.put("app.mjs", "// the fix the analysis of the cause chose\n");
@@ -407,14 +410,14 @@ function stagnating({ condition = false } = {}) {
 const ANALYSIS = "The earlier fix patched one caller of the reader; the one cause is the reader itself, which drops a record it cannot parse. The cause lies in the design of the reader, so the reader changes.\n";
 
 test("[check.round-brief.cause-required] on stagnation, by the branch stagnation and by a stagnating C, brief refuses without --cause or with an empty file and writes with it, full after the branch and narrow after C, the hash on Cause: and the analysis printed; --cause where no stagnation is named is refused", () => {
-  for (const [condition, narrow, number] of [[false, "false", "3"], [true, "true", "1"]]) {
+  for (const [condition, narrow, number] of [[false, "false", "2"], [true, "true", "1"]]) {
     const q = stagnating({ condition });
     const of = condition ? "a stagnating C" : "the branch stagnation";
     // NEXT names the analysis of the cause, never a change of design alone.
     assert.match(q.next.out, /^NEXT t: .*first a short analysis of the cause, why the earlier fix of a reader drops records did not hold and the one cause behind it; by it, change the design where the cause lies in it, otherwise fix the error/m, `${of}: ${q.next.out}`);
     assert.doesNotMatch(q.next.out, /do not patch it/);
     if (condition) assert.match(q.next.out, /^NEXT t: the reviewer confirmed the goal's condition in 20261101T105000Z-t-result-2\.md, and the rounds stagnate .*then narrow round 1, the one round after it$/m);
-    else assert.match(q.next.out, /then full round 3$/m);
+    else assert.match(q.next.out, /then full round 2$/m);
     const brief = (...extra) => q.p.tool("round.mjs", ["brief", "t", "--step", "result", "--statement", q.st.file, ...extra]);
     const kept = () => existsSync(join(q.p.dir, ".git/ont-briefs/t-result-review.brief"));
     const without = brief();
@@ -525,15 +528,15 @@ test("[check.round-brief.cause-recorded] a round briefed with the analysis of th
   assert.match(lines, /^Cause: [0-9a-f]{64}$/m, "the reply repeats Cause: with the brief's other lines");
   const r = q.p.tool("round.mjs", ["record", "t", "--from", writeReply(lines, "By: gpt (OpenAI, Codex)\nCondition: not yet\nAcceptance: clean")]);
   assert.equal(r.code, 0, r.out);
-  const name = readdirSync(join(q.p.dir, "reviews/rounds")).find((f) => f.includes("result-3"));
+  const name = readdirSync(join(q.p.dir, "reviews/rounds")).find((f) => f.includes("-t-result-2"));
   const text = readFileSync(join(q.p.dir, "reviews/rounds", name), "utf8");
   assert.match(text, new RegExp(`^Cause: ${sha256(readFileSync(file))}$`, "m"));
   assert.equal(sealState(text).state, "valid");
-  q.p.commit("round 3");
+  q.p.commit("full round 2");
   const inputs = inputsOf(q.p);
   assert.deepEqual(inputs.malformed, []);
   const rounds = inputs.rounds.filter((x) => x.task === "t" && x.step === "result-review");
-  assert.deepEqual(rounds.map((x) => [x.number, x.cause]), [[1, null], [2, null], [3, sha256(readFileSync(file))]]);
+  assert.deepEqual(rounds.map((x) => [x.narrow, x.number, x.cause]), [[false, 1, null], [true, 1, null], [false, 2, sha256(readFileSync(file))]]);
   // --task reads the new round beside the old ones: no record it cannot read, and the step ended clean.
   const task = q.p.tool("ont-check.mjs", ["--task", "t", "--statement", q.st.file]);
   assert.doesNotMatch(task.out, /cannot be read|correct the records/, task.out);
@@ -679,7 +682,7 @@ test("[check.spend-snapshot.counted-from-logs] each message once, Codex by diffe
   assert.deepEqual(roundSpend(sp.sessions, { task: "t", step: "result-review", number: "2", briefTime: at(40) }).sum, { new: 150, cached: 50, out: 15 });
 });
 
-test("[check.spend-snapshot.goal-unit] a task of a goal counts in the goal and in its own sessions; a goal command counts the goal; a task with no goal starts at its first brief; a task not in the goal is an error; the goal's statement is needed and approved", () => {
+test("[check.spend-snapshot.goal-unit] a task of a goal counts in the goal and in its own sessions; a goal command counts the goal; a task with no goal starts at its first brief; a task not in the goal is an error; the goal's statement is no input of spend", () => {
   const goals = { g: ["t", "u"] };
   const { p, st } = approved({ fromLogs: true, goal: "g", goals });
   const gst = statement({ budget: [100000, 100000] });
@@ -690,17 +693,18 @@ test("[check.spend-snapshot.goal-unit] a task of a goal counts in the goal and i
   L.claudeSession("rev-t", [{ user: "Review task t", time: at(2) }, { msg: "t1", time: at(3), new: 20, out: 2 }]);
   L.claudeSession("rev-u", [{ user: "Review task u", time: at(2) }, { msg: "u1", time: at(3), new: 40, out: 4 }]);
   L.claudeSession("other", [{ user: "Review task tu", time: at(2) }, { msg: "o1", time: at(3), new: 80, out: 8 }]);
-  const missing = spendIn(p, "t", st, L.env());
-  assert.match(missing.missing.join(";"), /ONT_GOAL_STATEMENT/);
-  const sp = spendIn(p, "t", st, L.env({ ONT_GOAL_STATEMENT: gst.file }));
+  // With no ONT_GOAL_STATEMENT the spend is counted: the goal's statement is no input of spend (D-209).
+  const sp = spendIn(p, "t", st, L.env());
+  assert.deepEqual(sp.missing, []);
+  assert.deepEqual(sp.errors, []);
   assert.equal(sp.unit, "g");
   // The goal's start is its statement's first round, at(-10).
   assert.deepEqual(sp.used.unit, { new: 70, cached: 0, out: 7 });
   assert.deepEqual(sp.used.task, { new: 20, cached: 0, out: 2 });
-  assert.equal(sp.limits.unit.newInput, 100000);
-  // A goal's statement that is not the approved version is refused.
+  assert.equal(sp.limits, undefined);
+  // A goal's statement of another version in the environment changes nothing.
   const other = statement({ budget: [1, 1] });
-  assert.match(spendIn(p, "t", st, L.env({ ONT_GOAL_STATEMENT: other.file })).errors.join(";"), /is version [0-9a-f]{12}, and version [0-9a-f]{12} is approved in force/);
+  assert.deepEqual(spendIn(p, "t", st, L.env({ ONT_GOAL_STATEMENT: other.file })).used, sp.used);
   // The goal command counts the whole goal.
   const whole = spendIn(p, "g", gst, L.env());
   assert.deepEqual(whole.used.unit, { new: 70, cached: 0, out: 7 });
@@ -721,7 +725,7 @@ test("[check.spend-snapshot.goal-unit] a task of a goal counts in the goal and i
   assert.deepEqual(own.used.task, { new: 3, cached: 0, out: 1 });
 });
 
-test("[check.spend-snapshot.goal-kept-on-record] a task of a goal briefed and recorded as the agent rules give the commands keeps its goal: the snapshot has the goal's part and reserve, and --rounds counts the goal from the brief and from the record of done", () => {
+test("[check.spend-snapshot.goal-kept-on-record] a task of a goal briefed and recorded as the agent rules give the commands keeps its goal: the snapshot has the goal's part and the task's apart, with no limit, and --rounds counts the goal from the brief and from the record of done", () => {
   const goals = { g: ["t"] };
   const { p, st } = approved({ fromLogs: true, goal: "g", goals, budget: [100000, 100000] });
   const gst = statement({ budget: [200000, 300000] });
@@ -729,7 +733,7 @@ test("[check.spend-snapshot.goal-kept-on-record] a task of a goal briefed and re
   p.commit("the goal approved");
   const L = logs();
   L.claudeSession("exec-1", [{ user: "the goal g", time: at(-5) }, { msg: "e1", time: at(1), new: 500, out: 50 }]);
-  const env = L.env({ ONT_GOAL_STATEMENT: gst.file });
+  const env = L.env();
   const done = p.tool("done.mjs", ["t", "--statement", st.file], env);
   assert.equal(done.code, 0, done.out);
   const doneFile = readdirSync(join(p.dir, "reviews/tasks")).find((f) => f.endsWith("-t-done.md"));
@@ -743,7 +747,7 @@ test("[check.spend-snapshot.goal-kept-on-record] a task of a goal briefed and re
   L.codexSession("rev-t", [{ user: `${lines}\n\nReview the result of task t.`, time: soon(1) }, { input: 700, cached: 0, out: 70, time: soon(2) }]);
   // While the brief is kept, --rounds reads the goal from it.
   const kept = p.tool("ont-check.mjs", ["--rounds"], env);
-  assert.match(kept.out, /^SPEND t: from the session logs since \S+: goal g new input \d+ of 200000 × 1\.5 = 300000/m);
+  assert.match(kept.out, /^SPEND t: from the session logs since \S+: goal g new input \d+, output \d+; task t new input \d+, output \d+$/m);
   // A statement given of another version than the brief's is refused.
   const other = statement({ goal: "g", budget: [100000, 100000], extra: "Another version.\n\n" });
   assert.match(p.tool("round.mjs", ["record", "t", "--from", writeReply(lines, "By: gpt (OpenAI, Codex)\nCondition: holds\nAcceptance: clean"), "--statement", other.file], env).out, /no record written: the statement .* is version [0-9a-f]{12}, and the brief's is [0-9a-f]{12}/);
@@ -754,21 +758,18 @@ test("[check.spend-snapshot.goal-kept-on-record] a task of a goal briefed and re
   const snap = readFileSync(join(p.dir, "reviews/rounds", round), "utf8").match(/^Spend-record: (\S+)$/m)[1];
   const text = readFileSync(join(p.dir, "reviews/tasks", snap), "utf8");
   assert.match(text, /^Unit: g$/m);
-  assert.match(text, /^Unit-limit-new: 200000$/m);
-  assert.match(text, /^Unit-limit-out: 300000$/m);
-  assert.match(text, /^Unit-reserve: 1\.5$/m);
-  assert.match(text, new RegExp(`^Unit-statement-hash: ${gst.hash}$`, "m"));
-  assert.match(text, /^Task-limit-new: 100000$/m);
+  assert.doesNotMatch(text, /limit|reserve|^Unit-statement-hash:/im);
+  assert.match(text, new RegExp(`^Task-statement-hash: ${st.hash}$`, "m"));
   // The executor's shared session counts for the goal, not for the task.
   assert.match(text, /^Unit-new: 1200$/m);
   assert.match(text, /^Task-new: 700$/m);
   // After the record, the brief is gone: --rounds reads the goal from the record of done.
   p.commit("the round");
   const after = p.tool("ont-check.mjs", ["--rounds"], env);
-  assert.match(after.out, /^SPEND t: from the session logs since \S+: goal g new input 1200 of 200000 × 1\.5 = 300000/m);
+  assert.match(after.out, /^SPEND t: from the session logs since \S+: goal g new input 1200, output 120; task t new input 700, output 70$/m);
 });
 
-test("[check.spend-snapshot.goal-agrees] the unit is the goal a statement names on Goal:, within the configuration's composition: a line that names a goal that does not list the task and a goal named for a task listed under none are errors of --task, round.mjs brief and done.mjs; a member of a goal whose statement has no line is its own unit with its own limits, no error, and --task of the goal still counts it; a record of done whose line names a goal that does not list the task is an error of the check", () => {
+test("[check.spend-snapshot.goal-agrees] the unit is the goal a statement names on Goal:, within the configuration's composition: a line that names a goal that does not list the task and a goal named for a task listed under none are errors of --task, round.mjs brief and done.mjs; a member of a goal whose statement has no line is its own unit, no error, and --task of the goal still counts it; a record of done whose line names a goal that does not list the task is an error of the check", () => {
   const p = project({ fromLogs: true, goals: { g: ["t"], h: ["x"] } });
   const gst = statement({ budget: [100000, 100000] });
   p.put("reviews/rounds/20261101T095000Z-g-statement-1.md", cleanStatementRound("g", gst.hash, at(-10)));
@@ -781,7 +782,7 @@ test("[check.spend-snapshot.goal-agrees] the unit is the goal a statement names 
   // The executor's work before t's first round counts for the goal alone; t's reviewer's session for both.
   L.claudeSession("exec-1", [{ user: "the goal g", time: at(-8) }, { msg: "e0", time: at(-5), new: 100, out: 10 }, { msg: "e1", time: at(1), new: 10, out: 1 }]);
   L.claudeSession("rev-t", [{ user: "Review task t", time: at(2) }, { msg: "t1", time: at(3), new: 20, out: 2 }]);
-  const env = L.env({ ONT_GOAL_STATEMENT: gst.file });
+  const env = L.env();
   // A statement whose line names g, which lists t: the spend is the goal's.
   assert.equal(spendIn(p, "t", st, env).unit, "g");
   const cases = [
@@ -796,18 +797,18 @@ test("[check.spend-snapshot.goal-agrees] the unit is the goal a statement names 
     assert.match(p.tool("round.mjs", ["brief", task, "--step", "statement", "--statement", s.file], env).out, new RegExp(`^ERROR · no brief written: .*${why.source}`, "m"));
     assert.match(p.tool("done.mjs", [task, "--statement", s.file], env).out, new RegExp(`no record of done written: .*${why.source}`));
   }
-  // The approved statement of t with no line Goal: t is its own unit, with its own limits, from its own
-  // first round, with no error (D-179).
+  // The approved statement of t with no line Goal: t is its own unit, from its own first round, with no
+  // error (D-179), and no limit (D-209).
   const sp = spendIn(p, "t", none, env);
   assert.deepEqual(sp.errors ?? [], []);
   assert.equal(sp.unit, "t");
   assert.equal(sp.goal, false);
   assert.deepEqual(sp.used.task, { new: 30, cached: 0, out: 3 });
-  assert.equal(sp.limits.task.newInput, 5000);
+  assert.equal(sp.limits, undefined);
   const plain = p.tool("ont-check.mjs", ["--task", "t", "--statement", none.file], env);
   assert.equal(plain.code, 0, plain.out);
   assert.doesNotMatch(plain.out, /ERROR|goal g/, plain.out);
-  assert.match(plain.out, /^SPEND t: from the session logs since \S+: task t new input 30 of 5000 × 1\.5 = 7500, output 3 of 6000 × 1\.5 = 9000$/m);
+  assert.match(plain.out, /^SPEND t: from the session logs since \S+: task t new input 30, output 3$/m);
   // round.mjs brief takes a revised statement with no line too: the brief is written, with no line Goal:.
   const revised = statement({ extra: "No goal, revised.\n\n", budget: [5000, 6000] });
   const br = p.tool("round.mjs", ["brief", "t", "--step", "statement", "--statement", revised.file], env);
@@ -817,7 +818,7 @@ test("[check.spend-snapshot.goal-agrees] the unit is the goal a statement names 
   const whole = spendIn(p, "g", gst, env);
   assert.deepEqual(whole.used.unit, { new: 130, cached: 0, out: 13 });
   const goal = p.tool("ont-check.mjs", ["--task", "g", "--statement", gst.file], env);
-  assert.match(goal.out, /^SPEND g: from the session logs since \S+: goal g new input 130 of 100000 × 1\.5 = 150000/m);
+  assert.match(goal.out, /^SPEND g: from the session logs since \S+: goal g new input 130, output 13/m);
   // A record of done of t whose line names h, which does not list t: the full check names it.
   const time = at(30);
   p.put(`reviews/tasks/${time.replace(/[-:]/g, "")}-t-done.md`, ["Record: done", "Task: t", `Commit: ${work}`, `Statement-hash: ${none.hash}`, "Budget-new-input: 5000", "Budget-output: 6000", "Budget-reserve: 1.5", "Goal: h", `Time: ${time}`, "Checks:", "- true · pass", ""].join("\n"));
@@ -828,7 +829,7 @@ test("[check.spend-snapshot.goal-agrees] the unit is the goal a statement names 
   assert.match(check.out, /-t-done\.md: the record of done names the goal h on Goal:, and the configuration does not list t among its tasks/);
 });
 
-test("[check.spend-snapshot.snapshot-of-version] with no logs, no kept brief and no record of done of the version in force, a reader takes only a snapshot of spend of that version: after the approval of a newer version with no snapshot of it, --rounds shows none of the older version's limits as the newer one's", () => {
+test("[check.spend-snapshot.snapshot-of-version] with no logs, no kept brief and no record of done of the version in force, a reader takes only a snapshot of spend of that version: after the approval of a newer version with no snapshot of it, --rounds takes none, and names no limit of either", () => {
   const p = project({ fromLogs: true, goals: {} });
   const cfg = JSON.parse(readFileSync(join(p.dir, "ont.config.json"), "utf8"));
   p.put("ont.config.json", JSON.stringify({ ...cfg, budget: { newInput: 95000, output: 10000, reserve: 1.25 } }, null, 2));
@@ -837,7 +838,7 @@ test("[check.spend-snapshot.snapshot-of-version] with no logs, no kept brief and
   const L = logs();
   L.claudeSession("exec-1", [{ user: "work on t", time: iso(Date.now() - 1000) }]);
   const env = L.env();
-  // Version A reviewed and approved by a round written by the tool, with a snapshot of A's limits.
+  // Version A reviewed and approved by a round written by the tool, with a snapshot of A's spend.
   const br = p.tool("round.mjs", ["brief", "t", "--step", "statement", "--statement", a.file], env);
   assert.equal(br.code, 0, br.out);
   const lines = briefLines(br.out);
@@ -847,7 +848,9 @@ test("[check.spend-snapshot.snapshot-of-version] with no logs, no kept brief and
   assert.equal(r.code, 0, r.out);
   const roundA = readdirSync(join(p.dir, "reviews/rounds")).find((f) => f.includes("-t-statement-1"));
   const snap = readFileSync(join(p.dir, "reviews/rounds", roundA), "utf8").match(/^Spend-record: (\S+)$/m)[1];
-  assert.match(readFileSync(join(p.dir, "reviews/tasks", snap), "utf8"), /^Task-limit-new: 1234567$/m);
+  const snapText = readFileSync(join(p.dir, "reviews/tasks", snap), "utf8");
+  assert.match(snapText, new RegExp(`^Task-statement-hash: ${a.hash}$`, "m"));
+  assert.doesNotMatch(snapText, /limit|reserve/i);
   // Version B approved after it by a clean round with no snapshot of its own; no record of done.
   const b = statement({ budget: [3000000, 700000], extra: "Revised.\n\n" });
   const timeA = readFileSync(join(p.dir, "reviews/rounds", roundA), "utf8").match(/^Time: (\S+)$/m)[1];
@@ -856,11 +859,12 @@ test("[check.spend-snapshot.snapshot-of-version] with no logs, no kept brief and
   p.commit("A's round and B's approval");
   const inputs = inputsOf(p);
   assert.equal(approvedHash(inputs.rounds, "t", null, inputs.records.approvals), b.hash);
-  // CI: no logs. The reader asks B's limits and finds no record of B: the configuration's, never A's.
+  // CI: no logs. The reader asks B's spend and finds no record of B: no snapshot, never A's, and no limit,
+  // the configuration's old keys of a budget included.
   const rounds = p.tool("ont-check.mjs", ["--rounds"], {});
   const own = rounds.out.slice(rounds.out.indexOf("ROUNDS t "));
-  assert.doesNotMatch(own, /1234567|234567/, own);
-  assert.match(own, /^BUDGET t: new input \d+ of 95000 × 1\.25 = 118750, output \d+ of 10000 × 1\.25 = 12500/m);
+  assert.doesNotMatch(own, /1234567|234567|95000|118750|BUDGET|of \d+ ×/, own);
+  assert.doesNotMatch(own, new RegExp(`the snapshot ${snap}`), own);
   const sp = spendOf({ cfg: p.config(), task: "t", inputs, env: {} });
   assert.equal(sp.fromSnapshot, undefined);
   // The version asked is A: its snapshot is taken.
@@ -900,8 +904,7 @@ test("[check.spend-snapshot.goal-line-of-version] a task whose older version's r
   const snap = recordText.match(/^Spend-record: (\S+)$/m)[1];
   const text = readFileSync(join(p.dir, "reviews/tasks", snap), "utf8");
   assert.match(text, /^Unit: t$/m);
-  assert.match(text, /^Unit-limit-new: 3000000$/m);
-  assert.match(text, new RegExp(`^Unit-statement-hash: ${b.hash}$`, "m"));
+  assert.match(text, new RegExp(`^Task-statement-hash: ${b.hash}$`, "m"));
   assert.doesNotMatch(text, new RegExp(gst.hash));
   // The readers with no file: the kept brief of B decides, not A's record of done.
   const pending = [{ task: "t", step: "statement-review", briefTime: lines.match(/^Brief-time: (\S+)$/m)[1], brief: Object.fromEntries(lines.split("\n").map((l) => [l.slice(0, l.indexOf(":")), l.slice(l.indexOf(":") + 1).trim()])) }];
@@ -910,7 +913,7 @@ test("[check.spend-snapshot.goal-line-of-version] a task whose older version's r
   // After the round, with the brief used, B's snapshot decides: --rounds counts t as its own unit.
   p.commit("the round of B");
   const rounds = p.tool("ont-check.mjs", ["--rounds"], env);
-  assert.match(rounds.out, /^SPEND t: from the session logs since \S+: task t new input 400 of 3000000 × 1\.5 = 4500000, output 40 of 700000 × 1\.5 = 1050000$/m);
+  assert.match(rounds.out, /^SPEND t: from the session logs since \S+: task t new input 400, output 40$/m);
   assert.equal(spendOf({ cfg: p.config(), task: "t", inputs: inputsOf(p), env }).unit, "t");
 });
 
@@ -1039,9 +1042,8 @@ test("[check.owner-approval.by-registry] no answer, an answer of another version
   assert.deepEqual(inputs.records.malformed, []);
   const [a, g] = inputs.records.approvals.sort((x, y) => x.kind.localeCompare(y.kind));
   assert.equal(a.kind, "approval");
-  // Each record carries the limits and the reserve of the version it names (field.owner-approval.budget).
-  assert.deepEqual(a.budget, { newInput: 1000, output: 1000, reserve: 1.5 });
-  assert.deepEqual(g.budget, { newInput: 1000, output: 1000, reserve: 1.5 });
+  // No record carries a line Budget- (D-209).
+  for (const f of readdirSync(join(p.dir, "reviews/tasks")).filter((x) => x.endsWith(".md"))) assert.doesNotMatch(readFileSync(join(p.dir, "reviews/tasks", f), "utf8"), /^Budget-/m, f);
   assert.equal(a.source, 'question 4, answered 2026-11-22, option a: "yes, approve it" (translated from Russian)');
   assert.equal(g.kind, "gate");
   assert.equal(g.round, "20261101T100000Z-t-statement-1.md");
@@ -1193,7 +1195,7 @@ test("[check.process-record.usual-path] rounds, a verdict, done, the owner's app
   const st = statement({ goal: "g", budget: [10000000, 10000000] });
   const L = logs();
   L.claudeSession("exec-1", [{ user: "work on t", time: iso(Date.now() - 1000) }]);
-  const env = L.env({ ONT_GOAL_STATEMENT: gst.file });
+  const env = L.env();
   const soon = (s) => iso(Date.now() + s * 1000);
   // A round of the statement with a finding of a choice not fixable, by the writer, then the owner's
   // answer to its gate and his approval, from the registry.
@@ -1242,14 +1244,13 @@ test("[check.process-record.usual-path] rounds, a verdict, done, the owner's app
   assert.match(recorded.out, new RegExp(`RECORDED ${ids.length - carry.size} verdicts, ${carry.size} carried`), recorded.out);
   const rres = p.tool("round.mjs", ["record", "t", "--from", writeReply(rl, ["By: m (p)", "", ...verdicts, "", "Condition: holds", "Acceptance: clean"].join("\n"))], env);
   assert.equal(rres.code, 0, rres.out);
-  // Every snapshot of the task is of its goal, with the goal's part and reserve.
+  // Every snapshot of the task is of its goal, with the goal's part, and no limit (D-209).
   const snaps = readdirSync(join(p.dir, "reviews/tasks")).filter((f) => f.includes("-t-spend-snapshot"));
   assert.equal(snaps.length, 2);
   for (const f of snaps) {
     const text = readFileSync(join(p.dir, "reviews/tasks", f), "utf8");
     assert.match(text, /^Unit: g$/m, f);
-    assert.match(text, /^Unit-limit-new: 20000000$/m, f);
-    assert.match(text, /^Unit-reserve: 1\.5$/m, f);
+    assert.doesNotMatch(text, /limit|reserve/i, f);
   }
   const head = p.commit("the records");
   assert.ok(work);

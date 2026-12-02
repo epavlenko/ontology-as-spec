@@ -15,9 +15,8 @@
 // record takes the brief, used once, and the reviewer's reply, whose first lines are the brief's word for
 // word, Cause: among them, which it copies into the record, then By:, for a round of the result Condition: and Acceptance: clean, or refused with its findings
 // under it, and the table of the findings on merging, as skills/change-review asks for them (D-172); the
-// scope of the budget and the task's limits and reserve of the round's record and its snapshot are those of
-// the brief's version, which its lines Goal: and Budget-, written by brief from the statement, carry
-// (D-172, D-174), while brief stops for the budget by the version in force, as --task does (D-175);
+// unit of spend of the round's record and its snapshot is that of the brief's version, which its line Goal:,
+// written by brief from the statement, carries (D-172, D-174); no limit is written (D-209);
 // it refuses a reply that differs from the brief, or no brief, and a
 // finding without the executor's triage, "class · usual path: <step>", "class · not fixable", "class ·
 // limitation" or "class · later: issues/NNNN.md", a filed finding whose file does not hold its class, and a
@@ -29,13 +28,13 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { briefText, pendingBriefs, readBrief, removeBrief, writeBrief } from "./briefs.mjs";
+import { briefText, readBrief, removeBrief, writeBrief } from "./briefs.mjs";
 import { gitEnv, loadConfig } from "./lib.mjs";
 import { CLASS_SEP, NEVER_CARRIED, latestRecordTime, outsideRecord, parseRuns } from "./manual-runs.mjs";
 import { CAUSE, LATER_DIR, LIMITATIONS_FILE, TASK_NAME, isClean } from "./review-rounds.mjs";
 import { timeAfter, writeSealed } from "./seal.mjs";
-import { overspendOf, roundSpend, snapshotLines } from "./spend.mjs";
-import { BUDGET_ALL, CAUSE_ROUND_CHECK, ROUND_CHECKS, failedCause, hasFindings, openWindow, readStatement, readTaskInputs, reviewedCommit, sha256, spendOf, stepNext, taskNext } from "./tasks.mjs";
+import { roundSpend, snapshotLines } from "./spend.mjs";
+import { CAUSE_ROUND_CHECK, ROUND_CHECKS, failedCause, hasFindings, openWindow, readStatement, readTaskInputs, reviewedCommit, sha256, spendOf, stepNext, taskNext } from "./tasks.mjs";
 
 const STEP = { statement: "statement-review", result: "result-review" };
 const now = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -44,12 +43,12 @@ const compact = (t) => t.replace(/[-:]/g, "");
 // The round brief may give (D-183): the step's next action, by the branches of derived.task-next, read
 // for that step; refused with why, or { narrow, number, done, cause } of the round it allows, cause true
 // when the next action is the analysis of the cause after stagnation (D-182), which needs --cause.
-export function briefAllowed({ cfg, task, step, statement, inputs, head, spendNow = null, git }) {
+export function briefAllowed({ cfg, task, step, statement, inputs, head, git }) {
   const { rounds, malformed, records } = inputs;
-  // The next action by the one call --task makes, with the same inputs: the budget is that of the version
-  // in force, as --task reads it, so the round --task names is the round brief writes, and a round brief
-  // refuses for the budget is one --task names the question for (rule.spend-reported, D-175).
-  const args = { rounds, spend: records.spend, done: records.done, approvals: records.approvals, task, defaults: cfg.budget, statement, malformed, needFile: true, gatesFrom: cfg.reviewRounds.gatesFrom, head, spendNow, pending: pendingBriefs(cfg.base), snapshots: records.snapshots };
+  // The next action by the one call --task makes, with the same inputs, so the round --task names is the
+  // round brief writes; spend refuses no brief (rule.spend-reported, D-209), and the question of the
+  // outcomes after the ceiling of rounds refuses it until the owner's answer gives one round (D-210).
+  const args = { rounds, spend: records.spend, done: records.done, approvals: records.approvals, task, statement, malformed, needFile: true, gatesFrom: cfg.reviewRounds.gatesFrom, head, tickets: records.tickets };
   const next = taskNext(args);
   const refuse = (why) => ({ refused: why });
   if (["question", "correct", "done"].includes(next.kind)) return refuse(`the task's next action is not a round: ${next.say}`);
@@ -61,7 +60,7 @@ export function briefAllowed({ cfg, task, step, statement, inputs, head, spendNo
     const found = of.filter((r) => !isClean(r)).at(-1);
     if (found && found.statementHash === statement.hash) return refuse(`the statement is version ${statement.hash.slice(0, 12)}, the version ${found.file} found findings in: correct it first`);
     if (next.branch !== "under review") return { narrow: false, number: nextOf(false), next };
-    const r = stepNext({ rounds, done: records.done, approvals: records.approvals, task, step, statement, gatesFrom: cfg.reviewRounds.gatesFrom, head });
+    const r = stepNext({ rounds, done: records.done, approvals: records.approvals, task, step, statement, gatesFrom: cfg.reviewRounds.gatesFrom, head, tickets: records.tickets });
     if (!["full", "narrow", CAUSE].includes(r.next)) return refuse(`the next action of the review of the statement is not a round: ${r.say}`);
     return { narrow: r.next === CAUSE ? r.narrow : r.next === "narrow", number: r.number, cause: r.next === CAUSE, next };
   }
@@ -276,13 +275,12 @@ function main(argv) {
     if (!file || !existsSync(file)) return refuse("give the statement with --statement FILE");
     const statement = readStatement(file);
     // The spend first, from the logs where the configuration counts it so (D-169), by the version in force,
-    // as --task counts it (D-175): spend that cannot be counted refuses; a spent reserve of the goal or of
-    // the task is the next action's budget question, which briefAllowed refuses, by the call --task makes.
+    // as --task counts it (D-175): spend that cannot be counted refuses; spend itself refuses nothing (D-209).
     const sp = spendOf({ cfg, task, statement, inputs });
     if (sp?.errors?.length) return refuse(sp.errors.join("; "));
     if (sp?.missing?.length) return refuse(`the spend cannot be counted: the environment does not give ${sp.missing.join("; ")}`);
     const head = run("rev-parse", "--verify", "HEAD").stdout.trim() || null;
-    const ok = briefAllowed({ cfg, task, step, statement, inputs, head, spendNow: sp, git });
+    const ok = briefAllowed({ cfg, task, step, statement, inputs, head, git });
     if (ok.refused) return refuse(ok.refused);
     // The analysis of the cause after stagnation (D-182, D-183): required when the next action names it,
     // refused where it does not, so that no round carries an analysis of a stagnation there was not.
@@ -310,8 +308,6 @@ function main(argv) {
       Number: String(ok.number),
       "Statement-hash": statement.hash,
       Goal: statement.goal ?? undefined,
-      // The statement's limits and reserve, which record takes with the goal (D-174).
-      ...Object.fromEntries(BUDGET_ALL.map(([k, name]) => [name, String(statement.budget?.[k] ?? "none")])),
       // The gate paths of the statement, on a round of its review, which record carries into the round, so
       // that a clean round approves them with the version (field.review-round.gate-paths, D-185).
       "Gate-paths": step === "statement-review" && statement.gatePaths.length ? statement.gatePaths.join(", ") : undefined,
@@ -370,9 +366,8 @@ function main(argv) {
   // The spend of the round, from the reviewer's session that holds the brief (D-169). The round ends after
   // the record of done it reviews and after its brief, never in the same second.
   const time = timeAfter(brief["Brief-time"], records.done.find((d) => d.file === brief.Done)?.time);
-  // The scope of the budget and the task's limits are those of the brief's version, the round's, as the
-  // brief, which brief wrote from the statement, carries them, whatever version is approved in force
-  // (D-172, D-174). A statement given is that version, or nothing is written.
+  // The unit of spend is that of the brief's version, the round's, as the brief, which brief wrote from the
+  // statement, carries its goal, whatever version is approved in force (D-172, D-174). A statement given is that version, or nothing is written.
   const statementFile = value("--statement");
   const given = statementFile && existsSync(statementFile) ? readStatement(statementFile) : null;
   if (given && given.hash !== brief["Statement-hash"]) return refuse(`the statement ${statementFile} is version ${given.hash.slice(0, 12)}, and the brief's is ${brief["Statement-hash"].slice(0, 12)}`);
@@ -393,15 +388,11 @@ function main(argv) {
     const t = tri(f);
     return `- ${f.cls} · ${f.weight} · ${f.of} · ${t.fix}${t.file ? ` · ${t.file}` : ""}`;
   };
-  const merging = reply.findings.map((f) => ({ ...f, ...tri(f), ofChange: f.of === "change" }));
-  const cleanMerge = !merging.some((f) => f.ofChange && !["limitation", "later"].includes(f.fix));
-  const ends = step === "result-review" && cleanMerge && reply.acceptance === "pass";
   let snapshot = null;
   if (sp) {
     const body = snapshotLines({ task, sp, round: name, roundSum, time });
     snapshot = writeSealed(cfg.taskRecords.dir, (i) => `${compact(time)}-${task}-spend-snapshot${i > 1 ? `-${i}` : ""}.md`, body);
   }
-  const over = ends && sp ? overspendOf(sp) : null;
   const head = [
     `Task: ${task}`,
     `Step: ${step}`,
@@ -416,7 +407,6 @@ function main(argv) {
     `Brief-time: ${brief["Brief-time"]}`,
     ...(roundSum ? [`Tokens-new: ${roundSum.new}`, `Tokens-cached: ${roundSum.cached}`, `Tokens-out: ${roundSum.out}`] : []),
     ...(snapshot ? [`Spend-record: ${snapshot}`] : []),
-    ...(over ? [`Overspend: ${over}`] : []),
     ...(reply.condition === "holds" ? ["Condition: holds"] : []),
     ...(brief.Cause ? [`Cause: ${brief.Cause}`] : []),
     ...(brief["Round-checks"] ? [`Round-checks: ${brief["Round-checks"]}`] : []),
@@ -437,7 +427,7 @@ function main(argv) {
   if (outside.length) return refuse(`the round would hold what a record here may not: ${outside.join("; ")}`);
   const file = writeSealed(cfg.reviewRounds.dir, (i) => (i > 1 ? name.replace(/\.md$/, `-${i}.md`) : name), body);
   removeBrief(briefFile);
-  console.log(`RECORDED ${relative(process.cwd(), join(cfg.reviewRounds.dir, file))}${snapshot ? ` and its snapshot of spend ${snapshot}` : ""}${over ? `; overspend: ${over}` : ""}`);
+  console.log(`RECORDED ${relative(process.cwd(), join(cfg.reviewRounds.dir, file))}${snapshot ? ` and its snapshot of spend ${snapshot}` : ""}`);
   return 0;
 }
 
