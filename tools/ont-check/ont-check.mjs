@@ -171,7 +171,7 @@ const HELD_BY = [
   [/^obligations the configuration at the base .* gives, and this one no longer does/, ["check.check.required-kept"]],
   [/^judged checks named by a suite the report covers/, ["check.check.judged-named-apart"]],
   // The errors of the generated files, of retired and unreferenced IDs, of untested and untraced checks, of
-  // tickets and of review paths, each with the approach's check that holds it (D-210).
+  // tickets and of review paths, each with the approach's check that holds it (D-209).
   [/^retired IDs named in code$/, ["check.implementation-row.code-name-retired"]],
   [/^retired IDs still in use outside the decision log$/, ["check.retired-id.used-outside-log"]],
   [/^generated approach IDs differ from the ontology/, ["check.agent-rules.approach-ids-stale"]],
@@ -1948,6 +1948,8 @@ if (cfg.oracle) {
     // Each file run for its cases alone (D-209): the tool's own tests with no body, the file's other tests as they are.
     const env = { ...process.env, ONT_CASES_ONLY: "1" };
     delete env.NODE_TEST_CONTEXT;
+    // Each file runs in the directory the check runs from, as the run of the suites runs it (--run-suites) and as the
+    // check loads it above, so that a path it reads relative to that directory reads alike in all three (D-209).
     // The file is given this copy of the tool as globalThis.__ontCheck, as when the check loads it above, so that its
     // run gives its cases wherever the project keeps its copy of the tool, not only beside it at the path it imports.
     const handTool = `--import=data:text/javascript,${encodeURIComponent(`globalThis.__ontCheck = await import(${JSON.stringify(new URL("./code-traces.mjs", import.meta.url).href)});`)}`;
@@ -1955,7 +1957,7 @@ if (cfg.oracle) {
       [...systemByFile.keys()].map(
         (f) =>
           new Promise((done) => {
-            const child = spawn(process.execPath, [handTool, "--test", "--test-reporter=tap", f], { env, cwd: cfg.base });
+            const child = spawn(process.execPath, [handTool, "--test", "--test-reporter=tap", relative(process.cwd(), f) || f], { env });
             let out = "";
             child.stdout.on("data", (d) => (out += d));
             child.on("error", (e) => done([f, out, e.message]));
@@ -1967,7 +1969,7 @@ if (cfg.oracle) {
     // the merge of main of task enforcement-tests-evidence-rest): a code that is not 0, no TAP report, or one that
     // cannot be read.
     for (const [f, out, code] of ran) {
-      const read = reportTests(out, f, cfg.base);
+      const read = reportTests(out, f, process.cwd());
       if (code !== 0 || !read.report) {
         discoveryFailed.push(`${relative(cfg.base, f)}: the run ${code !== 0 ? `ended with ${code}` : "ended with 0"}${read.report ? "" : ", and it gave no TAP report that can be read"}`);
         continue;
