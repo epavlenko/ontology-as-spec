@@ -195,7 +195,21 @@
       "enforcement-config-release",
       "enforcement-prose",
       "enforcement-process-page",
-      "enforcement-after-condition"
+      "enforcement-after-condition",
+      "enforcement-tests-evidence-classes",
+      "enforcement-review-run-wording",
+      "enforcement-audit-marks",
+      "enforcement-audit-evaluator",
+      "enforcement-config-narrowing",
+      "enforcement-decision-guard",
+      "enforcement-audit-marks-release",
+      "enforcement-obligation-fields",
+      "enforcement-gates-concepts",
+      "enforcement-templates-e2e",
+      "enforcement-gates-284",
+      "enforcement-gates-missing",
+      "enforcement-gates-required",
+      "enforcement-goal-check"
     ]
   },
   "statements": {

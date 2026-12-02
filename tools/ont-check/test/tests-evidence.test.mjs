@@ -2457,18 +2457,18 @@ test("[check.agent-rules.audit-rows-held] each fixture of the table is held by i
       assert.ok(b.gates.c?.blocks.some((x) => x.head.includes(" RUN_FAILED ") && x.items.some((l) => l.includes("tools/ont-check/test/docs-anchors.test.mjs: the run ended with 1"))), JSON.stringify(b.gates.c));
     }),
   );
-  // Each gate by its exit code and its diagnostics together (task enforcement-tests-evidence-rest, item 2; D-209):
-  // one verdict of a run of a gate, gateVerdict, which every executor of the runs of the table calls, the full check,
-  // the report gates of the example and of the templates and the mutations, and narrowedVerdict for the narrowed
-  // report of the approach's own suite. A run that ends with a code that is not 0 with no diagnostic it knows refuses
-  // the usual-path edit and is a broken baseline without the edit; a selected file whose report has no test is a
-  // broken baseline though it exits 0; a healthy narrowed run, its TEST_UNPROVEN only on checks outside the
-  // selected files, is neither, and a narrowed run that ends with a code that is not 0 with no diagnostic it knows
-  // is refused.
+  // The carried code of the evaluator (task enforcement-tests-evidence-rest, D-209), kept green here as a regression:
+  // gateVerdict, the verdict of a run of the full check, a report gate or the mutations, and narrowedVerdict, the
+  // verdict of the narrowed report of the approach's own suite. This test asserts these cases alone: both verdicts on
+  // given runs; the example whose adapter does not load, refused on the usual path by the example's report gate and
+  // the mutations, and a broken baseline of the full check, the report gate and the mutations; a selected file of the
+  // approach's own suite whose report has no test, a broken baseline though it exits 0; and a healthy narrowed run,
+  // neither. The whole class "Audit fixtures miss required edits", each role of a command through each executor on
+  // both runs, its test and its acceptance are task enforcement-audit-evaluator's.
   const ADAPTER_CRASH = { file: "example/app/adapter.mjs", replace: "export const diverges = {};", with: "export const diverges = {;" };
   const HARMLESS = { file: "example/checks.md", replace: "| she checks out a sixth item ", with: "| she checks out one more item " };
   runs.push(
-    t.test("each gate is judged by its exit code and its diagnostics together: a run that ends with a code that is not 0 with no diagnostic it knows refuses the usual-path edit and is a broken baseline, for each executor, and a selected file with no test is a broken baseline though it exits 0", async () => {
+    t.test("an example whose adapter does not load is refused on the usual path by the example's report gate and the mutations and is a broken baseline of the full check, the report gate and the mutations; a selected file with no test is a broken baseline though it exits 0, and a healthy narrowed run is neither; gateVerdict and narrowedVerdict judge given runs by their exit code and their diagnostics together", async () => {
       // The one verdict, for each gate of a run: the full check, the report gates of the example and of the templates,
       // and the mutations; a code that is not 0 with no diagnostic is RUN_FAILED, and a diagnostic of another gate is
       // that gate's, not this one's.
@@ -2504,12 +2504,18 @@ test("[check.agent-rules.audit-rows-held] each fixture of the table is held by i
       assert.match(JSON.stringify(narrowedVerdict({ code: 0, out: "ONT_OK\n" }, [{ ...sel[0], failed: "tools/ont-check/test/docs-anchors.test.mjs: the run ended with 0, and no test of it ran" }])), /RUN_FAILED/);
     }),
   );
-  // Each executor through its real path, on both runs (D-209, round 1 of the review of the result of task
-  // enforcement-tests-evidence-rest): a crash of the tool, a run that ends with 2 with no diagnostic, and a failing
-  // test beside a passing test of the same tag refuse the usual-path edit and are a broken baseline without the edit,
-  // for the full check, the report gates of the example and of the templates, the mutations and the narrowed report
-  // of the approach's own suite; the narrowed run is healthy only when it ends with 1 and every diagnostic is a
-  // TEST_UNPROVEN of a check no selected file tests.
+  // The regression of round 1 of the review of the result of task enforcement-tests-evidence-rest (D-209), carried
+  // code of the evaluator kept green here. This test asserts these cases alone: the example that ends with 2 with no
+  // diagnostic, refused on the usual path by the example's report gate and the mutations, and a broken baseline of
+  // the full check, the report gate and the mutations; a crash of the tool, refused on the usual path by the
+  // templates' report gate, and a broken baseline of the guard's list, the full check, the report gate and the
+  // mutations; a failing test beside a passing test of the same tag, refused on the usual path and a broken baseline
+  // by the report gates of the example and of the templates and by the narrowed report of the approach's own suite; a
+  // crash of a module a selected file names, refused by the narrowed report; and narrowedVerdict on given runs. The
+  // full check on the usual path at exit 2, and each role of a command through each executor, are not asserted: the
+  // whole class "Audit fixtures miss required edits", its test and its acceptance are task
+  // enforcement-audit-evaluator's. The record of fixes of round 1 names this test by the phrase at the end of its
+  // title, kept there only as the key it is looked up by.
   const EXIT_2 = { file: "example/app/adapter.mjs", replace: "export const diverges = {};", with: "process.exit(2);\nexport const diverges = {};" };
   const TOOL_CRASH = { file: "tools/ont-check/briefs.mjs", append: "\nexport const = ;\n" };
   const HARMLESS_T = { file: "templates/checks.md", replace: "| its state is closed ", with: "| its state is then closed " };
@@ -2517,7 +2523,7 @@ test("[check.agent-rules.audit-rows-held] each fixture of the table is held by i
   const FAILING_TEMPLATES = { file: "templates/e2e/close.test.mjs", write: 'import { test } from "node:test";\ntest("[check.thing.close] its owner closes an open thing", () => {});\ntest("[check.thing.close] its owner closes an open thing, again, and fails", () => {\n  throw new Error("fails on purpose");\n});\n' };
   const FAILING_SELECTED = { file: "tools/ont-check/test/docs-anchors.test.mjs", append: '\ntest("[check.doc-section.task-release-anchored] a second test of it that fails", () => {\n  throw new Error("fails on purpose");\n});\n' };
   runs.push(
-    t.test("each executor through its real path, on both runs: a crash of the tool, a run that ends with 2 with no diagnostic, and a failing test beside a passing test of the same tag refuse the usual-path edit and are a broken baseline, for the full check, the report gates of the example and of the templates, the mutations and the narrowed report", async () => {
+    t.test("exit 2 of the example refused on the usual path by its report gate and the mutations and a broken baseline of the full check, the report gate and the mutations; a crash of the tool refused on the usual path by the templates' report gate and a broken baseline of the guard's list, the full check, the report gate and the mutations; a failing tagged test beside a passing one refused on both runs by the reports of the example and of the templates and by the narrowed report; narrowedVerdict on given runs — lookup key: each executor through its real path, on both runs", async () => {
       const declared = (config, gates, edit, usual) => ({ command: "b", config, diagnostic: ["check.check.duplicate", "x"], also: Object.fromEntries(gates.map((g) => [g, g === "a" ? "check.x" : ["TEST_UNPROVEN", "x"]])), edit: [edit], usual: [usual] });
       const usualRefuses = async (fx, gates, what) => {
         const r = await green(fx);
