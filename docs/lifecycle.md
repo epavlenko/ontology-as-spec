@@ -127,7 +127,7 @@ When the approach changes a format, as when the proof `manual` became `review` a
 
 1. Update the copy with the `pin.mjs` of the version you update to, the one of its clone, or of its copy with `--ref`, not the copy you have: an older `pin.mjs` does not write what the new version expects, such as `copy.json`.
 2. Run the check. It passes on the earlier files and lists what to move: checks whose proof is `manual`, a doc set that lists `["manual"]`, the key `manualRuns`. A run guide that lists `["manual"]` still asks for a section of every earlier manual check, so the first update loses none.
-3. Move the files: each check `manual` becomes `review`, when a reviewer gives the verdict reading the change, or `run`, when an agent carries it out on the product, with its section in a run guide; the guide's set lists `["run"]`; the key becomes `verdicts`. A check that became `run` needs a new verdict, since its stamp changed; a check that became `review` keeps its records.
+3. Move the files: each check `manual` becomes `review`, when a reviewer gives the verdict reading the change, or `run`, when an agent carries it out on the working product, in the mockup or blind, with its section in a run guide; the guide's set lists `["run"]`; the key becomes `verdicts`. A check that became `run` needs a new verdict, since its stamp changed; a check that became `review` keeps its records.
 
 The copy's README describes every file of the tool, every flag a script reads and every key of the configuration, which the loader lists in a table and reads through a guard that refuses any other; a test of the approach fails when one is missing, so a project can learn from the README alone what the copy it took can do.
 

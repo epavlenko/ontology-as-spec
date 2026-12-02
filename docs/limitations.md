@@ -135,7 +135,7 @@ The forms restate the rows in a small language of records, actions, refusals and
 <!-- ont: ent.manual-run@1f6ae3 -->
 ### A legacy record of a run carries as a reviewer's verdict
 
-Records of runs written before the split of manual checks into review and run name no performer, and the tool reads every such record as a reviewer's verdict, which a later review may carry (class "run handoff during the migration"). A record a person or an agent wrote by hand for a run outside a review is read the same way. It is still a verdict on the same check, at the same stamp, with no file it read changed since; the case is rare, as records were written by the reviewer's table.
+Records of runs written before the split of the earlier proof `manual` into `review` and `run` name no performer, and the tool reads every such record as a reviewer's verdict, which a later review may carry (class "run handoff during the migration"). A record a person or an agent wrote by hand for a run outside a review is read the same way. It is still a verdict on the same check, at the same stamp, with no file it read changed since; the case is rare, as records were written by the reviewer's table.
 
 <!-- ont: ent.manual-run@1f6ae3 -->
 ### A guide link falls back to main without a known pin

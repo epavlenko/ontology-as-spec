@@ -1413,14 +1413,14 @@ test("[check.task-result.missing-commit-information] in a real git clone, old re
   const lost = at(src, "rev-parse", "HEAD").stdout.trim();
   at(src, "checkout", "-q", "main");
   at(src, "branch", "-q", "-D", "side");
-  // An old round of another task, with a finding and no acceptance, and a manual run, both of the lost commit.
+  // An old round of another task, with a finding and no acceptance, and a verdict record, both of the lost commit.
   mkdirSync(join(src, "reviews", "rounds"), { recursive: true });
   mkdirSync(join(src, "reviews", "tasks"), { recursive: true });
   mkdirSync(join(src, "example", "verify", "runs"), { recursive: true });
   writeFileSync(join(src, "reviews", "rounds", "old-1.md"), roundText({ task: "old", step: "result-review", number: 1, time: T(8), hash: A, found: 1, commits: `${base.slice(0, 7)}..${lost.slice(0, 7)}` }));
   writeFileSync(
     join(src, "example", "verify", "runs", "20261105T090000Z-check.loan.overdue-in-real-time-a1b2.md"),
-    `# Manual run\n\nCheck: check.loan.overdue-in-real-time\nCommit: ${lost.slice(0, 7)}\nBy: a model, a provider\nTime: 2026-11-05T09:00:00Z\nStamp: 0000\nVerdict: pass\n`,
+    `# Verdict record\n\nCheck: check.loan.overdue-in-real-time\nCommit: ${lost.slice(0, 7)}\nBy: a model, a provider\nTime: 2026-11-05T09:00:00Z\nStamp: 0000\nVerdict: pass\n`,
   );
   at(src, "add", "-A");
   at(src, "commit", "-q", "-m", "records");

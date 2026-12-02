@@ -104,7 +104,7 @@ Where it lists any, the check fails on a ticket, a page of a doc set or the text
 <!-- ont: ent.concept@58346b, ent.retired-id@b03cc7, ent.contract@67c18d -->
 ## Reference
 
-The fields of a definition row, the rules every row follows and the checks that hold them are in the reference: [Concept](../reference.md#concept), [Retired ID](../reference.md#retired-id) and [Contract](../reference.md#contract). The automatic checks there are what the tool enforces. The manual ones are what it cannot: that a rename kept the ID, that a definition says what a thing is rather than how it is stored, that notes add detail instead of restating the definition, and that a concept involving several entities sits with the one it changes.
+The fields of a definition row, the rules every row follows and the checks that hold them are in the reference: [Concept](../reference.md#concept), [Retired ID](../reference.md#retired-id) and [Contract](../reference.md#contract). The automatic checks there are what the tool enforces. The checks of review are what it cannot, and a reviewer of another provider gives them a verdict reading the change before merge: that a rename kept the ID, that a definition says what a thing is rather than how it is stored, that notes add detail instead of restating the definition, and that a concept involving several entities sits with the one it changes.
 
 <!-- ont: rule.definition-says-what@8e95f9, inv.no-restated-definition@21be03 -->
 ## How it fails in practice
