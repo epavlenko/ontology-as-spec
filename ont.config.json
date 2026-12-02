@@ -195,7 +195,8 @@
       "enforcement-config-release",
       "enforcement-prose",
       "enforcement-process-page",
-      "enforcement-after-condition"
+      "enforcement-after-condition",
+      "enforcement-rules-spend"
     ]
   },
   "statements": {
