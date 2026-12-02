@@ -171,7 +171,7 @@ const HELD_BY = [
   [/^obligations the configuration at the base .* gives, and this one no longer does/, ["check.check.required-kept"]],
   [/^judged checks named by a suite the report covers/, ["check.check.judged-named-apart"]],
   // The errors of the generated files, of retired and unreferenced IDs, of untested and untraced checks, of
-  // tickets and of review paths, each with the approach's check that holds it (D-209).
+  // tickets and of review paths, each with the approach's check that holds it (D-210).
   [/^retired IDs named in code$/, ["check.implementation-row.code-name-retired"]],
   [/^retired IDs still in use outside the decision log$/, ["check.retired-id.used-outside-log"]],
   [/^generated approach IDs differ from the ontology/, ["check.agent-rules.approach-ids-stale"]],
@@ -1943,6 +1943,7 @@ if (cfg.oracle) {
       return [f, new Set([...n].filter(([, c]) => c > 1).map(([t]) => t))];
     }),
   );
+  const discoveryFailed = [];
   if (flag("--run") > 0 && systemByFile.size) {
     // Each file run for its cases alone (D-209): the tool's own tests with no body, the file's other tests as they are.
     const env = { ...process.env, ONT_CASES_ONLY: "1" };
@@ -1954,17 +1955,27 @@ if (cfg.oracle) {
             const child = spawn(process.execPath, ["--test", "--test-reporter=tap", f], { env, cwd: cfg.base });
             let out = "";
             child.stdout.on("data", (d) => (out += d));
-            child.on("close", () => done([f, out]));
+            child.on("error", (e) => done([f, out, e.message]));
+            child.on("close", (code, signal) => done([f, out, code ?? signal]));
           }),
       ),
     );
-    for (const [f, out] of ran) {
+    // A run for the cases that fails is an error that names its file, never a file with no cases (the verdicts on
+    // the merge of main of task enforcement-tests-evidence-rest): a code that is not 0, no TAP report, or one that
+    // cannot be read.
+    for (const [f, out, code] of ran) {
+      const read = reportTests(out, f, cfg.base);
+      if (code !== 0 || !read.report) {
+        discoveryFailed.push(`${relative(cfg.base, f)}: the run ${code !== 0 ? `ended with ${code}` : "ended with 0"}${read.report ? "" : ", and it gave no TAP report that can be read"}`);
+        continue;
+      }
       const titles = new Set(systemByFile.get(f).map((x) => x.title));
       const n = new Map();
-      for (const c of reportTests(out, f, cfg.base).tests.filter((c) => !(c.suites ?? []).length)) n.set(c.name, (n.get(c.name) ?? 0) + 1);
+      for (const c of read.tests.filter((c) => !(c.suites ?? []).length)) n.set(c.name, (n.get(c.name) ?? 0) + 1);
       for (const [t, c] of n) if (c > 1 && titles.has(t)) heldTwice.get(f).add(t);
     }
   }
+  report("files of systemTests whose run for their cases failed, so that their cases are not known (rule.trace-runs-on-code)", discoveryFailed);
   report(
     "tests of systemTests registered twice under one title in their file (rule.trace-runs-on-code)",
     [...heldTwice].flatMap(([f, ts]) => [...ts].map((t) => `${relative(cfg.base, f)}: ${t}`)),
