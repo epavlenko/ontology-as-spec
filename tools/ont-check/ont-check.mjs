@@ -1948,11 +1948,14 @@ if (cfg.oracle) {
     // Each file run for its cases alone (D-209): the tool's own tests with no body, the file's other tests as they are.
     const env = { ...process.env, ONT_CASES_ONLY: "1" };
     delete env.NODE_TEST_CONTEXT;
+    // The file is given this copy of the tool as globalThis.__ontCheck, as when the check loads it above, so that its
+    // run gives its cases wherever the project keeps its copy of the tool, not only beside it at the path it imports.
+    const handTool = `--import=data:text/javascript,${encodeURIComponent(`globalThis.__ontCheck = await import(${JSON.stringify(new URL("./code-traces.mjs", import.meta.url).href)});`)}`;
     const ran = await Promise.all(
       [...systemByFile.keys()].map(
         (f) =>
           new Promise((done) => {
-            const child = spawn(process.execPath, ["--test", "--test-reporter=tap", f], { env, cwd: cfg.base });
+            const child = spawn(process.execPath, [handTool, "--test", "--test-reporter=tap", f], { env, cwd: cfg.base });
             let out = "";
             child.stdout.on("data", (d) => (out += d));
             child.on("error", (e) => done([f, out, e.message]));
