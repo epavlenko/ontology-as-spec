@@ -1,0 +1,24 @@
+Seal: v1 1ca6bc96a1af878ba7f507c5b3a22d4150a9aadae2b3a0e4f35a7929d6164d53
+Record: spend-snapshot
+Task: enforcement-decision-guard
+Unit: enforcement
+Round: 20261202T182334Z-enforcement-decision-guard-statement-2.md
+Time: 2026-12-02T18:23:34Z
+Unit-start: 2026-11-22T20:03:29Z
+Unit-new: 255153516
+Unit-cached: 6262187967
+Unit-out: 16437169
+Task-new: 512127
+Task-cached: 6026969
+Task-out: 32795
+Round-new: 93893
+Round-cached: 819712
+Round-out: 6020
+Unit-limit-new: 1000000000
+Unit-limit-out: 100000000
+Unit-reserve: 1.5
+Unit-statement-hash: 643630d7517a15a48580cc69cba83da53f95ee4bc70eb82ad10d38724f0066ff
+Task-limit-new: 1000000000
+Task-limit-out: 100000000
+Task-reserve: 1.5
+Task-statement-hash: 39f250539cfb20c424c871abbdb5ecd8d792221d5b3ca31a54f7df1db695317b
