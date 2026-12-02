@@ -2087,10 +2087,10 @@ function coverageSentence(records) {
 // verdicts after narrow round 2); a literal there that needs two slashes builds them with slashes().
 const CARRIED_LOOKUP = " — lookup key: each executor through its real path, on both runs";
 const CARRIED_FRAME = "the regression that the carried code of the evaluator holds asserts these runs alone, each judged by its exit code and its diagnostics together, case by case: ";
-const CARRIED_ROW_FRAME = "2f7f450cbae24ba349d5514ef024f56de8ea856ca12f74dab45af4d74de43937";
+const CARRIED_ROW_FRAME = "910d329e17f154b6cdec7d7bd8a70031da2394cc0e7badb0df414f3cae224e2f";
 const CARRIED_COMMENTS = new Set([
   "// The carried code of the evaluator, kept green here as a regression (task enforcement-tests-evidence-rest, D-210).",
-  "// Its whole class, \"Audit fixtures miss required edits\", its test and its acceptance are task enforcement-audit-evaluator's.",
+  "// Its whole class, \"Audit fixtures miss required edits\", its test and its acceptance are task enforcement-audit-marks's.",
   "// The runs asserted are named by this test's title.",
   "// The record of fixes of round 1 of the review of its result finds this test by the phrase at the end of its title.",
 ]);
@@ -2569,7 +2569,7 @@ test("[check.agent-rules.audit-rows-held] each fixture of the table is held by i
     for (const gate of gates) carried[test].push({ what, run, gate, verdict });
   };
   // The carried code of the evaluator, kept green here as a regression (task enforcement-tests-evidence-rest, D-210).
-  // Its whole class, "Audit fixtures miss required edits", its test and its acceptance are task enforcement-audit-evaluator's.
+  // Its whole class, "Audit fixtures miss required edits", its test and its acceptance are task enforcement-audit-marks's.
   // The runs asserted are named by this test's title.
   const ADAPTER_TITLE = "runs given as text: judged by gateVerdict and narrowedVerdict; an example whose adapter does not load: refused on the usual path by the report gate of the example and the mutations, a broken baseline of the full check, the report gate of the example and the mutations; a selected file with no test: a broken baseline of the narrowed report; a healthy narrowed run: passed on its edit by the narrowed report, no broken baseline of any gate";
   const ADAPTER_CRASH = { file: "example/app/adapter.mjs", replace: "export const diverges = {};", with: "export const diverges = {;" };
@@ -2610,7 +2610,7 @@ test("[check.agent-rules.audit-rows-held] each fixture of the table is held by i
     }),
   );
   // The carried code of the evaluator, kept green here as a regression (task enforcement-tests-evidence-rest, D-210).
-  // Its whole class, "Audit fixtures miss required edits", its test and its acceptance are task enforcement-audit-evaluator's.
+  // Its whole class, "Audit fixtures miss required edits", its test and its acceptance are task enforcement-audit-marks's.
   // The runs asserted are named by this test's title.
   // The record of fixes of round 1 of the review of its result finds this test by the phrase at the end of its title.
   const ROUND1_TITLE = "an example that ends with 2: refused on the usual path by the report gate of the example and the mutations, a broken baseline of the full check, the report gate of the example and the mutations; a crash of the tool: refused on the usual path by the report gate of the templates, a broken baseline of the guard's list, the full check, the report gate of the templates and the mutations; a failing test beside a passing test of the same tag: refused on the usual path by the report gate of the example and the report gate of the templates, refused on its edit by the narrowed report, a broken baseline of the report gate of the example, the report gate of the templates and the narrowed report; a crash of a module a selected file names: refused on its edit by the narrowed report; runs given as text: judged by narrowedVerdict — lookup key: each executor through its real path, on both runs";
