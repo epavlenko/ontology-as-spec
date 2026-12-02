@@ -2056,8 +2056,10 @@ function coverageSentence(records) {
 // title with its lookup key after it; the part of the row of check.agent-rules.audit-rows-held on the regression
 // equals its frame and the two sentences, and the rest of the row, whitespace made one space, is its fixed frame by
 // its SHA-256, so a clause added anywhere in the row breaks it, and a change of the rest of the row is a change of
-// CARRIED_ROW_FRAME made with it; and from the comment above the first carried test to the end of the second, every
-// comment is a whole line of CARRIED_COMMENTS, with no block comment and no comment after code.
+// CARRIED_ROW_FRAME made with it; and the text from the line after the statement before the first carried test, the
+// recorder asserted, to the end of the second, its whole lines of CARRIED_COMMENTS taken out, holds no // and no /*
+// anywhere, comments and literals alike, so that no placement of a comment is left to a pattern (the issue of
+// verdicts after narrow round 2); a literal there that needs two slashes builds them with slashes().
 const CARRIED_LOOKUP = " — lookup key: each executor through its real path, on both runs";
 const CARRIED_FRAME = "the regression that the carried code of the evaluator holds asserts these runs alone, each judged by its exit code and its diagnostics together, case by case: ";
 const CARRIED_ROW_FRAME = "2f7f450cbae24ba349d5514ef024f56de8ea856ca12f74dab45af4d74de43937";
@@ -2067,6 +2069,7 @@ const CARRIED_COMMENTS = new Set([
   "// The runs asserted are named by this test's title.",
   "// The record of fixes of round 1 of the review of its result finds this test by the phrase at the end of its title.",
 ]);
+const slashes = (n) => "/".repeat(n);
 const oneSpace = (x) => String(x ?? "").replace(/\s+/g, " ").trim();
 function carriedTextProblems({ adapterTitle, round1Title, row, source, records }) {
   const problems = [];
@@ -2084,17 +2087,15 @@ function carriedTextProblems({ adapterTitle, round1Title, row, source, records }
     if (createHash("sha256").update(rest).digest("hex") !== CARRIED_ROW_FRAME) problems.push(`the rest of the row of check.agent-rules.audit-rows-held is not its fixed frame: ${rest}`);
   }
   const lines = String(source).split("\n");
-  let start = lines.findIndex((l) => l.trim().startsWith("const ADAPTER_TITLE = "));
-  while (start > 0 && lines[start - 1].trim().startsWith("//")) start--;
+  const recorder = lines.findIndex((l) => l.startsWith("  const asserted = (test, what, run, gates, verdict"));
+  const start = recorder < 0 ? -1 : lines.findIndex((l, i) => i > recorder && l === "  };") + 1;
   const second = lines.findIndex((l) => l.trim().startsWith("t.test(ROUND1_TITLE, async"));
   const end = second < 0 ? -1 : lines.findIndex((l, i) => i > second && l === "  );");
-  if (start < 0 || second < 0 || end < 0) problems.push("the source of the carried tests is not found");
+  if (start < 1 || second < start || end < 0) problems.push("the source of the carried tests is not found");
   else
     for (let i = start; i <= end; i++) {
-      const t = lines[i].trim();
-      if (t.startsWith("//")) {
-        if (!CARRIED_COMMENTS.has(t)) problems.push(`line ${i + 1}: a comment the carried tests may not hold: ${t}`);
-      } else if (t.includes("/*") || /\S\s+\/\/(\s|$)/.test(t)) problems.push(`line ${i + 1}: a comment after code or a block comment in the carried tests: ${t}`);
+      if (CARRIED_COMMENTS.has(lines[i].trim())) continue;
+      if (lines[i].includes("//") || lines[i].includes("/*")) problems.push(`line ${i + 1}: the carried tests hold // or /* outside the lines of CARRIED_COMMENTS: ${lines[i].trim()}`);
     }
   return problems;
 }
@@ -2550,7 +2551,7 @@ test("[check.agent-rules.audit-rows-held] each fixture of the table is held by i
   const HARMLESS = { file: "example/checks.md", replace: "| she checks out a sixth item ", with: "| she checks out one more item " };
   runs.push(
     t.test(ADAPTER_TITLE, async () => {
-      const stack = { code: 1, out: "file:///copy/tools/ont-check/ont-check.mjs:12\nSyntaxError: Unexpected token\n\nNode.js v26\n" };
+      const stack = { code: 1, out: `file:${slashes(3)}copy/tools/ont-check/ont-check.mjs:12\nSyntaxError: Unexpected token\n\nNode.js v26\n` };
       for (const g of ["b", "c", "d"]) assert.match(JSON.stringify(gateVerdict(g, [stack])), /RUN_FAILED/, g);
       for (const g of ["b", "c", "d"]) assert.deepEqual(gateVerdict(g, [{ code: 0, out: "ONT_OK\n" }]), [], g);
       const fullError = { code: 1, out: "ERROR · duplicate checks in the catalogue (1):\n  check.hold.cancel\nCHECK check.check.duplicate\nDRIFT: 1\n" };
@@ -2566,10 +2567,10 @@ test("[check.agent-rules.audit-rows-held] each fixture of the table is held by i
       const exBase = await gatesOf({ command: "b", base: [ADAPTER_CRASH], edit: [HARMLESS] });
       for (const g of ["b", "c", "d"]) assert.ok(exBase.baseline[g], `${COMMANDS[g]} is no broken baseline on the example whose adapter does not load: ${JSON.stringify(Object.keys(exBase.baseline))}`);
       asserted("adapter", "an example whose adapter does not load", "baseline", ["b", "c", "d"].map((g) => gateName(g, "example")));
-      const empty = await gatesOf({ command: "a", base: [{ file: "tools/ont-check/test/docs-anchors.test.mjs", write: "// A file of the suite that holds no test.\n" }], edit: [{ file: "tools/ont-check/test/docs-anchors.test.mjs", append: "// A note.\n" }] });
+      const empty = await gatesOf({ command: "a", base: [{ file: "tools/ont-check/test/docs-anchors.test.mjs", write: `${slashes(2)} A file of the suite that holds no test.\n` }], edit: [{ file: "tools/ont-check/test/docs-anchors.test.mjs", append: `${slashes(2)} A note.\n` }] });
       assert.ok(empty.baseline.c?.blocks.some((b) => b.items.some((l) => l.includes("docs-anchors.test.mjs") && l.includes("no test of it ran"))), JSON.stringify(empty.baseline));
       asserted("adapter", "a selected file with no test", "baseline", [gateName("c", "a")]);
-      const healthy = await gatesOf({ command: "a", edit: [{ file: "tools/ont-check/test/docs-anchors.test.mjs", append: "\n// A note.\n" }] });
+      const healthy = await gatesOf({ command: "a", edit: [{ file: "tools/ont-check/test/docs-anchors.test.mjs", append: `\n${slashes(2)} A note.\n` }] });
       assert.deepEqual(Object.keys(healthy.baseline), []);
       assert.equal(healthy.gates.c, undefined, JSON.stringify(healthy.gates.c));
       asserted("adapter", "a healthy narrowed run", "edit", [gateName("c", "a")], "passes");
@@ -2616,7 +2617,7 @@ test("[check.agent-rules.audit-rows-held] each fixture of the table is held by i
       await baseBroken(FAILING_EXAMPLE, HARMLESS_E, ["c"], "a failing test beside a passing test of the same tag");
       await usualRefuses(declared("templates/ont.config.json", ["c"], HARMLESS_T, FAILING_TEMPLATES), ["c"], "a failing test beside a passing test of the same tag");
       await baseBroken(FAILING_TEMPLATES, HARMLESS_T, ["c"], "a failing test beside a passing test of the same tag");
-      const note = { file: "tools/ont-check/test/docs-anchors.test.mjs", append: "\n// A note.\n" };
+      const note = { file: "tools/ont-check/test/docs-anchors.test.mjs", append: `\n${slashes(2)} A note.\n` };
       const withFailing = await gatesOf({ command: "a", edit: [FAILING_SELECTED] });
       assert.ok(withFailing.gates.c, `the narrowed report does not refuse a failing test of a selected file: ${JSON.stringify(withFailing.gates)}`);
       asserted("round1", "a failing test beside a passing test of the same tag", "edit", [gateName("c", "a")]);
@@ -2703,6 +2704,11 @@ test("[check.agent-rules.audit-rows-held] each fixture of the table is held by i
       "a claim comment above the first carried test": { source: at(source, "  const ADAPTER_TITLE = ", (m) => `  // ${claim}\n${m}`) },
       "a claim comment above the second carried test": { source: at(source, "  const ROUND1_TITLE = ", (m) => `  // ${claim}\n${m}`) },
       "a claim comment after code in a carried test": { source: at(source, "t.test(ROUND1_TITLE, async () => {", (m) => `${m} // ${claim}`) },
+      "a claim comment after code with no space before it, in the first body": { source: at(source, "t.test(ADAPTER_TITLE, async () => {", (m) => `${m}//${claim}`) },
+      "a claim comment after code with a space on one side alone, in the second body": { source: at(source, "t.test(ROUND1_TITLE, async () => {", (m) => `${m} //${claim}`) },
+      "a block comment above the first carried test": { source: at(source, "  const ADAPTER_TITLE = ", (m) => `  /* ${claim} */\n${m}`) },
+      "a line comment and a blank line above the header of the first carried test": { source: at(source, `  ${[...CARRIED_COMMENTS][0]}\n`, (m) => `  // ${claim}\n\n${m}`) },
+      "a line comment and a blank line inside the header of the first carried test": { source: at(source, `  ${[...CARRIED_COMMENTS][1]}\n`, (m) => `${m}  // ${claim}\n\n`) },
     };
     for (const [name, probe] of Object.entries(probes)) {
       assert.notEqual(name.includes("row") ? probe.row : probe.source, name.includes("row") ? row : source, name);
