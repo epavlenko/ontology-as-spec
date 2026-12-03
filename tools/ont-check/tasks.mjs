@@ -11,7 +11,7 @@ import { commitResolves, gitEnv, listFiles, read, unresolvedCommits } from "./li
 import { CAUSE_CHECK, outsideRecord } from "./manual-runs.mjs";
 import { pendingBriefs } from "./briefs.mjs";
 import { logSpend, snapshotSpend, spendLines } from "./spend.mjs";
-import { LATER_DIR, SHA256, TASK_NAME, acceptTasksOf, blockAt, blockLines, blockedSay, byTime, dueWhy, endsStep, gateSay, isClean, isLegacy, nextRound, notFixableIn, outcomesOf, stepCount, parseContribution, parseRounds, realTime } from "./review-rounds.mjs";
+import { LATER_DIR, SHA256, TASK_NAME, acceptTasksOf, blockAt, blockLines, blockedSay, byTime, dueWhy, endsStep, gateSay, isClean, isLegacy, nextRound, notFixableIn, ofChange, outcomesOf, stepCount, parseContribution, parseRounds, realTime } from "./review-rounds.mjs";
 
 export const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
@@ -23,9 +23,15 @@ export const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 // at: where the guard of the merge gate reads the records of a commit as data (D-185): the directories of
 // rounds and of task records copied from Git's objects, the root a filed finding is looked up in, and the
 // clone in which the commits records name resolve; by default the configuration's, in the working tree.
+// Each round carries the kind of its task's statement (derived.statement-kind, D-219): goalStatement,
+// whether the task is a key of the configuration's goals.
+// ont: derived.statement-kind
 export function readRoundRecords(cfg, at = null) {
   const top = at?.top ?? spawnSync("git", ["-C", cfg.base, "rev-parse", "--show-toplevel"], { encoding: "utf8", env: gitEnv() }).stdout?.trim() ?? "";
-  return { ...parseRounds(at?.roundsDir ?? cfg.reviewRounds.dir, { latinOnly: cfg.records.latinOnly, root: at?.root ?? (top || null), hashFrom: cfg.reviewRounds.gatesFrom ?? "" }), top };
+  const parsed = parseRounds(at?.roundsDir ?? cfg.reviewRounds.dir, { latinOnly: cfg.records.latinOnly, root: at?.root ?? (top || null), hashFrom: cfg.reviewRounds.gatesFrom ?? "" });
+  const goals = cfg.goals && typeof cfg.goals === "object" ? cfg.goals : {};
+  for (const r of parsed.rounds) r.goalStatement = Object.hasOwn(goals, r.task);
+  return { ...parsed, top };
 }
 
 // The lines of a statement the tool reads; the rest of it is for people and the reviewer.
@@ -128,6 +134,19 @@ export function readTaskInputs(cfg, at = null) {
   const parsed = cfg.taskRecords ? parseTaskRecords(at?.tasksDir ?? cfg.taskRecords.dir, { latinOnly: cfg.records.latinOnly }) : { spend: [], done: [], approvals: [], publications: [], gateChanges: [], gateProofs: [], snapshots: [], fixes: [], malformed: [] };
   // The tests of the findings that records of fixes give (D-168), before any reader sees the rounds.
   const withTests = applyFixes(parsedRounds0, parsed.fixes);
+  // A record of corrections names a round of the review of its task's statement and the version that round
+  // read; one that does not cannot be read, and blocks every task (field.statement-correction.round, D-219).
+  const correctionWrong = (a) => {
+    const r = withTests.find((x) => x.file === a.round);
+    if (!r || r.task !== a.task || r.step !== "statement-review") return `${a.file}: ${a.round} is not a round of the review of the statement of ${a.task}`;
+    if (r.statementHash !== a.readHash) return `${a.file}: the version read, ${a.readHash.slice(0, 12)}, is not ${r.statementHash?.slice(0, 12) ?? "none"}, the version ${a.round} read`;
+    return null;
+  };
+  const badCorrections = parsed.approvals.filter((a) => a.kind === "corrected").map((a) => [a, correctionWrong(a)]).filter(([, w]) => w);
+  if (badCorrections.length) {
+    parsed.approvals = parsed.approvals.filter((a) => !badCorrections.some(([b]) => b === a));
+    unreadable.push(...badCorrections.map(([, w]) => w));
+  }
   const late = lateRecords({ rounds: withTests, done: parsed.done, approvals: parsed.approvals, gatesFrom: cfg.reviewRounds.gatesFrom ?? null });
   const kept = (x) => !late.some((l) => l.record === x);
   const malformed = [...unreadable, ...late.map((l) => l.text)];
@@ -302,6 +321,26 @@ export function parseTaskRecords(dir, { latinOnly = false } = {}) {
       if (wrong.length) malformed.push(`${name}: ${wrong.join("; ")}`);
       // The gate paths the version allows its task to change, as approve.mjs copies them (D-185).
       else approvals.push({ file: name, task, statementHash: hash, by, source, time, kind: field("Kind") ?? "approval", question: field("Question"), round: field("Round"), outcome, gatePaths: field("Gate-paths") === null ? null : gatePathsOf(field("Gate-paths")) });
+    } else if (kind === "corrected") {
+      // The executor's record of the corrections of a round of the review of a statement (D-219): the version
+      // it approves, by the rule of one review; read with the owner's records, as an event of the approval.
+      // ont: ent.statement-correction, field.statement-correction.task, field.statement-correction.round, field.statement-correction.read, field.statement-correction.fixed, field.statement-correction.gate-paths, field.statement-correction.time
+      const [round, read, hash, time] = [field("Round"), field("Read-hash"), field("Statement-hash"), field("Time")];
+      const fixedAt = blockLines(text, "Fixed");
+      const fixed = (fixedAt ?? []).map((l) => l.replace(/^-\s*/, "").trim());
+      const wrong = [
+        !task && "no task",
+        task && !TASK_NAME.test(task) && `task ${task} is not lower-case letters, digits and hyphens`,
+        !round && "no round",
+        round && !/^[^/\\]+\.md$/.test(round) && `round ${round} is not the file of a record of a round`,
+        !SHA256.test(read ?? "") && `read hash ${read ?? "(none)"} is not a SHA-256`,
+        !SHA256.test(hash ?? "") && `statement hash ${hash ?? "(none)"} is not a SHA-256`,
+        !realTime(time) && `time ${time ?? "(none)"} is not a UTC time to the second`,
+        fixedAt && !fixed.length && "Fixed: has no line under it",
+        fixed.some((c) => !c) && "a line of Fixed: names no class",
+      ].filter(Boolean);
+      if (wrong.length) malformed.push(`${name}: ${wrong.join("; ")}`);
+      else approvals.push({ file: name, task, statementHash: hash, time, kind: "corrected", round, readHash: read, fixed, gatePaths: field("Gate-paths") === null ? null : gatePathsOf(field("Gate-paths")) });
     } else if (kind === "spend-snapshot") {
       const g = snapshotOf(text, name);
       if (g.wrong.length) malformed.push(`${name}: ${g.wrong.join("; ")}`);
@@ -318,7 +357,7 @@ export function parseTaskRecords(dir, { latinOnly = false } = {}) {
       const g = gateProofOf(text, name, { latinOnly });
       if (g.wrong.length) malformed.push(`${name}: ${g.wrong.join("; ")}`);
       else gateProofs.push(g.record);
-    } else malformed.push(`${name}: Record ${kind ?? "(none)"} is not spend, spend-snapshot, done, approval, fixes, gate-change or gate-proof`);
+    } else malformed.push(`${name}: Record ${kind ?? "(none)"} is not spend, spend-snapshot, done, approval, corrected, fixes, gate-change or gate-proof`);
   }
   return { spend, done, approvals, publications, gateChanges, gateProofs, snapshots, fixes, malformed };
 }
@@ -618,8 +657,10 @@ const ofTask = (rounds, task, step) => byTime(rounds.filter((r) => r.task === ta
 
 // The owner's records of a task that approve a version and close every gate before them: his approvals,
 // never his answers to a gate, each of which closes the gate of the round it names alone and approves no
-// version (D-185). A record with no line Kind: is an approval.
-export const ownerApprovals = (approvals, task) => approvals.filter((a) => a.task === task && a.kind !== "gate");
+// version (D-185). A record with no line Kind: is an approval. A record of corrections is the executor's,
+// never the owner's: it approves a version and closes no gate (D-219).
+export const ownerApprovals = (approvals, task) => approvals.filter((a) => a.task === task && a.kind !== "gate" && a.kind !== "corrected");
+export const corrections = (approvals, task) => approvals.filter((a) => a.task === task && a.kind === "corrected");
 export const answeredRounds = (approvals, task) => new Set(approvals.filter((a) => a.task === task && a.kind === "gate" && a.round).map((a) => a.round));
 // The owner's latest answer to the gate of each round of a task, by time: of several answers to one gate the
 // latest decides (D-211); and the rounds whose latest answer carries the outcome merge as is.
@@ -641,17 +682,46 @@ export function ceilingRounds({ rounds, task, ends = [], held = () => true }) {
   return every.filter((r) => from === null || r.time > from);
 }
 
+// The rule of one review (D-219): a round of the review of a statement written since, with Approval-rule:
+// one-review; a round without it reads as it did.
+// ont: derived.approval, derived.statement-kind, field.review-round.approval-rule
+export const oneReview = (r) => Boolean(r?.oneReview) && r.step === "statement-review";
+const fixClasses = (r) => [...new Set(ofChange(r).filter((x) => x.fixable).map((x) => x.cls))];
+export const questionsOf = (r) => ofChange(r).filter((x) => !x.fixable);
+// The full round of a goal's statement a narrow round follows: the last full round of its task before it.
+export const fullBefore = (rounds, r) => ofTask(rounds, r.task, "statement-review").filter((x) => !x.narrow && x.time < r.time).at(-1) ?? null;
+// The fixes that hold the approval of a round of the rule of one review: on a task's statement every fix of
+// the round; on a goal's narrow round every fix of a class of the fixes of the full round before it, a new
+// class holding nothing; on a goal's full round every fix, which its narrow round checks.
+export function holdingFixes(rounds, r) {
+  if (!r.goalStatement || !r.narrow) return fixClasses(r);
+  const full = new Set(fixClasses(fullBefore(rounds, r) ?? { findings: [] }));
+  return fixClasses(r).filter((c) => full.has(c));
+}
+// Whether a round of the review of a statement approves the version it read (derived.approval, D-219): a
+// round written before the rule of one review when it is clean, as before; on a task's statement its one
+// review with no finding of the change but suggestions; on a goal's statement never its full round, and its
+// narrow round after a full one with no question and no fix of the full round left not made.
+export function roundApproves(rounds, r) {
+  if (!oneReview(r) || !r.goalStatement) return isClean(r);
+  if (!r.narrow || !fullBefore(rounds, r)) return false;
+  return !questionsOf(r).length && !holdingFixes(rounds, r).length;
+}
+
 // The events that give or withdraw an approval of a task's statement, by time: each round of the review
-// of the statement, and each record of the owner's approval, never his answer to a gate (D-121, D-185). At
-// the same second a round comes before an approval, which answers it. Each event carries the gate paths
-// its version allows, its line Gate-paths:, or null where it has none (D-185).
+// of the statement, each record of the owner's approval, never his answer to a gate (D-121, D-185), and
+// each record of corrections (D-219). At the same second a round comes before an approval or a record of
+// corrections, which answers it. Each event carries the gate paths its version allows, its line
+// Gate-paths:, or null where it has none (D-185).
+// ont: ent.statement-correction, edge.statement-correction.statement
 export const approvalEvents = (rounds, task, approvals = []) =>
   [
-    ...ofTask(rounds, task, "statement-review").map((r) => ({ kind: "round", time: r.time, hash: isClean(r) ? r.statementHash : null, round: r, file: r.file, gatePaths: r.gatePaths ?? null })),
+    ...ofTask(rounds, task, "statement-review").map((r) => ({ kind: "round", time: r.time, hash: roundApproves(rounds, r) ? r.statementHash : null, round: r, file: r.file, gatePaths: r.gatePaths ?? null })),
     ...ownerApprovals(approvals, task).map((a) => ({ kind: "approval", time: a.time, hash: a.statementHash, approval: a, file: a.file, gatePaths: a.gatePaths ?? null })),
+    ...corrections(approvals, task).map((a) => ({ kind: "corrected", time: a.time, hash: a.statementHash, correction: a, file: a.file, gatePaths: a.gatePaths ?? null })),
   ]
     .map((e, i) => ({ ...e, i }))
-    .sort((a, b) => a.time.localeCompare(b.time) || (a.kind === b.kind ? a.i - b.i : a.kind === "round" ? -1 : 1));
+    .sort((a, b) => a.time.localeCompare(b.time) || (a.kind === b.kind ? a.i - b.i : a.kind === "round" ? -1 : b.kind === "round" ? 1 : a.i - b.i));
 
 // The hash of the version under an approval in force (derived.approval, D-121): the last by time of a
 // round of the review of the statement and a record of the owner's approval decides: a clean round that
@@ -995,6 +1065,10 @@ export function stepNext({ rounds, done = [], approvals = [], task, step, statem
   if (step === "statement-review") {
     const last = approvalEvents(rounds, task, approvals).at(-1);
     if (last?.kind === "approval") return { next: "clean", say: `the owner approved version ${last.hash.slice(0, 12)} (${last.file})` };
+    if (last?.kind === "corrected") return { next: "clean", say: `the corrections of ${last.correction.round} approve version ${last.hash.slice(0, 12)} (${last.file})` };
+    // A round of the rule of one review approves its version or is followed by derived.statement-next,
+    // never by the branches of derived.next-round (D-219).
+    if (last?.kind === "round" && oneReview(last.round)) return last.hash ? { next: "clean", say: `${last.file} approves version ${last.hash.slice(0, 12)}` } : statementNext({ rounds, task, round: last.round });
   }
   // Work on the result goes on only under an approval in force, as --task says (rule.work-under-approval):
   // a later round of the statement with findings withdraws even the owner's approval. A task none of
@@ -1031,6 +1105,22 @@ export function stepNext({ rounds, done = [], approvals = [], task, step, statem
     return { next: "narrow", number, branch: "next round", newResult: fresh, say: `the record of done ${fresh.file}, of commit ${fresh.commit.slice(0, 7)}, is a new result after the end of the step at ${end.file}: narrow round ${number}, one round on it, whose clean verdict ends the step (derived.step-end)` };
   }
   return go();
+}
+
+// What follows the last round of the review of a statement of the rule of one review that approves nothing
+// (derived.statement-next, D-219), once no gate is open: on a task's statement, and after a goal's narrow
+// round, the record of corrections, with no second round of the version; after a goal's full round, its
+// narrow round, which checks only that the findings of the full round went in.
+// ont: derived.statement-next, action.record-correction
+export const CORRECTED_CMD = (task, round) => `round.mjs corrected ${task} --round ${round} --statement <file> --fixed <file>`;
+export function statementNext({ rounds, task, round }) {
+  if (round.goalStatement && !round.narrow) {
+    const number = Math.max(0, ...ofTask(rounds, task, "statement-review").filter((r) => r.narrow).map((r) => r.number)) + 1;
+    return { next: "narrow", number, say: `narrow round ${number} of the review of the statement, which checks only that the findings of the full round ${round.file} went in, on the version with its fixes, or the same version after a clean full round or the owner's answer to its gate (derived.statement-next)` };
+  }
+  const fixes = holdingFixes(rounds, round);
+  const what = fixes.length ? `make the fixes of ${round.file} (${fixes.join(", ")}) in the file` : `take the owner's answer to the gate of ${round.file} into the file, or keep it`;
+  return { next: "corrected", say: `${what}, then record the corrected version with ${CORRECTED_CMD(task, round.file)}, which approves it; no second round of the version (derived.statement-next)` };
 }
 
 // Whether a task is read by versions of its statement (D-152): the one test of it, which --task,
@@ -1128,9 +1218,10 @@ export function taskNext({ rounds, spend = [], done = [], approvals = [], task, 
       result?.next === "clean" && doneSay(result),
     "no command of done": () => noDone && "the approved statement has no line Done-when: with a command of done: a question to the owner, with no next round",
     "no review": () => versioned && !last && "it needs a review of the statement",
-    "under review": () => versioned && last?.kind === "round" && !isClean(last.round) && step("statement-review").say,
+    // A round of the rule of one review that approves nothing, or an older round with findings (D-219).
+    "under review": () => versioned && last?.kind === "round" && (oneReview(last.round) ? !last.hash : !isClean(last.round)) && step("statement-review").say,
     "no version": () => versioned && needFile && !statement && NO_FILE,
-    changed: () => versioned && statement && last && approvedNow !== statement.hash && `the statement changed after its approval: next is full round ${nextFull} of the new version`,
+    changed: () => versioned && statement && last && approvedNow !== statement.hash && `the statement changed after its approval: next is a new review of the new version, full round ${nextFull}, the one review of a task's statement or the full round of a goal's (D-219)`,
     step: () => {
       if (!result) return NO_APPROVAL;
       // No round of the result has read the version in force yet: the work under it, then its first round, of
@@ -1171,13 +1262,15 @@ export function taskState({ rounds, spend, done = [], approvals = [], task, stat
   const errors = [];
   const last = approvalEvents(rounds, task, approvals).at(-1);
   const approvedNow = approvedHash(rounds, task, null, approvals);
-  const by = last?.kind === "approval" ? ` by the owner (${last.file})` : "";
+  const by = last?.kind === "approval" ? ` by the owner (${last.file})` : last?.kind === "corrected" ? ` by the corrections of ${last.correction.round} (${last.file})` : "";
   const v = (h) => (h ? h.slice(0, 12) : "none");
   // The statement's state.
   const statementLine = !last
     ? "not reviewed yet"
-    : last.kind === "round" && !isClean(last.round)
+    : last.kind === "round" && !isClean(last.round) && !last.hash
       ? `the last round of its review, ${last.file}, found findings of the change`
+      : last.kind === "round" && oneReview(last.round) && !last.hash
+        ? `the last round of its review, ${last.file}, is the full round of a goal's statement, clean, which approves nothing by itself`
       : !approvedNow
         ? `the last round of its review, ${last.file}, is clean and names no version`
         : !statement

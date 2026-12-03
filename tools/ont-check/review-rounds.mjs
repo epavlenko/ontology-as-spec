@@ -12,7 +12,7 @@ export const STEPS = ["statement-review", "result-review"];
 // Seal:, Brief-time:, Done:, Spend-record: and Cause: are written by round.mjs record (D-167, D-183, D-169):
 // Cause: is the SHA-256 of the analysis of the cause a round briefed after stagnation was given (D-182);
 // Gate-paths:, the statement's gate paths on a round of its review, from the brief (D-185).
-const FIELDS = ["Seal", "Task", "Step", "Narrow", "Number", "Ceiling", "Start", "Time", "Commits", "Done", "By", "Contribution", "Statement-hash", "Gate-paths", "Brief-time", "Tokens-new", "Tokens-cached", "Tokens-out", "Checks-listed", "Checks-given", "Checks-carried", "Runs", "Spend-record", "Overspend", "Condition", "Cause", "Round-checks"];
+const FIELDS = ["Seal", "Task", "Step", "Narrow", "Number", "Ceiling", "Start", "Time", "Commits", "Done", "By", "Contribution", "Statement-hash", "Gate-paths", "Brief-time", "Tokens-new", "Tokens-cached", "Tokens-out", "Checks-listed", "Checks-given", "Checks-carried", "Runs", "Spend-record", "Overspend", "Condition", "Cause", "Round-checks", "Approval-rule"];
 const COUNTS = ["number", "ceiling", "tokens-new", "tokens-cached", "tokens-out", "checks-listed", "checks-given", "checks-carried"];
 const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 // A time is real when it reads back as itself: 2026-99-99T99:99:99Z has the shape and is no time.
@@ -21,8 +21,13 @@ export const realTime = (t) => TIME.test(t ?? "") && !Number.isNaN(Date.parse(t)
 // The values of the fourth field of a finding line (rule.findings-filed, D-152): fixable within the task,
 // not fixable without changing what the owner decided, or filed: a rare history as a limitation when the
 // approach does not do it by choice, and for later, a ticket, when it is a fault of the tool or outside the
-// statement (D-153), each with the file it is filed in as its last field.
-export const FIXES = ["fixable", "not fixable", "limitation", "later"];
+// statement (D-153), each with the file it is filed in as its last field. On a round of the review of a
+// statement with Approval-rule: one-review, the reviewer's kind of the finding: fixable for a fix, not
+// fixable for a question, and suggestion for a suggestion, which holds no approval, opens no gate and makes
+// no round unclean (D-219).
+// ont: field.review-round.findings, field.review-round.approval-rule, derived.statement-kind, derived.statement-next
+export const FIXES = ["fixable", "not fixable", "limitation", "later", "suggestion"];
+export const ONE_REVIEW = "one-review";
 export const LIMITATIONS_FILE = "docs/limitations.md";
 export const LATER_DIR = "issues/";
 // A finding: "- class · important · change · fixable · path/to/test.mjs", the test once the fix is made;
@@ -34,11 +39,11 @@ export const parseFinding = (line) => {
     !cls && "no class",
     !["important", "nit"].includes(weight) && `weight ${weight ?? "(none)"} is not important or nit`,
     !["change", "before"].includes(of) && `${of ?? "(none)"} is not change or before`,
-    !FIXES.includes(fix) && `${fix ?? "(none)"} is not fixable, not fixable, limitation or later`,
+    !FIXES.includes(fix) && `${fix ?? "(none)"} is not fixable, not fixable, limitation, later or suggestion`,
     fix === "limitation" && last !== LIMITATIONS_FILE && `a limitation names ${last || "no file"}, not ${LIMITATIONS_FILE}`,
     fix === "later" && !(last ?? "").startsWith(LATER_DIR) && `a finding for later names ${last || "no file"}, not a file under ${LATER_DIR}`,
   ].filter(Boolean);
-  return { cls, weight, ofChange: of === "change", fixable: fix === "fixable", filed: filed ? fix : null, file: filed ? last || null : null, test: filed ? null : last || null, wrong };
+  return { cls, weight, ofChange: of === "change", fixable: fix === "fixable", suggestion: fix === "suggestion", filed: filed ? fix : null, file: filed ? last || null : null, test: filed || fix === "suggestion" ? null : last || null, wrong };
 };
 
 // What is wrong with the file a filed finding names (rule.findings-filed): it is a file of the repository,
@@ -184,6 +189,11 @@ export function parseRounds(dir, opts = {}) {
       opts.hashFrom !== undefined && !rec.pairs.some(([k]) => k === "statement-hash") && realTime(fields.time) && !isLegacy(fields, opts.hashFrom) && "no line Statement-hash: on a round at or after reviewRounds.gatesFrom: name the version of the statement it read",
       acceptance && fields.step !== "result-review" && "an acceptance on a review that is not of the result",
       fields["gate-paths"] !== undefined && fields.step !== "statement-review" && "gate paths on a review that is not of the statement",
+      // The rule of one review (field.review-round.approval-rule, D-219): on a round of the statement alone,
+      // one-review its one value; a suggestion only on such a round.
+      fields["approval-rule"] !== undefined && fields["approval-rule"] !== ONE_REVIEW && `approval rule ${fields["approval-rule"] || "(blank)"} is not ${ONE_REVIEW}`,
+      fields["approval-rule"] !== undefined && fields.step !== "statement-review" && "an approval rule on a review that is not of the statement",
+      ...[...findingsAt, ...acceptAt].filter((x) => x.suggestion && !(fields.step === "statement-review" && fields["approval-rule"] === ONE_REVIEW)).map((x) => `line ${x.n}: a suggestion on a round that is not of the review of a statement with Approval-rule: ${ONE_REVIEW}`),
       // The goal's condition confirmed by the reviewer of the result (field.review-round.condition, D-153):
       // the executor carries only "holds" into the record.
       ...rec.pairs.filter(([k]) => k === "condition").flatMap(([, v]) => [v !== "holds" && `condition ${v || "(blank)"} is not holds`, fields.step !== "result-review" && "a condition on a review that is not of the result"]),
@@ -231,6 +241,8 @@ export function parseRounds(dir, opts = {}) {
       // The gate paths of the version the round read, apart by ", " (field.review-round.gate-paths, D-185).
       gatePaths: fields["gate-paths"] === undefined ? null : [...new Set(fields["gate-paths"].split(/[\s,]+/).filter(Boolean))],
       cause: fields.cause ?? null,
+      // The rule of one review, which a round of the statement written since D-219 carries (D-219).
+      oneReview: fields["approval-rule"] === ONE_REVIEW,
       // The checks of the record of a round its brief asked verdicts of (rule.round-verdicts, D-187), read as
       // the reader of main reads them, a list apart by ", " (field.review-round.round-checks).
       // ont: field.review-round.round-checks
@@ -253,7 +265,8 @@ export const byTime = (rounds) => [...rounds].sort((a, b) => (a.time ?? "").loca
 // A round's findings are those of its verdict on merging and of its verdict of acceptance (D-107). Those
 // of the change that are not filed decide (rule.findings-filed): a filed finding makes no round unclean.
 const found = (r) => [...r.findings, ...(r.acceptance?.findings ?? [])];
-const ofChange = (r) => found(r).filter((x) => x.ofChange && !x.filed);
+// A suggestion of the review of a statement is neither (D-219).
+export const ofChange = (r) => found(r).filter((x) => x.ofChange && !x.filed && !x.suggestion);
 export const isClean = (r) => !ofChange(r).length;
 const allTested = (r) => ofChange(r).every((x) => x.fixable && x.test);
 // The important classes of a round, which alone are compared (D-152): two findings of one class count

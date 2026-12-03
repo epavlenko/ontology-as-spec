@@ -23,7 +23,12 @@
 // finding of acceptance filed. Where spend is counted from the logs, it finds the reviewer's session by the
 // brief, refusing when none holds it, and writes a snapshot of spend with the round, which names it.
 // fixes writes a record of the tests that hold the fixes of a round's findings, by class.
-// ont: field.review-round.gate-paths, field.task-statement.gate-paths, field.review-round.brief-time, field.review-round.done, field.review-round.spend-record, action.brief-round, action.record-round, action.record-fixes, ent.round-brief, ent.fixes-record, field.review-round.cause, rule.records-by-tool, rule.executor-triage, rule.findings-filed
+//   node tools/ont-check/round.mjs corrected <task> --round FILE --statement FILE [--fixed FILE] [--config ont.config.json]
+// corrected writes the record of corrections (D-219): after the one review of a task's statement, or the
+// narrow round of a goal's, that approves nothing, the version the file is, with the classes of the fixes
+// made, one a line in --fixed; it approves that version. Record writes Approval-rule: one-review on every
+// round of a statement, whose findings carry the reviewer's kind: a fix, a suggestion or a question.
+// ont: action.record-correction, derived.statement-next, field.review-round.approval-rule, field.review-round.gate-paths, field.task-statement.gate-paths, field.review-round.brief-time, field.review-round.done, field.review-round.spend-record, action.brief-round, action.record-round, action.record-fixes, ent.round-brief, ent.fixes-record, field.review-round.cause, rule.records-by-tool, rule.executor-triage, rule.findings-filed
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
@@ -31,10 +36,10 @@ import { pathToFileURL } from "node:url";
 import { briefText, readBrief, removeBrief, writeBrief } from "./briefs.mjs";
 import { gitEnv, loadConfig } from "./lib.mjs";
 import { CLASS_SEP, NEVER_CARRIED, latestRecordTime, outsideRecord, parseRuns } from "./manual-runs.mjs";
-import { CAUSE, LATER_DIR, LIMITATIONS_FILE, TASK_NAME, isClean } from "./review-rounds.mjs";
+import { CAUSE, LATER_DIR, LIMITATIONS_FILE, ONE_REVIEW, TASK_NAME, isClean } from "./review-rounds.mjs";
 import { timeAfter, writeSealed } from "./seal.mjs";
 import { roundSpend, snapshotLines } from "./spend.mjs";
-import { CAUSE_ROUND_CHECK, ROUND_CHECKS, failedCause, hasFindings, openWindow, readStatement, readTaskInputs, reviewedCommit, sha256, spendOf, stepNext, taskNext } from "./tasks.mjs";
+import { CAUSE_ROUND_CHECK, ROUND_CHECKS, answeredRounds, corrections, failedCause, fullBefore, hasFindings, holdingFixes, oneReview, openWindow, ownerApprovals, questionsOf, readStatement, readTaskInputs, reviewedCommit, roundApproves, sha256, spendOf, stepNext, taskNext } from "./tasks.mjs";
 
 const STEP = { statement: "statement-review", result: "result-review" };
 const now = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -56,6 +61,20 @@ export function briefAllowed({ cfg, task, step, statement, inputs, head, git }) 
   const nextOf = (narrow) => Math.max(0, ...of.filter((r) => r.narrow === narrow).map((r) => r.number)) + 1;
   if (step === "statement-review") {
     if (!["no review", "under review", "changed"].includes(next.branch)) return refuse(`the task's next action is not a round of the review of its statement: ${next.say}`);
+    // After a round of the rule of one review that approves nothing (derived.statement-next, D-219): after a
+    // goal's full round its narrow round, on the version with the fixes, or on the same version after a clean
+    // full round or the owner's answer to its gate; after a task's one review or a goal's narrow round no
+    // round of the version it read, whose next is the record of corrections, and a new review of another.
+    const lastRound = of.at(-1);
+    if (next.branch === "under review" && oneReview(lastRound)) {
+      const same = lastRound.statementHash === statement.hash;
+      if (lastRound.goalStatement && !lastRound.narrow) {
+        if (same && !isClean(lastRound) && !answeredRounds(records.approvals, task).has(lastRound.file)) return refuse(`the statement is version ${statement.hash.slice(0, 12)}, the version the full round ${lastRound.file} found findings in: make its fixes first, then brief its narrow round (derived.statement-next)`);
+        return { narrow: true, number: nextOf(true), next };
+      }
+      if (same) return refuse(`no second round of version ${statement.hash.slice(0, 12)} of the statement after ${lastRound.file}: ${next.say}`);
+      return { narrow: false, number: nextOf(false), next };
+    }
     // A statement not corrected since the last round with findings is not reviewed again.
     const found = of.filter((r) => !isClean(r)).at(-1);
     if (found && found.statementHash === statement.hash) return refuse(`the statement is version ${statement.hash.slice(0, 12)}, the version ${found.file} found findings in: correct it first`);
@@ -116,6 +135,9 @@ export function briefAllowed({ cfg, task, step, statement, inputs, head, git }) 
 // before, are read as clean and refused.
 const ACCEPT = { clean: "pass", pass: "pass", refused: "fail", fail: "fail" };
 const ORIGIN = { change: "change", "of this change": "change", before: "before", "there before": "before" };
+// The reviewer's kind of a finding of a statement in the column Fixability, fix, suggestion or question,
+// which the executor's triage carries (D-219); fixable and not fixable read the same.
+const KIND = { fix: "fixable", fixable: "fixable", suggestion: "suggestion", question: "not fixable", "not fixable": "not fixable" };
 const cellsOf = (l) => l.trim().replace(/^\|/, "").replace(/\|$/, "").split(/(?<!\\)\|/).map((c) => c.trim());
 export function parseReply(text, brief, step) {
   const lines = text.replace(/\r\n/g, "\n").split("\n");
@@ -153,7 +175,7 @@ export function parseReply(text, brief, step) {
     .filter((l) => /^\s*\|/.test(l))
     .map(cellsOf)
     .filter((c) => c.length >= 3 && ["important", "nit"].includes(c[1].toLowerCase()) && ORIGIN[c[2].toLowerCase()])
-    .map((c) => ({ cls: c[0].replace(/^`|`$/g, ""), weight: c[1].toLowerCase(), of: ORIGIN[c[2].toLowerCase()] }));
+    .map((c) => ({ cls: c[0].replace(/^`|`$/g, ""), weight: c[1].toLowerCase(), of: ORIGIN[c[2].toLowerCase()], kind: KIND[(c[4] ?? "").toLowerCase()] ?? null }));
   for (const f of [...findings, ...acceptFindings]) {
     if (!f.cls) wrong.push("a finding with no class");
     if (!["important", "nit"].includes(f.weight)) wrong.push(`the finding ${f.cls}: weight ${f.weight ?? "(none)"} is not important or nit`);
@@ -163,8 +185,10 @@ export function parseReply(text, brief, step) {
   return { wrong, by, condition, acceptance, findings, acceptFindings };
 }
 
+const KIND_SAY = { fixable: "fix", "not fixable": "question", suggestion: "suggestion" };
 // The executor's triage (rule.executor-triage, D-183): one line for each finding, "class · usual path:
-// <step>", "class · not fixable", "class · limitation" or "class · later: issues/NNNN.md". A class is matched
+// <step>", "class · not fixable", "class · limitation", "class · later: issues/NNNN.md" or, on a round of the
+// statement, "class · suggestion" (D-219). A class is matched
 // to the reply's whatever its case, as a reviewer begins a row of a table with a capital, and recorded as
 // the triage spells it (D-172).
 export function parseTriage(text) {
@@ -177,20 +201,74 @@ export function parseTriage(text) {
     let t = null;
     if (/^usual path:\s*\S/.test(what)) t = { fix: "fixable", step: what.replace(/^usual path:\s*/, "") };
     else if (what === "not fixable") t = { fix: "not fixable" };
+    else if (what === "suggestion") t = { fix: "suggestion" };
     else if (what === "limitation") t = { fix: "limitation", file: LIMITATIONS_FILE };
     else if (/^later:\s*\S/.test(what)) t = { fix: "later", file: what.replace(/^later:\s*/, "") };
-    if (!t) wrong.push(`line ${i + 1} of the triage, ${JSON.stringify(l)}, is not "class · usual path: <step>", "class · not fixable", "class · limitation" or "class · later: ${LATER_DIR}NNNN.md"`);
+    if (!t) wrong.push(`line ${i + 1} of the triage, ${JSON.stringify(l)}, is not "class · usual path: <step>", "class · not fixable", "class · limitation", "class · later: ${LATER_DIR}NNNN.md" or "class · suggestion"`);
     else if (out.has(cls.toLowerCase())) wrong.push(`the triage gives the class ${cls} twice`);
     else out.set(cls.toLowerCase(), { ...t, cls });
   });
   return { triage: out, wrong };
 }
 
+// The record of corrections (action.record-correction, D-219), after the last round of the review of a
+// statement of the rule of one review that approves nothing: the version the file is, which it approves.
+// ont: action.record-correction, ent.statement-correction, field.statement-correction.round, field.statement-correction.read, field.statement-correction.fixed, field.statement-correction.gate-paths, edge.statement-correction.statement
+function recordCorrected({ cfg, task, value, inputs, refuse }) {
+  const { rounds, records } = inputs;
+  const name = value("--round")?.split(/[\\/]/).at(-1);
+  const r = rounds.find((x) => x.file === name);
+  if (!r || r.task !== task || r.step !== "statement-review") return refuse(`--round ${value("--round") ?? "(none)"} is not a round of the review of the statement of ${task}`);
+  if (!oneReview(r)) return refuse(`${r.file} was written before D-219, with no line Approval-rule: ${ONE_REVIEW}: it is followed as before, by derived.next-round`);
+  const of = rounds.filter((x) => x.task === task && x.step === "statement-review").sort((a, b) => a.time.localeCompare(b.time));
+  if (of.at(-1) !== r) return refuse(`${r.file} is not the last round of the review of the statement of ${task}: ${of.at(-1).file} is`);
+  if (r.goalStatement && (!r.narrow || !fullBefore(rounds, r))) return refuse(`${r.file} is not a narrow round after a full one: after the full round of a goal's statement its narrow round follows (derived.statement-next)`);
+  if (roundApproves(rounds, r)) return refuse(`${r.file} approves its version itself: it has no finding of the change but suggestions${r.goalStatement ? ", and no fix of the full round left" : ""}`);
+  const file = value("--statement");
+  if (!file || !existsSync(file)) return refuse("give the corrected statement with --statement FILE");
+  const statement = readStatement(file);
+  const fixedFile = value("--fixed");
+  if (fixedFile && !existsSync(fixedFile)) return refuse(`--fixed ${fixedFile} is not a file`);
+  const fixed = fixedFile ? [...new Set(readFileSync(fixedFile, "utf8").split("\n").map((l) => l.replace(/^-\s*/, "").trim()).filter(Boolean))] : [];
+  const holding = holdingFixes(rounds, r);
+  const wrong = [
+    ...holding.filter((c) => !fixed.includes(c)).map((c) => `the fix ${c} of ${r.file} is not named on --fixed`),
+    ...fixed.filter((c) => !holding.includes(c)).map((c) => `${c} on --fixed is not a fix of ${r.file} that holds its approval`),
+  ];
+  if (wrong.length) return refuse(wrong.join("; "));
+  if (holding.length && statement.hash === r.statementHash) return refuse(`the statement ${file} is version ${statement.hash.slice(0, 12)}, the version the round read, and ${r.file} has fixes to make`);
+  const answered = answeredRounds(records.approvals, task).has(r.file) || ownerApprovals(records.approvals, task).some((a) => a.time >= r.time);
+  const questions = questionsOf(r);
+  if (questions.length && !answered) return refuse(`the question ${questions.map((x) => x.cls).join(", ")} of ${r.file} has no answer of the owner to the gate of that round and no approval of his after it`);
+  const allowed = r.gatePaths ?? [];
+  const wider = statement.gatePaths.filter((g) => !allowed.includes(g));
+  if (wider.length) return refuse(`the gate paths of version ${statement.hash.slice(0, 12)}, ${wider.join(", ")}, go beyond those of ${r.file}, ${allowed.join(", ") || "none"}: widening them is no fix`);
+  const already = corrections(records.approvals, task).find((a) => a.round === r.file);
+  if (already) return refuse(`the corrections of ${r.file} are recorded already in ${already.file}`);
+  const time = timeAfter(latestRecordTime(cfg), r.time, ...records.approvals.filter((a) => a.task === task).map((a) => a.time));
+  const body = [
+    "Record: corrected",
+    `Task: ${task}`,
+    `Round: ${r.file}`,
+    `Read-hash: ${r.statementHash}`,
+    `Statement-hash: ${statement.hash}`,
+    ...(statement.gatePaths.length ? [`Gate-paths: ${statement.gatePaths.join(", ")}`] : []),
+    ...(fixed.length ? ["Fixed:", ...fixed.map((c) => `- ${c}`)] : []),
+    `Time: ${time}`,
+    "",
+  ].join("\n");
+  const outside = cfg.records.latinOnly ? outsideRecord(body, 1, { latinOnly: true }) : [];
+  if (outside.length) return refuse(`the record would hold what a record here may not: ${outside.join("; ")}`);
+  const out = writeSealed(cfg.taskRecords.dir, (i) => `${compact(time)}-${task}-corrected${i > 1 ? `-${i}` : ""}.md`, body);
+  console.log(`RECORDED the corrections of ${r.file}, approving version ${statement.hash.slice(0, 12)}, in ${relative(process.cwd(), join(cfg.taskRecords.dir, out))}`);
+  return 0;
+}
+
 function main(argv) {
   const [mode, task] = argv;
   const value = (flag) => (argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : undefined);
   const refuse = (why) => (console.log(`ERROR · ${mode === "brief" ? "no brief written" : "no record written"}: ${why}`), 1);
-  if (!["brief", "record", "fixes"].includes(mode)) return console.log(`ERROR · the mode ${mode ?? "(none)"} is not brief, record or fixes`), 1;
+  if (!["brief", "record", "fixes", "corrected"].includes(mode)) return console.log(`ERROR · the mode ${mode ?? "(none)"} is not brief, record, fixes or corrected`), 1;
   if (!task || !TASK_NAME.test(task)) return refuse(`give the task after the mode, lower-case letters, digits and hyphens: round.mjs ${mode} <task>`);
   const cfg = loadConfig(value("--config") ?? "ont.config.json");
   if (!cfg.reviewRounds || !cfg.taskRecords) return refuse("the configuration names no reviewRounds or no taskRecords");
@@ -200,6 +278,7 @@ function main(argv) {
   const git = { top, run };
   const inputs = readTaskInputs(cfg);
   const { rounds, records } = inputs;
+  if (mode === "corrected") return recordCorrected({ cfg, task, value, inputs, refuse });
   if (mode === "fixes") {
     const round = rounds.find((r) => r.task === task && r.file === value("--round")?.split("/").at(-1));
     if (!round) return refuse(`--round ${value("--round") ?? "(none)"} is no record of a round of ${task}`);
@@ -355,6 +434,8 @@ function main(argv) {
   for (const f of all) {
     const t = tri(f);
     if (!t) wrong.push(`the finding ${f.cls} has no triage: usual path with its step, not fixable, limitation or later with its ticket`);
+    else if (t.fix === "suggestion" && step !== "statement-review") wrong.push(`the finding ${f.cls} is triaged as a suggestion, which only a finding of the review of a statement is (D-219)`);
+    else if (step === "statement-review" && f.kind && ["fixable", "not fixable", "suggestion"].includes(t.fix) && f.kind !== t.fix) wrong.push(`the finding ${f.cls} is a ${KIND_SAY[f.kind]} by the reviewer's column Fixability, and the triage makes it a ${KIND_SAY[t.fix]}: the kind of a finding of a statement is the reviewer's (D-219)`);
     else if (f.at === "acceptance" && (t.fix === "limitation" || t.fix === "later")) wrong.push(`the finding of acceptance ${f.cls} is filed as ${t.fix}: an item of the approved statement not met is not put off`);
     else if (t.file) {
       const path = join(top, t.file);
@@ -412,6 +493,8 @@ function main(argv) {
     ...(reply.condition === "holds" ? ["Condition: holds"] : []),
     ...(brief.Cause ? [`Cause: ${brief.Cause}`] : []),
     ...(brief["Round-checks"] ? [`Round-checks: ${brief["Round-checks"]}`] : []),
+    // Every round of a statement since D-219 follows the rule of one review.
+    ...(step === "statement-review" ? [`Approval-rule: ${ONE_REVIEW}`] : []),
   ];
   // The step each fixable class breaks, once for the class, given both on merging and under acceptance.
   const fixableNotes = [...new Set(all.filter((f) => tri(f).fix === "fixable").map((f) => `- ${f.cls}: usual path, the step it breaks: ${tri(f).step}`))];
