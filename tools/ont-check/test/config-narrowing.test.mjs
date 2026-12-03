@@ -405,6 +405,7 @@ const LOADER_TYPES = {
   classes: "classes", scoped: ["list", ["ent", "field"]], ontology: ["value", "ontology.md"], root: ["value", "."],
   agentInstructions: "paths", glossaryOut: "path", mockup: "paths", notYetShown: "grow", oracle: "truthy", adapter: "path", systemTests: "paths",
   "headings.implementation": "value", "headings.retired": "value", "headings.otherWords": "value", "headings.divergences": "value", "headings.history": "value",
+  "headings.gates": "value", auditKeys: "path",
   "decisions.file": "value", "decisions.entry": "value", "decisions.ref": "value", "decisions.accepted": "value", "decisions.supersedes": "value",
   "decisions.source": "value", "decisions.returnWhen": "value", "decisions.processLayer": "value", "decisions.extends": "value", "decisions.overrides": "value",
   code: ["list", [{ dir: "a", match: "x" }, { dir: "b", match: "y" }]], reviewPaths: ["list", [{ dir: "a", concepts: ["ent.a"] }, { dir: "b", concepts: ["ent.b"] }]],

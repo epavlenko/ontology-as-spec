@@ -1089,6 +1089,8 @@ export const CONFIG_COVER = {
   "headings.otherWords": { kind: "value" },
   "headings.divergences": { kind: "value" },
   "headings.history": { kind: "value" },
+  "headings.gates": { kind: "value" },
+  auditKeys: { kind: "path" },
   "decisions.file": { kind: "value" },
   "decisions.entry": { kind: "value" },
   "decisions.ref": { kind: "value" },
