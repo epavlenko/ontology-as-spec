@@ -2411,10 +2411,25 @@ The approach applied to itself: decisions about how the approach is described an
 - Rejected (the executor's choice): a third full round as the first round of a new version after a spent ceiling (D-213); a configuration key for the scope (the statement allows no other change of `ont.config.json`).
 - Concepts: `derived.next-round`, `field.owner-approval.outcome`, `rule.merge-what-was-checked`.
 
+### D-215 · One count of the ceiling of the review of a result, over one range of rounds, for every reader
+
+- Date: 2026-12-03 · Status: tentative
+- Why tentative: the executor's choice in task enforcement-rules-spend, under its approved statement, version 7, after the analysis of the cause of round 2 of the review of its result, where two classes came back; the owner has not approved it.
+- Course: adds to D-212 and D-214; what no longer holds: in D-214, that the first round of a new version is counted and chosen apart from `derived.next-round`'s count. The rest of both stays in force, and D-210, D-213 are read as they are.
+  - One function, `stepCount` of `review-rounds.mjs`, counts the ceiling at a round over the rounds counted, says whether its outcomes are due there and gives the kind of round it allows; every branch of `derived.next-round` that names a round or the outcomes reads it, and so does the first round of a new version. The owner's answer to the gate of the round lifts the outcomes for one round of the kind the branch next round names, with no ceiling for it (D-210); the first round of a version after it, given by his answer or his approval of that version, is of the kind the ceiling allows, a full round only while fewer than two were given (D-213, D-214).
+  - One function, `countedRounds` of `tasks.mjs`, gives the rounds the ceiling is counted over, every round of the step after its last end by `stepEnds`, whatever version each read; `stepNext`, and through it `--task`, `--rounds`, `round.mjs brief` and `done.mjs`, and `approve.mjs` read it, the writer of the answer as the records stood at the round answered.
+  - `stepEnds` ends no step at a record of done after the narrow round that follows a confirmed condition when the owner's answer names that narrow round, as D-212 already said for the range of fixes: the record of done of the one round his answer gives ends nothing.
+  - When the last round itself confirms the condition and the ceiling is spent at it, or it is a narrow round, its outcomes follow, never another round.
+  - Where the outcomes of the last round are due and a finding `not fixable` opens a gate, the question names the gate and, with it, the outcome of every finding left of that round.
+- Why: the ceiling was counted, and what follows it chosen, in four places from different state, and the tests named cases by hand; round 2 found a path past the ceiling through each place the fix of round 1 did not reach. One count over one range, read by every reader, and tests that read every reader on every sequence of rounds, answers and versions, close the class rather than its examples.
+- Rejected (the executor's choice): a separate end of the step for the one round the owner gives (it would reset the count the ceiling holds); the same kind for the round an answer gives and for the first round of a version (D-210 gives the one no ceiling, D-213 the other the ceiling's kind).
+- Concepts: `rule.rounds-converge`, `derived.next-round`, `derived.step-end`.
+
 ## Open questions
 
 ## History
 
+- 2026-12-03: D-215: one count of the ceiling of the review of a result, over one range of rounds, for every reader (tentative).
 - 2026-12-03: D-213: the outcomes after every narrow round of the review of a result, and the outcome merge as is only at the spent ceiling. D-214: how the tool carries it out (tentative).
 - 2026-12-02: D-209: no limit, reserve or stop by tokens. D-210: a ceiling of the review of a result and three outcomes after it. D-211: the outcome merge as is. D-212: how the tool carries them out (tentative).
 - 2026-11-28: D-194, which adds to D-167, accepted under the approved statement of task enforcement-verdicts-tests, version 21, items 2 to 5 and its condition of done, after four of its tests failed in CI and passed on the executor's machine.
