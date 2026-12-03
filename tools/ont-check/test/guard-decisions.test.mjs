@@ -632,3 +632,50 @@ test("[check.decision.base-unreadable] a shallow clone of a log whose rule of ac
     rmSync(clone, { recursive: true, force: true });
   }
 });
+
+// A file the guard reads from a commit may be larger than the default buffer of spawnSync, 1 MiB, as the approach's
+// ontology is: the guard reads it whole all the same, and refuses a changed accepted definition or entry, never
+// passing with GUARD_OK because the read was cut short. Each of the ontology, the log and the configuration in turn.
+test("[check.decision.accepted-edited] a file over 1 MiB at the base is read whole: the changed accepted text is refused, not passed", () => {
+  const big = 1 << 20;
+  const cases = [
+    ["ontology.md", [], "ontology.md", (t) => t.replace("Up to 2 renewals per loan, each adds 14 days", "Up to 3 renewals per loan, each adds 14 days"), /definitions changed since HEAD with no decision entry or history line naming them \(1\): rule\.renewal/],
+    ["decisions.md", [], "decisions.md", (t) => t.replace("members remember one number", "members like one number"), /accepted entries edited/],
+    ["ont.config.json", ["--base", "HEAD"], "decisions.md", (t) => t.replace("members remember one number", "members like one number"), /accepted entries edited/],
+  ];
+  for (const [padded, args, edited, edit, refusal] of cases) {
+    const dir = mkdtempSync(join(tmpdir(), "guard-big-"));
+    try {
+      cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) });
+      const pad = join(dir, padded);
+      const text = readFileSync(pad, "utf8");
+      const grown =
+        padded === "ontology.md"
+          ? text.replace("## Revision history\n", `${"A line of notes that only makes the file large.\n".repeat(Math.ceil(big / 48))}\n## Revision history\n`)
+          : padded === "decisions.md"
+            ? text.replace("## Open questions\n", `## Open questions\n\n${"- A question that only makes the file large?\n".repeat(Math.ceil(big / 45))}`)
+            : `${text}${" ".repeat(big)}\n`;
+      writeFileSync(pad, grown);
+      assert.ok(Buffer.byteLength(grown) > big, padded);
+      const git = (...a) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...a], { cwd: dir, encoding: "utf8" });
+      for (const a of [["init", "-q"], ["add", "."], ["commit", "-q", "-m", "base"]]) assert.equal(git(...a).status, 0);
+      const guard = () => {
+        const r = spawnSync("node", [GUARD, "--config", join(dir, "ont.config.json"), ...args], { cwd: dir, encoding: "utf8" });
+        return { code: r.status, out: r.stdout + r.stderr };
+      };
+      const same = guard();
+      assert.equal(same.code, 0, `${padded}: ${same.out}`);
+      const path = join(dir, edited);
+      const before = readFileSync(path, "utf8");
+      const after = edit(before);
+      assert.notEqual(after, before, `${padded}: the edit changed nothing`);
+      writeFileSync(path, after);
+      const r = guard();
+      assert.equal(r.code, 1, `${padded}: ${r.out}`);
+      assert.match(r.out, refusal, `${padded}: ${r.out}`);
+      assert.doesNotMatch(r.out, /GUARD_OK|not in HEAD/, `${padded}: ${r.out}`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});

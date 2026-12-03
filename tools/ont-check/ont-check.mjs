@@ -11,15 +11,17 @@
 // --decisions also prints every entry of the decision log: in force, tentative or superseded by what,
 //   and the later entries that name it.
 // --run also runs every trace of the catalogue on the oracle (D-93) and prints each check's result.
+// --gates also names, as information, each key of the list of the audit's keys with no record of stages and gates
+//   and each with two or more, the records of a key neither listed nor an obligation, and the waits by task (D-250).
 // --confine <root>, with --review <base> --json alone, is the guard's run of the list of the change: every read
 //   of a file passes the boundary of lib.mjs, and one outside root ends the run with READ_OUTSIDE (D-190).
 // Exit code 1 on any error. Prints ONT_OK when everything is consistent.
 // First: lib.mjs, which, given --confine <root>, sets the boundary of the checked tree for every read of the run
 // as it is evaluated, before any other module of the checker (D-190).
 import "./lib.mjs";
-import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
-import { availableParallelism } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import {
   backtickIds,
@@ -35,6 +37,14 @@ import {
   parseImplemented,
   parseOtherWords,
   parseRetired,
+  parseObligationRecords,
+  readAuditKeys,
+  holdOf,
+  slug,
+  STAGES,
+  MARK_KINDS,
+  OBLIGATION_CLASSES,
+  TEXT_KEY,
   proseText,
   visibleText,
   wordPattern,
@@ -50,6 +60,7 @@ import {
   fixTestState,
   reportTests,
   configObligations,
+  leftOut,
   reportGiven,
   docSetFiles,
   isFile,
@@ -107,18 +118,20 @@ const fail = (message, code = null) => {
   errors.push(message);
 };
 
-// --run-suites DIR (D-202): runs each file of each suite the report covers alone, and each file of
+// --run-suites DIR [--base REF] (D-202): runs each file of each suite the report covers alone, given --base REF by the suites the
+// configuration at the base leaves out too (leftOut, D-232), and each file of
 // systemTests, with the built-in reporters of node --test, the spec one for people and the TAP one into
 // DIR/<suite>/<path of the file in its suite>.tap, or DIR/systemTests/<path of the file in the
 // configuration>.tap, so that a test is of the file and the suite whose report holds it; the runs go side
 // by side, as many as the machine has cores. Exits 1 when a run failed, and runs no check.
-//   node tools/ont-check/ont-check.mjs --config ont.config.json --run-suites test-report/root
+//   node tools/ont-check/ont-check.mjs --config ont.config.json --run-suites test-report/root --base REF
 // ont: action.run-suites
 if (process.argv.includes("--run-suites")) {
   const out = process.argv[process.argv.indexOf("--run-suites") + 1];
   if (!out || out.startsWith("--")) fail("--run-suites needs the directory of the reports", 2);
   const dir = resolve(process.cwd(), out);
-  const left = new Set(cfg.testReport?.exclude ?? []);
+  const at = process.argv.indexOf("--base");
+  const left = leftOut(cfg, at < 0 ? null : baseAt(process.argv[at + 1]).raw);
   const slash = (x) => x.split("\\").join("/");
   const runs = [
     ...cfg.testSuites.filter((t) => !left.has(t.name)).flatMap((t) => {
@@ -150,6 +163,53 @@ if (process.argv.includes("--run-suites")) {
   await Promise.all(Array.from({ length: Math.max(1, availableParallelism() - 1) }, one));
   console.log(`RUN_SUITES ${runs.length} files · ${failed} failed · reports in ${relative(process.cwd(), dir) || "."}`);
   process.exit(failed ? 1 : 0);
+}
+// --run-apart <suite> (action.run-apart, D-231): runs each file of a suite the report leaves out alone, one after
+// another, with the spec reporter of node --test for people and the TAP one into a temporary directory, and reads
+// each report by the one reader of lib.mjs; exits 1 when the suite has no file, a run ended with a code that is
+// not 0 or gave no TAP report, or a check the suite names did not pass in those reports (derived.report-proven):
+// skipped, todo, failed or not found. A suite the report covers, or a name of no suite, is refused with 2. Given
+// --base REF, a suite the configuration at the base does not leave out, as leftOut says with that base for
+// --run-suites and --report too, is not run apart: --run-suites with that base runs it, so this runs nothing and
+// exits 0, and a run of CI that gives both the base runs the suite once (D-232). It runs no check. test:audit runs
+// the approach's suite audit so (field.test-suite.audit-command, D-230), and CI gives it the base.
+//   node tools/ont-check/ont-check.mjs --config ont.config.json --run-apart audit [--base REF]
+// ont: action.run-apart, field.test-report.exclude
+if (process.argv.includes("--run-apart")) {
+  const name = process.argv[process.argv.indexOf("--run-apart") + 1];
+  if (!name || name.startsWith("--")) fail("--run-apart needs the name of a suite the report leaves out", 2);
+  const t = cfg.testSuites.find((s) => s.name === name);
+  if (!t) fail(`--run-apart: no suite ${name} in ${relative(process.cwd(), cfg.file) || cfg.file}`, 2);
+  if (!(cfg.testReport?.exclude ?? []).includes(name)) fail(`--run-apart: the ${name} suite is covered by the report, which --run-suites runs; only a suite testReport.exclude leaves out runs apart`, 2);
+  const baseFlag = process.argv.indexOf("--base");
+  if (baseFlag >= 0 && !leftOut(cfg, baseAt(process.argv[baseFlag + 1]).raw).has(name)) {
+    console.log(`RUN_APART ${name}: not run apart: the configuration at the base ${process.argv[baseFlag + 1]} does not leave it out of the report, so --run-suites with that base runs it with the covered suites (D-232)`);
+    process.exit(0);
+  }
+  const files = listFiles(t.dir, t.match);
+  if (!files.length) fail(`the ${name} suite has no file in ${relative(process.cwd(), t.dir) || "."}`, 1);
+  const dir = mkdtempSync(join(tmpdir(), "ont-run-apart-"));
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const problems = [];
+  const passed = new Set();
+  for (const f of files) {
+    const tap = join(dir, `${relative(t.dir, f).split("\\").join("/").replaceAll("/", "__")}.tap`);
+    const shown = relative(process.cwd(), f) || f;
+    console.log(`# ${shown}`);
+    const r = spawnSync(process.execPath, ["--test", "--test-reporter=spec", "--test-reporter-destination=stdout", "--test-reporter=tap", `--test-reporter-destination=${tap}`, shown], { env, stdio: ["ignore", "inherit", "inherit"] });
+    if (r.status !== 0) problems.push(`a run of ${shown} ended with ${r.status ?? r.signal}`);
+    const g = reportGiven(tap);
+    if (!g.given) problems.push(`the run of ${shown} gave no TAP report: its report ${g.why}`);
+    else reportTests(g.text, f, process.cwd(), { classes: [...classes, "check"] }).passing.forEach((c) => c.tags.forEach((x) => passed.add(x)));
+  }
+  rmSync(dir, { recursive: true, force: true });
+  problems.push(...t.checks.filter((x) => !passed.has(x)).map((x) => `${x}: no test with its tag ran and passed`));
+  if (problems.length) {
+    fail(`the run of the ${name} suite apart (action.run-apart) (${problems.length}):\n${problems.map((x) => `  ${x}`).join("\n")}`, 1);
+  }
+  console.log(`RUN_APART ${name}: ${files.length} files · checks passed: ${t.checks.join(", ") || "none named"}`);
+  process.exit(0);
 }
 // The checks of the approach's catalogue that an error of the full check holds, each printed on a line
 // "CHECK <id>" after the error, so that the output names the check that refused the edit (D-202).
@@ -187,6 +247,8 @@ const HELD_BY = [
   [/^concepts without a check$/, ["check.check.required-missing"]],
   [/^(?:implemented )?concepts the .+ do not explain$/, ["check.doc-set.unexplained"]],
   [/^glossary concepts nobody refers to$/, ["check.concept.dead-row"]],
+  [/^records of stages and gates out of form$/, ["check.concept.obligation-record-formed"]],
+  [/^inputs of the records of stages and gates that do not read$/, ["check.audit-key.gates-listed"]],
   [/^automatic checks of implemented concepts without a test$/, ["check.check.untested"]],
   [/^checks with no trace and no Not traced line$/, ["check.trace.untraced"]],
   [/^IDs in the map but not in the mockup$/, ["check.mockup-element.map-and-mockup-differ"]],
@@ -210,12 +272,17 @@ const { ONT, rows, notes } = parseGlossary(md);
 const glossary = new Set(Object.keys(ONT));
 const retired = parseRetired(md, cfg.headings.retired);
 const retiredSection = retired.size ? section(md, cfg.headings.retired) : "";
-// The ontology text: everything except the ID cell of each definition row and the retired table.
+// The records of stages and gates (D-250): like the retired table, not the text of the ontology, so that a record
+// holds no concept alive and is no use of a retired ID.
+// ont: inv.obligation-record-formed
+const gatesSection = cfg.headings.gates && md.includes(cfg.headings.gates) ? section(md, cfg.headings.gates) : "";
+// The ontology text: everything except the ID cell of each definition row, the retired table and the records of
+// stages and gates.
 const body = new Set(
   ids(
     rows.reduce(
       (text, r) => text.replace(r.line, r.line.replace(`\`${r.id}\``, "")),
-      md.replace(retiredSection, ""),
+      md.replace(retiredSection, "").replace(gatesSection, ""),
     ),
   ),
 );
@@ -1199,6 +1266,107 @@ if (cfg.mockup.length && cfg.notYetShown.length) {
     false,
   );
 }
+// The records of stages and gates (D-250): one row per key under the heading the configuration names, in its form;
+// a key with no record, or with two, is no error here but information of --gates.
+// ont: field.concept.stage, field.concept.hold, inv.obligation-record-formed, ent.audit-key, edge.audit-key.obligation
+const gateRecords = { rows: [], keys: null, read: false };
+if (cfg.headings.gates || cfg.auditKeys) {
+  const unread = [];
+  if (cfg.auditKeys && !cfg.headings.gates) unread.push("auditKeys needs headings.gates, the heading of the records of its keys");
+  if (cfg.auditKeys) {
+    try {
+      gateRecords.keys = readAuditKeys(cfg.auditKeys);
+    } catch (e) {
+      unread.push(e.message);
+    }
+  }
+  if (cfg.headings.gates) {
+    try {
+      gateRecords.rows = parseObligationRecords(md, cfg.headings.gates);
+    } catch (e) {
+      unread.push(e.message);
+    }
+  }
+  report("inputs of the records of stages and gates that do not read", unread);
+  gateRecords.read = !unread.length;
+  const where = (r) => `${relative(cfg.base, cfg.ontology)}:${r.line}`;
+  const catalogue = new Set([...checkById.keys(), ...(approach?.checks ?? []).map((c) => c.id)]);
+  const tasks = new Set(Object.values(cfg.goals).flat());
+  const named = (cell) => [...cell.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+  // A section of a page, path#anchor, names a key in backticks in its text or in the anchor above its heading.
+  const pageNames = (target, key) => {
+    const [path, anchor] = target.split("#");
+    const file = resolve(cfg.root, path);
+    if (!anchor || !existsSync(file)) return null;
+    const lines = read(file).split("\n");
+    const at = lines.findIndex((l) => /^#+ /.test(l) && slug(l.replace(/^#+ /, "")) === anchor);
+    if (at < 0) return null;
+    const level = lines[at].match(/^#+/)[0].length;
+    const end = lines.findIndex((l, i) => i > at && new RegExp(`^#{1,${level}} `).test(l));
+    const text = [/^<!-- ont:/.test(lines[at - 1] ?? "") ? lines[at - 1] : "", ...lines.slice(at, end < 0 ? undefined : end)].join("\n");
+    return text.includes(`\`${key}\``) || new RegExp(`<!-- ont:[^>]*[ ,]${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:@[0-9a-f]+)?[ ,]`).test(text);
+  };
+  const bad = [];
+  for (const r of gateRecords.rows) {
+    const say = (what) => bad.push(`${r.key} (${where(r)}): ${what}`);
+    if (r.cells !== 5) {
+      say(`a row of ${r.cells} cells, not 5`);
+      continue;
+    }
+    const listed = gateRecords.keys?.get(r.key) ?? null;
+    if (TEXT_KEY.test(r.key)) {
+      if (!listed) say("a key of text the list of the audit's keys does not hold");
+    } else if (idPattern(classes).test(r.key) || /^[a-z][a-z0-9-]*\.[a-z0-9.-]+$/.test(r.key)) {
+      const cls = r.key.split(".")[0];
+      if (!OBLIGATION_CLASSES.includes(cls)) say(`of class ${cls}, no obligation`);
+    } else say("no ID and no key of text");
+    if (!STAGES.includes(r.stage)) say(`stage "${r.stage}" is not one of the stages of field.concept.stage`);
+    else if (listed && listed.stage !== r.stage) say(`stage "${r.stage}", the list of the audit's keys gives "${listed.stage}"`);
+    const h = r.hold;
+    const checksOf = () => {
+      const ids = named(r.holder);
+      for (const x of ids) if (!catalogue.has(x)) say(`${x} is no check of the catalogue`);
+      return ids;
+    };
+    if (h.form === null) {
+      say(`"${h.text}" is no gate, mark or wait`);
+      continue;
+    }
+    if (h.form === "gate") {
+      if (!checksOf().length) say("a gate with no check of the catalogue");
+    } else if (h.form === "mark") {
+      if (!MARK_KINDS.includes(h.kind)) {
+        say(`"${h.text}" is no kind of the closed list`);
+        continue;
+      }
+      if (!r.reason) say("a mark with no reason");
+      if (!r.holder) say("a mark with no holder");
+      else if (h.kind === "proved by a test of the tool" || h.kind === "caught by other gates") {
+        if (!checksOf().length) say("a mark with no check of the catalogue as its holder");
+      } else if (h.kind === "a rare history in the limitations") {
+        for (const target of named(r.holder)) {
+          const names = pageNames(target, r.key);
+          if (names === null) say(`${target} is no section of a page`);
+          else if (!names) say(`${target} does not name the key`);
+        }
+        if (!named(r.holder).length) say("a mark with no section of a page as its holder");
+      } else {
+        for (const x of named(r.holder)) if (!glossary.has(x) && !retired.has(x)) say(`${x} is neither defined nor retired`);
+        if (!named(r.holder).length) say("a mark with no ID of the ontology as its holder");
+      }
+    } else {
+      if (!r.reason) say("a wait with no step of the attack");
+      if (!tasks.has(h.task)) say(`waits for ${h.task}, which no goal lists`);
+      else if (listed && listed.task !== h.task) say(`waits for ${h.task}, the list of the audit's keys gives ${listed.task}`);
+    }
+    if (listed) {
+      const equal = listed.decision === "gate" ? h.form === "gate" || h.form === "waits" : h.form === "mark" && h.kind === listed.decision;
+      if (!equal) say(`"${h.text}", the decision of the list is "${listed.decision}"`);
+    }
+  }
+  report("records of stages and gates out of form", bad);
+}
+
 report("retired IDs still in use outside the decision log", retiredUse);
 
 // --coverage: what proves each implemented concept: the checks that name it, one column per test
@@ -1893,15 +2061,15 @@ const systemByFile = new Map();
 const CODE_TRACES = resolve(dirname(fileURLToPath(import.meta.url)), "code-traces.mjs");
 // The base of a pull request, --base REF, whose configuration says which rules of the report and of the
 // baseline of survivors are in force (D-202); null without --base.
-const baseOf = (() => {
-  if (flag("--base") < 0) return null;
-  const ref = process.argv[flag("--base") + 1];
+const baseOf = flag("--base") < 0 ? null : baseAt(process.argv[flag("--base") + 1]);
+// The configuration at a base, as its text there, {} where it has none; refused with 2 when the base is no commit.
+function baseAt(ref) {
   if (!ref || ref.startsWith("--")) fail("--base needs a commit, the base of the pull request", 2);
   const top = spawnSync("git", ["-C", cfg.base, "rev-parse", "--show-toplevel"], { encoding: "utf8", env: gitEnv() }).stdout?.trim();
   if (!top) fail("--base needs a Git repository", 2);
   if (spawnSync("git", ["-C", top, "cat-file", "-e", `${ref}^{commit}`], { env: gitEnv() }).status !== 0) fail(`--base: no commit ${ref}`, 2);
   return { ref, raw: configAt(top, ref, relative(top, cfg.file).split("\\").join("/")) ?? {} };
-})();
+}
 // The oracle (D-93): with "oracle" in the configuration, every derived, rule, invariant, hook and
 // action row has a formal form in its section's folded behavior block, every name of a form is
 // defined, and every check has a trace or a line that says why not; --run runs the traces.
@@ -2119,10 +2287,21 @@ if (flag("--report") > 0) {
   const given = process.argv[flag("--report") + 1];
   const dir = given && !given.startsWith("--") ? resolve(process.cwd(), given) : "";
   const inForce = baseOf ? Boolean(baseOf.raw.testReport) : Boolean(cfg.testReport);
-  const left = new Set(cfg.testReport?.exclude ?? []);
+  // The suites left out, given the base only those it leaves out too (leftOut, D-232): a suite the base does not leave
+  // out is covered, its files read here as --run-suites with that base writes them, and the checks it names proven
+  // only by its own reports.
+  const left = leftOut(cfg, baseOf?.raw);
   const covered = cfg.testSuites.filter((t) => !left.has(t.name));
   const gate = (code, label, items) => (inForce ? report(`${code} · ${label}`, items) : report(`not yet in force, the configuration at the base sets no testReport: ${label}`, items, false));
-  const autoNeed = obligationsNow.has("auto") || obligationsAtBase.has("auto") ? checks.filter((c) => c.proof === "auto" && fullyImplemented(c)).map((c) => c.id) : [];
+  // The checks run apart (field.test-report.exclude, D-231): those a suite the report leaves out names, by the configuration
+  // alone, and given the base only those its configuration runs apart too, so that no pull request takes a check out
+  // of the report by its own configuration. The report does not prove them; a test with their tag must be somewhere.
+  const apartOf = (o) => new Set([...o.values()].filter((x) => x.kind === "judged").map((x) => x.check));
+  const apart = baseOf && Object.keys(baseOf.raw).length ? new Set([...apartOf(obligationsNow)].filter((x) => apartOf(obligationsAtBase).has(x))) : apartOf(obligationsNow);
+  const autoAll = obligationsNow.has("auto") || obligationsAtBase.has("auto") ? checks.filter((c) => c.proof === "auto" && fullyImplemented(c)).map((c) => c.id) : [];
+  const autoNeed = autoAll.filter((x) => !apart.has(x));
+  const apartNeed = autoAll.filter((x) => apart.has(x));
+  const apartBy = (x) => cfg.testSuites.filter((t) => left.has(t.name) && t.checks.includes(x)).map((t) => t.name || "unnamed").join(" and ");
   const classNeed = covered.map((t) => ({ t, ids: t.cover.length ? [...implemented].filter((x) => coverOf(t).test(x)).sort() : [], checks: t.checks.filter((x) => checkById.has(x) && fullyImplemented(checkById.get(x))) }));
   const filesOf = new Map(covered.map((t) => [t.name, new Set(listFiles(t.dir, t.match).map((x) => resolve(x)))]));
   const allCovered = new Set(covered.flatMap((t) => [...filesOf.get(t.name)]));
@@ -2178,7 +2357,7 @@ if (flag("--report") > 0) {
       : [],
   );
   const ownFix = fixTests.filter((t) => allCovered.has(t.path) || systemFiles.has(t.path) || (cfg === recordsCfg && !elsewhere.has(t.path)));
-  const need = autoNeed.length || dueOnCode.length || classNeed.some((x) => x.ids.length || x.checks.length) || ownFix.length;
+  const need = autoNeed.length || apartNeed.length || dueOnCode.length || classNeed.some((x) => x.ids.length || x.checks.length) || ownFix.length;
   if (!need) console.log("REPORT nothing implemented needs a test: no report is needed");
   else if (!isDir) gate("REPORT_MISSING", "no report of the run of the tests, though implemented concepts need a test (inv.report-given)", [!dir ? "no directory of reports is given: --report names none (set it, such as ONT_REPORT in the workflow)" : !existsSync(dir) ? `${shown(dir)} is not there` : `${shown(dir)} is no directory of reports, one directory for each suite`]);
   else {
@@ -2235,6 +2414,7 @@ if (flag("--report") > 0) {
     // proves nothing for the first.
     const passedAll = new Set(covered.flatMap(tagsInSuite));
     const unproven = autoNeed.filter((x) => !passedAll.has(x)).map((x) => `${x}: no test with its tag ran and passed`);
+    unproven.push(...apartNeed.filter((x) => !passedAll.has(x) && !checksTested.has(x)).map((x) => `${x}: run apart by the ${apartBy(x)} suite, and no test of any suite has its tag`));
     for (const { t, ids, checks: named } of classNeed) {
       const tags = tagsInSuite(t);
       // A suite that proves by checks (field.test-suite.proof-by-checks, D-202): its classes only by a passing
@@ -2263,6 +2443,33 @@ if (flag("--report") > 0) {
   }
   if (baseOf) gate("SUITE_MISSING", `classes a covered suite of the configuration at the base ${baseOf.ref} covers, and no suite the report covers covers now (inv.report-classes-kept)`, obligationsLost.filter((o) => o.kind === "cover").map((o) => `${o.item}, covered at the base by the ${o.suite} suite`));
 
+}
+
+// --gates (D-250): what the records of stages and gates hold, as information; exit 0 when its inputs read. With a
+// list of the audit's keys, its keys; without one, the obligations of the ontology; with neither a list nor a
+// heading, one line. Task enforcement-goal-check makes it required.
+// ont: action.check-gates
+if (flag("--gates") > 0) {
+  if (!cfg.headings.gates && !cfg.auditKeys) {
+    console.log("info · no obligations listed: the configuration names neither a list of the audit's keys (auditKeys) nor a heading of stages and gates (headings.gates)");
+  } else if (gateRecords.read) {
+    const at = (r) => `${relative(cfg.base, cfg.ontology)}:${r.line}`;
+    const of = groupBy(gateRecords.rows, (r) => r.key);
+    const obligations = Object.keys(ONT).filter((x) => OBLIGATION_CLASSES.includes(x.split(".")[0]));
+    const listed = gateRecords.keys;
+    const keys = listed ? [...listed.keys()] : obligations;
+    const what = listed ? "keys of the audit" : "obligations of the ontology";
+    const none = keys.filter((k) => !of.has(k));
+    const twice = keys.filter((k) => (of.get(k)?.length ?? 0) > 1);
+    report(`${what} with no record`, none, false);
+    report(`${what} with two records or more`, twice.map((k) => `${k}: ${of.get(k).map(at).join(", ")}`), false);
+    const known = new Set([...keys, ...obligations]);
+    report(listed ? "records of a key neither in the list of the audit's keys nor an obligation of the ontology" : "records of a key that is no obligation of the ontology", [...of].filter(([k]) => !known.has(k)).map(([k, rs]) => `${k}: ${rs.map(at).join(", ")}`), false);
+    const waits = groupBy([...of].filter(([k]) => keys.includes(k)).flatMap(([k, rs]) => rs.filter((r) => r.hold.form === "waits").slice(0, 1).map((r) => [k, r.hold.task])), ([, t]) => t);
+    report("records that wait for the gate of their task", [...waits].map(([t, ks]) => `${t} (${ks.length}): ${ks.map(([k]) => k).join(", ")}`), false);
+    const waiting = [...waits.values()].reduce((n, ks) => n + ks.length, 0);
+    console.log(`GATES · ${keys.length} ${listed ? "keys" : "obligations"} · ${none.length} with no record · ${twice.length} with two records or more · ${waiting} waiting${waiting ? `: ${[...waits].map(([t, ks]) => `${t} ${ks.length}`).join(", ")}` : ""}`);
+  }
 }
 
 if (errors.length) {

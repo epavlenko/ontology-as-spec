@@ -423,18 +423,30 @@ const forgedDone = (p, st, commit, time, checks = ["- true · pass"]) =>
   p.put(`reviews/tasks/${time.replace(/[-:]/g, "")}-t-done.md`, sealed(["Record: done", "Task: t", `Commit: ${commit}`, `Statement-hash: ${st.hash}`, "Budget-new-input: 100000000", "Budget-output: 100000000", "Budget-reserve: 1.5", "Goal: g", `Time: ${time}`, "Checks:", ...checks, ""].join("\n")));
 const soon = (s = 2) => new Date(Date.now() + s * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
 
-test("[check.merge-gate.task-not-done] no approval in force, an answer to a gate alone, done with no round of the result, a last round with a finding, an acceptance that does not hold, an open gate and a record that cannot be read are each refused", () => {
+test("[check.merge-gate.task-not-done] no approval in force, an answer to a gate alone, done with no round of the result, a last round with a finding, an acceptance that does not hold, an open gate, a record that cannot be read and a record of corrections withdrawn are each refused", () => {
   const notDone = (p) => {
     const g = p.gate();
     assert.ok(g.codes.includes("TASK_NOT_DONE"), g.out);
     assert.deepEqual(g.codes.filter((c) => !["TASK_NOT_DONE", "GATE_PATH_UNAPPROVED"].includes(c)), [], g.out);
     return g;
   };
+  // A record of corrections a later round of the statement withdrew: the one review of version v3 with a fix
+  // after the work, done and the clean round of the result of v2 (D-219).
+  {
+    const p = base();
+    const { v2 } = corrections(p);
+    workAndDone(p, v2);
+    resultRound(p, v2);
+    const v3 = statement({ extra: "A later change.\n\n" });
+    statementRound(p, v3, "By: m (p)\n\n| a hole | important | change | usual: the work | fix | the evidence |", "a hole · usual path: the statement\n");
+    assert.equal(approvedHash(readTaskInputs(p.config()).rounds, "t", null, readTaskInputs(p.config()).records.approvals), null);
+    notDone(p);
+  }
   // No approval in force: a round of a new version with findings withdraws the approval after done.
   {
     const { p, st } = finished();
     const v2 = statement({ extra: "A change.\n\n" });
-    statementRound(p, v2, "By: m (p)\n\n| a hole | important | change |", "a hole · usual path: the statement\n");
+    statementRound(p, v2, "By: m (p)\n\n| a hole | important | change | usual: the work | fix | the evidence |", "a hole · usual path: the statement\n");
     assert.equal(approvedHash(readTaskInputs(p.config()).rounds, "t", null, readTaskInputs(p.config()).records.approvals), null);
     assert.ok(st);
     notDone(p);
@@ -443,7 +455,7 @@ test("[check.merge-gate.task-not-done] no approval in force, an answer to a gate
   {
     const p = base();
     const st = statement();
-    statementRound(p, st, "By: m (p)\n\n| a choice | important | change |", "a choice · not fixable\n");
+    statementRound(p, st, "By: m (p)\n\n| a choice | important | change | usual: the work | question | the evidence |", "a choice · not fixable\n");
     const round = readdirSync(join(p.dir, "reviews/rounds")).find((f) => f.includes("-t-statement-1"));
     const cmd = registry({ 8: answered(`Task t: the gate of ${round}`, "answer") });
     assert.equal(p.tool("approve.mjs", ["t", "--statement", st.file, "--english", ENGLISH, "--question", "8", "--kind", "gate", "--round", round], { ONT_REGISTRY_CMD: cmd }).code, 0);
@@ -533,7 +545,7 @@ test("[check.merge-gate.head-unreviewed] a path of the task changed after the re
 
 // ── WORK_BEFORE_APPROVAL ────────────────────────────────────────────────────────────────────────────
 
-test("[check.merge-gate.work-before-approval] a commit outside the records made before the task's first approval is refused; work after v1 is approved, then v2 approved, passes", () => {
+test("[check.merge-gate.work-before-approval] a commit outside the records made before the task's first approval is refused; work after v1 is approved, then v2 approved, passes; work after the record of corrections of the statement's one review with a fix passes", () => {
   const p = base();
   const st = statement();
   p.put("docs/early.md", "# Work before the approval\n");
@@ -554,7 +566,30 @@ test("[check.merge-gate.work-before-approval] a commit outside the records made 
   resultRound(q, v2);
   const ok = q.gate();
   assert.deepEqual(ok.codes, [], ok.out);
+  // The one review with a fix, its record of corrections, then the work (D-219): the first approval is the
+  // record of corrections, and the work after it passes.
+  const c = base();
+  const r1 = corrections(c);
+  workAndDone(c, r1.v2);
+  resultRound(c, r1.v2);
+  const pass = c.gate();
+  assert.deepEqual(pass.codes, [], pass.out);
+  assert.equal(pass.code, 0, pass.out);
 });
+
+// The one review of the statement of t with a fix, by round.mjs, then the fix made in version v2 and its
+// record of corrections by round.mjs corrected, committed (D-219).
+function corrections(p) {
+  const v1 = statement();
+  statementRound(p, v1, "By: m (p)\n\n| a gap | important | change | usual: the work | fix | the evidence |", "a gap · usual path: the statement\n");
+  const round = readdirSync(join(p.dir, "reviews/rounds")).find((f) => /-t-statement-1\.md$/.test(f));
+  const v2 = statement({ extra: "The fix of the gap.\n\n" });
+  const fixed = writeFile("a gap\n");
+  const r = p.tool("round.mjs", ["corrected", "t", "--round", round, "--statement", v2.file, "--fixed", fixed]);
+  assert.equal(r.code, 0, r.out);
+  p.commit("the record of corrections");
+  return { v1, v2, round };
+}
 
 // ── MERGE_UNPERMITTED ───────────────────────────────────────────────────────────────────────────────
 
@@ -655,16 +690,16 @@ test("[check.merge-gate.task-state-switch] a base without mergeGate.taskState ho
 
 // ── The owner's answer to a gate ────────────────────────────────────────────────────────────────────
 
-test("[check.owner-approval.gate-answer-not-approval] the next action of an open gate names the owner's answer to the gate of that round, not a new version; the answer to a gate closes the gate it names and no other, approves no version, and is followed by a round of the statement on that step and by work on the step of the result", () => {
+test("[check.owner-approval.gate-answer-not-approval] the next action of an open gate names the owner's answer to the gate of that round, not a new version; the answer to a gate closes the gate it names and no other, approves no version, and is followed by the record of corrections on the step of the statement, never a new round, which approves the version with no fix, and by work on the step of the result", () => {
   const p = base();
   const st = statement();
   // Two rounds of the statement with a finding not fixable each.
-  statementRound(p, st, "By: m (p)\n\n| a choice | important | change |", "a choice · not fixable\n");
+  statementRound(p, st, "By: m (p)\n\n| a choice | important | change | usual: the work | question | the evidence |", "a choice · not fixable\n");
   // A second round with a gate while the first is open, which no writer briefs: written as round.mjs writes.
   const v2 = statement({ extra: "Corrected.\n\n" });
   const t2 = soon(1);
   const r2 = `${t2.replace(/[-:]/g, "")}-t-statement-2.md`;
-  p.put(`reviews/rounds/${r2}`, sealed(["Task: t", "Step: statement-review", "Narrow: false", "Number: 2", `Time: ${t2}`, "By: m (p)", `Statement-hash: ${v2.hash}`, "Findings:", "- a second choice · important · change · not fixable", ""].join("\n")));
+  p.put(`reviews/rounds/${r2}`, sealed(["Task: t", "Step: statement-review", "Narrow: false", "Number: 2", `Time: ${t2}`, "By: m (p)", `Statement-hash: ${v2.hash}`, "Gate-paths: tools/ont-check/", "Approval-rule: one-review", "Findings:", "- a second choice · important · change · not fixable", ""].join("\n")));
   p.commit("a second round");
   const r1 = readdirSync(join(p.dir, "reviews/rounds")).find((f) => f.includes("-t-statement-1"));
   const inputs = () => readTaskInputs(p.config());
@@ -685,14 +720,23 @@ test("[check.owner-approval.gate-answer-not-approval] the next action of an open
   assert.match(n.say, new RegExp(r2));
   assert.doesNotMatch(n.say, new RegExp(r1));
   assert.equal(approvedHash(inputs().rounds, "t", null, inputs().records.approvals), before);
-  // Both answered: the next is a full round of the statement, numbered after the others, not work.
+  // Both answered: the next is the record of corrections of the last round, never a new round, and not work
+  // (D-219); with no fix it approves the version that round read.
   assert.equal(p.tool("approve.mjs", ["t", "--statement", v2.file, "--english", ENGLISH, "--question", "9", "--kind", "gate", "--round", r2], { ONT_REGISTRY_CMD: cmd }).code, 0);
   p.commit("the answer to the second gate");
   n = next(v2.file);
   assert.equal(approvedHash(inputs().rounds, "t", null, inputs().records.approvals), before);
   assert.equal(n.kind, "review", n.say);
-  assert.match(n.say, /full round 3/);
+  assert.match(n.say, new RegExp(`round\\.mjs corrected t --round ${r2}`));
+  assert.doesNotMatch(n.say, /full round|narrow round/);
+  assert.equal(p.tool("round.mjs", ["brief", "t", "--step", "statement", "--statement", v2.file]).code, 1);
   assert.equal(p.tool("done.mjs", ["t", "--statement", v2.file]).code, 1);
+  const c = p.tool("round.mjs", ["corrected", "t", "--round", r2, "--statement", v2.file]);
+  assert.equal(c.code, 0, c.out);
+  p.commit("the record of corrections");
+  n = next(v2.file);
+  assert.equal(n.kind, "work", n.say);
+  assert.equal(approvedHash(inputs().rounds, "t", null, inputs().records.approvals), v2.hash);
   // On the step of the result: a gate there, answered, is followed by work under the approval in force.
   const { p: q, st: s } = approved();
   workAndDone(q, s);

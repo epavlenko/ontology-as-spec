@@ -4,12 +4,14 @@
 //   node tools/ont-check/release.mjs --resume     tags a release commit left without its tag
 //   node tools/ont-check/release.mjs --product <version> [--config ont.config.json] [--commit REF]
 //   node tools/ont-check/release.mjs --verify <version> [--config ont.config.json]
-// A release of the protocol needs a clean work tree; it runs npm test and the check on HEAD, and on
-// green commits only the entry of releases.md, the release commit, and tags it v<version>. --resume
-// checks the shape of the release commit, runs both again on its parent in a temporary worktree and only
-// then tags it. --product runs the project's check and test suites from the configuration of the commit
+// A release of the protocol needs a clean work tree; it runs npm test, the audit pass npm run --silent test:audit
+// (field.test-suite.audit-command, D-230) and the check on HEAD, and on green commits only the entry of
+// releases.md, the release commit, and tags it v<version>; a repository with no script test:audit is refused like
+// one whose pass fails. --resume checks the shape of the release commit, runs all three again on its parent in a
+// temporary worktree and only then tags it. --product runs the project's check and test suites from the configuration of the commit
 // in a temporary worktree and writes the record of the release only when all pass; --verify runs them
 // again and compares the results with the record.
+// ont: field.test-suite.audit-command
 // ont: action.release-protocol, action.release-product, action.verify-release, inv.release-tagged, rule.intact-is-not-run
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -83,9 +85,10 @@ function protocol() {
     const r = git(top, "tag", "-a", `v${version}`, commit, "-m", tagMessage(version, verified));
     if (!r.ok) refuse(`the tag v${version} was not made: ${r.err}`);
   };
-  // npm test and the check, in a worktree of the commit with the tool of that commit.
+  // npm test, the audit pass and the check, in a worktree of the commit with the tool of that commit.
   const checksIn = (repo) => [
     Object.assign((wt) => spawnSync("npm", ["test"], { cwd: wt, env: cleanEnv(), encoding: "utf8", maxBuffer: 1 << 28 }), { label: "npm test" }),
+    Object.assign((wt) => spawnSync("npm", ["run", "--silent", "test:audit"], { cwd: wt, env: cleanEnv(), encoding: "utf8", maxBuffer: 1 << 28 }), { label: "test:audit" }),
     Object.assign(
       (wt) => spawnSync(process.execPath, [join(toolIn(repo) === null ? HERE : join(wt, toolIn(repo)), "ont-check.mjs"), "--config", join(wt, "ont.config.json")], { cwd: wt, env: cleanEnv(), encoding: "utf8", maxBuffer: 1 << 28 }),
       { label: "ont-check" },
@@ -93,6 +96,7 @@ function protocol() {
   ];
   const checks = (dir, tool) => [
     Object.assign(() => spawnSync("npm", ["test"], { cwd: dir, env: cleanEnv(), encoding: "utf8", maxBuffer: 1 << 28 }), { label: "npm test" }),
+    Object.assign(() => spawnSync("npm", ["run", "--silent", "test:audit"], { cwd: dir, env: cleanEnv(), encoding: "utf8", maxBuffer: 1 << 28 }), { label: "test:audit" }),
     Object.assign(() => spawnSync(process.execPath, [join(tool, "ont-check.mjs"), "--config", join(dir, "ont.config.json")], { cwd: dir, env: cleanEnv(), encoding: "utf8", maxBuffer: 1 << 28 }), { label: "ont-check" }),
   ];
 

@@ -18,8 +18,10 @@
   "ontology": "ontology.md",
   "headings": {
     "implementation": "## Implementation status",
-    "retired": "## Retired IDs"
+    "retired": "## Retired IDs",
+    "gates": "## Stages and gates"
   },
+  "auditKeys": "tools/ont-check/test/audit-keys.json",
   "root": ".",
   "agentInstructions": [
     "AGENTS.md",
@@ -54,10 +56,21 @@
       "dir": "tools/ont-check/test",
       "match": "\\.test\\.mjs$",
       "cover": []
+    },
+    {
+      "name": "audit",
+      "dir": "tools/ont-check/test",
+      "match": "\\.audit\\.mjs$",
+      "cover": [],
+      "checks": [
+        "check.agent-rules.audit-rows-held"
+      ]
     }
   ],
   "testReport": {
-    "exclude": []
+    "exclude": [
+      "audit"
+    ]
   },
   "external": [
     {
