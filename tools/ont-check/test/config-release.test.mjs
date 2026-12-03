@@ -1643,3 +1643,29 @@ test("[check.protocol-release.publish-gates] the publication refuses a pending e
   assert.match(r.out, /RELEASE_SCREEN_MISSING · [^\n]*check\.screens\.loans-empty[^\n]*view\.member\.loans/);
   assert.equal(tagOf(p.dir, "v0.2.0"), "");
 });
+
+test("[check.protocol-release.prepare-gates] every judged check of a view whose evidence lacks its screen, with no record of a judged run at all or with a record without its line Screen:, is RELEASE_SCREEN_MISSING at the preparation of a release, naming the check and its view, so that the refusal of the screen gate is recorded where the writer refused to write the view's record", () => {
+  const p = evidenceRepo({ example: true, cfg: (c) => (c.protocolReleases = { file: "releases.md", evidence: ["ont.config.json", "example/ont.config.json"] }) });
+  judgedRun(p);
+  const base = p.commit("the records of the judged run");
+  const runsDir = join(p.dir, "example/verify/runs");
+  const ofView = readdirSync(runsDir)
+    .map((f) => ({ f, screen: readFileSync(join(runsDir, f), "utf8").match(/^Screen: (\S+) · /m) }))
+    .filter((x) => x.screen)
+    .map((x) => ({ file: x.f, check: x.f.match(/-(check\.[a-z0-9.-]+)-[a-z]{4}\.md$/)[1], view: x.screen[1] }));
+  assert.ok(ofView.length >= 2, ofView.map((x) => x.file).join(", "));
+  const esc = (s) => s.replace(/[.]/g, "\\.");
+  for (const v of ofView) {
+    for (const how of ["no record", "no screen"]) {
+      const path = join(runsDir, v.file);
+      if (how === "no record") p.git("rm", "-q", `example/verify/runs/${v.file}`);
+      else writeFileSync(path, sealed(readFileSync(path, "utf8").split("\n").slice(1).filter((l) => !l.startsWith("Screen:")).join("\n")));
+      p.commit(`${v.check}: ${how}`);
+      const r = release(p, "0.2.0");
+      assert.equal(r.code, 1, `${v.check}, ${how}: ${r.out}`);
+      assert.match(r.out, new RegExp(`^ERROR · RELEASE_SCREEN_MISSING · [^\\n]*${esc(v.check)}[^\\n]*${esc(v.view)}`, "m"), `${v.check}, ${how}: ${r.out}`);
+      assert.ok(!p.git("branch", "--list", "release/v0.2.0"), r.out);
+      p.git("reset", "-q", "--hard", base);
+    }
+  }
+});
