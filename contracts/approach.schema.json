@@ -33,6 +33,16 @@
           "x-ont": "field.concept.definition",
           "type": "string"
         },
+        "stage": {
+          "description": "For a rule, an invariant, a derived concept or an action, the stage of the process at which it acts, on its record under the heading the configuration names under headings.gates: one of any-time, ontology-and-decision, code, docs-and-generated, checks-catalogue, tests, ticket, statement, statement-review, approval, budget, owner-question, result-review-and-verdicts, done-record, commit, merge, after-merge, release-and-deploy, in the order of the process.",
+          "x-ont": "field.concept.stage",
+          "type": "string"
+        },
+        "hold": {
+          "description": "For a rule, an invariant, a derived concept or an action, what holds it, on its record: gate with the checks of the catalogue whose refusal holds its breach; mark: with one kind of the closed list, proved by a test of the tool, caught by other gates, a rare history in the limitations or not of this project, its reason and its holder; or waits for with the task of a goal that is to write its gate and the step of the attack it waits to hold.",
+          "x-ont": "field.concept.hold",
+          "type": "string"
+        },
         "entity": {
           "description": "The entity a field or relation belongs to, named in its ID.",
           "x-ont": "edge.concept.entity",
@@ -894,7 +904,7 @@
       "type": "object",
       "properties": {
         "fullCheck": {
-          "description": "The workflow ont-check, run on pull_request with a read-only token: the check of the approach, of the example and of the templates, the guard of decisions against the pull request's base, which fails when that base is not a commit it finds, and every test suite npm test runs but the judged; it runs the pull request's code. Each step after the drift check runs whatever the steps before it ended with, and the report of the example is read when the approach's fails, so that no failure hides the diagnostics of another; test:ci runs each file of each suite apart by ont-check --run-suites and writes the report of each run.",
+          "description": "The workflow ont-check, run on pull_request with a read-only token: the check of the approach, of the example and of the templates, the guard of decisions against the pull request's base, which fails when that base is not a commit it finds, and every test suite npm test runs but the judged; it runs the pull request's code, and last --gates of the approach and of the example, as information (action.check-gates, D-250). Each step after the drift check runs whatever the steps before it ended with, and the report of the example is read when the approach's fails, so that no failure hides the diagnostics of another; test:ci runs each file of each suite apart by ont-check --run-suites and writes the report of each run.",
           "x-ont": "field.merge-gate.full-check",
           "type": "string"
         },
@@ -1404,6 +1414,51 @@
       },
       "required": [
         "files"
+      ]
+    },
+    "audit-key": {
+      "title": "Audit key",
+      "description": "One obligation an audit of the repository read: the ID of a rule, an invariant, a derived concept or an action, or a sentence of the prose named file:line#n, the n-th obligation on that line of the file at the audit's commit, a name the check never compares with the file now. Listed once in the file the configuration names under auditKeys, never derived from the records of stages and gates.",
+      "x-ont": "ent.audit-key",
+      "type": "object",
+      "properties": {
+        "key": {
+          "description": "The ID or the file:line#n of the obligation; an ID the ontology retired since stays a key.",
+          "x-ont": "field.audit-key.key",
+          "type": "string"
+        },
+        "group": {
+          "description": "The table of the audit that read the obligation, G1 to G6.",
+          "x-ont": "field.audit-key.group",
+          "type": "string"
+        },
+        "stage": {
+          "description": "The stage the audit gave the obligation, one of the stages of field.concept.stage.",
+          "x-ont": "field.audit-key.stage",
+          "type": "string"
+        },
+        "decision": {
+          "description": "What the markup of the audit by the rule of need decided: gate, or the kind of a mark, caught by other gates, a rare history in the limitations or not of this project.",
+          "x-ont": "field.audit-key.decision",
+          "type": "string"
+        },
+        "task": {
+          "description": "For the decision gate, the task of the goal that is to write that gate.",
+          "x-ont": "field.audit-key.task",
+          "type": "string"
+        },
+        "obligation": {
+          "description": "For a key that is an ID, the rule, invariant, derived concept or action it names, or its row of the Retired IDs once the ontology retired it.",
+          "x-ont": "edge.audit-key.obligation",
+          "type": "string",
+          "x-ont-ref": "ent.concept"
+        }
+      },
+      "required": [
+        "key",
+        "group",
+        "stage",
+        "decision"
       ]
     },
     "contract": {
