@@ -1,0 +1,75 @@
+# The publication workflow (D-260): the only one that tags a release of the protocol. It runs on demand on
+# main, started by release.mjs --dispatch after the executor read the tag ruleset on GitHub with its bypass
+# actors. Two jobs, each on a runner of its own: the job of the checks, with no environment and no secret,
+# runs release.mjs --publish --checks-only, which checks each pending entry, the owner's permission of its
+# release, the evidence at its verified commit, the checks of run due at main's tip, and npm test and the
+# check again on the verified commit, and tags nothing. Only after it, on the commit it checked, the job of the
+# tag runs in the environment release, whose deployment branch is main alone and whose secret, the deploy key,
+# is the one actor the tag ruleset lets create a tag v*: release.mjs --publish --tag-only checks the entry, the
+# permission and the evidence again, runs no test, no check and no npm, then tags and pushes the tag. A run of
+# another branch gets no key and stops at the first step of each job.
+# ont: field.merge-gate.release-workflow, action.publish-release
+name: ont-release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: ont-release checks
+    runs-on: ubuntu-latest
+    outputs:
+      head: ${{ steps.head.outputs.head }}
+    steps:
+      - name: Main alone
+        env:
+          REF: ${{ github.ref }}
+        run: test "$REF" = refs/heads/main
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: The commit checked
+        id: head
+        run: echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Check each pending release, with no key
+        run: node tools/ont-check/release.mjs --publish --checks-only
+
+  tag:
+    name: ont-release tag
+    runs-on: ubuntu-latest
+    needs: checks
+    environment: release
+    steps:
+      - name: Main alone
+        env:
+          REF: ${{ github.ref }}
+        run: test "$REF" = refs/heads/main
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.checks.outputs.head }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Tag each pending release checked, with the deploy key
+        env:
+          RELEASE_KEY: ${{ secrets.RELEASE_DEPLOY_KEY }}
+          REPO: ${{ github.repository }}
+          HEAD: ${{ needs.checks.outputs.head }}
+        run: |
+          key="$RUNNER_TEMP/release-key"
+          printf '%s\n' "$RELEASE_KEY" > "$key"
+          chmod 600 "$key"
+          export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+          git config user.name "ont-release"
+          git config user.email "ont-release@users.noreply.github.com"
+          node tools/ont-check/release.mjs --publish --tag-only --checked "$HEAD" --remote "git@github.com:$REPO.git"

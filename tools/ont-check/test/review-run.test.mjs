@@ -12,6 +12,9 @@ import { fileURLToPath } from "node:url";
 import { parseAnchors } from "../docs.mjs";
 import { headingAnchor, parseChecks, parseGlossary, readApproach } from "../lib.mjs";
 import { parseRuns, recordVerdicts, runStamp } from "../manual-runs.mjs";
+// A record of a judged run, which names a commit of this repository's history: copies of the example leave it
+// out, as the records of releases, so that such records on main break no copy (D-261).
+const judgedRecord = (src) => src.endsWith(".md") && src.includes(join("verify", "runs")) && /^Origin: judged$/m.test(readFileSync(src, "utf8"));
 
 const TOOLS = fileURLToPath(new URL("../", import.meta.url));
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
@@ -30,7 +33,7 @@ const git = (dir, ...a) => spawnSync("git", ["-C", dir, ...a], { encoding: "utf8
 const inExample = (fn, { before, after } = {}) => {
   const dir = mkdtempSync(join(tmpdir(), "ont-kinds-"));
   try {
-    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) });
+    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     before?.(dir);
     git(dir, "init", "-q", "-b", "main");
     git(dir, "add", "-A");
@@ -735,7 +738,7 @@ test("[check.tool-copy.tool-before-files] the earlier tool reads the earlier fil
     };
     archive("tools/ont-check", join(root, "old"));
     archive("example", join(root, "earlier"));
-    cpSync(EXAMPLE, join(root, "moved", "example"), { recursive: true });
+    cpSync(EXAMPLE, join(root, "moved", "example"), { recursive: true, filter: (src) => !judgedRecord(src) });
     for (const d of ["earlier", "moved"]) {
       rmSync(join(root, d, "example", "releases"), { recursive: true, force: true });
       git(join(root, d), "init", "-q", "-b", "main");

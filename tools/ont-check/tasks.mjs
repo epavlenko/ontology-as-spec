@@ -20,7 +20,7 @@ export const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 // finding's file is looked up (D-152), and reviewRounds.gatesFrom, from which a round of the review of the
 // result gives its Statement-hash: (every round without the key). top is that root, or "" outside a Git
 // repository.
-// at: where the guard of the merge gate reads the records of a commit as data (D-185): the directories of
+// at: where the guard of the merge gate reads the records of a commit as data (D-260): the directories of
 // rounds and of task records copied from Git's objects, the root a filed finding is looked up in, and the
 // clone in which the commits records name resolve; by default the configuration's, in the working tree.
 // Each round carries the kind of its task's statement as it was written, on its line Approval-rule:
@@ -47,7 +47,7 @@ export function readStatement(file) {
   // The goal the task is part of, its unit of spend where spend is counted from the logs (D-169).
   const goal = value("Goal")[0] ?? null;
   if (goal !== null && !TASK_NAME.test(goal)) wrong.push(`Goal: ${goal} is not lower-case letters, digits and hyphens`);
-  // The gate paths the task may change (field.task-statement.gate-paths, D-185): the lines Gate-paths:, each
+  // The gate paths the task may change (field.task-statement.gate-paths, D-260): the lines Gate-paths:, each
   // one or more paths in the syntax of mergeGate.paths, apart by commas or spaces; none without the line.
   const gatePaths = gatePathsOf(value("Gate-paths").join(" "));
   // The paths of the task's own work (field.task-statement.paths, D-280): the lines Paths:, in the same
@@ -58,7 +58,7 @@ export function readStatement(file) {
 }
 
 // The gate paths of a line, apart by commas or spaces, as a statement, a brief, a round and an approval
-// write them (D-185); a record carries them on one line Gate-paths:, apart by ", ".
+// write them (D-260); a record carries them on one line Gate-paths:, apart by ", ".
 export const gatePathsOf = (line) => [...new Set(String(line ?? "").split(/[\s,]+/).map((p) => p.replace(/^`|`$/g, "")).filter(Boolean))];
 export const gatePathsLine = (paths) => (paths?.length ? [`Gate-paths: ${paths.join(", ")}`] : []);
 
@@ -134,7 +134,7 @@ const byTimeFile = (a, b) => a.time.localeCompare(b.time) || a.file.localeCompar
 // counts the same for each. records.done holds only the records of done whose commit resolves.
 // A late record (lateRecords) is given to no reader: it is in malformed, which blocks every task.
 // at: as readRoundRecords takes it, for the guard of the merge gate, which reads the records at the head of a
-// pull request through this same function (D-185).
+// pull request through this same function (D-260).
 export function readTaskInputs(cfg, at = null) {
   const { rounds: parsedRounds0, malformed: unreadable, top } = readRoundRecords(cfg, at);
   const parsed = cfg.taskRecords ? parseTaskRecords(at?.tasksDir ?? cfg.taskRecords.dir, { latinOnly: cfg.records.latinOnly }) : { spend: [], done: [], approvals: [], publications: [], gateChanges: [], gateProofs: [], snapshots: [], fixes: [], malformed: [] };
@@ -242,6 +242,7 @@ export function parseTaskRecords(dir, { latinOnly = false } = {}) {
   const gateProofs = [];
   const snapshots = [];
   const fixes = [];
+  const releaseRuns = [];
   const malformed = [];
   for (const f of listFiles(dir, /\.md$/)) {
     const text = read(f);
@@ -306,7 +307,7 @@ export function parseTaskRecords(dir, { latinOnly = false } = {}) {
         else done.push({ file: name, task, commit, statementHash: hash, time, checks, evidence, goal, fixTests });
       }
     } else if (kind === "approval" && field("Kind") === "publish") {
-      // The owner's permission to publish the work of a goal or of a task (D-185): no version, a scope.
+      // The owner's permission to publish the work of a goal or of a task (D-260): no version, a scope.
       const g = publicationOf(field);
       if (g.wrong.length) malformed.push(`${name}: ${g.wrong.join("; ")}`);
       else publications.push({ file: name, ...g.record });
@@ -329,7 +330,7 @@ export function parseTaskRecords(dir, { latinOnly = false } = {}) {
         !realTime(time) && `time ${time ?? "(none)"} is not a UTC time to the second`,
       ].filter(Boolean);
       if (wrong.length) malformed.push(`${name}: ${wrong.join("; ")}`);
-      // The gate paths the version allows its task to change, as approve.mjs copies them (D-185).
+      // The gate paths the version allows its task to change, as approve.mjs copies them (D-260).
       else approvals.push({ file: name, task, statementHash: hash, by, source, time, kind: field("Kind") ?? "approval", question: field("Question"), round: field("Round"), outcome, gatePaths: field("Gate-paths") === null ? null : gatePathsOf(field("Gate-paths")) });
     } else if (kind === "corrected") {
       // The executor's record of the corrections of a round of the review of a statement (D-219): the version
@@ -367,12 +368,28 @@ export function parseTaskRecords(dir, { latinOnly = false } = {}) {
       const g = gateProofOf(text, name, { latinOnly });
       if (g.wrong.length) malformed.push(`${name}: ${g.wrong.join("; ")}`);
       else gateProofs.push(g.record);
-    } else malformed.push(`${name}: Record ${kind ?? "(none)"} is not spend, spend-snapshot, done, approval, corrected, fixes, gate-change or gate-proof`);
+    } else if (kind === "release-run") {
+      // The record of the run of a release's checks on its verified commit (ent.release-run, D-261), which
+      // release.mjs <version> writes with its seal; the guard and the publication read it.
+      // ont: ent.release-run, edge.release-run.release
+      const [release, commit, time] = [field("Release"), field("Commit"), field("Time")];
+      const checks = (blockLines(text, "Checks") ?? []).map((l) => l.replace(/^-\s*/, "").trim());
+      const wrong = [
+        !/^v\d+\.\d+\.\d+$/.test(release ?? "") && `release ${release ?? "(none)"} is not v<version>`,
+        !FULL_COMMIT.test(commit ?? "") && `commit ${commit ?? "(none)"} is not a full commit`,
+        !checks.length && "no checks",
+        ...checks.filter((c) => !/^\S.* · (pass|fail)$/.test(c)).map((c) => `check ${c} is not "<command> · pass" or "· fail"`),
+        !realTime(time) && `time ${time ?? "(none)"} is not a UTC time to the second`,
+        realTime(time) && !new RegExp(`^${time.replace(/[-:]/g, "")}-release-run(?:-\\d+)?\\.md$`).test(name) && "the file is not named <time>-release-run.md",
+      ].filter(Boolean);
+      if (wrong.length) malformed.push(`${name}: ${wrong.join("; ")}`);
+      else releaseRuns.push({ file: name, version: release.slice(1), commit, checks, time });
+    } else malformed.push(`${name}: Record ${kind ?? "(none)"} is not spend, spend-snapshot, done, approval, corrected, fixes, gate-change, gate-proof or release-run`);
   }
-  return { spend, done, approvals, publications, gateChanges, gateProofs, snapshots, fixes, malformed };
+  return { spend, done, approvals, publications, gateChanges, gateProofs, snapshots, fixes, releaseRuns, malformed };
 }
 
-// The owner's permission to publish (ent.publish-permission, D-185): Record: approval with Kind: publish, the
+// The owner's permission to publish (ent.publish-permission, D-260): Record: approval with Kind: publish, the
 // scope, a goal of the configuration's goals or a task, By: owner, the question of the registry, the source and
 // the time; it names no version of a statement and approves none.
 // ont: ent.publish-permission, field.publish-permission.scope, field.publish-permission.question, field.publish-permission.by, field.publish-permission.source, field.publish-permission.time
@@ -542,14 +559,17 @@ export function gateChangeOf(text, name, { latinOnly = false } = {}) {
 // after main moved on.
 export const PROOF_KINDS = { refusal: "refused", pass: "merged" };
 export function gateProofOf(text, name, { latinOnly = false } = {}) {
-  const f = Object.fromEntries(["Gate", "Kind", "Probe", "Result", "Refused-by", "Head", "Base", "Main-after", "Check", "Run", "Required", "Answer", "Merge", "Time"].map((k) => [k, lineOf(text, k)]));
+  const f = Object.fromEntries(["Gate", "Within", "Kind", "Probe", "Result", "Refused-by", "Head", "Base", "Main-after", "Check", "Run", "Required", "Answer", "Merge", "Time"].map((k) => [k, lineOf(text, k)]));
   const pr = f.Probe?.match(/^pr (\d+)$/);
   const push = f.Probe?.match(/^push (\S+)$/);
+  // A refusal of a step outside a pull request, the command the writer ran on a copy of main (D-260).
+  // ont: field.gate-proof.within, field.gate-proof.probe
+  const step = f.Probe?.match(/^step (\S.*)$/);
   const pair = (v) => /^\S.* · \S+$/.test(v ?? "");
   const runOk = /^\d+ · https:\/\/\S+$/.test(f.Run ?? "");
   const results = ["refused", "merged", "pushed"];
   const kind = Object.hasOwn(PROOF_KINDS, f.Kind ?? "") ? f.Kind : null;
-  const probe = pr ? "pr" : push ? "push" : null;
+  const probe = pr ? "pr" : push ? "push" : step ? "step" : null;
   const expected = kind ? PROOF_KINDS[kind] : null;
   const behind = f.Kind === "refusal" && /up to date|out of date|\bbehind\b/i.test(f["Refused-by"] ?? "");
   const wrong = [
@@ -557,12 +577,16 @@ export function gateProofOf(text, name, { latinOnly = false } = {}) {
     f.Gate && !TASK_NAME.test(f.Gate) && `gate ${f.Gate} is not lower-case letters, digits and hyphens`,
     f.Gate && TASK_NAME.test(f.Gate) && !new RegExp(`^\\d{8}T\\d{6}Z-${f.Gate}-gate-proof\\.md$`).test(name) && `the file is not named <time>-${f.Gate}-gate-proof.md`,
     !kind && `kind ${f.Kind ?? "(none)"} is not refusal or pass`,
-    !probe && `probe ${f.Probe ?? "(none)"} is not "pr <number>" or "push <ref>"`,
+    !probe && `probe ${f.Probe ?? "(none)"} is not "pr <number>", "push <ref>" or "step <command>"`,
+    f.Within !== null && !TASK_NAME.test(f.Within) && `within ${f.Within} is not lower-case letters, digits and hyphens: the gate within the task`,
+    probe === "step" && kind !== "refusal" && "a step is a probe of a refusal",
+    probe === "step" && !FULL_COMMIT.test(f.Head ?? "") && `head ${f.Head ?? "(none)"} is not a full commit`,
+    probe === "step" && !FULL_COMMIT.test(f.Base ?? "") && `base ${f.Base ?? "(none)"} is not a full commit, the tip of main`,
     !results.includes(f.Result) && `result ${f.Result ?? "(none)"} is not refused, merged or pushed`,
     expected && results.includes(f.Result) && f.Result !== expected && `result ${f.Result} disagrees with the kind ${kind}, whose result is ${expected}`,
     kind === "pass" && probe === "push" && "a pass is a merge of a pull request, not a push",
     f.Kind === "refusal" && !f["Refused-by"] && "a refusal names no check or rule that refused it",
-    f.Kind === "refusal" && !f.Answer && "a refusal has no answer of GitHub",
+    f.Kind === "refusal" && !f.Answer && (probe === "step" ? "a refusal of a step has no answer, the diagnostic of its gate" : "a refusal has no answer of GitHub"),
     behind && !f["Main-after"] && "a refusal for being behind has no Main-after: the tip of main read after it moved on",
     f["Main-after"] && !behind && "Main-after is the tip of main of a refusal for being behind, and this record is none",
     f["Main-after"] && !FULL_COMMIT.test(f["Main-after"]) && `main-after ${f["Main-after"]} is not a full commit`,
@@ -581,7 +605,7 @@ export function gateProofOf(text, name, { latinOnly = false } = {}) {
     ...outsideOf(text, latinOnly),
   ].filter(Boolean);
   const record = {
-    file: name, gate: f.Gate, kind: f.Kind, probe: f.Probe, result: f.Result, refusedBy: f["Refused-by"], head: f.Head, base: f.Base, mainAfter: f["Main-after"],
+    file: name, gate: f.Gate, within: f.Within, kind: f.Kind, probe: f.Probe, result: f.Result, refusedBy: f["Refused-by"], head: f.Head, base: f.Base, mainAfter: f["Main-after"],
     check: f.Check, run: f.Run, required: f.Required, answer: f.Answer, merge: f.Merge, time: f.Time,
   };
   return { wrong, record };
@@ -667,7 +691,7 @@ const ofTask = (rounds, task, step) => byTime(rounds.filter((r) => r.task === ta
 
 // The owner's records of a task that approve a version and close every gate before them: his approvals,
 // never his answers to a gate, each of which closes the gate of the round it names alone and approves no
-// version (D-185). A record with no line Kind: is an approval. A record of corrections is the executor's,
+// version (D-260). A record with no line Kind: is an approval. A record of corrections is the executor's,
 // never the owner's: it approves a version and closes no gate (D-219).
 export const ownerApprovals = (approvals, task) => approvals.filter((a) => a.task === task && a.kind !== "gate" && a.kind !== "corrected");
 export const corrections = (approvals, task) => approvals.filter((a) => a.task === task && a.kind === "corrected");
@@ -720,10 +744,10 @@ export function roundApproves(rounds, r) {
 }
 
 // The events that give or withdraw an approval of a task's statement, by time: each round of the review
-// of the statement, each record of the owner's approval, never his answer to a gate (D-121, D-185), and
+// of the statement, each record of the owner's approval, never his answer to a gate (D-121, D-260), and
 // each record of corrections (D-219). At the same second a round comes before an approval or a record of
 // corrections, which answers it. Each event carries the gate paths its version allows, its line
-// Gate-paths:, or null where it has none (D-185).
+// Gate-paths:, or null where it has none (D-260).
 // ont: ent.statement-correction, edge.statement-correction.statement
 export const approvalEvents = (rounds, task, approvals = []) =>
   [
@@ -741,7 +765,7 @@ export const approvalEvents = (rounds, task, approvals = []) =>
 export function approvedHash(rounds, task, before = null, approvals = []) {
   return approvalInForce(rounds, task, before, approvals)?.hash ?? null;
 }
-// The event of the approval in force, with the gate paths it allows (D-185), or null.
+// The event of the approval in force, with the gate paths it allows (D-260), or null.
 export function approvalInForce(rounds, task, before = null, approvals = []) {
   const last = approvalEvents(rounds, task, approvals)
     .filter((e) => before === null || e.time < before)
@@ -1044,7 +1068,7 @@ export function stepNext({ rounds, done = [], approvals = [], task, step, statem
   const all = ofTask(rounds, task, step);
   // The owner's last approval closes gates and starts the comparison of the statement's rounds; the
   // review of the result starts at its version window, which that approval may have opened (D-152).
-  // His answer to a gate closes that gate alone, and starts no comparison (D-185).
+  // His answer to a gate closes that gate alone, and starts no comparison (D-260).
   const ownerSince = ownerApprovals(approvals, task).map((a) => a.time).sort().at(-1) ?? null;
   const answered = answeredRounds(approvals, task);
   const view = taskView({ rounds, done, approvals, task });
@@ -1155,7 +1179,7 @@ export const byVersion = ({ rounds, done = [], approvals = [], task }) => {
 // clean round that approves another version closes nothing.
 // The round after the confirmed condition opens no gate of its own (D-164): its fixes are held by tests.
 // The owner's approval closes the gates of every round before it; his answer to a gate closes the gate of
-// the round it names alone, and the other gates stay open (D-185).
+// the round it names alone, and the other gates stay open (D-260).
 // A question of a new class on a goal's narrow round opens none (holdingFindings, D-220).
 export const openGatesBy = ({ rounds, task, gatesFrom = null, approvals = [] }) => {
   const own = ofTask(rounds, task).filter((r) => !isLegacy(r, gatesFrom) && (!oneReview(r) || questionsOf(rounds, r).length || !ofChange(r).some((x) => !x.fixable)));
@@ -1172,13 +1196,17 @@ export const NO_APPROVAL = "work is not allowed: no approval in force for the st
 // branches, in this order, which ontology.md and docs/parts/agent-rules.md list by the same names and
 // numbers. --task, --rounds, done.mjs and the check all ask it; every other line of --task and --rounds
 // says a state only.
-export const TASK_BRANCHES = ["unreadable record", "rules drift", "done", "no command of done", "open gate", "no review", "under review", "no version", "changed", "step"];
+export const TASK_BRANCHES = ["unreadable record", "rules drift", "switch on", "done", "no command of done", "open gate", "no review", "under review", "no version", "changed", "step"];
 // The kind of the action of each branch but the step, whose kind its result gives (taskNext).
-export const TASK_KINDS = { "unreadable record": "correct", "rules drift": "question", done: "done", "no command of done": "question", "open gate": "question", "no review": "review", "under review": "review", "no version": "correct", changed: "review" };
+export const TASK_KINDS = { "unreadable record": "correct", "rules drift": "question", "switch on": "switch-on", done: "done", "no command of done": "question", "open gate": "question", "no review": "review", "under review": "review", "no version": "correct", changed: "review" };
 export const NO_FILE = "give --statement <file> to compare the version it names with the file";
 // The rules of main on GitHub differ from the rule file, as --task compares them before each step with the
-// executor's gh (inv.rules-match-file, D-185): only the owner changes them (his answer 1036 a).
+// executor's gh (inv.rules-match-file, D-260): only the owner changes them (his answer 1036 a).
 export const RULES_QUESTION = "the rules of main on GitHub differ from the rule file: a question to the owner, who alone changes them";
+// A ruleset of main's rule file that GitHub does not have yet, which the last change of the rule file on main
+// added: the step of switching it on, never a question (derived.rules-in-force, D-260).
+// ont: derived.rules-in-force
+export const SWITCH_ON_STEP = "switch the gate on: run merge-gate.mjs switch-on and take its steps, for the ruleset of main's rule file that GitHub does not have yet";
 // head: the working copy's HEAD, or for done.mjs the commit it records done on, the end of the range of
 // fixes before its record of done (rule.fixes-held-by-tests).
 // needFile: the caller, --task or done.mjs, compares the version with a statement's file; --rounds and the
@@ -1193,8 +1221,8 @@ const CLEAN_DONE = "done: the last round and its acceptance are clean: merge (ru
 // The action of the branch done: the merge (derived.task-next, rule.ready-after-clean-round); spend is no
 // part of it (rule.spend-reported, D-209).
 const doneSay = (result) => `done: ${result.fixes || result.accepted ? result.say : CLEAN_DONE.replace(/^done: /, "")}`;
-// rules: what --task found comparing the rules of main on GitHub with the rule file, { drift: [...] }, or null
-// where they were not compared (D-185). tickets: the tickets for later of the repository, which the outcome
+// rules: what --task found comparing the rules of main on GitHub with main's rule file, { drift: [...], switchOn: [...] },
+// or null where they were not compared (D-260). tickets: the tickets for later of the repository, which the outcome
 // merge as is reads (D-211).
 export function taskNext({ rounds, spend = [], done = [], approvals = [], task, statement = null, malformed = [], needFile = false, gatesFrom = null, forWork = false, head = null, rules = null, tickets = [], acceptTasks = null }) {
   // The approved version of the file gives no command of done: no result can be recorded or accepted
@@ -1221,6 +1249,7 @@ export function taskNext({ rounds, spend = [], done = [], approvals = [], task, 
   const branch = {
     "unreadable record": () => malformed.length && blockedSay(malformed),
     "rules drift": () => rules?.drift?.length && `${RULES_QUESTION} (${rules.drift.join("; ")})`,
+    "switch on": () => rules?.switchOn?.length && `${SWITCH_ON_STEP}: ${rules.switchOn.join(", ")}`,
     // Where the outcomes of the last round of the result are due, the gate names the outcome of every finding
     // left of it too (D-215).
     "open gate": () => gates.length && (result?.outcomes ? `${gateSay(gates)}; ${result.outcomes}` : gateSay(gates)),
@@ -1362,7 +1391,7 @@ export function runAtCommit({ top, commit, dir = "", commands }) {
       root: tmp,
       results: commands.map((c) => {
         const r = typeof c === "function" ? c(tmp) : spawnSync(c, { shell: true, cwd: join(tmp, dir), env: cleanEnv(), encoding: "utf8", maxBuffer: 1 << 28 });
-        // A command may say its own result, as a test suite does when its tests were skipped (D-116).
+        // A command may say its own result, as a test suite does when its tests were skipped (D-261).
         return { command: typeof c === "function" ? c.label : c, result: r.result ?? (r.status === 0 ? "pass" : "fail"), detail: r.detail ?? null, output: `${r.stdout ?? ""}${r.stderr ?? ""}` };
       }),
     };
