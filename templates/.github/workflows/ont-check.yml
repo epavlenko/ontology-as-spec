@@ -4,9 +4,13 @@
 # wrote, inside the copy's directory or outside it, as --pin named it), the project's test command, and the
 # directory of the TAP reports of node --test that command writes, one for the run of each file of each suite
 # alone (D-202), which the tool's runner of the suites writes, as the script test of package.json:
-#   node tools/ontology-as-spec/ont-check.mjs --config ont.config.json --run-suites test-report
+#   node tools/ontology-as-spec/ont-check.mjs --config ont.config.json --run-suites test-report ${BASE:+--base "$BASE"}
 # with
 #   ONT_REPORT: test-report
+# The step of the tests has the base of the pull request in BASE, which the last step gives the reader of the report:
+# given it, the runner also runs a suite left out of the report that the configuration at the base does not leave out,
+# which the report, given the base, reads as a covered one (D-232); with no base, as npm test runs it on a machine, it
+# runs only the suites the report covers.
 # Until an action or a view is implemented no report is needed; after that, an empty ONT_REPORT, a directory
 # that is not there, a suite whose run wrote no reports, or no report where a tagged end-to-end test ran and
 # passed fails the check.
@@ -53,6 +57,8 @@ jobs:
         run: node "$ONT_TOOL/guard-decisions.mjs" --config "$ONT_CONFIG" --base "$BASE"
       - name: The project's tests
         if: ${{ !cancelled() }}
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
         run: $ONT_TEST
       - name: The tests by the report of their run
         if: ${{ !cancelled() }}

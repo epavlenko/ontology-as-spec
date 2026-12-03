@@ -39,15 +39,17 @@ const addEntry = (repo, id, concept = "action.close") => {
   return commitAll(repo, `${id}`);
 };
 
-// A small repository of an approach: the templates, a test that fails while the file "fail" exists, and
+// A small repository of an approach: the templates, a test that fails while the file "fail" exists, an audit pass, and
 // the releases of the protocol in its configuration. Its first commit carries the tag v0.1.
 function approachRepo() {
   const repo = temp("approach-");
   cpSync(TEMPLATES, repo, { recursive: true });
   const cfg = JSON.parse(readFileSync(join(repo, "ont.config.json"), "utf8"));
   writeFileSync(join(repo, "ont.config.json"), JSON.stringify({ ...cfg, protocolReleases: { file: "releases.md" } }, null, 2));
-  writeFileSync(join(repo, "package.json"), JSON.stringify({ private: true, scripts: { test: "node t.js" } }));
+  // The audit pass of the approach runs before a release beside the tests (D-230); here it passes.
+  writeFileSync(join(repo, "package.json"), JSON.stringify({ private: true, scripts: { test: "node t.js", "test:audit": "node a.js" } }));
   writeFileSync(join(repo, "t.js"), 'process.exit(require("fs").existsSync("fail") ? 1 : 0);\n');
+  writeFileSync(join(repo, "a.js"), "process.exit(0);\n");
   git(repo, "init", "-q", "-b", "main");
   const first = commitAll(repo, "first");
   git(repo, "tag", "-a", "v0.1", "-m", "v0.1");

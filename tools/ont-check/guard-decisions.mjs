@@ -48,7 +48,10 @@ const repoOf = (path) => {
   const gitDir = spawnSync("git", ["rev-parse", "--absolute-git-dir"], { cwd: root, env: gitEnv(), encoding: "utf8" }).stdout.trim();
   return { top: root, cwd: root, workTree: hookGitDir && real(gitDir) === hookGitDir ? root : null };
 };
-const gitIn = (repo, ...args) => spawnSync("git", args, { cwd: repo.cwd, env: gitEnv(process.env, repo.workTree), encoding: "utf8" });
+// A file at a commit may be larger than the default buffer of spawnSync, 1 MiB, as the approach's ontology is: the
+// buffer is 256 MiB, or the bytes ONT_GUARD_MAX_BUFFER gives, so that a test can make a read fail (D-270).
+const MAX_BUFFER = /^\d+$/.test(process.env.ONT_GUARD_MAX_BUFFER ?? "") ? Number(process.env.ONT_GUARD_MAX_BUFFER) : 1 << 28;
+const gitIn = (repo, ...args) => spawnSync("git", args, { cwd: repo.cwd, env: gitEnv(process.env, repo.workTree), encoding: "utf8", maxBuffer: MAX_BUFFER });
 const inTop = (repo, path) => relative(repo.top, resolve(path)).split(sep).join("/");
 // With --staged, the configuration is the staged one too, so that the guard checks what the commit holds.
 const stagedText = (path) => {
