@@ -1,0 +1,24 @@
+Seal: v1 6dc8998ff0680083d68f0c1ddde08f99e127155ba1d795e5c8a1bcc8d85c62d8
+Record: spend-snapshot
+Task: enforcement-config-narrowing
+Unit: enforcement
+Round: 20261202T120802Z-enforcement-config-narrowing-statement-1.md
+Time: 2026-12-02T12:08:02Z
+Unit-start: 2026-11-22T20:03:29Z
+Unit-new: 241978213
+Unit-cached: 5925100292
+Unit-out: 15166602
+Task-new: 503555
+Task-cached: 5203296
+Task-out: 25887
+Round-new: 84766
+Round-cached: 1123323
+Round-out: 7374
+Unit-limit-new: 1000000000
+Unit-limit-out: 100000000
+Unit-reserve: 1.5
+Unit-statement-hash: 1e2d14229967332112aee75f8554b487ef6efaab85b1d8b11507a799cfefa481
+Task-limit-new: 1000000000
+Task-limit-out: 100000000
+Task-reserve: 1.5
+Task-statement-hash: ab9057fc3dd03ca8c3e3a43c1ad7df87747737109ae755b38c35b5f1db37afd4

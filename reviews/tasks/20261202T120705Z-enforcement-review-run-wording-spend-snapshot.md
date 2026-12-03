@@ -1,0 +1,24 @@
+Seal: v1 dd40e7b409d8a81bbe41601eede024e41c7abdccbfea8aaeff51ac46de5de676
+Record: spend-snapshot
+Task: enforcement-review-run-wording
+Unit: enforcement
+Round: 20261202T120705Z-enforcement-review-run-wording-statement-1.md
+Time: 2026-12-02T12:07:05Z
+Unit-start: 2026-11-22T20:03:29Z
+Unit-new: 241978213
+Unit-cached: 5925100292
+Unit-out: 15166602
+Task-new: 950952
+Task-cached: 11398357
+Task-out: 59477
+Round-new: 111568
+Round-cached: 1358587
+Round-out: 8646
+Unit-limit-new: 1000000000
+Unit-limit-out: 100000000
+Unit-reserve: 1.5
+Unit-statement-hash: 1e2d14229967332112aee75f8554b487ef6efaab85b1d8b11507a799cfefa481
+Task-limit-new: 1000000000
+Task-limit-out: 100000000
+Task-reserve: 1.5
+Task-statement-hash: d92801fedec6efbed8d32f1294ff5b37fd362b69f3f0db20812dce2e7eeed56f

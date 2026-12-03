@@ -1,0 +1,24 @@
+Seal: v1 72bdd7dfdaa8e96f0a16a7e8e6820acf1180fe6729162be7fdee4faa671de0be
+Record: spend-snapshot
+Task: enforcement-obligation-fields
+Unit: enforcement
+Round: 20261202T182249Z-enforcement-obligation-fields-statement-2.md
+Time: 2026-12-02T18:22:49Z
+Unit-start: 2026-11-22T20:03:29Z
+Unit-new: 255121136
+Unit-cached: 6259261762
+Unit-out: 16433265
+Task-new: 745965
+Task-cached: 8313305
+Task-out: 49392
+Round-new: 96928
+Round-cached: 1060224
+Round-out: 8036
+Unit-limit-new: 1000000000
+Unit-limit-out: 100000000
+Unit-reserve: 1.5
+Unit-statement-hash: 643630d7517a15a48580cc69cba83da53f95ee4bc70eb82ad10d38724f0066ff
+Task-limit-new: 1000000000
+Task-limit-out: 100000000
+Task-reserve: 1.5
+Task-statement-hash: 5b7d1ae2a4a41b2ee50fab8449501c1d502ec77074515c870e48f02725f8a28c

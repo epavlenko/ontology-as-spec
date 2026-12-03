@@ -894,6 +894,10 @@
                 "b": [
                   "check.mockup-element.tooltips-stale",
                   "mockup/ontology.js"
+                ],
+                "c": [
+                  "RUN_FAILED",
+                  "systemTests/app/oracle.test.mjs.tap: a test failed in its run"
                 ]
               },
               "usual": [
@@ -2141,6 +2145,12 @@
                 }
               ],
               "diagnostic": "check.concept.code-from-ontology",
+              "also": {
+                "c": [
+                  "RUN_FAILED",
+                  "end-to-end/cli.test.mjs.tap: a test failed in its run"
+                ]
+              },
               "usual": [
                 {
                   "file": "example/app/words.mjs",
@@ -3692,7 +3702,11 @@
                 "rule.renewal: loan.renewal-count"
               ],
               "also": {
-                "a": "check.concept.rename-keeps-id"
+                "a": "check.concept.rename-keeps-id",
+                "c": [
+                  "RUN_FAILED",
+                  "systemTests/app/oracle.test.mjs.tap: a test failed in its run"
+                ]
               },
               "usual": [
                 {
@@ -3737,7 +3751,11 @@
                 "inv.borrower-renews (Loan)"
               ],
               "also": {
-                "a": "check.concept.rename-keeps-id"
+                "a": "check.concept.rename-keeps-id",
+                "c": [
+                  "RUN_FAILED",
+                  "systemTests/app/oracle.test.mjs.tap: a test failed in its run"
+                ]
               },
               "usual": [
                 {
@@ -4913,6 +4931,10 @@
                 "d": [
                   "MUTANT_SURVIVED",
                   "line 120: rule.loan-period · rule.loan-period = 20 days → rule.loan-period = 21 days"
+                ],
+                "c": [
+                  "RUN_FAILED",
+                  "systemTests/app/oracle.test.mjs.tap: a test failed in its run"
                 ]
               },
               "usual": [

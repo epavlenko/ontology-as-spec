@@ -1,0 +1,24 @@
+Seal: v1 8618160152955ec714db2629fa7fce177651b29ce87033913dadfedad5004e1a
+Record: spend-snapshot
+Task: enforcement-tests-evidence-rest
+Unit: enforcement
+Round: 20261202T003102Z-enforcement-tests-evidence-rest-statement-11.md
+Time: 2026-12-02T00:31:02Z
+Unit-start: 2026-11-22T20:03:29Z
+Unit-new: 224602082
+Unit-cached: 5414796249
+Unit-out: 13976678
+Task-new: 3131920
+Task-cached: 93969541
+Task-out: 350032
+Round-new: 75720
+Round-cached: 915456
+Round-out: 5222
+Unit-limit-new: 1000000000
+Unit-limit-out: 100000000
+Unit-reserve: 1.5
+Unit-statement-hash: 27d8596c1d8e9a55573fc2276d660133a5518e423a85369bc63fd75b7fa3baee
+Task-limit-new: 1000000000
+Task-limit-out: 100000000
+Task-reserve: 1.5
+Task-statement-hash: 2ff4236ba4bdcd4665866a1b36d8955cd579bb6ab9434a38f29523b9990b05fd

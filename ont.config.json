@@ -192,11 +192,24 @@
       "enforcement-verdicts-tests",
       "enforcement-tests-evidence",
       "enforcement-tests-evidence-rest",
-      "enforcement-config-release",
-      "enforcement-prose",
-      "enforcement-process-page",
       "enforcement-after-condition",
-      "enforcement-rules-spend"
+      "enforcement-rules-spend",
+      "enforcement-rules-approval",
+      "enforcement-test-time",
+      "enforcement-review-run-wording",
+      "enforcement-obligation-fields",
+      "enforcement-audit-marks",
+      "enforcement-config-release",
+      "enforcement-decision-guard",
+      "enforcement-review-selector-gates",
+      "enforcement-gates-reporting",
+      "enforcement-prose",
+      "enforcement-templates-e2e",
+      "enforcement-gates-catalog",
+      "enforcement-gates-workflow",
+      "enforcement-gates-done-commit",
+      "enforcement-process-page",
+      "enforcement-goal-check"
     ]
   },
   "statements": {

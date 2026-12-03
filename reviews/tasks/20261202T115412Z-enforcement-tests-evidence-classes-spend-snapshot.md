@@ -1,0 +1,24 @@
+Seal: v1 ba8d864cc3999bc06f0741391cf9db9e10ae1649d85bf00f248d45a5f6bacf77
+Record: spend-snapshot
+Task: enforcement-tests-evidence-classes
+Unit: enforcement
+Round: 20261202T115412Z-enforcement-tests-evidence-classes-statement-1.md
+Time: 2026-12-02T11:54:12Z
+Unit-start: 2026-11-22T20:03:29Z
+Unit-new: 241962085
+Unit-cached: 5919621589
+Unit-out: 15158167
+Task-new: 5403946
+Task-cached: 47291960
+Task-out: 181659
+Round-new: 80407
+Round-cached: 1240558
+Round-out: 5481
+Unit-limit-new: 1000000000
+Unit-limit-out: 100000000
+Unit-reserve: 1.5
+Unit-statement-hash: 1e2d14229967332112aee75f8554b487ef6efaab85b1d8b11507a799cfefa481
+Task-limit-new: 1000000000
+Task-limit-out: 100000000
+Task-reserve: 1.5
+Task-statement-hash: b8243fd9a1b68af22da628336b3050092bcf27f0d0b22de7c0199c6403f2bf12

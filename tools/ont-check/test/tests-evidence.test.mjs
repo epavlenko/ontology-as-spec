@@ -13,6 +13,7 @@ import { after, test } from "node:test";
 import { configObligations, listFiles as listFilesOf, loadConfig as loadConfigOf, readTestReport as readTapOf, reportTests } from "../lib.mjs";
 import { parseTaskRecords as parseTaskRecordsOf } from "../tasks.mjs";
 import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
 
 const TOP = fileURLToPath(new URL("../../../", import.meta.url));
 const TOOLS = join(TOP, "tools/ont-check");
@@ -92,7 +93,9 @@ function copy(kind) {
 // out/<suite>/<path in its suite>.tap and out/systemTests/<path>.tap, side by side; files given to run beside
 // them go to out/other, and files left out are not run.
 // With from, the reports of another run are taken and only the files of only run again.
-function reportScript(dir, cfgPath, out, { files = [], options = [], omit = [], from = null, only = null } = {}) {
+// With `share`, a file that two suites hold, such as a file of the unit suite that is also a file of systemTests, runs
+// once and its report is copied to the other suite's place (D-218): one content gives one run.
+function reportScript(dir, cfgPath, out, { files = [], options = [], omit = [], from = null, only = null, share = false } = {}) {
   const c = loadConfigOf(join(dir, cfgPath));
   const left = new Set(c.testReport?.exclude ?? []);
   const runs = [
@@ -101,11 +104,16 @@ function reportScript(dir, cfgPath, out, { files = [], options = [], omit = [], 
     ...files.map((f) => [join(dir, f), join(out, "other", `${f.split("/").at(-1)}.tap`)]),
   ];
   const q = (x) => `'${x.replaceAll("'", "'\\''")}'`;
+  const picked = runs.filter(([f]) => f && !omit.includes(relativeOf(dir, f)) && (!only || only.includes(relativeOf(dir, f)) || files.includes(relativeOf(dir, f))));
+  const first = new Map();
+  if (share) for (const [f, at] of picked) if (!first.has(f)) first.set(f, at);
+  const copied = ([f, at]) => share && first.get(f) !== at;
   return [
     ...(from ? [`mkdir -p ${q(out)}`, `cp -R ${q(from)}/. ${q(out)}/`] : []),
     ...runs.map(([f, at]) => (f ? `mkdir -p ${q(dirname(at))}` : `mkdir -p ${q(at)}`)),
-    ...runs.filter(([f]) => f && !omit.includes(relativeOf(dir, f)) && (!only || only.includes(relativeOf(dir, f)) || files.includes(relativeOf(dir, f)))).map(([f, at]) => `node --test --test-reporter=tap --test-reporter-destination=${q(at)} ${options.join(" ")} ${q(relativeOf(dir, f))} >/dev/null 2>&1 &`),
+    ...picked.filter((x) => !copied(x)).map(([f, at]) => `node --test --test-reporter=tap --test-reporter-destination=${q(at)} ${options.join(" ")} ${q(relativeOf(dir, f))} >/dev/null 2>&1 &`),
     "wait",
+    ...picked.filter(copied).map(([f, at]) => `cp ${q(first.get(f))} ${q(at)}`),
   ].join("\n");
 }
 const codes = (out) => ["TEST_UNPROVEN", "SUITE_EMPTY", "SUITE_MISSING", "REPORT_MISSING", "MUTANT_SURVIVED"].filter((c) => new RegExp(`\\b${c}\\b`).test(out));
@@ -684,7 +692,7 @@ test("[check.check.required-kept] the single-suite key tests and the default req
   assert.match(block(r.out, "TEST_UNPROVEN"), /^ {2}check\.thing\.close: no test with its tag ran and passed$/m);
 });
 
-// A suite proves nothing by itself (D-208): on the TAP reports node --test writes on Node.js 22 and on the
+// A suite proves nothing by itself (D-216): on the TAP reports node --test writes on Node.js 22 and on the
 // Node.js of this run, a tagged suite with no test and a tagged suite whose only test is skipped prove nothing
 // at the report gate, and a tagged suite with a passing test proves its tag through that test.
 const NODES = [...new Set([process.execPath, ...(existsSync("/usr/bin/node") ? ["/usr/bin/node"] : [])])];
@@ -716,12 +724,12 @@ test("[check.test-report.suite-proves-nothing] a tagged suite with no test, or w
   }
 });
 
-// One reader of the evidence of a test (D-208): no module of the tool but lib.mjs parses a TAP report or counts
+// One reader of the evidence of a test (D-216): no module of the tool but lib.mjs parses a TAP report or counts
 // its tests, and each that runs node --test with the TAP reporter and reads what it writes does so through
 // reportTests.
 test("[check.test-report.one-reader] no module of the tool but lib.mjs parses a TAP report or counts its tests itself, and each that runs node --test with the TAP reporter reads it through reportTests", () => {
   // releases.mjs, the result of a suite of a release, reads the summary counts node --test writes, which count
-  // tests apart from suites; it is a gate path that the approved statement does not let this task change (D-208).
+  // tests apart from suites; it is a gate path that the approved statement does not let this task change (D-216).
   const OUTSIDE_STATEMENT = new Set(["releases.mjs"]);
   const modules = readdirSync(TOOLS).filter((f) => f.endsWith(".mjs") && f !== "lib.mjs" && !OUTSIDE_STATEMENT.has(f));
   assert.ok(modules.length > 20);
@@ -732,10 +740,10 @@ test("[check.test-report.one-reader] no module of the tool but lib.mjs parses a 
     if (/--test-reporter=tap/.test(src) && !/--test-reporter-destination=/.test(src)) assert.match(src, /\breportTests\(/, `${f} runs node --test with the TAP reporter and does not read it through reportTests`);
   }
   // The table's own sweep reads the runs it makes through it too.
-  assert.match(readFileSync(join(TOOLS, "test/tests-evidence.test.mjs"), "utf8"), /const g = reportTests\(existsSync\(tap\)/);
+  assert.match(readFileSync(join(TOOLS, "test/tests-evidence.test.mjs"), "utf8"), /const g = reportTests\(r\.text \?\? "", t, TOP\);/);
 });
 
-// A test of the project's own function does not stand for a trace (D-208): the trace of check.loan.renew-twice
+// A test of the project's own function does not stand for a trace (D-216): the trace of check.loan.renew-twice
 // fails on the code while a test of the project's own with the same tag passes in the same file of systemTests,
 // on the TAP of each Node.js: TEST_UNPROVEN for its trace on the code.
 test("[check.test-report.custom-not-trace] a failed trace with a passing test of the project's own function under the same tag in the same file of systemTests is TEST_UNPROVEN, on the TAP of each Node.js", () => {
@@ -755,7 +763,7 @@ test("[check.test-report.custom-not-trace] a failed trace with a passing test of
   }
 });
 
-// One identity of a registered case (D-208): a case of a file of systemTests is its file, its title and its kind;
+// One identity of a registered case (D-216): a case of a file of systemTests is its file, its title and its kind;
 // two cases of one title in one file are refused by the full check, a test of the project's own before the trace
 // and the trace before it, and with the code broken the passing one of them never proves the trace.
 test("[check.test-report.custom-not-trace] any two cases of one title in one file of systemTests, a test of the project's own before the trace or after it, are refused, and the passing one never proves the trace", () => {
@@ -774,7 +782,7 @@ test("[check.test-report.custom-not-trace] any two cases of one title in one fil
   }
 });
 
-// One reader of a tag (D-208): for every form of a class name the configuration accepts, letters, a hyphen, digits,
+// One reader of a tag (D-216): for every form of a class name the configuration accepts, letters, a hyphen, digits,
 // and for a bracket of several IDs, the tags the scanner of the sources reads and those the reader of a report
 // gives from the TAP report node --test writes, on each Node.js, are the same.
 test("[check.test-report.tags-read-alike] the tags of class names of letters, with a hyphen or with digits, and of a bracket of several IDs, are the same read from the source of a test and from its TAP report on each Node.js", async () => {
@@ -792,6 +800,148 @@ test("[check.test-report.tags-read-alike] the tags of class names of letters, wi
     const fromReport = reportTests(tap, file, dir).passing.flatMap((c) => c.tags).filter((x) => classes.includes(x.split(".")[0])).sort();
     assert.deepEqual(fromReport, fromSource, bin);
   }
+});
+
+// A plain test is no trace (task enforcement-tests-evidence-rest, item 1; D-216): a test of a file of systemTests
+// that is no registered case of it, plainTest or a test of node:test written directly, under the title of a trace,
+// beside that trace, which fails on the broken code. Two mechanisms, each held apart, in both orders and for both
+// kinds of a plain test: (a) the full check names the title registered twice in its file; (b) the reader of the
+// report does not take the plain test for the trace, and the report gate gives TEST_UNPROVEN.
+const TRACE_LINE = 'checkTest("[check.loan.renew-twice] its trace on the code");\n';
+const PLAIN_KINDS = {
+  plainTest: { line: 'plainTest("[check.loan.renew-twice] its trace on the code", () => {});\n', imports: ["const { codeTests } = globalThis.__ontCheck", "const { codeTests, plainTest } = globalThis.__ontCheck"] },
+  "node:test": { line: 'nodeTest("[check.loan.renew-twice] its trace on the code", () => {});\n', imports: ["import { fileURLToPath } from \"node:url\";", "import { fileURLToPath } from \"node:url\";\nimport { test as nodeTest } from \"node:test\";"] },
+};
+function plainBesideTrace(kind, order) {
+  const p = copy("example");
+  const { line, imports } = PLAIN_KINDS[kind];
+  p.edit("example/traces/traces.test.mjs", imports[0], imports[1]);
+  p.edit("example/traces/traces.test.mjs", TRACE_LINE, order === "the plain test first" ? line + TRACE_LINE : TRACE_LINE + line);
+  p.edit("example/app/library.mjs", "loan.due = addDays(loan.due, RENEW_DAYS);", "loan.due = addDays(loan.due, RENEW_DAYS + 1);");
+  return p;
+}
+for (const kind of Object.keys(PLAIN_KINDS))
+  for (const order of ["the plain test first", "the trace first"]) {
+    test(`[check.test-report.custom-not-trace] (a) a failed trace and a passing plain test of ${kind} under its title in one file of systemTests, ${order}, are named by the full check with --run as one title registered twice`, () => {
+      // The run of the file is where a test of node:test written directly is a case (D-216): the check with --run.
+      const r = plainBesideTrace(kind, order).check(["--run"]);
+      assert.equal(r.code, 1, r.out);
+      assert.match(block(r.out, "registered twice under one title"), /traces\/traces\.test\.mjs: \[check\.loan\.renew-twice\] its trace on the code/, r.out);
+    });
+    test(`[check.test-report.custom-not-trace] (b) a passing plain test of ${kind} under the title of a failed trace in one file of systemTests, ${order}, is not read as the trace: TEST_UNPROVEN`, () => {
+      const p = plainBesideTrace(kind, order);
+      const base = p.commit(`a plain test of ${kind} beside a failed trace, ${order}`);
+      const out = p.report();
+      const tap = readFileSync(join(out, "systemTests", "traces", "traces.test.mjs.tap"), "utf8");
+      assert.match(tap, /not ok \d+ - \[check\.loan\.renew-twice\] its trace on the code/);
+      assert.match(tap, /\nok \d+ - \[check\.loan\.renew-twice\] its trace on the code/);
+      const g = p.check(["--report", out, "--base", base]);
+      assert.match(block(g.out, "TEST_UNPROVEN"), /check\.loan\.renew-twice: no test of systemTests that runs its trace on the code ran and passed/, g.out);
+    });
+  }
+
+// The cases of a file of systemTests from its run (D-216): the full check, with --run, runs each file of systemTests
+// and takes its cases from the entries of its TAP report with the registrations of code-traces.mjs, never from the
+// text of the file. A title held in a constant and used by checkTest and by a test of node:test written directly, or
+// by plainTest and a trace, in both orders, is one title held twice, named; a comment that repeats the title of a
+// single trace is no case.
+const TITLE_CONST = 'const TITLE = "[check.loan.renew-twice] its trace on the code";\n';
+const SHARED_TITLE = {
+  "checkTest and a test of node:test": { imports: ["import { fileURLToPath } from \"node:url\";", "import { fileURLToPath } from \"node:url\";\nimport { test as nodeTest } from \"node:test\";"], first: "checkTest(TITLE);\n", second: "nodeTest(TITLE, () => {});\n" },
+  "plainTest and a trace": { imports: ["const { codeTests } = globalThis.__ontCheck", "const { codeTests, plainTest } = globalThis.__ontCheck"], first: "checkTest(TITLE);\n", second: "plainTest(TITLE, () => {});\n" },
+};
+for (const [kind, k] of Object.entries(SHARED_TITLE))
+  for (const order of ["in their order", "the other way round"]) {
+    test(`[check.test-report.custom-not-trace] a title held in a constant and used by ${kind}, ${order}, in one file of systemTests, is named by the full check with --run as one title held twice`, () => {
+      const p = copy("example");
+      p.edit("example/traces/traces.test.mjs", k.imports[0], k.imports[1]);
+      const both = order === "in their order" ? k.first + k.second : k.second + k.first;
+      p.edit("example/traces/traces.test.mjs", TRACE_LINE, TITLE_CONST + both);
+      const r = p.check(["--run"]);
+      assert.equal(r.code, 1, r.out);
+      assert.match(block(r.out, "registered twice under one title"), /traces\/traces\.test\.mjs: \[check\.loan\.renew-twice\] its trace on the code/, r.out);
+    });
+  }
+// A run of a file of systemTests for its cases that fails (the verdicts on the merge of main, task
+// enforcement-tests-evidence-rest): the full check with --run names each such file with the error of the run, a
+// code that is not 0, no TAP report or one that cannot be read, and never reads the failed run as a file with no
+// cases. The runner of node --test is made to fail by options of NODE_OPTIONS that only a runner of tests reads: a
+// shard it cannot parse, so that it writes no report, and a second reporter on its output, so that its report cannot
+// be read; a file is made to fail by its own code, so that the runner ends with 1 beside a report it can read.
+const DISCOVERY_FAILURES = {
+  "the runner of the cases fails before any report": { env: { NODE_OPTIONS: "--test-shard=x" }, files: ["traces/traces.test.mjs", "app/oracle.test.mjs"], why: "no TAP report" },
+  "the runner of the cases writes a report that cannot be read": { env: { NODE_OPTIONS: "--test-reporter=spec --test-reporter-destination=stdout --test-reporter-destination=stdout" }, files: ["traces/traces.test.mjs", "app/oracle.test.mjs"], why: "no TAP report" },
+  "a file of systemTests ends its own run with 2": { edit: ["example/traces/traces.test.mjs", 2], files: ["traces/traces.test.mjs"], why: "ended with 1" },
+  "a file of systemTests ends its own run with 1": { edit: ["example/app/oracle.test.mjs", 1], files: ["app/oracle.test.mjs"], why: "ended with 1" },
+};
+for (const [name, k] of Object.entries(DISCOVERY_FAILURES))
+  test(`[check.test-report.custom-not-trace] a run of a file of systemTests for its cases that fails is named by the full check with --run, never read as a file with no cases: ${name}`, () => {
+    const p = copy("example");
+    if (k.edit) {
+      const [file, code] = k.edit;
+      const text = readFileSync(join(p.dir, file), "utf8");
+      writeFileSync(join(p.dir, file), `if (process.env.ONT_CASES_ONLY) process.exit(${code});\n${text}`);
+    }
+    const r = p.check(["--run"], k.env ?? {});
+    assert.equal(r.code, 1, r.out);
+    const b = block(r.out, "files of systemTests whose run for their cases failed");
+    for (const f of k.files) assert.match(b, new RegExp(`${f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}: .*${k.why}`), r.out.slice(-3000));
+  });
+// The run for the cases in the working directory of the suite run (result round 3 of task
+// enforcement-tests-evidence-rest, D-216): a file of systemTests that reads a path relative to the directory the
+// check runs from, as the run of the suites runs it, gives its cases to the full check with --run, the configuration
+// nested below that directory or at its root.
+const CALLER_DIR = {
+  "a configuration nested below the directory the check runs from": { cwd: "", config: "example/ont.config.json", read: "example/ontology.md" },
+  "a configuration at the root of the directory the check runs from": { cwd: "example", config: "ont.config.json", read: "ontology.md" },
+};
+for (const [name, k] of Object.entries(CALLER_DIR))
+  test(`[check.test-report.custom-not-trace] a file of systemTests that reads a path relative to the directory the check runs from runs for its cases in that directory, as the run of the suites runs it: ${name}`, () => {
+    const p = copy("example");
+    const file = join(p.dir, "example/traces/traces.test.mjs");
+    writeFileSync(file, `import { readFileSync as readFromCaller } from "node:fs";\nreadFromCaller(${JSON.stringify(k.read)}, "utf8");\n${readFileSync(file, "utf8")}`);
+    const cwd = join(p.dir, k.cwd);
+    const tool = join(p.dir, "tools/ont-check/ont-check.mjs");
+    const reports = temp("ont-caller-reports-");
+    const suites = spawnSync(process.execPath, [tool, "--config", k.config, "--run-suites", reports], { cwd, encoding: "utf8", env: GIT_ENV });
+    assert.match(readFileSync(join(reports, "systemTests", "traces", "traces.test.mjs.tap"), "utf8"), /^# pass [1-9]/m, `${suites.stdout}${suites.stderr}`.slice(-3000));
+    const r = spawnSync(process.execPath, [tool, "--config", k.config, "--run"], { cwd, encoding: "utf8", env: GIT_ENV });
+    const out = `${r.stdout}${r.stderr}`;
+    assert.doesNotMatch(out, /files of systemTests whose run for their cases failed/, out.slice(-3000));
+    assert.equal(r.status, 0, out.slice(-3000));
+  });
+
+// Only one entry supersedes the entry the tentative split replaces (result round 3 of task
+// enforcement-tests-evidence-rest): with D-216 to D-218 of this log in a copy of the templates' log, each accepted
+// alone, D-208 is superseded only when D-216 is accepted; accepted alone, D-217 or D-218 leaves D-208 as it is.
+for (const accepted of ["D-216", "D-217", "D-218"])
+  test(`the entry the split of D-216 replaces is superseded only by D-216 accepted, never by D-217 or D-218 accepted alone: ${accepted} accepted`, () => {
+    const log = readFileSync(join(TOP, "decisions.md"), "utf8");
+    const entry = (id) => {
+      const at = log.indexOf(`### ${id} ·`);
+      assert.ok(at >= 0, `decisions.md has ${id}`);
+      const next = log.slice(at + 1).search(/\n#{1,3} /);
+      return log.slice(at, next < 0 ? undefined : at + 1 + next);
+    };
+    const p = copy("templates");
+    const entries = ["D-208", "D-216", "D-217", "D-218"].map((id) => {
+      const text = entry(id).trimEnd();
+      return id === accepted ? text.replace(/^- Date: (.*)Status: tentative/m, "- Date: $1Status: accepted\n- Source: a test of the split") : text;
+    });
+    const t = p.read("decisions.md");
+    p.put("decisions.md", t.replace("\n## Open questions", `\n${entries.join("\n\n")}\n\n## Open questions`));
+    assert.ok(p.read("decisions.md").includes("### D-218 ·"), "the entries are in the copy's log");
+    const r = p.check();
+    const waiting = block(r.out, "tentative entries, waiting for the owner's answer");
+    if (accepted === "D-216") assert.doesNotMatch(waiting, /D-208 ·/, r.out.slice(-3000));
+    else assert.match(waiting, /D-208 ·/, `${accepted} accepted alone supersedes D-208: ${r.out.slice(-3000)}`);
+  });
+test("[check.test-report.custom-not-trace] a comment that repeats the title of a single trace in a file of systemTests is no second case: the full check with --run names nothing", () => {
+  const p = copy("example");
+  p.edit("example/traces/traces.test.mjs", TRACE_LINE, `// The trace "[check.loan.renew-twice] its trace on the code" runs on the code.\n${TRACE_LINE}`);
+  const r = p.check(["--run"]);
+  assert.doesNotMatch(r.out, /registered twice under one title/, r.out);
+  assert.equal(r.code, 0, r.out);
 });
 
 test("[check.test-report.in-force] before the base sets testReport, what the report would refuse is information, without the codes", () => {
@@ -1022,7 +1172,7 @@ test("[check.manual-run.judged-writer] from the report of a passing judged run o
   assert.match(judgedTool(p, "record", env).out, /no report of a run of test:judged on/);
 });
 
-// A judged check by a passing test, never by a suite (D-208): the judged test of the refusal written as a tagged
+// A judged check by a passing test, never by a suite (D-216): the judged test of the refusal written as a tagged
 // suite with no test, whose callback calls the judge, which answers PASS; on each Node.js, the run of the judged
 // suite ends with 0 and the writer of its records names no test of the check and writes no record.
 test("[check.test-report.suite-proves-nothing] a judged check whose judged test is a tagged suite with no test, the judge answering PASS in its callback, gets no record of a judged run, on each Node.js", () => {
@@ -1456,7 +1606,7 @@ test("[check.task-result.fix-tests] the same report through the report gate and 
   assert.deepEqual([...byDone].sort(), [...byGate].sort(), d.out);
 });
 
-// done.mjs reads the same reader (D-208): a part of the name of a tagged suite with no test, or whose only test is
+// done.mjs reads the same reader (D-216): a part of the name of a tagged suite with no test, or whose only test is
 // skipped, is refused; the part of the name of a suite with a passing test is passed by that test.
 const SUITE_FIXES = 'import { describe, it } from "node:test";\ndescribe("empty suite of the slip", () => {});\ndescribe("skipped suite of the slip", () => {\n  it("the slip", { skip: true }, () => {});\n});\ndescribe("passing suite of the slip", () => {\n  it("the slip", () => {});\n});\n';
 test("[check.test-report.suite-proves-nothing] done.mjs refuses the test of a fix named by a suite with no test or whose only test is skipped, and passes one named by a suite with a passing test", () => {
@@ -1490,26 +1640,68 @@ const ROOT_PATHS = JSON.parse(readFileSync(join(TOP, "ont.config.json"), "utf8")
 const ROOT_CHECKS = readFileSync(join(TOP, "checks.md"), "utf8").split("\n").map((l) => l.match(/^\|\s*`(check\.[a-z0-9.-]+)`\s*\|.*\|\s*(auto|judged|review|run)\s*\|/)).filter(Boolean);
 const ROOT_AUTO = new Set(ROOT_CHECKS.filter((m) => m[2] === "auto").map((m) => m[1]));
 
-// At most as many of the commands run() starts, through slot(), at once as the machine has free cores when this
-// file loads: its cores less the load of the work already on it, never fewer than two, so that the copies of the
-// sweep do not crowd the other runs of npm test, nor another run on the machine. The synchronous commands, the
-// formatting and generation of an edit and the Git commands that list the files of the repository for the copies
-// and remove and prune the worktrees, run outside this bound (docs/limitations.md, "Audit sweep uses an early
-// load sample").
-const FREE_CORES = Math.max(2, Math.floor(availableParallelism() - loadavg()[0]));
+// At most as many of the commands run() starts, through slot(), at once as the machine has free cores, read each
+// time a job asks for a place and each time one ends (D-218): its cores less the other work running on it, never
+// fewer than two nor more than the cores, so that the copies of the sweep do not crowd the other runs of npm test,
+// nor another run on the machine, and take the cores those leave when they end. The other work is the processes
+// running outside this file's own tree, read from the system's table of processes at most once a second and
+// averaged over its last five readings, since a command of the sweep may run several processes; where the system
+// has no such table, the load average less the commands of the sweep. The synchronous commands, the formatting and generation of an edit and the Git commands that list the
+// files of the repository for the copies and remove and prune the worktrees, run outside this bound
+// (docs/limitations.md, "Audit sweep uses an early load sample").
+const others = { readings: [], at: 0 };
+const otherWork = () => {
+  if (Date.now() - others.at < 1000 && others.readings.length) return others.readings.reduce((a, b) => a + b, 0) / others.readings.length;
+  others.at = Date.now();
+  let now;
+  try {
+    const parent = new Map();
+    const busy = [];
+    for (const d of readdirSync("/proc")) {
+      if (!/^\d+$/.test(d)) continue;
+      let stat;
+      try {
+        stat = readFileSync(`/proc/${d}/stat`, "utf8");
+      } catch {
+        continue;
+      }
+      const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+      parent.set(Number(d), Number(fields[1]));
+      if (fields[0] === "R") busy.push(Number(d));
+    }
+    const ours = (p) => {
+      for (let x = p, n = 0; x > 1 && n < 64; x = parent.get(x) ?? 0, n++) if (x === process.pid) return true;
+      return false;
+    };
+    now = busy.filter((p) => !ours(p)).length;
+  } catch {
+    now = Math.max(0, loadavg()[0] - running);
+  }
+  others.readings = [...others.readings, now].slice(-5);
+  return others.readings.reduce((a, b) => a + b, 0) / others.readings.length;
+};
+const load = { now: otherWork };
+const freeCores = () => Math.min(availableParallelism(), Math.max(2, Math.floor(availableParallelism() - load.now())));
 let running = 0;
 const waiting = [];
+// The jobs that wait start in their order while the bound, read now, has room: a job that ends gives its place to
+// the first waiting one at once, so the count never drops while a job waits and a place is free.
+const admit = () => {
+  while (waiting.length && running < freeCores()) {
+    running++;
+    waiting.shift()();
+  }
+};
 const slot = async (fn) => {
-  if (running >= FREE_CORES) await new Promise((r) => waiting.push(r));
-  else running++;
+  await new Promise((r) => {
+    waiting.push(r);
+    admit();
+  });
   try {
     return await fn();
   } finally {
-    // A job that ends hands its place to the first waiting one, so the count never drops while a job waits and no
-    // job that comes in between takes the place.
-    const next = waiting.shift();
-    if (next) next();
-    else running--;
+    running--;
+    admit();
   }
 };
 const run = (cmd, args, { cwd, env = {} } = {}) =>
@@ -1536,7 +1728,7 @@ const commitIn = async (dir, msg) => {
 
 // The steps of an edit, on the files of a copy; a step whose text is not there is an error of the table. A step
 // { generate: true }, for a usual path that changes definition rows or what they generate, runs the repository's
-// own npm run format and npm run generate on the copy, as AGENTS.md asks after such a change (D-208).
+// own npm run format and npm run generate on the copy, as AGENTS.md asks after such a change (D-216).
 const SCRIPTS = JSON.parse(readFileSync(join(TOP, "package.json"), "utf8")).scripts;
 function applyEdit(dir, steps) {
   for (const s of steps) {
@@ -1633,13 +1825,28 @@ const copyOfRoot = async () => {
   return dir;
 };
 
-// The list of --review for the change from main, each check with its stamp.
-const selection = async (dir) => {
-  const r = await toolIn(dir, "ont-check.mjs", ["--review", "main", "--json"]);
-  const line = r.out.split("\n").find((l) => l.startsWith("REVIEW_JSON "));
-  assert.ok(line, r.out);
-  return JSON.parse(line.slice(12)).checks;
+// Each gate run once on each content (D-218): every run of a gate records the content of its copy, the fixture's base
+// and the steps on it, committed or in the working tree, and what it ran; the sweep refuses a run that repeats one,
+// since its answer is the one it already has, and the time of npm test is bounded (the statement of task
+// enforcement-tests-evidence-rest, 35 minutes on this machine).
+const ranGates = [];
+const contentOf = (base, steps) => JSON.stringify({ base: base ?? [], steps });
+const ranGate = (content, what) => ranGates.push(`${content} · ${what}`);
+const repeatedRuns = (all = ranGates) => {
+  const n = new Map();
+  for (const x of all) n.set(x, (n.get(x) ?? 0) + 1);
+  return [...n].filter(([, c]) => c > 1).map(([x, c]) => `${c} times: ${x.slice(-300)}`);
 };
+// The list of --review for the change from main, each check with its stamp, by its run (D-217): none when the run
+// gives no list, which the guard of verdicts refuses as RUN_FAILED.
+const listOf = (dir, content) =>
+  once(`the list of --review of ${content}`, async () => {
+    ranGate(content, "--review main");
+    const r = await toolIn(dir, "ont-check.mjs", ["--review", "main", "--json"]);
+    const line = r.out.split("\n").find((l) => l.startsWith("REVIEW_JSON "));
+    return { list: line ? JSON.parse(line.slice(12)).checks : null, r };
+  });
+const noList = (r) => ({ head: `ERROR · RUN_FAILED · the run of the list of --review ended with ${r.code} with no list`, items: [`  ${(r.out.trim().split("\n").find((l) => /Error/.test(l)) ?? r.out.trim().split("\n").at(-1) ?? "").slice(0, 200)}`], checks: [] });
 const guard = async (dir) => {
   const r = await run(process.execPath, [join(dir, "tools/ont-check/merge-gate.mjs"), "guard", "--base", await gitIn(dir, "rev-parse", "main"), "--head", await gitIn(dir, "rev-parse", "HEAD"), "--config", join(dir, "ont.config.json")]);
   return { ...r, codes: [...r.out.matchAll(/^CODE (\S+)$/gm)].map((m) => m[1]) };
@@ -1668,7 +1875,8 @@ async function chain(steps, base = []) {
   await seedBase(dir, base);
   applyEdit(dir, steps);
   const work = await commitIn(dir, "the work");
-  const list = await selection(dir);
+  const { list, r } = await listOf(dir, contentOf(base, steps));
+  if (!list) return { dir, work, list, refused: noList(r) };
   const gated = (await gitIn(dir, "diff", "--name-only", "main", "--")).split("\n").filter((p) => p && isGatePath(p, ROOT_PATHS));
   if (gated.length) {
     const g = await toolIn(dir, "gate-record.mjs", ["change", "t", "--statement", STATEMENT, "--clause", "1", "--paths", gated.join(","), "--base", "main"]);
@@ -1687,12 +1895,17 @@ async function chain(steps, base = []) {
 // state before it.
 const ontCheck = (dir, config, args) => run(process.execPath, [join(dir, "tools/ont-check/ont-check.mjs"), "--config", join(dir, config), ...args], { cwd: dir });
 // The example's suites but the judged, and its system tests, with the JUnit report test:ci writes.
-async function exampleReport(dir) {
-  const out = join(temp("ont-audit-report-"), "test-report");
-  const r = await run("sh", ["-c", reportScript(dir, "example/ont.config.json", out)], { cwd: dir });
-  assert.ok(existsSync(join(out, "unit")), r.out);
-  return out;
-}
+// The runs of the suites of a configuration, once for each content (D-218): the report they write is read by every
+// gate of that content, and its files only read.
+const suitesReport = (dir, root, content) =>
+  once(`the runs of the suites of ${root} on ${content}`, async () => {
+    ranGate(content, `the runs of the suites of ${root}`);
+    const out = join(temp("ont-audit-report-"), "test-report");
+    const r = await run("sh", ["-c", reportScript(dir, `${root}/ont.config.json`, out, { share: true })], { cwd: dir });
+    if (root === "example") assert.ok(existsSync(join(out, "unit")), r.out);
+    return out;
+  });
+const exampleReport = (dir, content) => suitesReport(dir, "example", content);
 // The blocks of errors of an output, for the message of a failure.
 const errorsOf = (out) => out.split("\n").filter((l, i, a) => /^(ERROR|CODE|CHECK|GATE_)/.test(l) || (/^ {2}\S/.test(l) && a.slice(0, i).reverse().find((x) => !/^ {2}/.test(x))?.startsWith("ERROR"))).join("\n");
 const lineOf = (out, code, check) => out.split("\n").find((l) => l.includes(`${code}: ${check}:`));
@@ -1712,12 +1925,12 @@ function blocksOf(out) {
   });
 }
 
-// The gates of an edit (D-208), derived by the table's test from the paths the edit touches and the
+// The gates of an edit (D-216), derived by the table's test from the paths the edit touches and the
 // configurations, never chosen by the fixture, and no list of paths: a, the guard of verdicts, which refuses an
 // edit whose list of the root's --review holds a check, with VERDICT_MISSING; b, the full check of the approach,
 // of the example with its traces and of the templates, against the base; c, the gate of the report of the
 // example or of the templates, for every edit of a file of that configuration, whatever the file, on a report
-// of the edited copy that the run of its suites writes (D-208); d, the mutations of the example, whose
+// of the edited copy that the run of its suites writes (D-216); d, the mutations of the example, whose
 // configuration sets the oracle. Each gate that refuses gives its codes and the blocks of its
 // errors: of c the codes of the report, of d the survivors and the empty tests; the report gate of the
 // approach's own suite is not run here, since that suite holds this test.
@@ -1727,36 +1940,94 @@ const REPORTED = [
   { config: "example/ont.config.json", root: "example" },
   { config: "templates/ont.config.json", root: "templates" },
 ];
-// The configurations an edit edits (D-208): the example's or the templates' for a file under their directory,
+// The configurations an edit edits (D-216): the example's or the templates' for a file under their directory,
 // whatever it is, so that every gate of that configuration runs on it, the gate of the report among them.
 const editedIn = (c, files) => files.some((f) => f.startsWith(`${c.root}/`));
+// The verdict of the runs of one gate (D-217), by their exit codes and their diagnostics together, the one verdict
+// every executor of the table calls: the diagnostics of the gate its own, for the full check every error, for the
+// report gates their codes, for the mutations the survivors and the empty tests; a run that ends with a code that
+// is not 0 with no diagnostic at all is RUN_FAILED; a diagnostic of another gate, such as an error of the full
+// check in the run of a report gate, is that gate's.
+const OWN = { b: () => true, c: (b) => REPORT_CODES.some((x) => b.head.includes(` ${x} `)), d: (b) => MUTATION_LABELS.some((x) => b.head.includes(x)) };
+function gateVerdict(gate, runs) {
+  return runs.flatMap((r) => {
+    const blocks = blocksOf(r.out);
+    if (r.code !== 0 && !blocks.length) return [{ head: `ERROR · RUN_FAILED · the run of ${COMMANDS[gate]} ended with ${r.code} with no diagnostic it gives`, items: [`  ${(r.out.trim().split("\n").find((l) => /Error/.test(l)) ?? r.out.trim().split("\n").at(-1) ?? "").slice(0, 200)}`], checks: [] }];
+    return blocks.filter(OWN[gate]);
+  });
+}
+const codesOf = (gate, blocks) => (gate === "b" ? [] : [...new Set(blocks.map((b) => [...REPORT_CODES, ...MUTATION_LABELS].find((x) => b.head.includes(gate === "d" ? x : ` ${x} `))).filter(Boolean))]);
+// The verdict of the narrowed report of the approach's own suite (D-217), the one verdict of its run with the edit,
+// without it and on the usual path: its healthy run ends with 0, or with 1 and every diagnostic one the narrowing gives
+// on a check that no selected file tests, TEST_UNPROVEN or an automatic check without a test; a refusal is any other code, 2 among them, a code
+// that is not 0 with no diagnostic, any other diagnostic, and a run of a selected file that did not load, had no test
+// or ended with a code that is not 0, a tagged test failing in it or not.
+function narrowedVerdict(r, runs, tested = []) {
+  // The checks the selected files test, with the edit or without it: an edit that takes a tag off is no narrowing.
+  const selected = new Set([...runs.flatMap((x) => x.tags), ...tested]);
+  const outside = (l) => {
+    const id = l.trim().match(/^(check\.[a-z0-9.-]+)(?::|$)/)?.[1];
+    return Boolean(id) && !selected.has(id);
+  };
+  // What the narrowing itself gives: a check that no selected file tests has no test in the narrowed suite, so the
+  // gate names it TEST_UNPROVEN and the full check in its run names it among the automatic checks without a test.
+  const narrowing = (b) => b.head.includes(" TEST_UNPROVEN ") || b.head.startsWith("ERROR · automatic checks of implemented concepts without a test ");
+  const out = [];
+  // Each run of a selected file: one that did not load, had no test though it exited 0, or ended with a code that is
+  // not 0, a tagged failing test in it or not, is a failure.
+  const failed = runs.filter((x) => x.failed || x.code !== 0).map((x) => x.failed ?? `${x.t}: the run ended with ${x.code}`);
+  if (failed.length) out.push({ head: "ERROR · RUN_FAILED · runs of the selected files of the approach's own suite that did not load, had no test or failed", items: failed.map((x) => `  ${x}`), checks: [] });
+  // The run of the gate: healthy only when it ends with 0, or with 1 and every diagnostic one of the narrowing on a check
+  // no selected file tests; any other code, 2 among them, and any other diagnostic are refused.
+  if (r.code === 0) return out;
+  const blocks = blocksOf(r.out);
+  const refused = blocks
+    .map((b) => (narrowing(b) ? { ...b, items: b.items.filter((l) => !outside(l)) } : b))
+    .filter((b) => b.items.length || !narrowing(b));
+  out.push(...refused);
+  if (r.code !== 1 || !blocks.length) out.push({ head: `ERROR · RUN_FAILED · the narrowed run of the report gate ended with ${r.code}${blocks.length ? "" : " with no diagnostic it gives"}`, items: [`  ${(r.out.trim().split("\n").find((l) => /Error/.test(l)) ?? r.out.trim().split("\n").at(-1) ?? "").slice(0, 200)}`], checks: [] });
+  return out;
+}
 // The gates a and b, c of the example and the templates, and d, on a copy with the fixture's base and the
-// given steps: its edit, or none for the run without it (D-208).
-async function runGates(fx, steps, files) {
+// given steps: its edit, or none for the run without it (D-216).
+async function runGates(fx, steps, files, only = null) {
+  const asked = (g) => !only || only.includes(g);
   const dir = await copyOfRoot();
   await seedBase(dir, fx.base);
   applyEdit(dir, steps);
   await commitIn(dir, steps.length ? "the edit" : "no edit");
   const gates = {};
-  const list = await selection(dir);
-  if (list.length) gates.a = { codes: ["VERDICT_MISSING"], ids: list.map((c) => c.id), blocks: [] };
-  const full = await Promise.all([ontCheck(dir, "ont.config.json", ["--base", "main"]), ontCheck(dir, "example/ont.config.json", ["--run", "--base", "main"]), ontCheck(dir, "templates/ont.config.json", ["--base", "main"])]);
-  if (full.some((r) => r.code !== 0)) gates.b = { codes: [], blocks: full.flatMap((r) => blocksOf(r.out)), out: full.map((r) => r.out).join("\n") };
+  // The list of the guard, by its run (D-217): a run of --review that ends with no list refuses as the guard would.
+  const content = contentOf(fx.base, steps);
+  const { list, r: listed } = asked("a") ? await listOf(dir, content) : { list: [] };
+  if (!list) gates.a = { codes: ["RUN_FAILED"], ids: [], blocks: [noList(listed)] };
+  else if (list.length) gates.a = { codes: ["VERDICT_MISSING"], ids: list.map((c) => c.id), blocks: [] };
+  // Each run of a gate once for its content (D-218): runs of the gates of one content, asked by fixtures that reach
+  // other configurations or ask other gates, share it.
+  const checkOf = (config, args, shown = args) => once(`${content} committed · ${config} ${shown.join(" ")}`, () => (ranGate(`${content} committed`, `${config} ${shown.join(" ")}`), ontCheck(dir, config, args)));
+  const full = asked("b") ? await Promise.all([checkOf("ont.config.json", ["--base", "main"]), checkOf("example/ont.config.json", ["--run", "--base", "main"]), checkOf("templates/ont.config.json", ["--base", "main"])]) : [];
+  const b = gateVerdict("b", full);
+  if (b.length) gates.b = { codes: [], blocks: b, out: full.map((r) => r.out).join("\n") };
   const reports = [];
-  for (const c of REPORTED.filter((c) => editedIn(c, files))) {
-    const out = c.root === "example" ? await exampleReport(dir) : join(temp("ont-audit-report-"), "test-report");
-    if (c.root !== "example") await run("sh", ["-c", reportScript(dir, c.config, out)], { cwd: dir });
-    reports.push(await ontCheck(dir, c.config, ["--report", out, "--base", "main"]));
+  for (const c of REPORTED.filter((c) => asked("c") && editedIn(c, files))) {
+    const out = await suitesReport(dir, c.root, content);
+    reports.push(await checkOf(c.config, ["--report", out, "--base", "main"], ["--report", "<the report of its copy>", "--base", "main"]));
+    // The runs of the suites that write the report, as CI's step test:ci runs them (D-217): a file whose report holds a
+    // failing test, or no TAP report of a run that wrote one, failed its run, whatever the gate proves of its tags.
+    const failedRuns = listFilesOf(out, /\.tap$/).flatMap((f) => {
+      const g = reportTests(readFileSync(f, "utf8"), f);
+      return !g.report ? [`${relativeOf(out, f)}: no TAP report of its run`] : g.tests.some((x) => x.state === "fail") ? [`${relativeOf(out, f)}: a test failed in its run`] : [];
+    });
+    if (failedRuns.length) reports.push({ code: 1, out: `ERROR · RUN_FAILED · runs of the files of the suites of ${c.root} that failed (${failedRuns.length}):\n${failedRuns.map((x) => `  ${x}`).join("\n")}\n` });
   }
-  const reportBlocks = reports.flatMap((r) => blocksOf(r.out)).filter((b) => REPORT_CODES.some((x) => b.head.includes(` ${x} `)));
-  if (reportBlocks.length) gates.c = { codes: [...new Set(reportBlocks.map((b) => REPORT_CODES.find((x) => b.head.includes(` ${x} `))))], blocks: reportBlocks };
-  const mutated = await ontCheck(dir, "example/ont.config.json", ["--run", "--mutate", "--base", "main"]);
-  const mutationBlocks = blocksOf(mutated.out).filter((b) => MUTATION_LABELS.some((x) => b.head.includes(x)));
-  if (mutationBlocks.length) gates.d = { codes: [...new Set(mutationBlocks.map((b) => MUTATION_LABELS.find((x) => b.head.includes(x))))], blocks: mutationBlocks };
+  const reportBlocks = gateVerdict("c", reports);
+  if (reportBlocks.length) gates.c = { codes: codesOf("c", reportBlocks), blocks: reportBlocks };
+  const mutationBlocks = asked("d") ? gateVerdict("d", [await checkOf("example/ont.config.json", ["--run", "--mutate", "--base", "main"])]) : [];
+  if (mutationBlocks.length) gates.d = { codes: codesOf("d", mutationBlocks), blocks: mutationBlocks };
   return gates;
 }
 // A worktree of this repository at its commit, with the changes of the working tree, its records under reviews/
-// and the files of the approach's own tests read, and the fixture's base and steps on it (D-208): the copy the
+// and the files of the approach's own tests read, and the fixture's base and steps on it (D-216): the copy the
 // approach's own tests run on, since they read records the copy of the other gates leaves out.
 const worktrees = [];
 after(() => {
@@ -1778,22 +2049,35 @@ async function toolTree(fx, steps) {
   applyEdit(dir, [...(fx.base ?? []), ...steps]);
   return dir;
 }
-// The report gate of the approach's own suite, asked (D-208): the files of the suite that the edit touches, or that
+// The report gate of the approach's own suite, asked (D-216): the files of the suite that the edit touches, or that
 // name an edited file, run on the worktree with the edit, their reports written as --run-suites writes them, and
 // the real gate, ont-check --report, reads them on the copy with the edit, its suite narrowed to those files, so
-// that the rest of the suite, which holds this test, is not run. A run of one of them that does not load, or that
-// ends with a code that is not 0 with no failing test tagged with a check, is a refusal of its own, RUN_FAILED.
-async function toolGate(fx, steps, named) {
-  const tree = await toolTree(fx, steps);
+// that the rest of the suite, which holds this test, is not run. A run of one of them that does not load, has no test,
+// or ends with a code that is not 0, a failing test tagged with a check in it or not, is a refusal of its own, RUN_FAILED.
+async function toolGate(fx, steps, named, tested = []) {
+  const { gate, runs } = await once(`the narrowed report of ${JSON.stringify(named)} on ${contentOf(fx.base, steps)}`, () => toolRuns(fx, steps, named));
+  return { blocks: narrowedVerdict(gate, runs, tested), runs };
+}
+async function toolRuns(fx, steps, named) {
+  // The worktree with the edit, made only when a file of it has not run on this content yet.
+  let made = null;
+  const tree = () => (made ??= toolTree(fx, steps));
   const out = join(temp("ont-audit-rootrep-"), "root");
   mkdirSync(join(out, "tool"), { recursive: true });
+  const content = contentOf(fx.base, steps);
   const runs = await Promise.all(
     named.map(async (t) => {
       const tap = join(out, "tool", `${t.split("/").at(-1)}.tap`);
-      const r = await run(process.execPath, ["--test", "--test-reporter=tap", `--test-reporter-destination=${tap}`, t], { cwd: tree });
-      const g = reportTests(existsSync(tap) ? readFileSync(tap, "utf8") : "", t, tree);
+      const r = await once(`node --test ${t} on ${content}`, async () => {
+        ranGate(content, `node --test ${t}`);
+        const at = join(temp("ont-audit-tap-"), "file.tap");
+        const ran = await run(process.execPath, ["--test", "--test-reporter=tap", `--test-reporter-destination=${at}`, t], { cwd: await tree() });
+        return { code: ran.code, text: existsSync(at) ? readFileSync(at, "utf8") : null };
+      });
+      if (r.text !== null) writeFileSync(tap, r.text);
+      const g = reportTests(r.text ?? "", t, TOP);
       const tagged = g.tests.some((c) => c.state === "fail" && c.tags.some((x) => x.startsWith("check.")));
-      return { t, code: r.code, tags: g.tests.flatMap((c) => c.tags), failed: !g.report || !g.tests.length || (r.code !== 0 && !tagged) ? `${t}: the run ended with ${r.code}${!g.report || !g.tests.length ? ", and no test of it ran" : ", with no failing test tagged with a check"}` : null };
+      return { t, code: r.code, tags: g.tests.flatMap((c) => c.tags), failed: !g.report || !g.tests.length || r.code !== 0 ? `${t}: the run ended with ${r.code}${!g.report || !g.tests.length ? ", and no test of it ran" : tagged ? ", a test tagged with a check failing in it" : ", with no failing test tagged with a check"}` : null };
     }),
   );
   const ran = runs.map((x) => x.failed);
@@ -1804,52 +2088,138 @@ async function toolGate(fx, steps, named) {
   const names = named.map((t) => t.split("/").at(-1).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   cfg.testSuites.find((t) => t.name === "tool").match = `^(?:${names.join("|")})$`;
   writeFileSync(join(dir, "ont.config.json"), `${JSON.stringify(cfg, null, 2)}\n`);
+  ranGate(content, `the narrowed report of ${named.join(", ")}`);
   const gate = await ontCheck(dir, "ont.config.json", ["--report", out]);
-  const blocks = blocksOf(gate.out).filter((b) => REPORT_CODES.some((x) => b.head.includes(` ${x} `)));
-  const failed = ran.filter(Boolean);
-  if (failed.length) blocks.push({ head: "ERROR · RUN_FAILED · runs of files of the approach's own suite that did not load or failed with no tagged failing test", items: failed.map((x) => `  ${x}`), checks: [] });
-  return { blocks, runs };
+  return { gate, runs };
 }
-// Every gate of a fixture on the copy without its edit and on the copy with it (D-208): the runs without the edit
+// Every gate of a fixture on the copy without its edit and on the copy with it (D-216): the runs without the edit
 // are kept by the base and the configurations the edit reaches, and by the base and the tests of the tool it
 // names, since they do not depend on the edit itself.
+// The files of the approach's own suite the narrowed report runs for an edit of files of the tool (D-216): those edited,
+// and those whose code names an edited file as a module, imported or run: its name ends a path, or is a whole string,
+// outside the lines that are comments; a name inside a longer text, such as one a test compares with a page, runs
+// nothing of the file. A comment after code on its line is kept, so the selection errs towards more files.
+const codeOf = (text) => text.replace(/^\s*\/\*[\s\S]*?\*\//gm, "").replace(/^\s*\/\/.*$/gm, "");
+const namesModule = (text, file) => new RegExp(`[/"'\`]${file.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["'\`]`).test(codeOf(text));
+const narrowedFiles = (toolFiles, read = (t) => readFileSync(join(TOP, t), "utf8")) => {
+  const suite = readdirSync(join(TOP, "tools/ont-check/test")).filter((f) => f.endsWith(".test.mjs") && f !== "tests-evidence.test.mjs").map((f) => `tools/ont-check/test/${f}`);
+  return suite.filter((t) => toolFiles.includes(t) || toolFiles.some((f) => namesModule(read(t), f.split("/").at(-1))));
+};
 const baselines = new Map();
 const once = (key, fn) => (baselines.has(key) ? baselines.get(key) : (baselines.set(key, fn()), baselines.get(key)));
-async function gatesOf(fx) {
-  const files = [...new Set(fx.edit.map((e) => e.file).filter(Boolean))];
-  const reached = REPORTED.filter((c) => editedIn(c, files)).map((c) => c.root);
-  const [gates, baseline] = await Promise.all([runGates(fx, fx.edit, files), once(JSON.stringify({ base: fx.base ?? [], reached }), () => runGates(fx, [], files))]);
+// The gates run are those of the files of the edit and of the files given, so that the usual-path edit runs every
+// gate the fixture's edit reaches, whatever files it touches itself (D-217).
+// On the usual path only the gates the fixture declares run, `only`, and no run without the edit, which the edit's
+// gates already judged (D-218). The runs of the gates are kept for each content, the base, the steps and the gates
+// asked, so that no gate runs twice on one content.
+const gatesRun = (fx, steps, files, only = null) => once(JSON.stringify({ gates: contentOf(fx.base, steps), reached: REPORTED.filter((c) => editedIn(c, files)).map((c) => c.root), only }), () => runGates(fx, steps, files, only));
+// The sentence of the runs a carried test of the evaluator asserts, from what it recorded (result round 2 of task
+// enforcement-tests-evidence-rest): each case, in the order it was first asserted, with the gates of each run.
+const RUN_PHRASES = [
+  ["usual", "refused", "refused on the usual path by"],
+  ["edit", "refused", "refused on its edit by"],
+  ["edit", "passes", "passed on its edit by"],
+  ["baseline", "refused", "a broken baseline of"],
+  ["baseline", "passes", "no broken baseline of"],
+  ["given", "judged", "judged by"],
+];
+const andList = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
+function coverageSentence(records) {
+  const cases = [...new Set(records.map((r) => r.what))];
+  return cases
+    .map((what) => {
+      const parts = RUN_PHRASES.map(([run, verdict, phrase]) => {
+        const gates = [...new Set(records.filter((r) => r.what === what && r.run === run && r.verdict === verdict).map((r) => r.gate))];
+        return gates.length ? `${phrase} ${andList(gates)}` : null;
+      }).filter(Boolean);
+      return `${what}: ${parts.join(", ")}`;
+    })
+    .join("; ");
+}
+
+// What the texts of the carried regression may say, denied by default (narrow round 2 of the review of the result of
+// task enforcement-tests-evidence-rest): each title equals the sentence of the runs its test recorded, the round-1
+// title with its lookup key after it; the part of the row of check.agent-rules.audit-rows-held on the regression
+// equals its frame and the two sentences, and the rest of the row, whitespace made one space, is its fixed frame by
+// its SHA-256, so a clause added anywhere in the row breaks it, and a change of the rest of the row is a change of
+// CARRIED_ROW_FRAME made with it; and the text from the line after the statement before the first carried test, the
+// recorder asserted, to the end of the second, its whole lines of CARRIED_COMMENTS taken out, holds no // and no /*
+// anywhere, comments and literals alike, so that no placement of a comment is left to a pattern (the issue of
+// verdicts after narrow round 2); a literal there that needs two slashes builds them with slashes().
+const CARRIED_LOOKUP = " — lookup key: each executor through its real path, on both runs";
+const CARRIED_FRAME = "the regression that the carried code of the evaluator holds asserts these runs alone, each judged by its exit code and its diagnostics together, case by case: ";
+const CARRIED_ROW_FRAME = "910d329e17f154b6cdec7d7bd8a70031da2394cc0e7badb0df414f3cae224e2f";
+const CARRIED_COMMENTS = new Set([
+  "// The carried code of the evaluator, kept green here as a regression (task enforcement-tests-evidence-rest, D-217).",
+  "// Its whole class, \"Audit fixtures miss required edits\", its test and its acceptance are task enforcement-audit-marks's.",
+  "// The runs asserted are named by this test's title.",
+  "// The record of fixes of round 1 of the review of its result finds this test by the phrase at the end of its title.",
+]);
+const slashes = (n) => "/".repeat(n);
+const oneSpace = (x) => String(x ?? "").replace(/\s+/g, " ").trim();
+function carriedTextProblems({ adapterTitle, round1Title, row, source, records }) {
+  const problems = [];
+  const adapter = coverageSentence(records.adapter);
+  const round1 = coverageSentence(records.round1);
+  if (oneSpace(adapterTitle) !== oneSpace(adapter)) problems.push(`the title of the first carried test is not the sentence of its runs: ${adapter}`);
+  if (oneSpace(round1Title) !== oneSpace(`${round1}${CARRIED_LOOKUP}`)) problems.push(`the title of the second carried test is not the sentence of its runs and the lookup key: ${round1}${CARRIED_LOOKUP}`);
+  const r = oneSpace(row);
+  const part = oneSpace(`${CARRIED_FRAME}${adapter}; ${round1};`);
+  const at = r.indexOf(oneSpace(CARRIED_FRAME));
+  if (at < 0) problems.push("the row of check.agent-rules.audit-rows-held has no part on the carried regression");
+  else {
+    if (r.slice(at, at + part.length) !== part) problems.push(`the part of the row on the carried regression is not its frame and the sentences of its runs: ${part}`);
+    const rest = `${r.slice(0, at)}<the carried regression>${r.slice(at + part.length)}`;
+    if (createHash("sha256").update(rest).digest("hex") !== CARRIED_ROW_FRAME) problems.push(`the rest of the row of check.agent-rules.audit-rows-held is not its fixed frame: ${rest}`);
+  }
+  const lines = String(source).split("\n");
+  const recorder = lines.findIndex((l) => l.startsWith("  const asserted = (test, what, run, gates, verdict"));
+  const start = recorder < 0 ? -1 : lines.findIndex((l, i) => i > recorder && l === "  };") + 1;
+  const second = lines.findIndex((l) => l.trim().startsWith("t.test(ROUND1_TITLE, async"));
+  const end = second < 0 ? -1 : lines.findIndex((l, i) => i > second && l === "  );");
+  if (start < 1 || second < start || end < 0) problems.push("the source of the carried tests is not found");
+  else
+    for (let i = start; i <= end; i++) {
+      if (CARRIED_COMMENTS.has(lines[i].trim())) continue;
+      if (lines[i].includes("//") || lines[i].includes("/*")) problems.push(`line ${i + 1}: the carried tests hold // or /* outside the lines of CARRIED_COMMENTS: ${lines[i].trim()}`);
+    }
+  return problems;
+}
+
+async function gatesOf(fx, reach = [], only = null) {
+  const files = [...new Set([...fx.edit.map((e) => e.file), ...reach].filter(Boolean))];
+  const [ran, kept] = await Promise.all([gatesRun(fx, fx.edit, files, only), only ? {} : gatesRun(fx, [], files)]);
+  // The runs are kept for every fixture of their content, so what this fixture adds to them goes to a copy of its own,
+  // never to the one the others read.
+  const gates = { ...ran };
+  const baseline = { ...kept };
   const toolFiles = files.filter((f) => f.startsWith("tools/ont-check/"));
-  if (toolFiles.length) {
-    // The approach's own suite, narrowly (D-208): its whole report would run this test, so the files of the
-    // tool's suite that are edited, or that name an edited file of the tool, run alone.
-    const suite = readdirSync(join(TOP, "tools/ont-check/test")).filter((f) => f.endsWith(".test.mjs") && f !== "tests-evidence.test.mjs").map((f) => `tools/ont-check/test/${f}`);
-    const named = suite.filter((t) => toolFiles.includes(t) || toolFiles.some((f) => readFileSync(join(TOP, t), "utf8").includes(f.split("/").at(-1))));
-    // The run without the edit, once for the base and the files (D-208): the narrowed suite leaves out the tests of
-    // the rest, so its own refusals are those of the narrowing; an item counts for the edit only when it does not
-    // give it, and a file that does not load without the edit is a broken baseline.
-    const [{ blocks: after }, { blocks: before, runs }] = await Promise.all([toolGate(fx, fx.edit, named), once(JSON.stringify({ base: fx.base ?? [], named, root: true }), () => toolGate(fx, [], named))]);
-    // The run without the edit keeps every diagnostic (D-208): a selected file that ends with a code that is not 0,
-    // a tagged test failing in it or not, and an item of the gate on a check the selected files test, are a broken
-    // baseline; only the items of checks that no selected file tests, which the narrowing leaves out, are not.
-    const selected = new Set(runs.flatMap((x) => x.tags));
-    const narrowing = (l) => !selected.has(l.trim().split(":")[0]);
-    const broken = [
-      ...before.map((b) => ({ ...b, items: b.items.filter((l) => !narrowing(l)) })).filter((b) => b.items.length),
-      ...(runs.some((x) => x.code !== 0) ? [{ head: "ERROR · RUN_FAILED · runs of the selected files of the approach's own suite that ended with a code that is not 0, without the edit", items: runs.filter((x) => x.code !== 0).map((x) => `  ${x.t}: the run ended with ${x.code}`), checks: [] }] : []),
-    ];
-    const had = new Set(before.flatMap((b) => b.items));
-    const added = after.map((b) => ({ ...b, items: b.items.filter((l) => !had.has(l)) })).filter((b) => b.items.length);
-    for (const [into, blocks] of [[gates, added], [baseline, broken]]) if (blocks.length) into.c = { codes: [...new Set([...(into.c?.codes ?? []), ...blocks.map((b) => [...REPORT_CODES, "RUN_FAILED"].find((x) => b.head.includes(` ${x} `)))])], blocks: [...(into.c?.blocks ?? []), ...blocks] };
+  // The approach's own suite, narrowly (D-216): its whole report would run this test, so the files of the tool's
+  // suite that are edited, or that name an edited file of the tool, run alone; an edited file that no other file of
+  // the suite names has no narrowed report, nothing of the suite running on it, and the full check and the guard
+  // hold it.
+  const named = narrowedFiles(toolFiles);
+  if (named.length && (!only || only.includes("c"))) {
+    // The run without the edit, once for the base and the files (D-216): the narrowed suite leaves out the tests of
+    // the rest, whose TEST_UNPROVEN the verdict leaves out as the narrowing's; the checks its selected files test are
+    // kept for the run with the edit, so that an edit that takes a tag off is no narrowing.
+    const { blocks: before, runs } = await toolGate(fx, [], named);
+    const { blocks: after } = await toolGate(fx, fx.edit, named, runs.flatMap((x) => x.tags));
+    // Both runs by the one verdict of the narrowed run (D-217): the run without the edit keeps every diagnostic of it,
+    // and a selected file that ends with a code that is not 0 there, a tagged test failing in it or not, is a broken
+    // baseline too (D-217); the refusals of the edit are the verdict of the run with it.
+    const broken = before;
+    const added = after;
+    for (const [into, blocks] of [[gates, added], ...(only ? [] : [[baseline, broken]])]) if (blocks.length) into.c = { codes: [...new Set([...(into.c?.codes ?? []), ...blocks.map((b) => [...REPORT_CODES, "RUN_FAILED"].find((x) => b.head.includes(` ${x} `)))])], blocks: [...(into.c?.blocks ?? []), ...blocks] };
   }
   return { gates, baseline };
 }
 // The gates a fixture declares, its command and those under also, against the gates that refuse its edit: the
-// same set, each declared gate refusing with its diagnostic (D-208).
+// same set, each declared gate refusing with its diagnostic (D-216).
 function gateProblems(fx, gates, quote = "", baseline = {}) {
   const declared = new Map([[fx.command, fx.diagnostic], ...Object.entries(fx.also ?? {})]);
   const p = [];
-  // A gate that refuses the copy without the edit is a broken baseline (D-208): no refusal of it is the edit's.
+  // A gate that refuses the copy without the edit is a broken baseline (D-216): no refusal of it is the edit's.
   for (const g of Object.keys(baseline)) p.push(`a broken baseline: ${COMMANDS[g]} refuses the copy without the edit (${[...baseline[g].codes, ...baseline[g].blocks.map((b) => `${b.head.slice(0, 100)} ${b.items.slice(0, 2).join(" ").trim()}`)].join("; ")})`);
   const shown = (g) => [...gates[g].codes, ...gates[g].blocks.map((b) => `${b.head.slice(0, 100)} ${b.items.slice(0, 3).join(" ").trim()}${b.checks.length ? ` CHECK ${b.checks.join(" ")}` : ""}`), ...(gates[g].ids ?? []).slice(0, 3)].join("; ");
   for (const g of Object.keys(gates)) if (!declared.has(g)) p.push(`${COMMANDS[g]} refuses the edit, and the fixture does not declare it (${shown(g)})`);
@@ -1863,12 +2233,12 @@ function gateProblems(fx, gates, quote = "", baseline = {}) {
       continue;
     }
     const [label, item] = Array.isArray(diag) && diag.length === 2 ? diag : [];
-    // Under also as for the command (D-208): of the full check, the ID of an automatic check of the approach on a
+    // Under also as for the command (D-216): of the full check, the ID of an automatic check of the approach on a
     // line CHECK after the error, never the label of the error.
     if (g === "b" && !ROOT_AUTO.has(label)) p.push(`the diagnostic of ${COMMANDS.b} names ${label}, not an automatic check of the approach's catalogue`);
     else if (!label || !item || !gates[g].blocks.some((b) => (g === "b" ? b.checks.includes(label) : b.head.includes(label)) && b.items.some((l) => l.includes(item)))) p.push(`${COMMANDS[g]} does not refuse the edit with ${JSON.stringify(diag)}; it refuses it with ${shown(g)}`);
   }
-  // A path no trace takes (D-208): a fixture whose trigger names one changes what no trace reaches, so no trace
+  // A path no trace takes (D-216): a fixture whose trigger names one changes what no trace reaches, so no trace
   // of the full check fails on its edit.
   if (/no trace takes|untraced path/.test(quote) && gates.b?.blocks.some((b) => b.checks.includes("check.trace.fails"))) p.push("a trace reaches the edit of a fixture whose trigger names a path no trace takes");
   return p;
@@ -1886,11 +2256,14 @@ function commandOf(fx) {
 }
 // A copy of the repository with the edits of the base committed on main and merged into the task's branch, and
 // the steps of the run, under the fixture's one command.
-async function runCommand(cmd, steps) {
+const runCommand = (cmd, steps) => once(JSON.stringify({ command: cmd, steps }), () => commandRun(cmd, steps));
+async function commandRun(cmd, steps) {
   const dir = await copyOfRoot();
   await seedBase(dir, cmd.base);
   applyEdit(dir, steps);
-  const flags = await Promise.all(cmd.flags.map((f) => (f === REPORT_OF_COPY ? exampleReport(dir) : f)));
+  const content = contentOf(cmd.base, steps);
+  const flags = await Promise.all(cmd.flags.map((f) => (f === REPORT_OF_COPY ? exampleReport(dir, content) : f)));
+  ranGate(`${content} in the working tree`, `${cmd.config} ${cmd.flags.join(" ")}`);
   return { ...(await ontCheck(dir, cmd.config, flags)), ran: { command: cmd.command, config: cmd.config, flags: cmd.flags, base: cmd.base } };
 }
 // The run of a fixture's edit and the run of its usual path are one command: two that differ in anything but
@@ -1898,10 +2271,11 @@ async function runCommand(cmd, steps) {
 function sameRun(red, green) {
   if (JSON.stringify(red) !== JSON.stringify(green)) throw new Error(`the run of the edit and the run of its usual path differ in more than the edit: ${JSON.stringify(red)}, ${JSON.stringify(green)}`);
 }
-// The guard of verdicts on an edit, in both its states (D-208): without a verdict of the check it refuses with
+// The guard of verdicts on an edit, in both its states (D-216): without a verdict of the check it refuses with
 // VERDICT_MISSING naming it, and with a fail of it, with VERDICT_FAILED; the check is on the list of --review.
 async function guardBoth(edit, base, check) {
-  const { dir, work, list } = await chain(edit, base ?? []);
+  const { dir, work, list, refused } = await chain(edit, base ?? []);
+  if (!list) throw new Error(`the guard gives no list of --review on the edit: ${refused.head} ${refused.items.join(" ").trim()}`);
   const c = list.find((x) => x.id === check);
   if (!c) throw new Error(`the diagnostic ${check} is not in the list of --review: ${list.map((x) => x.id).join(", ")}`);
   const missing = await guard(dir);
@@ -1932,13 +2306,14 @@ async function held(fx, cmd = commandOf(fx)) {
 // the guard passes once every check of the list has its pass.
 async function green(fx, cmd = commandOf(fx)) {
   const guardPasses = async () => {
-    const { dir, work, list } = await chain(fx.usual, fx.base ?? []);
+    const { dir, work, list, refused } = await chain(fx.usual, fx.base ?? []);
+    if (!list) return { code: 1, codes: ["RUN_FAILED"], out: `${refused.head}\n${refused.items.join("\n")}\n` };
     list.forEach((c, i) => forge(dir, { check: c.id, commit: work, stamp: c.stamp, verdict: "pass" }, i));
     await commitIn(dir, "the passes");
     return guard(dir);
   };
   const r = fx.command === "a" ? { ...(await guardPasses()), ran: { command: "a" } } : await runCommand(cmd, fx.usual);
-  // Every gate the fixture declares under also passes its usual path too (D-208): the guard of verdicts once each
+  // Every gate the fixture declares under also passes its usual path too (D-216): the guard of verdicts once each
   // check of its list has its pass, and the gates b, c and d, run on the usual-path edit, refuse it with nothing.
   const also = Object.keys(fx.also ?? {});
   if (!also.length) return r;
@@ -1948,7 +2323,7 @@ async function green(fx, cmd = commandOf(fx)) {
     if (a.code !== 0 || a.codes.length) problems.push(`${COMMANDS.a} refuses the usual-path edit: ${a.codes.join(", ")}`);
   }
   if (also.some((g) => g !== "a")) {
-    const { gates } = await gatesOf({ ...fx, edit: fx.usual });
+    const { gates } = await gatesOf({ ...fx, edit: fx.usual }, (fx.edit ?? []).map((e) => e.file), also.filter((x) => x !== "a"));
     for (const g of also.filter((x) => x !== "a" && gates[x])) problems.push(`${COMMANDS[g]} refuses the usual-path edit: ${gates[g].blocks.map((b) => `${b.head.slice(0, 80)} ${b.items.slice(0, 2).join(" ").trim()}`).join("; ")}`);
   }
   return problems.length ? { ...r, code: r.code || 1, out: `${r.out ?? ""}\n${problems.map((x) => `ERROR · ${x}`).join("\n")}` } : r;
@@ -2025,7 +2400,7 @@ const fixtures = allFixtures;
 // noEdit; a wait the statement names may also say the later task that makes its step.
 const NO_EDIT = ["an answer of the owner", "a setting on GitHub", "a merge on the server", "a run on a live product", "a session of another tool"];
 const NO_EDIT_WAIT = { 5: "a release or a setting of a configuration, which task 5 makes", 7: "a project made from the templates, which task 7 makes" };
-// A fixture of an empty body (D-208), of a trigger or an arm that says so: the test its edit reaches, in the
+// A fixture of an empty body (D-216), of a trigger or an arm that says so: the test its edit reaches, in the
 // edited text, holds no assertion in its body; otherwise why.
 function emptyBodyProblem(fx) {
   for (const e of fx.edit ?? []) {
@@ -2041,7 +2416,7 @@ function emptyBodyProblem(fx) {
   }
   return null;
 }
-// A fixture whose trigger names a test of a validator (D-208): its edit invokes the validator, ont-check, and
+// A fixture whose trigger names a test of a validator (D-216): its edit invokes the validator, ont-check, and
 // asserts its exit status; one fed good input alone changes no input, and one that asserts a non-zero exit
 // without the label changes the input and asserts that exit, never the output.
 const VALIDATOR_ROWS = new Set(["rule.validator-test-breaks"]);
@@ -2064,7 +2439,7 @@ function rowProblems(row) {
     // of the quote with a fixture of its own, or says on oneArm why it is one step.
     if (/\bor\b/.test(t.quote) && !t.oneArm && !(t.arms?.length >= 2)) p.push(`${row.id}: the trigger holds "or" and names neither its arms nor, on oneArm, why it is one step: ${t.quote}`);
     for (const fx of t.fixtures ?? []) {
-      // How the edit performs the quote of its trigger, in one English sentence (D-208), which the review reads.
+      // How the edit performs the quote of its trigger, in one English sentence (D-216), which the review reads.
       if (typeof fx.exercises !== "string" || !/^[A-Z][^\n]*\.$/.test(fx.exercises) || fx.exercises.split(" ").length < 6) p.push(`${row.id}: a fixture says on exercises in no sentence how its edit performs its trigger: ${t.quote}`);
       const validator = validatorProblem(row, fx, fx.arm ?? t.quote);
       if (validator) p.push(`${row.id}: ${validator}`);
@@ -2125,11 +2500,11 @@ test("[check.agent-rules.audit-rows-held] the table of the audit rows: its IDs a
   // noEdit is of the closed list (D-202): a mark or a wait with any other text is refused; a wait the statement
   // names may say the later task that makes its step, and only that task.
   assert.match(rowProblems({ id: "inv.x", gap, marks: [{ ...mark, noEdit: "not an edit, as the row says" }] }).join("\n"), /a mark whose noEdit is not of the closed list/);
-  // A fixture says how its edit performs its trigger (D-208): one with no sentence on exercises is refused.
+  // A fixture says how its edit performs its trigger (D-216): one with no sentence on exercises is refused.
   const { exercises, ...bare } = empty0();
   assert.match(rowProblems({ id: "inv.x", gap: "an empty body.", triggers: [{ quote: "an empty body", fixtures: [bare] }] }).join("\n"), /says on exercises in no sentence how its edit performs its trigger/);
   assert.match(rowProblems({ id: "inv.x", gap: "an empty body.", triggers: [{ quote: "an empty body", fixtures: [{ ...bare, exercises: "an edit" }] }] }).join("\n"), /says on exercises in no sentence/);
-  // A fixture of a test of a validator (D-208) invokes the validator and asserts its exit: one that asserts a
+  // A fixture of a test of a validator (D-216) invokes the validator and asserts its exit: one that asserts a
   // literal is refused.
   const val = AUDIT.rows.find((r) => r.id === "rule.validator-test-breaks");
   assert.deepEqual(rowProblems(val), []);
@@ -2137,7 +2512,7 @@ test("[check.agent-rules.audit-rows-held] the table of the audit rows: its IDs a
   assert.match(rowProblems({ ...val, triggers: [{ ...val.triggers[0], fixtures: [literal] }, val.triggers[1]] }).join("\n"), /does not invoke the validator and assert its exit status/);
   const labelled = { ...val.triggers[1].fixtures[0], edit: [{ ...val.triggers[1].fixtures[0].edit[0], append: val.triggers[1].fixtures[0].edit[0].append.replace("assert.notEqual(r.status, 0);", "assert.notEqual(r.status, 0);\n  assert.match(r.stdout, /not IDs/);") }] };
   assert.match(rowProblems({ ...val, triggers: [val.triggers[0], { ...val.triggers[1], fixtures: [labelled] }] }).join("\n"), /does not change the input and assert that exit alone/);
-  // A fixture of an empty body (D-208) removes the whole body of its test: one that leaves an assertion is refused.
+  // A fixture of an empty body (D-216) removes the whole body of its test: one that leaves an assertion is refused.
   const empty = AUDIT.rows.find((r) => r.id === "inv.auto-check-tested").triggers.find((t) => t.quote === "an empty body");
   assert.deepEqual(rowProblems({ id: "inv.auto-check-tested", gap: AUDIT.rows.find((r) => r.id === "inv.auto-check-tested").gap, triggers: [empty] }), []);
   const one = { ...empty.fixtures[0], edit: [{ file: "example/app/library.test.mjs", replace: '  assert.equal(renew(s, { item: "dune-1", today: "2026-10-20" }).due, "2026-11-05");\n', with: "" }] };
@@ -2164,7 +2539,7 @@ test("[check.agent-rules.audit-rows-held] the table of the audit rows: its IDs a
   // The gaps are the audit's own text, verbatim; the audit writes "file:line" as a word, which the check of
   // records reads as a scheme, in the gap of rule.manual-evidence-kept alone. The text an edit replaces, held
   // verbatim by its file in the repository, is the repository's own, such as a regular expression of a test,
-  // which the check of records reads as a path (D-208).
+  // which the check of records reads as a path (D-216).
   const quoted = new Set(
     AUDIT.rows.flatMap((row) => (row.triggers ?? []).flatMap((t) => t.fixtures.flatMap((fx) => [...(fx.base ?? []), ...fx.edit, ...(fx.usual ?? [])]))).filter((e) => typeof e.replace === "string" && existsSync(join(TOP, e.file)) && readFileSync(join(TOP, e.file), "utf8").includes(e.replace)).map((e) => e.replace),
   );
@@ -2186,12 +2561,12 @@ test("[check.agent-rules.audit-rows-held] each fixture of the table is held by i
   });
   reds.forEach((x) => x.red.catch(() => {}));
   const runs = fixtures.map((f, i) => t.test(name(f), () => reds[i].red));
-  // The gates of each fixture's edit, derived, against the gates it declares (D-208).
+  // The gates of each fixture's edit, derived, against the gates it declares (D-216).
   fixtures.forEach((f) =>
     runs.push(
       t.test(`${name(f)} · the gates that refuse its edit are those it declares`, async () => {
         const { gates, baseline } = await gatesOf(f.fx);
-        // The guard of verdicts under also, in both its states, as for the command (D-208).
+        // The guard of verdicts under also, in both its states, as for the command (D-216).
         if (f.fx.command !== "a" && f.fx.also?.a) await guardBoth(f.fx.edit, f.fx.base, f.fx.also.a);
         assert.deepEqual(gateProblems(f.fx, gates, f.fx.arm ?? f.trigger.quote, baseline), []);
       }),
@@ -2212,7 +2587,7 @@ test("[check.agent-rules.audit-rows-held] each fixture of the table is held by i
   );
   // The refusals of the table's test, each proved with a fixture broken on purpose.
   const dup = { file: "example/checks.md", replace: "| `check.hold.cancel`", with: "| `check.hold.cancel` | `action.cancel-hold` | a | b | c | auto |\n| `check.hold.cancel`" };
-  // A fixture that declares fewer gates than refuse its edit (D-208): the fixture of the change of loan behaviour
+  // A fixture that declares fewer gates than refuse its edit (D-216): the fixture of the change of loan behaviour
   // without the report gate it declares; and one that declares a gate that does not refuse.
   runs.push(
     t.test("a fixture that declares fewer gates than refuse its edit is refused, and so is one that declares a gate that does not refuse it", async () => {
@@ -2220,7 +2595,7 @@ test("[check.agent-rules.audit-rows-held] each fixture of the table is held by i
       assert.deepEqual(loan.also, { c: ["TEST_UNPROVEN", "check.loan.renew-twice: no test with its tag ran and passed"] });
       const { gates, baseline } = await gatesOf(loan);
       assert.deepEqual(gateProblems(loan, gates, "", baseline), []);
-      // A fixture whose declared refusal is there without its edit (D-208): the run without the edit refuses
+      // A fixture whose declared refusal is there without its edit (D-216): the run without the edit refuses
       // as well, a broken baseline, and the fixture is refused.
       assert.match(gateProblems(loan, gates, "", { c: gates.c }).join("\n"), /a broken baseline: ont-check --report refuses the copy without the edit \(TEST_UNPROVEN/);
       const { also, ...fewer } = loan;
@@ -2229,7 +2604,7 @@ test("[check.agent-rules.audit-rows-held] each fixture of the table is held by i
       assert.match(gateProblems({ ...loan, also: { c: ["TEST_UNPROVEN", "check.loan.renew-while-held"] } }, gates).join("\n"), /does not refuse the edit with/);
     }),
   );
-  // The real report gate of the approach's own suite, asked (D-208): the edit that takes the sole tag of a check
+  // The real report gate of the approach's own suite, asked (D-216): the edit that takes the sole tag of a check
   // off its test is TEST_UNPROVEN, and a test file that does not load is RUN_FAILED.
   runs.push(
     t.test("the edit that takes the sole tag of check.ontology-tree.structure off its test is refused by the report gate of the approach's own suite, and a test file of it that does not load is refused as RUN_FAILED", async () => {
@@ -2242,7 +2617,116 @@ test("[check.agent-rules.audit-rows-held] each fixture of the table is held by i
       assert.ok(b.gates.c?.blocks.some((x) => x.head.includes(" RUN_FAILED ") && x.items.some((l) => l.includes("tools/ont-check/test/docs-anchors.test.mjs: the run ended with 1"))), JSON.stringify(b.gates.c));
     }),
   );
-  // Every declared gate on both edits (D-208): a fixture whose gate under also refuses its usual-path edit is refused
+  // What the carried regression of the evaluator asserts, recorded by its runs as each assertion passes: the case, the
+  // run (the usual-path edit, the edit of the fixture, the copy without the edit, or a run given as text), the gate and
+  // whether it refuses or passes. The test after the sweep holds the titles of the carried tests and the row of the
+  // catalogue to exactly these runs (the class "a text of item 3 states coverage the carried test does not assert",
+  // result round 2 of task enforcement-tests-evidence-rest).
+  const carried = { adapter: [], round1: [] };
+  const GATE_NAMES = { a: "the guard's list", b: "the full check", d: "the mutations" };
+  const gateName = (g, where) => (g === "c" ? (where === "a" ? "the narrowed report" : `the report gate of the ${where}`) : GATE_NAMES[g]);
+  const whereOf = (fx) => (fx.command === "a" ? "a" : (fx.config ?? fx.edit?.[0]?.file ?? "").split("/")[0]);
+  const asserted = (test, what, run, gates, verdict = "refused") => {
+    for (const gate of gates) carried[test].push({ what, run, gate, verdict });
+  };
+  // The carried code of the evaluator, kept green here as a regression (task enforcement-tests-evidence-rest, D-217).
+  // Its whole class, "Audit fixtures miss required edits", its test and its acceptance are task enforcement-audit-marks's.
+  // The runs asserted are named by this test's title.
+  const ADAPTER_TITLE = "runs given as text: judged by gateVerdict and narrowedVerdict; an example whose adapter does not load: refused on the usual path by the report gate of the example and the mutations, a broken baseline of the full check, the report gate of the example and the mutations; a selected file with no test: a broken baseline of the narrowed report; a healthy narrowed run: passed on its edit by the narrowed report, no broken baseline of any gate";
+  const ADAPTER_CRASH = { file: "example/app/adapter.mjs", replace: "export const diverges = {};", with: "export const diverges = {;" };
+  const HARMLESS = { file: "example/checks.md", replace: "| she checks out a sixth item ", with: "| she checks out one more item " };
+  runs.push(
+    t.test(ADAPTER_TITLE, async () => {
+      const stack = { code: 1, out: `file:${slashes(3)}copy/tools/ont-check/ont-check.mjs:12\nSyntaxError: Unexpected token\n\nNode.js v26\n` };
+      for (const g of ["b", "c", "d"]) assert.match(JSON.stringify(gateVerdict(g, [stack])), /RUN_FAILED/, g);
+      for (const g of ["b", "c", "d"]) assert.deepEqual(gateVerdict(g, [{ code: 0, out: "ONT_OK\n" }]), [], g);
+      const fullError = { code: 1, out: "ERROR · duplicate checks in the catalogue (1):\n  check.hold.cancel\nCHECK check.check.duplicate\nDRIFT: 1\n" };
+      assert.deepEqual(gateVerdict("c", [fullError]), []);
+      assert.ok(gateVerdict("b", [fullError]).length);
+      assert.match(JSON.stringify(gateVerdict("c", [{ code: 1, out: "ERROR · TEST_UNPROVEN · what a test must prove (1):\n  check.thing.close: no test with its tag ran and passed\nDRIFT: 1\n" }])), /check\.thing\.close/);
+      asserted("adapter", "runs given as text", "given", ["gateVerdict"], "judged");
+      const ex = await green({ command: "b", config: "example/ont.config.json", diagnostic: ["check.check.duplicate", "x"], also: { c: ["TEST_UNPROVEN", "x"], d: ["MUTANT_SURVIVED", "x"] }, edit: [HARMLESS], usual: [ADAPTER_CRASH] });
+      assert.notEqual(ex.code, 0, ex.out);
+      assert.match(ex.out, /ont-check --report refuses the usual-path edit/, ex.out.slice(-2000));
+      assert.match(ex.out, /ont-check --mutate refuses the usual-path edit/, ex.out.slice(-2000));
+      asserted("adapter", "an example whose adapter does not load", "usual", [gateName("c", "example"), gateName("d")]);
+      const exBase = await gatesOf({ command: "b", base: [ADAPTER_CRASH], edit: [HARMLESS] });
+      for (const g of ["b", "c", "d"]) assert.ok(exBase.baseline[g], `${COMMANDS[g]} is no broken baseline on the example whose adapter does not load: ${JSON.stringify(Object.keys(exBase.baseline))}`);
+      asserted("adapter", "an example whose adapter does not load", "baseline", ["b", "c", "d"].map((g) => gateName(g, "example")));
+      const empty = await gatesOf({ command: "a", base: [{ file: "tools/ont-check/test/docs-anchors.test.mjs", write: `${slashes(2)} A file of the suite that holds no test.\n` }], edit: [{ file: "tools/ont-check/test/docs-anchors.test.mjs", append: `${slashes(2)} A note.\n` }] });
+      assert.ok(empty.baseline.c?.blocks.some((b) => b.items.some((l) => l.includes("docs-anchors.test.mjs") && l.includes("no test of it ran"))), JSON.stringify(empty.baseline));
+      asserted("adapter", "a selected file with no test", "baseline", [gateName("c", "a")]);
+      const healthy = await gatesOf({ command: "a", edit: [{ file: "tools/ont-check/test/docs-anchors.test.mjs", append: `\n${slashes(2)} A note.\n` }] });
+      assert.deepEqual(Object.keys(healthy.baseline), []);
+      assert.equal(healthy.gates.c, undefined, JSON.stringify(healthy.gates.c));
+      asserted("adapter", "a healthy narrowed run", "edit", [gateName("c", "a")], "passes");
+      asserted("adapter", "a healthy narrowed run", "baseline", ["any gate"], "passes");
+      const sel = [{ t: "tools/ont-check/test/docs-anchors.test.mjs", code: 0, tags: ["check.doc-section.task-release-anchored"], failed: null }];
+      const outside = "ERROR · TEST_UNPROVEN · what a test must prove and no test of the report ran and passed (1):\n  check.thing.elsewhere: no test with its tag ran and passed\nDRIFT: 1\n";
+      assert.deepEqual(narrowedVerdict({ code: 1, out: outside }, sel), []);
+      assert.match(JSON.stringify(narrowedVerdict(stack, sel)), /RUN_FAILED/);
+      assert.match(JSON.stringify(narrowedVerdict({ code: 1, out: outside.replace("check.thing.elsewhere", "check.doc-section.task-release-anchored") }, sel)), /check\.doc-section\.task-release-anchored/);
+      assert.match(JSON.stringify(narrowedVerdict({ code: 0, out: "ONT_OK\n" }, [{ ...sel[0], failed: "tools/ont-check/test/docs-anchors.test.mjs: the run ended with 0, and no test of it ran" }])), /RUN_FAILED/);
+      asserted("adapter", "runs given as text", "given", ["narrowedVerdict"], "judged");
+    }),
+  );
+  // The carried code of the evaluator, kept green here as a regression (task enforcement-tests-evidence-rest, D-217).
+  // Its whole class, "Audit fixtures miss required edits", its test and its acceptance are task enforcement-audit-marks's.
+  // The runs asserted are named by this test's title.
+  // The record of fixes of round 1 of the review of its result finds this test by the phrase at the end of its title.
+  const ROUND1_TITLE = "an example that ends with 2: refused on the usual path by the report gate of the example and the mutations, a broken baseline of the full check, the report gate of the example and the mutations; a crash of the tool: refused on the usual path by the report gate of the templates, a broken baseline of the guard's list, the full check, the report gate of the templates and the mutations; a failing test beside a passing test of the same tag: refused on the usual path by the report gate of the example and the report gate of the templates, refused on its edit by the narrowed report, a broken baseline of the report gate of the example, the report gate of the templates and the narrowed report; a crash of a module a selected file names: refused on its edit by the narrowed report; runs given as text: judged by narrowedVerdict — lookup key: each executor through its real path, on both runs";
+  const EXIT_2 = { file: "example/app/adapter.mjs", replace: "export const diverges = {};", with: "process.exit(2);\nexport const diverges = {};" };
+  const TOOL_CRASH = { file: "tools/ont-check/briefs.mjs", append: "\nexport const = ;\n" };
+  const HARMLESS_T = { file: "templates/checks.md", replace: "| its state is closed ", with: "| its state is then closed " };
+  const FAILING_EXAMPLE = { file: "example/app/library.test.mjs", append: '\ntest("[check.loan.renew-twice] renewal adds 14 days, a second test of it that fails", () => {\n  throw new Error("fails on purpose");\n});\n' };
+  const FAILING_TEMPLATES = { file: "templates/e2e/close.test.mjs", write: 'import { test } from "node:test";\ntest("[check.thing.close] its owner closes an open thing", () => {});\ntest("[check.thing.close] its owner closes an open thing, again, and fails", () => {\n  throw new Error("fails on purpose");\n});\n' };
+  const FAILING_SELECTED = { file: "tools/ont-check/test/docs-anchors.test.mjs", append: '\ntest("[check.doc-section.task-release-anchored] a second test of it that fails", () => {\n  throw new Error("fails on purpose");\n});\n' };
+  runs.push(
+    t.test(ROUND1_TITLE, async () => {
+      const declared = (config, gates, edit, usual) => ({ command: "b", config, diagnostic: ["check.check.duplicate", "x"], also: Object.fromEntries(gates.map((g) => [g, g === "a" ? "check.x" : ["TEST_UNPROVEN", "x"]])), edit: [edit], usual: [usual] });
+      const usualRefuses = async (fx, gates, what) => {
+        const r = await green(fx);
+        for (const g of gates) assert.match(r.out, new RegExp(`${COMMANDS[g].replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} refuses the usual-path edit`), `${what}: ${COMMANDS[g]} on the usual path: ${r.out.slice(-1500)}`);
+        asserted("round1", what, "usual", gates.map((g) => gateName(g, whereOf(fx))));
+      };
+      const baseBroken = async (base, edit, gates, what) => {
+        const { baseline } = await gatesOf({ command: "b", base: [base], edit: [edit] });
+        for (const g of gates) assert.ok(baseline[g], `${what}: ${COMMANDS[g]} is no broken baseline: ${JSON.stringify(Object.keys(baseline))}`);
+        asserted("round1", what, "baseline", gates.map((g) => gateName(g, whereOf({ command: "b", edit: [edit] }))));
+      };
+      const HARMLESS_E = { file: "example/checks.md", replace: "| she checks out a sixth item ", with: "| she checks out one more item " };
+      await usualRefuses(declared("example/ont.config.json", ["c", "d"], HARMLESS_E, EXIT_2), ["c", "d"], "an example that ends with 2");
+      await baseBroken(EXIT_2, HARMLESS_E, ["b", "c", "d"], "an example that ends with 2");
+      await usualRefuses(declared("templates/ont.config.json", ["a", "c"], HARMLESS_T, TOOL_CRASH), ["c"], "a crash of the tool");
+      await baseBroken(TOOL_CRASH, HARMLESS_T, ["a", "b", "c", "d"], "a crash of the tool");
+      await usualRefuses(declared("example/ont.config.json", ["c"], HARMLESS_E, FAILING_EXAMPLE), ["c"], "a failing test beside a passing test of the same tag");
+      await baseBroken(FAILING_EXAMPLE, HARMLESS_E, ["c"], "a failing test beside a passing test of the same tag");
+      await usualRefuses(declared("templates/ont.config.json", ["c"], HARMLESS_T, FAILING_TEMPLATES), ["c"], "a failing test beside a passing test of the same tag");
+      await baseBroken(FAILING_TEMPLATES, HARMLESS_T, ["c"], "a failing test beside a passing test of the same tag");
+      const note = { file: "tools/ont-check/test/docs-anchors.test.mjs", append: `\n${slashes(2)} A note.\n` };
+      const withFailing = await gatesOf({ command: "a", edit: [FAILING_SELECTED] });
+      assert.ok(withFailing.gates.c, `the narrowed report does not refuse a failing test of a selected file: ${JSON.stringify(withFailing.gates)}`);
+      asserted("round1", "a failing test beside a passing test of the same tag", "edit", [gateName("c", "a")]);
+      const failingBase = await gatesOf({ command: "a", base: [FAILING_SELECTED], edit: [note] });
+      assert.ok(failingBase.baseline.c, `a failing test of a selected file without the edit is no broken baseline: ${JSON.stringify(Object.keys(failingBase.baseline))}`);
+      asserted("round1", "a failing test beside a passing test of the same tag", "baseline", [gateName("c", "a")]);
+      const crashed = await gatesOf({ command: "a", edit: [{ file: "tools/ont-check/code-traces.mjs", append: "\nexport const = ;\n" }] });
+      assert.ok(crashed.gates.c?.blocks.some((b) => b.head.includes(" RUN_FAILED ")), JSON.stringify(crashed.gates.c));
+      asserted("round1", "a crash of a module a selected file names", "edit", [gateName("c", "a")]);
+      const sel = [{ t: "tools/ont-check/test/docs-anchors.test.mjs", code: 0, tags: ["check.doc-section.task-release-anchored"], failed: null }];
+      const outside = "ERROR · TEST_UNPROVEN · what a test must prove and no test of the report ran and passed (1):\n  check.thing.elsewhere: no test with its tag ran and passed\nDRIFT: 1\n";
+      assert.deepEqual(narrowedVerdict({ code: 1, out: outside }, sel), []);
+      assert.ok(narrowedVerdict({ code: 2, out: outside }, sel).length, "a narrowed run that ends with 2 is no healthy run");
+      const untested = (id) => `ERROR · automatic checks of implemented concepts without a test (1):\n  ${id}\nCHECK check.check.untested\n`;
+      assert.deepEqual(narrowedVerdict({ code: 1, out: `${outside}${untested("check.thing.elsewhere")}` }, sel), [], "an automatic check without a test outside the selected files is the narrowing");
+      assert.ok(narrowedVerdict({ code: 1, out: untested("check.doc-section.task-release-anchored") }, sel).length, "an automatic check a selected file tests, without a test, is refused");
+      assert.ok(narrowedVerdict({ code: 2, out: "" }, sel).length, "a narrowed run that ends with 2 with no diagnostic is refused");
+      assert.ok(narrowedVerdict({ code: 1, out: `${outside}ERROR · duplicate checks in the catalogue (1):\n  check.x\n` }, sel).length, "a diagnostic beside TEST_UNPROVEN of a check outside makes the narrowed run no healthy one");
+      assert.ok(narrowedVerdict({ code: 0, out: "ONT_OK\n" }, [{ ...sel[0], code: 1 }]).length, "a selected file whose run failed with a tagged failing test is refused");
+      asserted("round1", "runs given as text", "given", ["narrowedVerdict"], "judged");
+    }),
+  );
+  // Every declared gate on both edits (D-216): a fixture whose gate under also refuses its usual-path edit is refused
   // by the run of its usual path; and a run without the edit whose selected file of the approach's own suite
   // fails with a tagged test is a broken baseline.
   runs.push(
@@ -2257,7 +2741,7 @@ test("[check.agent-rules.audit-rows-held] each fixture of the table is held by i
       assert.match(gateProblems(failing, gates, "", baseline).join("\n"), /a broken baseline: ont-check --report refuses the copy without the edit .*docs-anchors\.test\.mjs/);
     }),
   );
-  // Under also as for the command (D-208), and a path no trace takes.
+  // Under also as for the command (D-216), and a path no trace takes.
   runs.push(
     t.test("a fixture whose full check under also is named by the label of the error, not an automatic check, is refused, and so is one whose trigger names a path no trace takes while a trace fails on its edit", () => {
       const gates = { a: { codes: ["VERDICT_MISSING"], ids: ["check.formal-form.writes-reviewed"], blocks: [] }, b: { codes: [], blocks: [{ head: "ERROR · traces that do not hold on the oracle (1):", items: ["  check.member.borrow-limit: out of type"], checks: ["check.trace.fails"] }] } };
@@ -2286,7 +2770,63 @@ test("[check.agent-rules.audit-rows-held] each fixture of the table is held by i
   runs.push(t.test("a fixture of b whose ID is not under its error, though it is elsewhere in the output, is refused", () => assert.rejects(held({ command: "b", config: "example/ont.config.json", edit: [dup], diagnostic: ["check.check.duplicate", "check.screens.refusal-understandable"], usual: [dup] }), /check\.check\.duplicate does not name check\.screens\.refusal-understandable/)));
   runs.push(t.test("a fixture of a whose check the list of --review does not hold is refused", () => assert.rejects(held({ command: "a", edit: [{ file: "AGENTS.md", append: "\n" }], diagnostic: "check.ticket.no-behavior", usual: [] }), /is not in the list of --review/)));
   await Promise.all(runs);
+  // The texts of the carried regression, denied by default (carriedTextProblems), and probes that each break them.
+  await t.test("the texts of the carried regression of the evaluator are its titles, the sentences of the runs it recorded, the part of its row of the catalogue with a fixed frame, and comments of a closed list alone", () => {
+    const source = readFileSync(fileURLToPath(import.meta.url), "utf8");
+    const row = readFileSync(join(TOP, "checks.md"), "utf8").split("\n").find((l) => l.startsWith("| `check.agent-rules.audit-rows-held` |"));
+    const texts = { adapterTitle: ADAPTER_TITLE, round1Title: ROUND1_TITLE, row, source, records: carried };
+    assert.deepEqual(carriedTextProblems(texts), []);
+    const claim = "The narrowed report also refuses the usual-path edit for the same-tag collision.";
+    const at = (text, marker, add) => {
+      assert.ok(text.includes(marker), marker);
+      return text.replace(marker, add(marker));
+    };
+    const probes = {
+      "the claim added before the part of the row on the regression": { row: at(row, CARRIED_FRAME, (m) => `${claim} ${m}`) },
+      "the claim added inside the part of the row on the regression": { row: at(row, CARRIED_FRAME, (m) => `${m}${claim} `) },
+      "the claim added at the end of the row": { row: row.replace(/ \| auto \|\s*$/, ` ${claim} | auto |`) },
+      "a claim comment inside the body of the first carried test": { source: at(source, "t.test(ADAPTER_TITLE, async () => {\n", (m) => `${m}      // ${claim}\n`) },
+      "a claim comment inside the body of the second carried test": { source: at(source, "t.test(ROUND1_TITLE, async () => {\n", (m) => `${m}      // ${claim}\n`) },
+      "a claim comment above the first carried test": { source: at(source, "  const ADAPTER_TITLE = ", (m) => `  // ${claim}\n${m}`) },
+      "a claim comment above the second carried test": { source: at(source, "  const ROUND1_TITLE = ", (m) => `  // ${claim}\n${m}`) },
+      "a claim comment after code in a carried test": { source: at(source, "t.test(ROUND1_TITLE, async () => {", (m) => `${m} // ${claim}`) },
+      "a claim comment after code with no space before it, in the first body": { source: at(source, "t.test(ADAPTER_TITLE, async () => {", (m) => `${m}//${claim}`) },
+      "a claim comment after code with a space on one side alone, in the second body": { source: at(source, "t.test(ROUND1_TITLE, async () => {", (m) => `${m} //${claim}`) },
+      "a block comment above the first carried test": { source: at(source, "  const ADAPTER_TITLE = ", (m) => `  /* ${claim} */\n${m}`) },
+      "a line comment and a blank line above the header of the first carried test": { source: at(source, `  ${[...CARRIED_COMMENTS][0]}\n`, (m) => `  // ${claim}\n\n${m}`) },
+      "a line comment and a blank line inside the header of the first carried test": { source: at(source, `  ${[...CARRIED_COMMENTS][1]}\n`, (m) => `${m}  // ${claim}\n\n`) },
+    };
+    for (const [name, probe] of Object.entries(probes)) {
+      assert.notEqual(name.includes("row") ? probe.row : probe.source, name.includes("row") ? row : source, name);
+      assert.ok(carriedTextProblems({ ...texts, ...probe }).length, `${name} passes`);
+    }
+  });
   t.diagnostic(`the fixtures ran in ${Math.round((Date.now() - started) / 1000)} s`);
+  // The bound of npm test (the statement of task enforcement-tests-evidence-rest): each gate of the sweep runs once on
+  // each content, its run without the edit, its edit and its usual path; a run that repeats one is refused.
+  await t.test("each gate of the sweep runs once on each content: no run of a gate repeats one on the same base and steps", () => assert.deepEqual(repeatedRuns(), []));
+});
+
+// The narrowed report runs the files of the approach's own suite that an edit of the tool can change (D-216): the files
+// edited, and those whose code names an edited file as a module, imported or run; a name in a comment, or in a text the
+// test compares, runs nothing of the file, and so does not select it (the bound of npm test, statement of task
+// enforcement-tests-evidence-rest).
+test("the narrowed report of an edit of the tool selects the files of its suite whose code names the edited file as a module, never by a comment or a text that holds its name", () => {
+  const T = (f) => `tools/ont-check/test/${f}`;
+  assert.deepEqual(narrowedFiles(["tools/ont-check/gen-tree.mjs"]), [T("ont-check.test.mjs"), T("tree-refresh.test.mjs")]);
+  assert.deepEqual(narrowedFiles(["tools/ont-check/judge.mjs"]), [T("judge.test.mjs"), T("review.test.mjs")]);
+  assert.deepEqual(narrowedFiles([T("docs-anchors.test.mjs")]), [T("docs-anchors.test.mjs")]);
+  const suite = narrowedFiles([], () => "").length === 0 && readdirSync(join(TOP, "tools/ont-check/test")).filter((f) => f.endsWith(".test.mjs") && f !== "tests-evidence.test.mjs").map(T);
+  const texts = [
+    ['import { buildTree } from "../x.mjs";', true],
+    ['const args = [join(TOOLS, "x.mjs"), "--stale"];', true],
+    ['const gen = "tools/ont-check/x.mjs";', true],
+    ["const order = ['x.mjs --stale', 'x.mjs --refresh'];", false],
+    ["// A record that x.mjs writes.", false],
+    ["/* x.mjs reads it */ const y = 1;", false],
+  ];
+  const read = (t) => texts[suite.indexOf(t)]?.[0] ?? "";
+  assert.deepEqual(narrowedFiles(["tools/ont-check/x.mjs"], read), texts.flatMap(([, named], i) => (named ? [suite[i]] : [])));
 });
 
 // Task enforcement-tests-evidence-rest in the goal enforcement (item 11 of the statement, version 12): the real
@@ -2328,14 +2868,15 @@ test("the writer of rounds gives the brief of enforcement-tests-evidence-rest wi
 
 // The fix of narrow round 4 of the result: the limitation of the audit sweep is held whole. Its paragraph is held by
 // its exact text, so any change to it fails here until this test changes with it; each fact of the code it states
-// is held by an exact line of this file outside comments and outside this test, found exactly once: the bound, a
-// constant of the module read once when the file loads, never fewer than two; the condition that enforces it;
+// is held by an exact line of this file outside comments and outside this test, found exactly once: the bound, read
+// each time a job asks for a place and each time one ends, never fewer than two nor more than the cores; the condition
+// that enforces it;
 // slot() called by run() alone, which starts its commands with spawn(); and the synchronous calls of the sweep,
 // which are these and no other.
 test("the limitation of the audit sweep states what its bound holds and what runs outside it", () => {
-  const PARAGRAPH = `One more case stays open, with no task to close it: **Audit sweep uses an early load sample.** The sweep of the audit table bounds how many of the commands its function \`run()\` starts, the gates, the tool's writers, the runs of the tests and the Git commands of the copies, run at once by an estimate of the free cores, never fewer than two: the machine's cores less the load average, read once, when its test file loads, before the earlier tests of that file have run. A load that rises or falls in between is not seen, so the sweep can run more of them at once than the cores then free, or fewer than it could. The formatting and generation a usual-path edit asks for, and the Git commands that list the files of the repository for its copies and remove and prune the worktrees it adds, run synchronously outside that bound, one at a time, so one more process can run beside those the bound counts. The results do not change, only how long the run takes.`;
-  const BOUND = "const FREE_CORES = Math.max(2, Math.floor(availableParallelism() - loadavg()[0]));";
-  const ENFORCED = "if (running >= FREE_CORES) await new Promise((r) => waiting.push(r));";
+  const PARAGRAPH = `One more case stays open, with no task to close it: **Audit sweep uses an early load sample.** The sweep of the audit table bounds how many of the commands its function \`run()\` starts, the gates, the tool's writers, the runs of the tests and the Git commands of the copies, run at once by an estimate of the free cores, never fewer than two nor more than the cores: the machine's cores less the processes of other work running on it, read from the system's table of processes, outside the sweep's own processes, and averaged over its last five readings, or, where the system has no such table, the load average with the sweep's own running commands taken out, read each time a command asks for a place and each time one ends, no longer once when its test file loads. A reading is a moment, at most once a second, and the load average follows the work of the last minute, with a command of the sweep that starts several processes counted as one, so the sweep can run more of them at once than the cores then free, or fewer than it could. The formatting and generation a usual-path edit asks for, and the Git commands that list the files of the repository for its copies and remove and prune the worktrees it adds, run synchronously outside that bound, one at a time, so one more process can run beside those the bound counts. The results do not change, only how long the run takes.`;
+  const BOUND = "const freeCores = () => Math.min(availableParallelism(), Math.max(2, Math.floor(availableParallelism() - load.now())));";
+  const ENFORCED = "while (waiting.length && running < freeCores()) {";
   const RUN = ["const run = (cmd, args, { cwd, env = {} } = {}) =>", "slot" + "(", "() =>", "new Promise((done) => {", "const p = spawn" + "(cmd, args, { cwd, env: { ...GIT_ENV, ...env } });"];
   const SYNC = [
     "const r = spawnSync" + '("sh", ["-c", `${SCRIPTS.format} && ${SCRIPTS.generate}`], { cwd: dir, encoding: "utf8", env: GIT_ENV });',
@@ -2354,16 +2895,16 @@ test("the limitation of the audit sweep states what its bound holds and what run
   const from = src.indexOf('test("the limitation of the audit sweep states what its bound holds and what runs outside it", () => {');
   const to = src.indexOf("});", from);
   assert.ok(from > 0 && to > from, "this test is found in its file");
-  // The tests of the behaviour of the bound, below, call slot() and read FREE_CORES by design; they are left out too.
+  // The tests of the behaviour of the bound, below, call slot() and set the load by design; they are left out too.
   const behaviour = src.map((l, i) => (l.startsWith('test("the bound of the audit sweep ') ? i : -1)).filter((i) => i > to);
-  assert.equal(behaviour.length, 2, "the two tests of the behaviour of the bound are found after this one");
+  assert.equal(behaviour.length, 3, "the three tests of the behaviour of the bound are found after this one");
   const out = new Set();
   for (const [a, b] of [[from, to], ...behaviour.map((i) => [i, src.indexOf("});", i)])]) for (let k = a; k <= b; k++) out.add(k);
   const code = src.filter((l, k) => !out.has(k) && !l.trim().startsWith("//"));
   const lines = code.map((l) => l.trim());
   const once = (line, what) => assert.equal(lines.filter((l) => l === line).length, 1, `${what}, exactly once outside comments: ${line}`);
-  assert.equal(code.filter((l) => l === BOUND).length, 1, `the bound, a constant of the module read once when the file loads, never fewer than two: ${BOUND}`);
-  assert.equal(code.join("\n").match(/\bFREE_CORES\b/g).length, 2, "the bound is declared and read by the one condition that enforces it");
+  assert.equal(code.filter((l) => l === BOUND).length, 1, `the bound, read each time a job asks for a place and each time one ends, never fewer than two nor more than the cores: ${BOUND}`);
+  assert.equal(code.join("\n").match(/\bfreeCores\b/g).length, 2, "the bound is declared and read by the one condition that enforces it");
   once(ENFORCED, "the condition that enforces the bound");
   once(RUN[0], "run()");
   const at = lines.indexOf(RUN[0]);
@@ -2376,13 +2917,16 @@ test("the limitation of the audit sweep states what its bound holds and what run
 });
 
 // The fix of narrow round 5 of the result: the bound of the audit sweep is held by what slot() does, not by its
-// spelling: more jobs than FREE_CORES go through it, and at no moment do more than FREE_CORES of them run; every
-// job runs to its end, and the counter and the queue are empty after.
-test("the bound of the audit sweep admits at most FREE_CORES jobs at once and releases each", async () => {
+// spelling: with the load of other work fixed, more jobs than the cores it leaves go through it, and at no moment do
+// more of them run; every job runs to its end, and the counter and the queue are empty after.
+test("the bound of the audit sweep admits at most FREE_CORES jobs at once and releases each, FREE_CORES the free cores it reads", async (t) => {
+  const saved = load.now;
+  load.now = () => availableParallelism() - FREE;
+  t.after(() => (load.now = saved));
   let now = 0;
   let most = 0;
   const gates = [];
-  const jobs = Array.from({ length: FREE_CORES + 3 }, (_, i) =>
+  const jobs = Array.from({ length: FREE + 3 }, (_, i) =>
     slot(async () => {
       now++;
       most = Math.max(most, now);
@@ -2391,26 +2935,32 @@ test("the bound of the audit sweep admits at most FREE_CORES jobs at once and re
       return i;
     }),
   );
-  for (let t = 0; t < 200 && gates.length < FREE_CORES; t++) await new Promise((r) => setImmediate(r));
-  assert.equal(gates.length, FREE_CORES, "exactly FREE_CORES jobs run before any ends");
+  for (let t = 0; t < 200 && gates.length < FREE; t++) await new Promise((r) => setImmediate(r));
+  assert.equal(gates.length, FREE, "exactly as many jobs as the cores free run before any ends");
   while (gates.length || now) {
     gates.shift()?.();
     await new Promise((r) => setImmediate(r));
   }
-  assert.deepEqual(await Promise.all(jobs), Array.from({ length: FREE_CORES + 3 }, (_, i) => i), "every job ran to its end");
-  assert.equal(most, FREE_CORES, "at no moment did more than FREE_CORES jobs run");
+  assert.deepEqual(await Promise.all(jobs), Array.from({ length: FREE + 3 }, (_, i) => i), "every job ran to its end");
+  assert.equal(most, FREE, "at no moment did more jobs run than the cores free");
+  load.now = saved;
   assert.equal(running, 0, "the counter is back to zero");
   assert.equal(waiting.length, 0, "no job is left waiting");
 });
 
+// The cores the other work leaves free in the two tests of the behaviour of the bound above and below this line.
+const FREE = 3;
 // The fix of the issue of verdicts after narrow round 5: a job that ends while another waits hands its place over,
 // so at no moment between its end and the waiting job's start is a place free for a job that comes in between.
-test("the bound of the audit sweep hands a place over with no gap while a job waits", async () => {
+test("the bound of the audit sweep hands a place over with no gap while a job waits", async (t) => {
+  const saved = load.now;
+  load.now = () => availableParallelism() - FREE;
+  t.after(() => (load.now = saved));
   const gates = [];
   const hold = () => new Promise((r) => gates.push(r));
-  const jobs = Array.from({ length: FREE_CORES + 1 }, () => slot(hold));
-  for (let t = 0; t < 200 && gates.length < FREE_CORES; t++) await new Promise((r) => setImmediate(r));
-  assert.equal(gates.length, FREE_CORES, "FREE_CORES jobs run and one waits");
+  const jobs = Array.from({ length: FREE + 1 }, () => slot(hold));
+  for (let t = 0; t < 200 && gates.length < FREE; t++) await new Promise((r) => setImmediate(r));
+  assert.equal(gates.length, FREE, "as many jobs as the cores free run and one waits");
   assert.equal(waiting.length, 1, "one job waits");
   gates.shift()();
   const seen = [];
@@ -2418,12 +2968,51 @@ test("the bound of the audit sweep hands a place over with no gap while a job wa
     seen.push(running);
     await Promise.resolve();
   }
-  assert.ok(seen.every((n) => n === FREE_CORES), `the count stays at FREE_CORES while the place passes on: ${seen.join(",")}`);
-  for (let t = 0; t < 200 && gates.length < FREE_CORES; t++) await new Promise((r) => setImmediate(r));
+  assert.ok(seen.every((n) => n === FREE), `the count stays at the cores free while the place passes on: ${seen.join(",")}`);
+  for (let t = 0; t < 200 && gates.length < FREE; t++) await new Promise((r) => setImmediate(r));
   while (gates.length) gates.shift()();
   await Promise.all(jobs);
   assert.equal(running, 0, "the count is back to zero");
   assert.equal(waiting.length, 0, "no job is left waiting");
+  load.now = saved;
+});
+
+// The bound of npm test (the statement of task enforcement-tests-evidence-rest, 35 minutes on this machine): the
+// bound of the audit sweep reads the load each time a place frees or a job asks for one, not once when the file
+// loads, so a sweep that starts beside other runs takes the cores they leave when they end, and gives cores back when
+// other work comes (D-218).
+test("the bound of the audit sweep reads the load as places free: more jobs start when the load falls, none when it rises", async () => {
+  const cores = availableParallelism();
+  const saved = load.now;
+  let otherCores = cores;
+  // The other work on the machine, as the bound reads it.
+  load.now = () => otherCores;
+  try {
+    const gates = [];
+    const settle = async () => {
+      for (let t = 0; t < 50; t++) await new Promise((r) => setImmediate(r));
+    };
+    const jobs = Array.from({ length: cores + 2 }, () => slot(() => new Promise((r) => gates.push(r))));
+    await settle();
+    assert.equal(running, 2, "with every core taken by other work, two jobs run, the floor of the bound");
+    otherCores = 1;
+    gates.shift()();
+    await settle();
+    assert.equal(running, cores - 1, "when the other work leaves all but one core, the place a job frees starts as many as the cores then free");
+    otherCores = cores;
+    gates.shift()();
+    await settle();
+    assert.equal(running, cores - 2, "when the other work takes the cores again, a job that ends starts none");
+    while (gates.length || waiting.length) {
+      gates.shift()?.();
+      await settle();
+    }
+    await Promise.all(jobs);
+    assert.equal(running, 0, "the count is back to zero");
+    assert.equal(waiting.length, 0, "no job is left waiting");
+  } finally {
+    load.now = saved;
+  }
 });
 
 // The fix of narrow round 5 of the result: the decision in force on the evidence of a test says of a passing child

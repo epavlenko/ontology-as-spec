@@ -171,7 +171,7 @@ const HELD_BY = [
   [/^obligations the configuration at the base .* gives, and this one no longer does/, ["check.check.required-kept"]],
   [/^judged checks named by a suite the report covers/, ["check.check.judged-named-apart"]],
   // The errors of the generated files, of retired and unreferenced IDs, of untested and untraced checks, of
-  // tickets and of review paths, each with the approach's check that holds it (D-208).
+  // tickets and of review paths, each with the approach's check that holds it (D-216).
   [/^retired IDs named in code$/, ["check.implementation-row.code-name-retired"]],
   [/^retired IDs still in use outside the decision log$/, ["check.retired-id.used-outside-log"]],
   [/^generated approach IDs differ from the ontology/, ["check.agent-rules.approach-ids-stale"]],
@@ -1902,17 +1902,66 @@ if (cfg.oracle) {
     const before = reg.tests.length;
     await import(pathToFileURL(f).href);
     // Each case the file registers, by its identity, the file, the title and the kind the tool registered it as
-    // (D-208): check for a trace, custom for a test with a function of the project's, compare for the
+    // (D-216): check for a trace, custom for a test with a function of the project's, compare for the
     // comparison with the oracle.
     systemByFile.set(resolve(f), reg.tests.slice(before).map((x) => ({ file: resolve(f), title: x.name, kind: x.kind })));
   }
   reg.open = false;
-  // Two cases of one title in one file of systemTests (D-208): its report gives the two the same name, so neither
-  // can be told for the other, and the check refuses them, named.
+  // Two cases of one title in one file of systemTests (D-216): its report gives the two the same name, so neither
+  // can be told for the other, and the check refuses them, named. The cases are facts of the run, never of the
+  // text of the file: by the registrations of code-traces.mjs, two of one title; and, where the check runs
+  // (--run), by the entries of the TAP report of the run of each file beside its registrations, a registered title
+  // that two entries at the top of the report hold, a test of node:test written directly under it among them, in
+  // a constant or not. A comment that repeats a title is no entry of a run.
   // ont: rule.trace-runs-on-code
+  const heldTwice = new Map(
+    [...systemByFile].map(([f, cases]) => {
+      const n = new Map();
+      for (const x of cases) n.set(x.title, (n.get(x.title) ?? 0) + 1);
+      return [f, new Set([...n].filter(([, c]) => c > 1).map(([t]) => t))];
+    }),
+  );
+  const discoveryFailed = [];
+  if (flag("--run") > 0 && systemByFile.size) {
+    // Each file run for its cases alone (D-216): the tool's own tests with no body, the file's other tests as they are.
+    const env = { ...process.env, ONT_CASES_ONLY: "1" };
+    delete env.NODE_TEST_CONTEXT;
+    // Each file runs in the directory the check runs from, as the run of the suites runs it (--run-suites) and as the
+    // check loads it above, so that a path it reads relative to that directory reads alike in all three (D-216).
+    // The file is given this copy of the tool as globalThis.__ontCheck, as when the check loads it above, so that its
+    // run gives its cases wherever the project keeps its copy of the tool, not only beside it at the path it imports.
+    const handTool = `--import=data:text/javascript,${encodeURIComponent(`globalThis.__ontCheck = await import(${JSON.stringify(new URL("./code-traces.mjs", import.meta.url).href)});`)}`;
+    const ran = await Promise.all(
+      [...systemByFile.keys()].map(
+        (f) =>
+          new Promise((done) => {
+            const child = spawn(process.execPath, [handTool, "--test", "--test-reporter=tap", relative(process.cwd(), f) || f], { env });
+            let out = "";
+            child.stdout.on("data", (d) => (out += d));
+            child.on("error", (e) => done([f, out, e.message]));
+            child.on("close", (code, signal) => done([f, out, code ?? signal]));
+          }),
+      ),
+    );
+    // A run for the cases that fails is an error that names its file, never a file with no cases (the verdicts on
+    // the merge of main of task enforcement-tests-evidence-rest): a code that is not 0, no TAP report, or one that
+    // cannot be read.
+    for (const [f, out, code] of ran) {
+      const read = reportTests(out, f, process.cwd());
+      if (code !== 0 || !read.report) {
+        discoveryFailed.push(`${relative(cfg.base, f)}: the run ${code !== 0 ? `ended with ${code}` : "ended with 0"}${read.report ? "" : ", and it gave no TAP report that can be read"}`);
+        continue;
+      }
+      const titles = new Set(systemByFile.get(f).map((x) => x.title));
+      const n = new Map();
+      for (const c of read.tests.filter((c) => !(c.suites ?? []).length)) n.set(c.name, (n.get(c.name) ?? 0) + 1);
+      for (const [t, c] of n) if (c > 1 && titles.has(t)) heldTwice.get(f).add(t);
+    }
+  }
+  report("files of systemTests whose run for their cases failed, so that their cases are not known (rule.trace-runs-on-code)", discoveryFailed);
   report(
     "tests of systemTests registered twice under one title in their file (rule.trace-runs-on-code)",
-    [...systemByFile].flatMap(([f, cases]) => [...new Set(cases.map((x) => x.title).filter((t, i, all) => all.indexOf(t) !== i))].map((t) => `${relative(cfg.base, f)}: ${t}`)),
+    [...heldTwice].flatMap(([f, ts]) => [...ts].map((t) => `${relative(cfg.base, f)}: ${t}`)),
   );
   const registered = reg.tests;
   // D-103: with the oracle on and an action built, a file of systemTests registers the comparison with the
@@ -2149,7 +2198,7 @@ if (flag("--report") > 0) {
       unproven.push(...named.filter((x) => !tags.includes(x)).map((x) => `${x}: named by the ${t.name || "unnamed"} suite, and no test of it with its tag ran and passed`));
     }
     // A trace on the code runs by a test that a file of systemTests registers through the tool as that trace,
-    // of kind check (D-208): read by the names and the kinds that file registers, in the report of its own run;
+    // of kind check (D-216): read by the names and the kinds that file registers, in the report of its own run;
     // a test of kind custom with the same tag, the project's own function, never stands for the trace.
     const ranOnCode = new Set([...systemByTap.values()].flatMap((g) => g.passing.filter((c) => c.registered?.kind === "check").map((c) => c.name.match(/^\[(check\.[a-z0-9.-]+)\]/)?.[1])).filter(Boolean));
     unproven.push(...dueOnCode.filter((x) => !ranOnCode.has(x)).map((x) => `${x}: no test of systemTests that runs its trace on the code ran and passed`));
