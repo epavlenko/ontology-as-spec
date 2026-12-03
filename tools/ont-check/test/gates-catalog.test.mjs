@@ -39,6 +39,8 @@ const checkExample = (edit) => {
     writeFileSync(path, text.replace(from, to));
   };
   edit?.(patch);
+  // The generated glossary follows the edited ontology, as `npm run generate` keeps it in a real change.
+  spawnSync(process.execPath, [join(TOOLS, "gen-glossary.mjs"), "--config", join(dir, "ont.config.json")], { encoding: "utf8" });
   const r = spawnSync(process.execPath, [join(TOOLS, "ont-check.mjs"), "--config", join(dir, "ont.config.json")], { encoding: "utf8" });
   return { code: r.status, out: r.stdout + r.stderr };
 };
@@ -62,7 +64,13 @@ test("[check.check.required-missing] an agent adds an action with no check: the 
   const usual = checkExample((p) => {
     addAction(p);
     p("checks.md", "## Member\n", "## Member\n\n| Check | Concepts | GIVEN | WHEN | THEN | Proof |\n| --- | --- | --- | --- | --- | --- |\n| `check.member.renamed` | `action.rename-member` | a member is renamed | a librarian reads the record | the new name is shown and the loans stay | review |\n");
+    // The rest a valid addition of an action carries, so that the full check passes: its formal form in the order
+    // of the rows, its outcomes ruled out, and its check not traced.
+    p("ontology.md", "action.set-borrow-limit(member, limit: integer) by staff\n", "action.rename-member(member) by staff\n  set member.borrow-limit = member.borrow-limit\naction.set-borrow-limit(member, limit: integer) by staff\n");
+    p("checks.md", "- Cannot occur: `action.return` refusal", "- Cannot occur: `action.rename-member` success, refusal, empty, error, silence — a row of a test of the gate of an action with no check, which the oracle does not play.\n- Cannot occur: `action.return` refusal");
+    p("checks.md", "- Not traced: `check.loan.overdue-in-real-time`", "- Not traced: `check.member.renamed` — a row of a test of the gate of an action with no check, which no oracle step plays.\n- Not traced: `check.loan.overdue-in-real-time`");
   });
+  assert.equal(usual.code, 0, usual.out);
   assert.doesNotMatch(usual.out, /ACTION_UNCHECKED|concepts without a check/, usual.out);
 });
 
