@@ -248,7 +248,10 @@ test("[check.audit-key.gates-listed] the root: each of the 284 keys has one reco
     if (k.decision === "gate") assert.deepEqual([r.hold.form, r.hold.task], ["waits", k.task], key);
     else assert.deepEqual([r.hold.form, r.hold.kind], ["mark", k.decision], key);
   }
-  assert.equal(records.length, 284);
+  // Besides the keys of the list, the obligations the ontology gained after the audit have a record each, and are
+  // no key of the list: those tasks enforcement-test-time and enforcement-rules-approval brought (D-250).
+  assert.deepEqual(records.map((r) => r.key).filter((k) => !list.has(k)).sort(), ["action.record-correction", "action.run-apart", "derived.statement-kind", "derived.statement-next"]);
+  assert.equal(records.length, 288);
   const waits = {};
   for (const r of records.filter((x) => x.hold.form === "waits")) waits[r.hold.task] = (waits[r.hold.task] ?? 0) + 1;
   assert.deepEqual(waits, {

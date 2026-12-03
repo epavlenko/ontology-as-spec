@@ -69,7 +69,7 @@ if (approved !== statement.hash)
   refuse(
     approved
       ? `the approval in force is for version ${approved.slice(0, 12)}, the file is ${statement.hash.slice(0, 12)}`
-      : "no approval is in force for the statement: its last round of review is not clean or names no version, and no approval of the owner follows it",
+      : "no approval is in force for the statement: its last round of review approves no version, by the rule its kind of statement and the round follow, and no record of corrections or approval of the owner follows it (derived.approval, D-219)",
   );
 // The evidence, read and held to the rule of language before any command runs (D-166).
 const evidenceFile = value("--evidence");

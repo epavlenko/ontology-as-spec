@@ -19,9 +19,9 @@
 // First: lib.mjs, which, given --confine <root>, sets the boundary of the checked tree for every read of the run
 // as it is evaluated, before any other module of the checker (D-190).
 import "./lib.mjs";
-import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
-import { availableParallelism } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import {
   backtickIds,
@@ -60,6 +60,7 @@ import {
   fixTestState,
   reportTests,
   configObligations,
+  leftOut,
   reportGiven,
   docSetFiles,
   isFile,
@@ -117,18 +118,20 @@ const fail = (message, code = null) => {
   errors.push(message);
 };
 
-// --run-suites DIR (D-202): runs each file of each suite the report covers alone, and each file of
+// --run-suites DIR [--base REF] (D-202): runs each file of each suite the report covers alone, given --base REF by the suites the
+// configuration at the base leaves out too (leftOut, D-232), and each file of
 // systemTests, with the built-in reporters of node --test, the spec one for people and the TAP one into
 // DIR/<suite>/<path of the file in its suite>.tap, or DIR/systemTests/<path of the file in the
 // configuration>.tap, so that a test is of the file and the suite whose report holds it; the runs go side
 // by side, as many as the machine has cores. Exits 1 when a run failed, and runs no check.
-//   node tools/ont-check/ont-check.mjs --config ont.config.json --run-suites test-report/root
+//   node tools/ont-check/ont-check.mjs --config ont.config.json --run-suites test-report/root --base REF
 // ont: action.run-suites
 if (process.argv.includes("--run-suites")) {
   const out = process.argv[process.argv.indexOf("--run-suites") + 1];
   if (!out || out.startsWith("--")) fail("--run-suites needs the directory of the reports", 2);
   const dir = resolve(process.cwd(), out);
-  const left = new Set(cfg.testReport?.exclude ?? []);
+  const at = process.argv.indexOf("--base");
+  const left = leftOut(cfg, at < 0 ? null : baseAt(process.argv[at + 1]).raw);
   const slash = (x) => x.split("\\").join("/");
   const runs = [
     ...cfg.testSuites.filter((t) => !left.has(t.name)).flatMap((t) => {
@@ -160,6 +163,53 @@ if (process.argv.includes("--run-suites")) {
   await Promise.all(Array.from({ length: Math.max(1, availableParallelism() - 1) }, one));
   console.log(`RUN_SUITES ${runs.length} files · ${failed} failed · reports in ${relative(process.cwd(), dir) || "."}`);
   process.exit(failed ? 1 : 0);
+}
+// --run-apart <suite> (action.run-apart, D-231): runs each file of a suite the report leaves out alone, one after
+// another, with the spec reporter of node --test for people and the TAP one into a temporary directory, and reads
+// each report by the one reader of lib.mjs; exits 1 when the suite has no file, a run ended with a code that is
+// not 0 or gave no TAP report, or a check the suite names did not pass in those reports (derived.report-proven):
+// skipped, todo, failed or not found. A suite the report covers, or a name of no suite, is refused with 2. Given
+// --base REF, a suite the configuration at the base does not leave out, as leftOut says with that base for
+// --run-suites and --report too, is not run apart: --run-suites with that base runs it, so this runs nothing and
+// exits 0, and a run of CI that gives both the base runs the suite once (D-232). It runs no check. test:audit runs
+// the approach's suite audit so (field.test-suite.audit-command, D-230), and CI gives it the base.
+//   node tools/ont-check/ont-check.mjs --config ont.config.json --run-apart audit [--base REF]
+// ont: action.run-apart, field.test-report.exclude
+if (process.argv.includes("--run-apart")) {
+  const name = process.argv[process.argv.indexOf("--run-apart") + 1];
+  if (!name || name.startsWith("--")) fail("--run-apart needs the name of a suite the report leaves out", 2);
+  const t = cfg.testSuites.find((s) => s.name === name);
+  if (!t) fail(`--run-apart: no suite ${name} in ${relative(process.cwd(), cfg.file) || cfg.file}`, 2);
+  if (!(cfg.testReport?.exclude ?? []).includes(name)) fail(`--run-apart: the ${name} suite is covered by the report, which --run-suites runs; only a suite testReport.exclude leaves out runs apart`, 2);
+  const baseFlag = process.argv.indexOf("--base");
+  if (baseFlag >= 0 && !leftOut(cfg, baseAt(process.argv[baseFlag + 1]).raw).has(name)) {
+    console.log(`RUN_APART ${name}: not run apart: the configuration at the base ${process.argv[baseFlag + 1]} does not leave it out of the report, so --run-suites with that base runs it with the covered suites (D-232)`);
+    process.exit(0);
+  }
+  const files = listFiles(t.dir, t.match);
+  if (!files.length) fail(`the ${name} suite has no file in ${relative(process.cwd(), t.dir) || "."}`, 1);
+  const dir = mkdtempSync(join(tmpdir(), "ont-run-apart-"));
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const problems = [];
+  const passed = new Set();
+  for (const f of files) {
+    const tap = join(dir, `${relative(t.dir, f).split("\\").join("/").replaceAll("/", "__")}.tap`);
+    const shown = relative(process.cwd(), f) || f;
+    console.log(`# ${shown}`);
+    const r = spawnSync(process.execPath, ["--test", "--test-reporter=spec", "--test-reporter-destination=stdout", "--test-reporter=tap", `--test-reporter-destination=${tap}`, shown], { env, stdio: ["ignore", "inherit", "inherit"] });
+    if (r.status !== 0) problems.push(`a run of ${shown} ended with ${r.status ?? r.signal}`);
+    const g = reportGiven(tap);
+    if (!g.given) problems.push(`the run of ${shown} gave no TAP report: its report ${g.why}`);
+    else reportTests(g.text, f, process.cwd(), { classes: [...classes, "check"] }).passing.forEach((c) => c.tags.forEach((x) => passed.add(x)));
+  }
+  rmSync(dir, { recursive: true, force: true });
+  problems.push(...t.checks.filter((x) => !passed.has(x)).map((x) => `${x}: no test with its tag ran and passed`));
+  if (problems.length) {
+    fail(`the run of the ${name} suite apart (action.run-apart) (${problems.length}):\n${problems.map((x) => `  ${x}`).join("\n")}`, 1);
+  }
+  console.log(`RUN_APART ${name}: ${files.length} files · checks passed: ${t.checks.join(", ") || "none named"}`);
+  process.exit(0);
 }
 // The checks of the approach's catalogue that an error of the full check holds, each printed on a line
 // "CHECK <id>" after the error, so that the output names the check that refused the edit (D-202).
@@ -1965,15 +2015,15 @@ const systemByFile = new Map();
 const CODE_TRACES = resolve(dirname(fileURLToPath(import.meta.url)), "code-traces.mjs");
 // The base of a pull request, --base REF, whose configuration says which rules of the report and of the
 // baseline of survivors are in force (D-202); null without --base.
-const baseOf = (() => {
-  if (flag("--base") < 0) return null;
-  const ref = process.argv[flag("--base") + 1];
+const baseOf = flag("--base") < 0 ? null : baseAt(process.argv[flag("--base") + 1]);
+// The configuration at a base, as its text there, {} where it has none; refused with 2 when the base is no commit.
+function baseAt(ref) {
   if (!ref || ref.startsWith("--")) fail("--base needs a commit, the base of the pull request", 2);
   const top = spawnSync("git", ["-C", cfg.base, "rev-parse", "--show-toplevel"], { encoding: "utf8", env: gitEnv() }).stdout?.trim();
   if (!top) fail("--base needs a Git repository", 2);
   if (spawnSync("git", ["-C", top, "cat-file", "-e", `${ref}^{commit}`], { env: gitEnv() }).status !== 0) fail(`--base: no commit ${ref}`, 2);
   return { ref, raw: configAt(top, ref, relative(top, cfg.file).split("\\").join("/")) ?? {} };
-})();
+}
 // The oracle (D-93): with "oracle" in the configuration, every derived, rule, invariant, hook and
 // action row has a formal form in its section's folded behavior block, every name of a form is
 // defined, and every check has a trace or a line that says why not; --run runs the traces.
@@ -2191,10 +2241,21 @@ if (flag("--report") > 0) {
   const given = process.argv[flag("--report") + 1];
   const dir = given && !given.startsWith("--") ? resolve(process.cwd(), given) : "";
   const inForce = baseOf ? Boolean(baseOf.raw.testReport) : Boolean(cfg.testReport);
-  const left = new Set(cfg.testReport?.exclude ?? []);
+  // The suites left out, given the base only those it leaves out too (leftOut, D-232): a suite the base does not leave
+  // out is covered, its files read here as --run-suites with that base writes them, and the checks it names proven
+  // only by its own reports.
+  const left = leftOut(cfg, baseOf?.raw);
   const covered = cfg.testSuites.filter((t) => !left.has(t.name));
   const gate = (code, label, items) => (inForce ? report(`${code} · ${label}`, items) : report(`not yet in force, the configuration at the base sets no testReport: ${label}`, items, false));
-  const autoNeed = obligationsNow.has("auto") || obligationsAtBase.has("auto") ? checks.filter((c) => c.proof === "auto" && fullyImplemented(c)).map((c) => c.id) : [];
+  // The checks run apart (field.test-report.exclude, D-231): those a suite the report leaves out names, by the configuration
+  // alone, and given the base only those its configuration runs apart too, so that no pull request takes a check out
+  // of the report by its own configuration. The report does not prove them; a test with their tag must be somewhere.
+  const apartOf = (o) => new Set([...o.values()].filter((x) => x.kind === "judged").map((x) => x.check));
+  const apart = baseOf && Object.keys(baseOf.raw).length ? new Set([...apartOf(obligationsNow)].filter((x) => apartOf(obligationsAtBase).has(x))) : apartOf(obligationsNow);
+  const autoAll = obligationsNow.has("auto") || obligationsAtBase.has("auto") ? checks.filter((c) => c.proof === "auto" && fullyImplemented(c)).map((c) => c.id) : [];
+  const autoNeed = autoAll.filter((x) => !apart.has(x));
+  const apartNeed = autoAll.filter((x) => apart.has(x));
+  const apartBy = (x) => cfg.testSuites.filter((t) => left.has(t.name) && t.checks.includes(x)).map((t) => t.name || "unnamed").join(" and ");
   const classNeed = covered.map((t) => ({ t, ids: t.cover.length ? [...implemented].filter((x) => coverOf(t).test(x)).sort() : [], checks: t.checks.filter((x) => checkById.has(x) && fullyImplemented(checkById.get(x))) }));
   const filesOf = new Map(covered.map((t) => [t.name, new Set(listFiles(t.dir, t.match).map((x) => resolve(x)))]));
   const allCovered = new Set(covered.flatMap((t) => [...filesOf.get(t.name)]));
@@ -2250,7 +2311,7 @@ if (flag("--report") > 0) {
       : [],
   );
   const ownFix = fixTests.filter((t) => allCovered.has(t.path) || systemFiles.has(t.path) || (cfg === recordsCfg && !elsewhere.has(t.path)));
-  const need = autoNeed.length || dueOnCode.length || classNeed.some((x) => x.ids.length || x.checks.length) || ownFix.length;
+  const need = autoNeed.length || apartNeed.length || dueOnCode.length || classNeed.some((x) => x.ids.length || x.checks.length) || ownFix.length;
   if (!need) console.log("REPORT nothing implemented needs a test: no report is needed");
   else if (!isDir) gate("REPORT_MISSING", "no report of the run of the tests, though implemented concepts need a test (inv.report-given)", [!dir ? "no directory of reports is given: --report names none (set it, such as ONT_REPORT in the workflow)" : !existsSync(dir) ? `${shown(dir)} is not there` : `${shown(dir)} is no directory of reports, one directory for each suite`]);
   else {
@@ -2307,6 +2368,7 @@ if (flag("--report") > 0) {
     // proves nothing for the first.
     const passedAll = new Set(covered.flatMap(tagsInSuite));
     const unproven = autoNeed.filter((x) => !passedAll.has(x)).map((x) => `${x}: no test with its tag ran and passed`);
+    unproven.push(...apartNeed.filter((x) => !passedAll.has(x) && !checksTested.has(x)).map((x) => `${x}: run apart by the ${apartBy(x)} suite, and no test of any suite has its tag`));
     for (const { t, ids, checks: named } of classNeed) {
       const tags = tagsInSuite(t);
       // A suite that proves by checks (field.test-suite.proof-by-checks, D-202): its classes only by a passing
