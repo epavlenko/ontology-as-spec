@@ -22,12 +22,16 @@ export const realTime = (t) => TIME.test(t ?? "") && !Number.isNaN(Date.parse(t)
 // not fixable without changing what the owner decided, or filed: a rare history as a limitation when the
 // approach does not do it by choice, and for later, a ticket, when it is a fault of the tool or outside the
 // statement (D-153), each with the file it is filed in as its last field. On a round of the review of a
-// statement with Approval-rule: one-review, the reviewer's kind of the finding: fixable for a fix, not
+// statement with Approval-rule:, the reviewer's kind of the finding: fixable for a fix, not
 // fixable for a question, and suggestion for a suggestion, which holds no approval, opens no gate and makes
 // no round unclean (D-219).
 // ont: field.review-round.findings, field.review-round.approval-rule, derived.statement-kind, derived.statement-next
 export const FIXES = ["fixable", "not fixable", "limitation", "later", "suggestion"];
 export const ONE_REVIEW = "one-review";
+// The value of Approval-rule: on a round of the statement of a goal, whose kind the round carries
+// (derived.statement-kind, D-220): every reader takes the kind from the round, never from the configuration.
+export const GOAL_REVIEW = "full-and-narrow";
+export const APPROVAL_RULES = [ONE_REVIEW, GOAL_REVIEW];
 export const LIMITATIONS_FILE = "docs/limitations.md";
 export const LATER_DIR = "issues/";
 // A finding: "- class · important · change · fixable · path/to/test.mjs", the test once the fix is made;
@@ -190,10 +194,10 @@ export function parseRounds(dir, opts = {}) {
       acceptance && fields.step !== "result-review" && "an acceptance on a review that is not of the result",
       fields["gate-paths"] !== undefined && fields.step !== "statement-review" && "gate paths on a review that is not of the statement",
       // The rule of one review (field.review-round.approval-rule, D-219): on a round of the statement alone,
-      // one-review its one value; a suggestion only on such a round.
-      fields["approval-rule"] !== undefined && fields["approval-rule"] !== ONE_REVIEW && `approval rule ${fields["approval-rule"] || "(blank)"} is not ${ONE_REVIEW}`,
+      // one-review or full-and-narrow its values; a suggestion only on such a round.
+      fields["approval-rule"] !== undefined && !APPROVAL_RULES.includes(fields["approval-rule"]) && `approval rule ${fields["approval-rule"] || "(blank)"} is not ${APPROVAL_RULES.join(" or ")}`,
       fields["approval-rule"] !== undefined && fields.step !== "statement-review" && "an approval rule on a review that is not of the statement",
-      ...[...findingsAt, ...acceptAt].filter((x) => x.suggestion && !(fields.step === "statement-review" && fields["approval-rule"] === ONE_REVIEW)).map((x) => `line ${x.n}: a suggestion on a round that is not of the review of a statement with Approval-rule: ${ONE_REVIEW}`),
+      ...[...findingsAt, ...acceptAt].filter((x) => x.suggestion && !(fields.step === "statement-review" && APPROVAL_RULES.includes(fields["approval-rule"]))).map((x) => `line ${x.n}: a suggestion on a round that is not of the review of a statement with Approval-rule: ${APPROVAL_RULES.join(" or ")}`),
       // The goal's condition confirmed by the reviewer of the result (field.review-round.condition, D-153):
       // the executor carries only "holds" into the record.
       ...rec.pairs.filter(([k]) => k === "condition").flatMap(([, v]) => [v !== "holds" && `condition ${v || "(blank)"} is not holds`, fields.step !== "result-review" && "a condition on a review that is not of the result"]),
@@ -241,8 +245,10 @@ export function parseRounds(dir, opts = {}) {
       // The gate paths of the version the round read, apart by ", " (field.review-round.gate-paths, D-185).
       gatePaths: fields["gate-paths"] === undefined ? null : [...new Set(fields["gate-paths"].split(/[\s,]+/).filter(Boolean))],
       cause: fields.cause ?? null,
-      // The rule of one review, which a round of the statement written since D-219 carries (D-219).
-      oneReview: fields["approval-rule"] === ONE_REVIEW,
+      // The rule of one review, which a round of the statement written since D-219 carries (D-219), and the
+      // kind of its statement, a goal's by full-and-narrow, as the round was written (D-220).
+      oneReview: APPROVAL_RULES.includes(fields["approval-rule"]),
+      goalStatement: fields["approval-rule"] === GOAL_REVIEW,
       // The checks of the record of a round its brief asked verdicts of (rule.round-verdicts, D-187), read as
       // the reader of main reads them, a list apart by ", " (field.review-round.round-checks).
       // ont: field.review-round.round-checks

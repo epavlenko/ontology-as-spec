@@ -23,16 +23,18 @@ export const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 // at: where the guard of the merge gate reads the records of a commit as data (D-185): the directories of
 // rounds and of task records copied from Git's objects, the root a filed finding is looked up in, and the
 // clone in which the commits records name resolve; by default the configuration's, in the working tree.
-// Each round carries the kind of its task's statement (derived.statement-kind, D-219): goalStatement,
-// whether the task is a key of the configuration's goals.
-// ont: derived.statement-kind
+// Each round carries the kind of its task's statement as it was written, on its line Approval-rule:
+// (derived.statement-kind, D-220), which parseRounds reads, so every reader of rounds, the guard among them,
+// reads one kind, and the configuration's goals as they are later change none.
 export function readRoundRecords(cfg, at = null) {
   const top = at?.top ?? spawnSync("git", ["-C", cfg.base, "rev-parse", "--show-toplevel"], { encoding: "utf8", env: gitEnv() }).stdout?.trim() ?? "";
   const parsed = parseRounds(at?.roundsDir ?? cfg.reviewRounds.dir, { latinOnly: cfg.records.latinOnly, root: at?.root ?? (top || null), hashFrom: cfg.reviewRounds.gatesFrom ?? "" });
-  const goals = cfg.goals && typeof cfg.goals === "object" ? cfg.goals : {};
-  for (const r of parsed.rounds) r.goalStatement = Object.hasOwn(goals, r.task);
   return { ...parsed, top };
 }
+// The kind of the statement of a task a round of its review is written under (derived.statement-kind,
+// D-220): a goal's, whose ID is a key of the configuration's goals when round.mjs record writes it.
+// ont: derived.statement-kind
+export const goalKind = (cfg, task) => Boolean(cfg.goals && typeof cfg.goals === "object" && Object.hasOwn(cfg.goals, task));
 
 // The lines of a statement the tool reads; the rest of it is for people and the reviewer.
 // ont: field.task-statement.gate-paths
@@ -686,26 +688,27 @@ export function ceilingRounds({ rounds, task, ends = [], held = () => true }) {
 // one-review; a round without it reads as it did.
 // ont: derived.approval, derived.statement-kind, field.review-round.approval-rule
 export const oneReview = (r) => Boolean(r?.oneReview) && r.step === "statement-review";
-const fixClasses = (r) => [...new Set(ofChange(r).filter((x) => x.fixable).map((x) => x.cls))];
-export const questionsOf = (r) => ofChange(r).filter((x) => !x.fixable);
 // The full round of a goal's statement a narrow round follows: the last full round of its task before it.
 export const fullBefore = (rounds, r) => ofTask(rounds, r.task, "statement-review").filter((x) => !x.narrow && x.time < r.time).at(-1) ?? null;
-// The fixes that hold the approval of a round of the rule of one review: on a task's statement every fix of
-// the round; on a goal's narrow round every fix of a class of the fixes of the full round before it, a new
-// class holding nothing; on a goal's full round every fix, which its narrow round checks.
-export function holdingFixes(rounds, r) {
-  if (!r.goalStatement || !r.narrow) return fixClasses(r);
-  const full = new Set(fixClasses(fullBefore(rounds, r) ?? { findings: [] }));
-  return fixClasses(r).filter((c) => full.has(c));
+// The findings of the change that hold the approval of a round of the rule of one review (derived.approval,
+// D-219, D-220): on a task's statement and on a goal's full round every one; on a goal's narrow round, which
+// checks only that the findings of the full round went in, those of a class of a finding of the full round
+// before it, a fix or a question of a new class holding nothing and opening no gate.
+export function holdingFindings(rounds, r) {
+  if (!oneReview(r) || !r.goalStatement || !r.narrow) return ofChange(r);
+  const full = new Set(ofChange(fullBefore(rounds, r) ?? { findings: [] }).map((x) => x.cls));
+  return ofChange(r).filter((x) => full.has(x.cls));
 }
+export const holdingFixes = (rounds, r) => [...new Set(holdingFindings(rounds, r).filter((x) => x.fixable).map((x) => x.cls))];
+export const questionsOf = (rounds, r) => holdingFindings(rounds, r).filter((x) => !x.fixable);
 // Whether a round of the review of a statement approves the version it read (derived.approval, D-219): a
 // round written before the rule of one review when it is clean, as before; on a task's statement its one
 // review with no finding of the change but suggestions; on a goal's statement never its full round, and its
-// narrow round after a full one with no question and no fix of the full round left not made.
+// narrow round after a full one with no question and no fix of a class of the full round's findings.
 export function roundApproves(rounds, r) {
   if (!oneReview(r) || !r.goalStatement) return isClean(r);
   if (!r.narrow || !fullBefore(rounds, r)) return false;
-  return !questionsOf(r).length && !holdingFixes(rounds, r).length;
+  return !holdingFindings(rounds, r).length;
 }
 
 // The events that give or withdraw an approval of a task's statement, by time: each round of the review
@@ -1145,8 +1148,9 @@ export const byVersion = ({ rounds, done = [], approvals = [], task }) => {
 // The round after the confirmed condition opens no gate of its own (D-164): its fixes are held by tests.
 // The owner's approval closes the gates of every round before it; his answer to a gate closes the gate of
 // the round it names alone, and the other gates stay open (D-185).
+// A question of a new class on a goal's narrow round opens none (holdingFindings, D-220).
 export const openGatesBy = ({ rounds, task, gatesFrom = null, approvals = [] }) => {
-  const own = ofTask(rounds, task).filter((r) => !isLegacy(r, gatesFrom));
+  const own = ofTask(rounds, task).filter((r) => !isLegacy(r, gatesFrom) && (!oneReview(r) || questionsOf(rounds, r).length || !ofChange(r).some((x) => !x.fixable)));
   const since = ownerApprovals(approvals, task).map((a) => a.time).sort().at(-1) ?? null;
   const answered = answeredRounds(approvals, task);
   return { notFixable: notFixableIn(own, since).filter((f) => !answered.has(f)) };

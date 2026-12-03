@@ -49,7 +49,7 @@ const roundText = ({ task = "t", step = "statement-review", number = 1, narrow, 
     ...(tokens ? [`Tokens-new: ${tokens[0]}`, `Tokens-cached: ${tokens[1]}`, `Tokens-out: ${tokens[2]}`] : []),
     ...(overspend ? [`Overspend: ${overspend}`] : []),
     ...(condition ? ["Condition: holds"] : []),
-    ...(rule ? ["Approval-rule: one-review"] : []),
+    ...(rule ? [`Approval-rule: ${rule === "goal" ? "full-and-narrow" : "one-review"}`] : []),
     ...(found || extra.length || kinds.length ? ["Findings:", ...Array.from({ length: found }, (_, i) => finding(i, untested || fix !== "fixable" ? null : "t.test.mjs", prefix, fix)), ...kinds.map(([k, c]) => KIND_LINE[k](c)), ...extra] : []),
     ...(acceptance === undefined ? [] : acceptance === "clean" ? ["Acceptance: clean"] : ["Acceptance:", ...acceptance]),
     "",
@@ -74,14 +74,13 @@ function scenario({ rounds = [], spend = [], done = [], approvals = [], correcte
   const dir = mkdtempSync(join(tmpdir(), "task-"));
   mkdirSync(join(dir, "rounds"));
   mkdirSync(join(dir, "tasks"));
-  rounds.forEach((r, i) => writeFileSync(join(dir, "rounds", `r${i}.md`), roundText(r)));
+  // The kind of each statement, carried by its rounds as round.mjs record writes it from the goals (D-220).
+  rounds.forEach((r, i) => writeFileSync(join(dir, "rounds", `r${i}.md`), roundText(r.rule && goals.includes(r.task ?? "t") ? { ...r, rule: "goal" } : r)));
   spend.forEach((s, i) => writeFileSync(join(dir, "tasks", `s${i}.md`), spendText(s)));
   done.forEach((d, i) => writeFileSync(join(dir, "tasks", `d${i}.md`), doneText(d)));
   approvals.forEach((a, i) => writeFileSync(join(dir, "tasks", `a${i}.md`), approvalText(a)));
   corrected.forEach((c, i) => writeFileSync(join(dir, "tasks", `c${i}.md`), correctedText(c)));
   const r = parseRounds(join(dir, "rounds"));
-  // The kind of each statement, as readRoundRecords gives it from the configuration's goals (D-219).
-  for (const x of r.rounds) x.goalStatement = goals.includes(x.task);
   const t = parseTaskRecords(join(dir, "tasks"));
   return { dir, ...r, records: t };
 }

@@ -26,8 +26,9 @@
 //   node tools/ont-check/round.mjs corrected <task> --round FILE --statement FILE [--fixed FILE] [--config ont.config.json]
 // corrected writes the record of corrections (D-219): after the one review of a task's statement, or the
 // narrow round of a goal's, that approves nothing, the version the file is, with the classes of the fixes
-// made, one a line in --fixed; it approves that version. Record writes Approval-rule: one-review on every
-// round of a statement, whose findings carry the reviewer's kind: a fix, a suggestion or a question.
+// made, one a line in --fixed; it approves that version. Record writes Approval-rule: on every round of a
+// statement, one-review on a task's and full-and-narrow on a goal's, by the configuration's goals when it
+// writes it; its findings carry the reviewer's kind: a fix, a suggestion or a question.
 // ont: action.record-correction, derived.statement-next, field.review-round.approval-rule, field.review-round.gate-paths, field.task-statement.gate-paths, field.review-round.brief-time, field.review-round.done, field.review-round.spend-record, action.brief-round, action.record-round, action.record-fixes, ent.round-brief, ent.fixes-record, field.review-round.cause, rule.records-by-tool, rule.executor-triage, rule.findings-filed
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -36,10 +37,10 @@ import { pathToFileURL } from "node:url";
 import { briefText, readBrief, removeBrief, writeBrief } from "./briefs.mjs";
 import { gitEnv, loadConfig } from "./lib.mjs";
 import { CLASS_SEP, NEVER_CARRIED, latestRecordTime, outsideRecord, parseRuns } from "./manual-runs.mjs";
-import { CAUSE, LATER_DIR, LIMITATIONS_FILE, ONE_REVIEW, TASK_NAME, isClean } from "./review-rounds.mjs";
+import { APPROVAL_RULES, CAUSE, GOAL_REVIEW, LATER_DIR, LIMITATIONS_FILE, ONE_REVIEW, TASK_NAME, isClean } from "./review-rounds.mjs";
 import { timeAfter, writeSealed } from "./seal.mjs";
 import { roundSpend, snapshotLines } from "./spend.mjs";
-import { CAUSE_ROUND_CHECK, ROUND_CHECKS, answeredRounds, corrections, failedCause, fullBefore, hasFindings, holdingFixes, oneReview, openWindow, ownerApprovals, questionsOf, readStatement, readTaskInputs, reviewedCommit, roundApproves, sha256, spendOf, stepNext, taskNext } from "./tasks.mjs";
+import { CAUSE_ROUND_CHECK, ROUND_CHECKS, answeredRounds, corrections, failedCause, fullBefore, goalKind, hasFindings, holdingFixes, oneReview, openWindow, ownerApprovals, questionsOf, readStatement, readTaskInputs, reviewedCommit, roundApproves, sha256, spendOf, stepNext, taskNext } from "./tasks.mjs";
 
 const STEP = { statement: "statement-review", result: "result-review" };
 const now = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -219,7 +220,7 @@ function recordCorrected({ cfg, task, value, inputs, refuse }) {
   const name = value("--round")?.split(/[\\/]/).at(-1);
   const r = rounds.find((x) => x.file === name);
   if (!r || r.task !== task || r.step !== "statement-review") return refuse(`--round ${value("--round") ?? "(none)"} is not a round of the review of the statement of ${task}`);
-  if (!oneReview(r)) return refuse(`${r.file} was written before D-219, with no line Approval-rule: ${ONE_REVIEW}: it is followed as before, by derived.next-round`);
+  if (!oneReview(r)) return refuse(`${r.file} was written before D-219, with no line Approval-rule: ${APPROVAL_RULES.join(" or ")}: it is followed as before, by derived.next-round`);
   const of = rounds.filter((x) => x.task === task && x.step === "statement-review").sort((a, b) => a.time.localeCompare(b.time));
   if (of.at(-1) !== r) return refuse(`${r.file} is not the last round of the review of the statement of ${task}: ${of.at(-1).file} is`);
   if (r.goalStatement && (!r.narrow || !fullBefore(rounds, r))) return refuse(`${r.file} is not a narrow round after a full one: after the full round of a goal's statement its narrow round follows (derived.statement-next)`);
@@ -237,9 +238,12 @@ function recordCorrected({ cfg, task, value, inputs, refuse }) {
   ];
   if (wrong.length) return refuse(wrong.join("; "));
   if (holding.length && statement.hash === r.statementHash) return refuse(`the statement ${file} is version ${statement.hash.slice(0, 12)}, the version the round read, and ${r.file} has fixes to make`);
-  const answered = answeredRounds(records.approvals, task).has(r.file) || ownerApprovals(records.approvals, task).some((a) => a.time >= r.time);
-  const questions = questionsOf(r);
-  if (questions.length && !answered) return refuse(`the question ${questions.map((x) => x.cls).join(", ")} of ${r.file} has no answer of the owner to the gate of that round and no approval of his after it`);
+  // A question that holds the round's approval is answered by the owner's answer to the gate of that round;
+  // his approval of a version after the round answers it only for the version it names, which it approves
+  // itself, never for a record of another version (action.record-correction, D-219, D-220).
+  const answered = answeredRounds(records.approvals, task).has(r.file) || ownerApprovals(records.approvals, task).some((a) => a.time >= r.time && a.statementHash === statement.hash);
+  const questions = questionsOf(rounds, r);
+  if (questions.length && !answered) return refuse(`the question ${questions.map((x) => x.cls).join(", ")} of ${r.file} has no answer of the owner to the gate of that round, and no approval of his after it of version ${statement.hash.slice(0, 12)}`);
   const allowed = r.gatePaths ?? [];
   const wider = statement.gatePaths.filter((g) => !allowed.includes(g));
   if (wider.length) return refuse(`the gate paths of version ${statement.hash.slice(0, 12)}, ${wider.join(", ")}, go beyond those of ${r.file}, ${allowed.join(", ") || "none"}: widening them is no fix`);
@@ -493,8 +497,9 @@ function main(argv) {
     ...(reply.condition === "holds" ? ["Condition: holds"] : []),
     ...(brief.Cause ? [`Cause: ${brief.Cause}`] : []),
     ...(brief["Round-checks"] ? [`Round-checks: ${brief["Round-checks"]}`] : []),
-    // Every round of a statement since D-219 follows the rule of one review.
-    ...(step === "statement-review" ? [`Approval-rule: ${ONE_REVIEW}`] : []),
+    // Every round of a statement since D-219 follows the rule of one review, and carries the kind of its
+    // statement, a goal's by the configuration's goals as they are now (derived.statement-kind, D-220).
+    ...(step === "statement-review" ? [`Approval-rule: ${goalKind(cfg, task) ? GOAL_REVIEW : ONE_REVIEW}`] : []),
   ];
   // The step each fixable class breaks, once for the class, given both on merging and under acceptance.
   const fixableNotes = [...new Set(all.filter((f) => tri(f).fix === "fixable").map((f) => `- ${f.cls}: usual path, the step it breaks: ${tri(f).step}`))];
