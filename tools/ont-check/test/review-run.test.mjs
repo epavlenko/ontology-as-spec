@@ -678,6 +678,30 @@ test("[check.check.no-manual-left] every text that says what a check of run is n
   assert.deepEqual(foundInApproach().sentence, []);
 });
 
+// The narrowed report of the audit sweep runs a file of the suite when its code names an edited file as a module,
+// by a string that ends with its name (D-216), so a list of places kept as code here would select this file for
+// an edit of every file it lists, and a fixture's edit of such a file would then be judged by the closed list of
+// the repository (the red CI of round 2 of the review of the result). The lists are data apart; the code names
+// only the modules it imports or runs and the files whose reading it asserts.
+const NAMED_AS_CODE = new Set(["docs.mjs", "lib.mjs", "manual-runs.mjs", "gen-approach.mjs", "ont-check.mjs", "tasks.mjs", "review-run.test.mjs"]);
+test("the code of the test of the words of review and run names as a module only what it imports, runs or asserts it reads, never a file of its closed lists", () => {
+  const files = new Set();
+  const walk = (rel) => {
+    const path = join(REPO, rel);
+    if (rel.split("/").includes("node_modules")) return;
+    if (statSync(path).isDirectory()) for (const e of readdirSync(path)) walk(`${rel}/${e}`);
+    else if (/\.(mjs|js)$/.test(rel)) files.add(rel.split("/").at(-1));
+  };
+  for (const root of ["tools/ont-check", "example", "templates"]) walk(root);
+  const source = readFileSync(fileURLToPath(import.meta.url), "utf8");
+  const named = new Set();
+  for (const t of jsTokens(source)) {
+    if (t.type !== "string") continue;
+    for (const f of files) if (new RegExp(`(?:^|[/"'\`])${f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:$|["'\`])`).test(t.value)) named.add(f);
+  }
+  assert.deepEqual([...named].filter((f) => !NAMED_AS_CODE.has(f)).sort(), []);
+});
+
 test("[check.check.no-manual-left] a place of the closed lists that no text holds is an error, and a changed sentence leaves its place", () => {
   assert.deepEqual(foundInApproach().unplaced, []);
   const lists = { ...NO_LISTS, manual: [{ files: ["docs/page.md"], text: "A check still manual is read as review.", why: EARLIER }] };
