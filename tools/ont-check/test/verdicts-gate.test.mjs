@@ -611,7 +611,10 @@ test("[check.merge-gate.issue-missing] no issue named, an issue missing a check,
     assert.equal(fx.code, 0, fx.out);
     recordDone(p, st);
     p.commit("done");
-    assert.deepEqual([...new Set(p.gate().codes)], ["ISSUE_MISSING"]);
+    // With no issue, the findings of the narrow round have no verdict of findings that matter either (D-251).
+    const g = p.gate();
+    assert.deepEqual([...new Set(g.codes)].sort(), ["ISSUE_MISSING", "VERDICT_MISSING"], g.out);
+    assert.ok(g.out.includes(`${FINDINGS}: no verdict on the findings of the last round`), g.out);
   }
   // An issue missing a check of its list: every record but one on the commit of the issue.
   {
@@ -1124,7 +1127,8 @@ test("[check.merge-gate.issue-usual-path] an empty list of the issue, without a 
     p.git("checkout", narrow, "--", "app/work.mjs");
     p.put("docs/page.md", `${readFileSync(join(p.dir, "docs/page.md"), "utf8")}A line no check reads.\n`);
     const at = p.commit("a fix no check reads");
-    assert.deepEqual(p.list(narrow), []);
+    // Beside it, the check of findings that matter is listed for the findings of the narrow round (D-251).
+    assert.deepEqual(p.list(narrow).map((c) => c.id), [FINDINGS]);
     const v = p.verdicts(narrow);
     assert.equal(v.code, 0, v.out);
     issue(p, st, narrow, { at, ...(finding ? { findings: "| a stale line | important | change |\n", tests: "a slip · app/fix.test.mjs · the fix of the slip\na stale line · app/fix.test.mjs · the fix of the gap\n" } : {}) });
