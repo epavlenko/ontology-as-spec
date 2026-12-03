@@ -2,7 +2,7 @@
 // stages and gates, the full check of their form, and --gates as information (D-250). Each case copies the
 // example, gives it a heading of stages and gates, a list of keys, goals and a page of limitations, writes its
 // records and runs the check or --gates; the root's records are read against its list of keys.
-// ont: field.concept.stage, field.concept.hold, inv.obligation-records-formed, ent.audit-key, action.check-gates
+// ont: field.concept.stage, field.concept.hold, inv.obligation-record-formed, ent.audit-key, action.check-gates
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

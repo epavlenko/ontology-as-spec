@@ -34,12 +34,12 @@
           "type": "string"
         },
         "stage": {
-          "description": "For a rule, an invariant, a derived concept or an action, the stage of the process at which it acts, on its record under the heading the configuration names under headings.gates: one of any-time, ontology-and-decision, code, docs-and-generated, checks-catalogue, tests, ticket, statement, statement-review, approval, budget, owner-question, result-review-and-verdicts, done-record, commit, merge, after-merge, release-and-deploy, in the order of the process.",
+          "description": "For an obligation, the stage of the process at which it acts, on its record of stages and gates: one of the stages the note below lists.",
           "x-ont": "field.concept.stage",
           "type": "string"
         },
         "hold": {
-          "description": "For a rule, an invariant, a derived concept or an action, what holds it, on its record: gate with the checks of the catalogue whose refusal holds its breach; mark: with one kind of the closed list, proved by a test of the tool, caught by other gates, a rare history in the limitations or not of this project, its reason and its holder; or waits for with the task of a goal that is to write its gate and the step of the attack it waits to hold.",
+          "description": "For an obligation, what holds it, on its record of stages and gates: a gate, a mark of the closed list or a wait for a task, in the forms the note below gives.",
           "x-ont": "field.concept.hold",
           "type": "string"
         },

@@ -46,7 +46,7 @@ What the script cannot see, beyond the checks of review and run, is meaning and 
 - **Plain text output, one line per finding.** Agents read it and fix the exact line.
 - **No dependencies.** It runs wherever Node runs, in a hook, in CI, in an agent's sandbox.
 
-<!-- ont: field.concept.stage@0d66c0, field.concept.hold@5d660e, inv.obligation-records-formed@f82227, ent.audit-key@ba9803, edge.audit-key.obligation@08d8e4, action.check-gates@78ebba -->
+<!-- ont: field.concept.stage@f564b1, field.concept.hold@371143, inv.obligation-record-formed@154f2a, ent.audit-key@ba9803, edge.audit-key.obligation@08d8e4, action.check-gates@78ebba -->
 ## Stages and gates
 
 Where the configuration names a heading of stages and gates, `headings.gates`, every rule, invariant, derived concept and action can carry two fields: the stage of the process at which it acts, and what holds it. Both are written as one record, a row of the one table under that heading, with five cells: the key, the stage, the gate or mark, its holder and its reason (D-250).

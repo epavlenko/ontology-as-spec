@@ -293,7 +293,7 @@ The table of the audit rows, `tools/ont-check/test/audit-selection.json` (D-202)
 
 The rows of the release, groups C, F2 and L, wait for task 5 of the goal, with what a configuration may say: the classes of `checks.require`, the classes the approach's own suite covers, and which suite may name a judged check. The rows of a project made from the templates, group K and parts of B1, B4, D, H and I, wait for task 7. The table names what holds each of them now. The selection reads a project the root names under `external` by the configuration beside its ontology and lists the approach's checks for its files, not the checks of its own catalogue.
 
-<!-- ont: ent.audit-key@ba9803, field.concept.hold@5d660e -->
+<!-- ont: ent.audit-key@ba9803, field.concept.hold@371143 -->
 ### Rare histories of the audit of obligations
 
 The markup of the audit of 2026-11-22 by the rule of need left these keys of the list of the audit's keys as rare histories: no step of the usual work skips them, or a skip changes nothing that reaches main, a release or the owner. Their records of stages and gates name this section (D-250); four more name the sections above that already named them.
@@ -320,7 +320,7 @@ The markup of the audit of 2026-11-22 by the rule of need left these keys of the
 - `skills/change-review/SKILL.md:146#1`: optional lines given when known; a skip is no harm, and the check that a contribution needs its start holds their consistency.
 - `skills/ontology-as-spec/SKILL.md:103#1`: a setting of an adopter with formal forms; a skip can only happen to an adopter.
 
-<!-- ont: action.check-gates@78ebba, inv.obligation-records-formed@f82227 -->
+<!-- ont: action.check-gates@78ebba, inv.obligation-record-formed@154f2a -->
 ### Records of stages and gates are information until the goal check
 
 The full check refuses a record out of form, never a key with no record or with two: that is what `--gates` names, as information, until task enforcement-goal-check makes it required. A record removed between the merge of task enforcement-obligation-fields and that task's is seen only there. The key of a sentence of the prose, `file:line#n`, names a row of the audit at its commit and is never compared with the line of the file now, so a sentence moved or reworded keeps its key and its record (D-250).

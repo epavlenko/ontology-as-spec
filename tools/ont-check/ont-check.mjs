@@ -218,7 +218,7 @@ const retired = parseRetired(md, cfg.headings.retired);
 const retiredSection = retired.size ? section(md, cfg.headings.retired) : "";
 // The records of stages and gates (D-250): like the retired table, not the text of the ontology, so that a record
 // holds no concept alive and is no use of a retired ID.
-// ont: inv.obligation-records-formed
+// ont: inv.obligation-record-formed
 const gatesSection = cfg.headings.gates && md.includes(cfg.headings.gates) ? section(md, cfg.headings.gates) : "";
 // The ontology text: everything except the ID cell of each definition row, the retired table and the records of
 // stages and gates.
@@ -1181,7 +1181,7 @@ if (cfg.mockup.length && cfg.notYetShown.length) {
 }
 // The records of stages and gates (D-250): one row per key under the heading the configuration names, in its form;
 // a key with no record, or with two, is no error here but information of --gates.
-// ont: field.concept.stage, field.concept.hold, inv.obligation-records-formed, ent.audit-key, edge.audit-key.obligation
+// ont: field.concept.stage, field.concept.hold, inv.obligation-record-formed, ent.audit-key, edge.audit-key.obligation
 const gateRecords = { rows: [], keys: null, read: false };
 if (cfg.headings.gates || cfg.auditKeys) {
   const unread = [];

@@ -385,7 +385,7 @@
     "inv.no-manual-tested",
     "inv.no-new-survivor",
     "inv.no-restated-definition",
-    "inv.obligation-records-formed",
+    "inv.obligation-record-formed",
     "inv.one-concept-per-term",
     "inv.one-definition-row",
     "inv.ontology-connected",

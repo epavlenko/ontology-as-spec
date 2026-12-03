@@ -742,7 +742,7 @@ export const holdOf = (cell) => {
 
 // The records of stages and gates: | `key` | stage | gate or mark | holder | reason |, the rows of the one table
 // under the heading, with the line of each in the ontology. A heading the ontology does not hold is an error.
-// ont: field.concept.stage, field.concept.hold, inv.obligation-records-formed
+// ont: field.concept.stage, field.concept.hold, inv.obligation-record-formed
 export function parseObligationRecords(md, heading) {
   if (!md.includes(heading)) throw new Error(`the section "${heading}" is not in the ontology`);
   const start = md.indexOf(heading);
