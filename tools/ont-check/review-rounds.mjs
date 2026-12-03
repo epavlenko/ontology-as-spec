@@ -11,7 +11,7 @@ export const STEPS = ["statement-review", "result-review"];
 // The line Ceiling: of a record made before D-152 is read, as a whole number, and decides nothing.
 // Seal:, Brief-time:, Done:, Spend-record: and Cause: are written by round.mjs record (D-167, D-183, D-169):
 // Cause: is the SHA-256 of the analysis of the cause a round briefed after stagnation was given (D-182);
-// Gate-paths:, the statement's gate paths on a round of its review, from the brief (D-185).
+// Gate-paths:, the statement's gate paths on a round of its review, from the brief (D-260).
 const FIELDS = ["Seal", "Task", "Step", "Narrow", "Number", "Ceiling", "Start", "Time", "Commits", "Done", "By", "Contribution", "Statement-hash", "Gate-paths", "Brief-time", "Tokens-new", "Tokens-cached", "Tokens-out", "Checks-listed", "Checks-given", "Checks-carried", "Runs", "Spend-record", "Overspend", "Condition", "Cause", "Round-checks"];
 const COUNTS = ["number", "ceiling", "tokens-new", "tokens-cached", "tokens-out", "checks-listed", "checks-given", "checks-carried"];
 const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
@@ -228,7 +228,7 @@ export function parseRounds(dir, opts = {}) {
       briefTime: fields["brief-time"] ?? null,
       spendRecord: fields["spend-record"] ?? null,
       doneFile: fields.done ?? null,
-      // The gate paths of the version the round read, apart by ", " (field.review-round.gate-paths, D-185).
+      // The gate paths of the version the round read, apart by ", " (field.review-round.gate-paths, D-260).
       gatePaths: fields["gate-paths"] === undefined ? null : [...new Set(fields["gate-paths"].split(/[\s,]+/).filter(Boolean))],
       cause: fields.cause ?? null,
       // The checks of the record of a round its brief asked verdicts of (rule.round-verdicts, D-187), read as
@@ -325,7 +325,7 @@ export const gateSay = (notFixable) => `${GATE} (${notFixable.join(", ")})`;
 // The rounds of a step that hold an open gate: a finding of the change `not fixable`, not filed, in a round
 // after the owner's last record of approval for the task, whose time is since (D-152). The owner's answer to
 // the gate of that round closes it alone, and his newer approval of a version closes every gate before it; the
-// answer approves no version, so the version keeps the approval it had, or its lack of one (D-185). tasks.mjs
+// answer approves no version, so the version keeps the approval it had, or its lack of one (D-260). tasks.mjs
 // openGates gives them over both steps of a task.
 export const notFixableIn = (rounds, since = null) => rounds.filter((r) => (since === null || r.time > since) && ofChange(r).some((x) => !x.fixable)).map((r) => r.file);
 export const GATE = "a question to the owner: a finding cannot be fixed without changing what the owner decided; his answer to the gate of the round, recorded with approve.mjs --kind gate --round, closes that gate alone, and the version keeps its approval or its lack of one";
@@ -410,7 +410,7 @@ export const ticketOf = (tickets, cls) => tickets.find((t) => t.text.includes(cl
 // round only, when it is the last.
 // gateSince: the owner's last approval, from which a finding not fixable is a gate; since by default.
 // answered: the files of the rounds whose gate the owner's answer closed, which hold no gate, the last round
-// either (D-185).
+// either (D-260).
 // numbered: every round of the step, over which a next round takes the next free number of its kind.
 // approved: the files of the rounds after which the owner approved a version, for a caller with rounds alone;
 // stepNext reads none, as the window of the new version holds no round before that approval (D-215).

@@ -50,6 +50,8 @@ import {
   fixTestState,
   reportTests,
   configObligations,
+  configNarrowings,
+  narrowsOf,
   reportGiven,
   docSetFiles,
   isFile,
@@ -64,18 +66,18 @@ import {
 import { REF_TYPE, buildContracts, parseShows, renderContracts } from "./contracts.mjs";
 import { parseAnchors, renderReference, stampOf, undeclaredSections } from "./docs.mjs";
 import { CAUSE_CHECK, renderReview, reviewChange } from "./review.mjs";
-import { currentRun, latestRecordTime, parseRunTexts, parseRuns, recordVerdicts, runStamp } from "./manual-runs.mjs";
+import { currentRun, latestRecordTime, parseRunTexts, parseRuns, recordVerdicts, runStamp, runsDue } from "./manual-runs.mjs";
 import { renderRounds } from "./review-rounds.mjs";
 import { acceptanceProblems, failedCause, fixesRange, gitEnv, heldByFixes, openWindow, overlaps, parseTaskRecords, readStatement, readTaskInputs, resolveRecords, spendOf, taskIds, taskState } from "./tasks.mjs";
 import { goalLineProblem } from "./spend.mjs";
-import { compareRules, configAt, githubRepo, localRecordNotes, mainRef, recordDirs, workCommit } from "./merge-gate.mjs";
+import { compareRules, configAt, githubRepo, localRecordNotes, mainRef, recordDirs, rulesInForce, workCommit } from "./merge-gate.mjs";
 import { briefsDir, pendingBriefs } from "./briefs.mjs";
 import { sealed, timeAfter } from "./seal.mjs";
 import { PERFORMERS, outsideRecord as outsideRecordText } from "./manual-runs.mjs";
 const outsideRecordOf = (text) => outsideRecordText(text, 1, { latinOnly: true });
 import { createHash } from "node:crypto";
 import { readFileSync, rmSync } from "node:fs";
-import { parseProductRecords, productReleaseProblems, protocolReleaseProblems, releaseNews, runningNow } from "./releases.mjs";
+import { entriesHeldByEvidence, parseProductRecords, parseReleasesFile, productReleaseProblems, protocolEvidenceConfigs, protocolReleaseProblems, releaseHold, releaseNews, releaseScope, runningNow } from "./releases.mjs";
 import { emptyTests, mutate, registry } from "./code-traces.mjs";
 import { fileURLToPath } from "node:url";
 import { pathToFileURL } from "node:url";
@@ -154,6 +156,9 @@ if (process.argv.includes("--run-suites")) {
 // The checks of the approach's catalogue that an error of the full check holds, each printed on a line
 // "CHECK <id>" after the error, so that the output names the check that refused the edit (D-202).
 const HELD_BY = [
+  [/^CONFIG_NARROWED · /, ["check.check.narrowed"]],
+  [/^RELEASE_(?:JUDGED_MISSING|RUN_DUE) · pending releases of the protocol/, ["check.protocol-release.publish-refuses"]],
+  [/^RELEASE_(?:JUDGED_MISSING|RUN_DUE) · records of releases/, ["check.product-release.evidence-consumed"]],
   [/^rows of the catalogue that look like a check/, ["check.check.row-unreadable"]],
   [/^duplicate checks in the catalogue$/, ["check.check.duplicate"]],
   [/^checks outside their section /, ["check.check.wrong-section"]],
@@ -1497,12 +1502,7 @@ if (cfg.manualRuns) {
     }
     return parseRunTexts(listed.map((m, k) => ({ name: m[2].split("/").at(-1), text: texts[k] ?? "" })), known, { latinOnly: cfg.records.latinOnly }).runs;
   })();
-  const dueOf = (from) =>
-    checks
-      .filter((c) => c.proof === "run")
-      .map((c) => [c, from.filter((r) => r.check === c.id && r.stamp === stampFor(c) && !r.carried).sort((a, b) => a.time.localeCompare(b.time) || a.file.localeCompare(b.file)).at(-1)])
-      .filter(([, r]) => r?.verdict === "not-run")
-      .map(([c, r]) => `${c.id} (${r.file})`);
+  const dueOf = (from) => runsDue({ runs: from, checks, stampFor });
   if (mainRuns) report(`checks of run due before a release: their latest record on ${mainOfRuns} at their stamp now, carried records aside, is not-run (derived.run-due)`, dueOf(mainRuns), false);
   else report("checks of run that may be due before a release, by the records of this checkout: the clone has no main branch, whose records say what is due (derived.run-due)", dueOf(runs), false);
   report(
@@ -1748,7 +1748,7 @@ if (cfg.reviewRounds) {
     // The spend from the session logs first, where the configuration counts it so (D-169).
     const spendNow = spendOf({ cfg, task, statement, inputs: { rounds, records } });
     // The rules of main on GitHub compared with the rule file, every field, with the executor's gh, before
-    // each step (inv.rules-match-file, D-185): a difference is the question to the owner; where they cannot
+    // each step (inv.rules-match-file, D-260): a difference is the question to the owner; where they cannot
     // be compared, a line says why, and the next action stays.
     // ont: inv.rules-match-file, action.compare-rules
     const rulesNow = (() => {
@@ -1756,18 +1756,28 @@ if (cfg.reviewRounds) {
       const top = spawnSync("git", ["-C", cfg.base, "rev-parse", "--show-toplevel"], { encoding: "utf8", env: gitEnv() }).stdout?.trim();
       const repo = top ? githubRepo(top) : null;
       if (!repo) return { line: `RULES ${task}: rules not compared: the clone has no remote origin on GitHub` };
-      let file;
+      // Main's rule file is the one in force (derived.rules-in-force, D-260): a ruleset the working copy adds
+      // waits for the merge, and one the last change on main added that GitHub lacks is the step of switching on.
+      // ont: derived.rules-in-force
+      let force;
       try {
-        file = JSON.parse(readFileSync(cfg.mergeGate.rules, "utf8"));
+        force = rulesInForce(cfg, top);
       } catch (e) {
         return { line: `RULES ${task}: rules not compared: the rule file cannot be read: ${e.message}` };
       }
-      const r = compareRules({ rules: file, repo, fields: "all" });
-      if (r.drift.length) return { line: `RULES ${task}: the rules of main on ${repo} differ from the rule file: ${r.drift.join("; ")}`, drift: r.drift };
-      if (r.unread.length) return { line: `RULES ${task}: rules not compared: ${r.unread.join("; ")}` };
-      return { line: `RULES ${task}: the rules of main on ${repo} are the rule file's, ${r.read.length} fields${r.notRead.length ? `; not read: ${r.notRead.join("; ")}` : ""}` };
+      const r = compareRules({ rules: force.rules, repo, fields: "all", pending: force.pending });
+      const lines = [];
+      if (force.waiting.length) lines.push(`RULES ${task}: the rule file of the working copy adds ${force.waiting.join(", ")}, which waits to be switched on after the merge; the rules are compared with main's rule file`);
+      // The bypass actors of the tag ruleset not read: a line of its own, the publication refusing it (D-260).
+      const tagUnread = force.rules.tagRuleset && r.notRead.some((x) => x.startsWith("tagRuleset.bypass_actors"));
+      if (tagUnread) lines.push(`RULES ${task}: the bypass actors of the tag ruleset ${force.rules.tagRuleset.name} were not read with this gh: the check before the publication refuses it until they are`);
+      const say = (main) => ({ line: [main, ...lines].join("\n") });
+      if (r.drift.length) return { ...say(`RULES ${task}: the rules of main on ${repo} differ from main's rule file: ${r.drift.join("; ")}`), drift: r.drift };
+      if (r.unread.length) return say(`RULES ${task}: rules not compared: ${r.unread.join("; ")}`);
+      if (r.pending.length) return { ...say(`RULES ${task}: ${r.pending.join(", ")} of main's rule file is not on GitHub yet: the step of switching it on`), switchOn: r.pending };
+      return say(`RULES ${task}: the rules of main on ${repo} are main's rule file's, ${r.read.length} fields${r.notRead.length ? `; not read: ${r.notRead.join("; ")}` : ""}`);
     })();
-    const st = taskState({ rounds, spend: records.spend, done: records.done, approvals: records.approvals, task, statement, malformed, gatesFrom, head, spendNow, tickets: records.tickets, acceptTasks: records.acceptTasks, rules: rulesNow?.drift ? { drift: rulesNow.drift } : null });
+    const st = taskState({ rounds, spend: records.spend, done: records.done, approvals: records.approvals, task, statement, malformed, gatesFrom, head, spendNow, tickets: records.tickets, acceptTasks: records.acceptTasks, rules: rulesNow?.drift || rulesNow?.switchOn ? { drift: rulesNow.drift ?? [], switchOn: rulesNow.switchOn ?? [] } : null });
     const shown = [...st.lines];
     if (rulesNow) shown.splice(shown.length - 1, 0, rulesNow.line);
     console.log(shown.join("\n"));
@@ -1775,15 +1785,48 @@ if (cfg.reviewRounds) {
   }
 } else if (flag("--rounds") > 0 || flag("--task") > 0) fail("--rounds and --task need reviewRounds in the configuration");
 
-// Releases (D-109, D-110, D-111). In the approach's repository, every entry of releases.md has its tag
-// and every tag its entry. In a project with a copy of the tool, the releases its approach clone knows
+// Releases (D-260, D-110, D-111). In the approach's repository, every tag v* but v0.1 has its entry, and an
+// entry has its tag once the publication workflow sets it: until then it is pending, information and no error,
+// though it needs its release commit, which the publication tags. In a project with a copy of the tool, the releases its approach clone knows
 // that are newer than the pin, as information. With releases in the configuration, every record of a
 // release is intact and every deployment names a release; --releases prints them and what runs now.
 // ont: inv.release-tagged, derived.newer-releases, field.tool-copy.approach-clone, inv.product-release-intact, inv.deployment-of-release, derived.running-now
 const gitOut = (...a) => spawnSync("git", ["-C", cfg.base, ...a], { encoding: "utf8", env: gitEnv() }).stdout?.trim() ?? "";
+// A pending entry, with no tag yet, is information, its tag waiting for the publication workflow
+// (derived.release-pending, D-260); one the rule of evidence holds is refused while its evidence at the
+// verified commit does not hold, each with its code, and, given the base of the pull request that adds it, while a
+// check of run is due at HEAD, by the one function of every point that admits or publishes a release; an entry
+// the base holds already is only held by such a check, its tag waiting (rule.release-needs-evidence, D-261).
+// ont: derived.release-pending, rule.release-needs-evidence
 if (cfg.protocolReleases) {
   const top = gitOut("rev-parse", "--show-toplevel");
-  report("releases of the protocol that do not hold", top ? protocolReleaseProblems(top, relative(top, cfg.protocolReleases.file).split("\\").join("/")).problems : ["not in a Git repository"]);
+  const rel = top ? relative(top, cfg.protocolReleases.file).split("\\").join("/") : null;
+  const r = top ? protocolReleaseProblems(top, rel) : { problems: ["not in a Git repository"], pending: [] };
+  report("releases of the protocol that do not hold", r.problems);
+  report("RELEASE_ENTRY_WRONG · pending releases of the protocol that the publication cannot tag (inv.release-tagged)", r.unpublishable ?? []);
+  report(
+    "releases of the protocol pending publication: the entry is on main, and its tag waits for the publication workflow ont-release, started with the owner's permission of the release (derived.release-pending)",
+    r.pending.map((e) => `v${e.version} · verified ${e.verified.slice(0, 12)} · permission ${releaseScope(e.version)}`),
+    false,
+  );
+  const cfgRel = top ? relative(top, cfg.file).split("\\").join("/") : null;
+  const held = top && r.pending.length ? entriesHeldByEvidence(top, cfgRel, rel, r.pending) : [];
+  const missing = [];
+  const due = [];
+  const held2 = [];
+  // The entries the pull request adds, those not in releases.md at its base, --base REF.
+  const baseRef = flag("--base") >= 0 ? process.argv[flag("--base") + 1] : null;
+  const onBase = new Set(baseRef && top ? parseReleasesFile(gitOut("show", `${baseRef}:${rel}`)).entries.map((e) => e.version) : []);
+  for (const e of held) {
+    const ev = releaseHold({ top, commit: e.verified, configs: protocolEvidenceConfigs(cfg, top), tip: "HEAD" });
+    missing.push(...ev.missing.map((x) => `v${e.version} at ${e.verified.slice(0, 12)}: ${x}`));
+    due.push(...ev.due.map((x) => `v${e.version} at ${e.verified.slice(0, 12)}: ${x}`));
+    if (baseRef && !onBase.has(e.version)) due.push(...ev.dueNow.map((x) => `v${e.version}, added since ${baseRef}, ${x}`));
+    else held2.push(...ev.dueNow.map((x) => `v${e.version} · ${x}`));
+  }
+  report("RELEASE_JUDGED_MISSING · pending releases of the protocol whose verified commit has no fresh record of a judged run of each judged check (rule.release-needs-evidence)", missing);
+  report("RELEASE_RUN_DUE · pending releases of the protocol with a check of run due at their verified commit, or, added by the pull request, at HEAD (rule.release-needs-evidence)", due);
+  report("pending releases of the protocol whose tag held while a check of run is due at HEAD: the publication tags them once it is cleared (rule.release-needs-evidence)", held2, false);
 }
 // The pin is the one the configuration names under releases, or upstream.json in the copy's directory.
 // The workflow of the project's full check in CI (D-158): a configuration that names none is reported,
@@ -1814,10 +1857,12 @@ if (cfg.releases) {
   report("records of releases that cannot be read", malformed);
   const rel = (p) => relative(top, p).split("\\").join("/");
   // Integrity rests on the project's history: a copy of the files outside it cannot be checked.
-  report(
-    "records of releases and deployments that do not hold",
-    !releases.length && !deployments.length ? [] : top ? productReleaseProblems({ top, cfgRel: rel(cfg.file), releases, deployments }) : ["the records cannot be checked outside the project's Git repository"],
-  );
+  const held = !releases.length && !deployments.length ? [] : top ? productReleaseProblems({ top, cfgRel: rel(cfg.file), releases, deployments }) : ["the records cannot be checked outside the project's Git repository"];
+  // The evidence of a record the rule holds, each with its code (rule.release-needs-evidence, D-261).
+  const coded = (code) => held.filter((x) => x.includes(`${code} · `));
+  report("records of releases and deployments that do not hold", held.filter((x) => !/RELEASE_(JUDGED_MISSING|RUN_DUE) · /.test(x)));
+  report("RELEASE_JUDGED_MISSING · records of releases of a skipped judged suite with no fresh record of a judged run of each of its checks at their commit (rule.release-needs-evidence)", coded("RELEASE_JUDGED_MISSING"));
+  report("RELEASE_RUN_DUE · records of releases with a check of run due at their commit (rule.release-needs-evidence)", coded("RELEASE_RUN_DUE"));
   if (flag("--releases") > 0) {
     for (const r of releases) console.log(`RELEASE ${r.version} · ${r.commit.slice(0, 7)} · ${r.date} · ${r.checks.map((c) => `${c.check} ${c.result}`).join(", ")}`);
     for (const [env, d] of runningNow(deployments)) console.log(`RUNNING ${env}: ${d.release}, since ${d.time}`);
@@ -2048,7 +2093,46 @@ const obligationsAtBase = (() => {
     fail(`--base: the configuration at the base ${baseOf.ref} cannot be loaded: ${e.message}`, 2);
   }
 })();
-const obligationsLost = [...obligationsAtBase].filter(([k]) => !obligationsNow.has(k)).map(([, o]) => o);
+// The narrowings of the configuration (derived.config-narrowing, rule.narrowing-by-entry, D-262): where the
+// configuration at the base sets narrowing, each narrowing from the base is CONFIG_NARROWED unless an entry
+// added since the base to the log the base's configuration names, read by its patterns, is accepted, has a
+// source and names it on its line Narrows:; the obligations it allows are then lost by the owner's leave.
+// ont: derived.config-narrowing, rule.narrowing-by-entry, field.decision.narrows
+const narrowed = (() => {
+  if (!baseOf || baseOf.raw.narrowing !== true) return null;
+  const top = spawnSync("git", ["-C", cfg.base, "rev-parse", "--show-toplevel"], { encoding: "utf8", env: gitEnv() }).stdout.trim();
+  const cfgRel = relative(top, cfg.file).split("\\").join("/");
+  let baseCfg;
+  try {
+    baseCfg = loadConfig(cfg.file, JSON.stringify(baseOf.raw));
+  } catch (e) {
+    fail(`--base: the configuration at the base ${baseOf.ref} cannot be loaded: ${e.message}`, 2);
+  }
+  const list = configNarrowings({ baseCfg, nowCfg: cfg, baseRaw: baseOf.raw, nowRaw: JSON.parse(read(cfg.file)) });
+  // The entries of the log the base's configuration names, at the base and now, by the base's patterns.
+  const allowed = new Set();
+  const d = baseCfg.decisions;
+  if (d?.file) {
+    const rel = relative(top, d.file).split("\\").join("/");
+    const then = spawnSync("git", ["-C", top, "show", `${baseOf.ref}:${rel}`], { encoding: "utf8", env: gitEnv(), maxBuffer: 1 << 28 });
+    const entriesOf = (text) => {
+      const re = new RegExp(d.entry.source, "gm");
+      const heads = [...text.matchAll(re)];
+      return new Map(heads.map((m, i) => [m[1] ?? m[0], text.slice(m.index, heads[i + 1]?.index ?? text.length)]));
+    };
+    const accepted = (b) => new RegExp(d.accepted.source, "im").test(b);
+    const before = then.status === 0 ? entriesOf(then.stdout) : new Map();
+    const now = existsSync(d.file) ? entriesOf(read(d.file)) : new Map();
+    for (const [id, body] of now) {
+      if (!accepted(body) || (before.has(id) && accepted(before.get(id)))) continue;
+      if (!new RegExp(d.sourceLine.source, "im").test(body)) continue;
+      for (const n of narrowsOf(body)) if (n.config === cfgRel) allowed.add(n.key);
+    }
+  }
+  return { cfgRel, list, allowed, refused: list.filter((n) => !allowed.has(n.key)) };
+})();
+if (narrowed) report(`CONFIG_NARROWED · narrowings of the configuration ${narrowed.cfgRel} from the base ${baseOf.ref} that no accepted entry with a source, added since the base, names on its line Narrows: as \`${narrowed.cfgRel}#<narrowing>\` (rule.narrowing-by-entry)`, narrowed.refused.map((n) => `${narrowed.cfgRel}#${n.key}: ${n.text}`));
+const obligationsLost = [...obligationsAtBase].filter(([k]) => !obligationsNow.has(k) && !narrowed?.allowed.has(k)).map(([, o]) => o);
 if (baseOf) report(`obligations the configuration at the base ${baseOf.ref} gives, and this one no longer does, however the edit took them away (inv.required-classes-kept)`, obligationsLost.filter((o) => o.kind !== "cover").map((o) => o.text));
 // Judged checks named apart (inv.judged-named-apart, D-202): where the configuration sets testReport, a judged
 // check is named only by a suite the report leaves out by name, the judged suite that runs apart.

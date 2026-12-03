@@ -211,7 +211,7 @@ function judgedSuite(cfg, dir) {
 // The writer of the records of judged runs (D-202): from the report of test:judged on HEAD, one sealed
 // record Origin: judged for each judged check the suite names, in the configuration's directory of verdicts.
 //   node tools/ont-check/judge.mjs record --suite example/judged --config example/ont.config.json
-// ont: action.record-judged-runs, field.manual-run.origin, rule.screens-kept
+// ont: action.record-judged-runs, field.manual-run.origin, rule.screens-kept, field.manual-run.screen
 export function recordJudged({ cfg, dir, env = process.env, now = () => timeAfter() }) {
   const top = gitIn(cfg.base, "rev-parse", "--show-toplevel").stdout?.trim();
   if (!top) return { error: "not in a Git repository" };
@@ -240,6 +240,10 @@ export function recordJudged({ cfg, dir, env = process.env, now = () => timeAfte
   const nowChanged = outside(treeChanges(top), dirs);
   if (nowChanged.length) return { error: `the working tree differs from the commit outside the records: ${nowChanged.join(", ")}` };
   const wrong = [];
+  // The problems of screens alone, each with its check and view, which the writer names by their code, and the
+  // screens each check of a view kept, which its record names (field.manual-run.screen, D-261).
+  const screenWrong = [];
+  const kept = new Map();
   for (const c of s.checks) {
     // The tests tagged with the check, of their names or of the tests around them that passed, never a suite
     // (D-216), from the reader of lib.mjs; a report of an earlier run gives the tag by the name alone.
@@ -258,24 +262,25 @@ export function recordJudged({ cfg, dir, env = process.env, now = () => timeAfte
     for (const v of c.concepts.filter((x) => x.startsWith("view."))) {
       const state = s.suite.screens?.[c.id];
       if (!state) {
-        wrong.push(`${c.id}: the suite names no state of its screen of ${v} under screens`);
+        screenWrong.push(`${c.id}: the suite names no state of its screen of ${v} under screens`);
         continue;
       }
       const judgedOutputs = new Set(own.filter((j) => j.verdict === "PASS").map((j) => j.output));
       const capture = (rep.captures ?? []).find((x) => x.view === v && x.state === state && judgedOutputs.has(x.output));
       const file = capture && env.JUDGE_SCREENS ? join(env.JUDGE_SCREENS, capture.capture) : null;
-      if (!capture) wrong.push(`${c.id}: no screen of ${v} in its state ${state}, captured by this run, shows the output its judge judged`);
-      else if (!existsSync(file) || outputHash(readFileSync(file, "utf8")) !== capture.output) wrong.push(`${c.id}: the screen ${capture.capture} in JUDGE_SCREENS is not the one this run captured`);
+      if (!capture) screenWrong.push(`${c.id}: no screen of ${v} in its state ${state}, captured by this run, shows the output its judge judged`);
+      else if (!file || !existsSync(file) || outputHash(readFileSync(file, "utf8")) !== capture.output) screenWrong.push(`${c.id}: the screen ${capture.capture} of ${v} in JUDGE_SCREENS is not the one this run captured`);
+      else kept.set(c.id, [...(kept.get(c.id) ?? []), `Screen: ${v} · ${state} · ${capture.capture} · ${capture.output}`]);
     }
   }
-  if (wrong.length) return { error: `the report of the run does not prove every judged check of the suite: ${wrong.join("; ")}` };
+  if (wrong.length || screenWrong.length) return { error: `the report of the run does not prove every judged check of the suite: ${[...wrong, ...screenWrong].join("; ")}`, screens: screenWrong };
   const time = now();
   mkdirSync(cfg.manualRuns.dir, { recursive: true });
   const written = s.checks.map((c) => {
     const tail = createHash("sha256").update(`${c.id}|${time}|judged`).digest("hex").replace(/[^a-z]/g, "").slice(0, 4).padEnd(4, "x");
     const name = `${time.replace(/[-:]/g, "")}-${c.id}-${tail}.md`;
     const passed = rep.passed ?? 0;
-    writeFileSync(join(cfg.manualRuns.dir, name), sealed([`Check: ${c.id}`, `Time: ${time}`, `Commit: ${commit}`, `Stamp: ${c.stamp}`, "Verdict: pass", "By: the judge of test:judged", "Performer: model", `Evidence: the report of test:judged on ${commit.slice(0, 12)}, ${passed} tests passed, none skipped; the verdicts and the screens are kept outside the repository`, "Origin: judged", ""].join("\n")), { flag: "wx" });
+    writeFileSync(join(cfg.manualRuns.dir, name), sealed([`Check: ${c.id}`, `Time: ${time}`, `Commit: ${commit}`, `Stamp: ${c.stamp}`, "Verdict: pass", "By: the judge of test:judged", "Performer: model", `Evidence: the report of test:judged on ${commit.slice(0, 12)}, ${passed} tests passed, none skipped; the verdicts and the screens are kept outside the repository`, "Origin: judged", ...(kept.get(c.id) ?? []), ""].join("\n")), { flag: "wx" });
     return name;
   });
   return { written, dir: cfg.manualRuns.dir };
@@ -287,14 +292,19 @@ export function recordJudged({ cfg, dir, env = process.env, now = () => timeAfte
 // names, since a temporary tree of the commit holds none written after it.
 //   JUDGE_RECORDS=<clone> node tools/ont-check/judge.mjs records --suite example/judged --config example/ont.config.json
 // ont: inv.judged-runs-recorded
-export function judgedRecordsProblems({ cfg, dir, env = process.env }) {
-  if (!env.JUDGE_RECORDS) return ["JUDGE_RECORDS is not set: it names the clone that holds the records of judged runs"];
-  if (!existsSync(env.JUDGE_RECORDS) || !statSync(env.JUDGE_RECORDS).isDirectory()) return [`JUDGE_RECORDS is ${env.JUDGE_RECORDS}, which is no directory`];
-  if (!cfg.manualRuns) return [`${cfg.file} names no directory of verdicts`];
+export const judgedRecordsProblems = (args) => judgedRecordsOf(args).problems;
+// The same, with the record that holds each judged check, for the evidence of a release, which reads it by
+// this function and names those records (derived.release-evidence, D-261).
+// ont: derived.release-evidence
+export function judgedRecordsOf({ cfg, dir, env = process.env }) {
+  const only = (p) => ({ problems: [p], records: [], screens: [] });
+  if (!env.JUDGE_RECORDS) return only("JUDGE_RECORDS is not set: it names the clone that holds the records of judged runs");
+  if (!existsSync(env.JUDGE_RECORDS) || !statSync(env.JUDGE_RECORDS).isDirectory()) return only(`JUDGE_RECORDS is ${env.JUDGE_RECORDS}, which is no directory`);
+  if (!cfg.manualRuns) return only(`${cfg.file} names no directory of verdicts`);
   const s = judgedSuite(cfg, dir);
-  if (s.error) return [s.error];
+  if (s.error) return only(s.error);
   const top = gitIn(cfg.base, "rev-parse", "--show-toplevel").stdout?.trim();
-  if (!top) return ["not in a Git repository"];
+  if (!top) return only("not in a Git repository");
   const commit = gitIn(top, "rev-parse", "--verify", "HEAD").stdout.trim();
   const clone = resolve(env.JUDGE_RECORDS);
   const runsDir = join(clone, relative(top, cfg.manualRuns.dir));
@@ -307,6 +317,10 @@ export function judgedRecordsProblems({ cfg, dir, env = process.env }) {
     return d.status === 0 && !outside(d.stdout.split("\0").filter(Boolean), dirs).length;
   };
   const problems = [];
+  const records = [];
+  // A record of a check of a view that names no screen of each of its views in the state the suite gives it
+  // counts for no release (rule.screens-kept, D-261): its own problems, apart from those of a missing record.
+  const screens = [];
   for (const c of s.checks) {
     const own = runs.filter((r) => r.check === c.id && r.origin === "judged");
     const at = own.filter((r) => r.stamp === c.stamp && r.verdict === "pass").sort((a, b) => a.time.localeCompare(b.time) || a.file.localeCompare(b.file));
@@ -316,8 +330,14 @@ export function judgedRecordsProblems({ cfg, dir, env = process.env }) {
     const seal = sealState(readFileSync(join(runsDir, r.file), "utf8"));
     if (seal.state !== "valid") problems.push(`${c.id}: ${r.file} has no valid seal: ${seal.why}`);
     else if (!fresh(r.commit)) problems.push(`${c.id}: ${r.file} is of the commit ${r.commit.slice(0, 12)}, and files outside the records changed from it to ${commit.slice(0, 12)}`);
+    else {
+      const views = c.concepts.filter((x) => x.startsWith("view."));
+      const lacking = views.filter((v) => !(r.screens ?? []).some((x) => x.view === v && x.state === s.suite.screens?.[c.id]));
+      if (lacking.length) screens.push(`${c.id}: ${r.file} names no screen of ${lacking.join(", ")} in its state ${s.suite.screens?.[c.id] ?? "(none under screens)"}`);
+      else records.push({ check: c.id, file: r.file });
+    }
   }
-  return problems;
+  return { problems, records, screens };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url) && ["record", "records"].includes(process.argv[2])) {
@@ -331,6 +351,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (process.argv[2] === "record") {
     const r = recordJudged({ cfg, dir });
     if (r.error) {
+      // A check of a view without the screen of this run, by its code, with the check and its view (rule.screens-kept).
+      for (const w of r.screens ?? []) console.log(`ERROR · JUDGED_SCREEN_MISSING · ${w}`);
       console.log(`ERROR · no record of a judged run written: ${r.error}`);
       process.exit(1);
     }

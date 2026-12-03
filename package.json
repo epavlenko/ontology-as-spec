@@ -12,7 +12,7 @@
     "gap": "node tools/ont-check/ont-check.mjs --config ont.config.json --gap",
     "next": "node tools/ont-check/ont-check.mjs --config ont.config.json --next",
     "test:ci": "rm -rf test-report && s=0; node tools/ont-check/ont-check.mjs --config ont.config.json --run-suites test-report/root || s=1; node tools/ont-check/ont-check.mjs --config example/ont.config.json --run-suites test-report/example || s=1; node tools/ont-check/ont-check.mjs --config templates/ont.config.json --run-suites test-report/templates || s=1; exit $s",
-    "test:report": "s=0; node tools/ont-check/ont-check.mjs --config ont.config.json --report test-report/root ${BASE:+--base \"$BASE\"} || s=1; node tools/ont-check/ont-check.mjs --config example/ont.config.json --run --mutate --report test-report/example ${BASE:+--base \"$BASE\"} || s=1; exit $s",
+    "test:report": "s=0; node tools/ont-check/ont-check.mjs --config ont.config.json --report test-report/root ${BASE:+--base \"$BASE\"} || s=1; node tools/ont-check/ont-check.mjs --config example/ont.config.json --run --mutate --report test-report/example ${BASE:+--base \"$BASE\"} || s=1; node tools/ont-check/ont-check.mjs --config templates/ont.config.json ${BASE:+--base \"$BASE\"} || s=1; exit $s",
     "test": "npm run --silent guard && (s=0; npm run --silent test:ci || s=1; npm run --silent test:report || s=1; exit $s) && node tools/ont-check/ont-check.mjs --config templates/ont.config.json",
     "test:judged": "node tools/ont-check/judge.mjs --suite example/judged",
     "test:judged-records": "node tools/ont-check/judge.mjs records --suite example/judged --config example/ont.config.json",

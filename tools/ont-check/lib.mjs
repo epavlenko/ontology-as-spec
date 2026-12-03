@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import fs, { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { createHash } from "node:crypto";
-import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const read = (path) => readFileSync(path, "utf8");
@@ -193,7 +193,7 @@ export const CONFIG_KEYS = [
   "decisions.file", "decisions.entry", "decisions.ref", "decisions.accepted", "decisions.supersedes", "decisions.source",
   "decisions.returnWhen", "decisions.processLayer", "decisions.extends", "decisions.overrides",
   "code[].dir", "code[].match", "reviewPaths[].dir", "reviewPaths[].concepts",
-  "manualRuns.dir", "manualRuns.require", "verdicts.dir", "verdicts.require", "records.latinOnly", "records.sealsFrom", "spend.fromLogs", "goals", "statements.todoHeadings", "reviewRounds.dir", "reviewRounds.gatesFrom", "taskRecords.dir", "mergeGate.paths", "mergeGate.rules", "mergeGate.codes", "mergeGate.taskState", "mergeGate.verdicts", "ci.workflow", "budget.newInput", "budget.output", "budget.reserve", "protocolReleases.file", "releases.dir", "releases.pin", "releases.tool", "codeNames.require", "codeNames.owner", "approachIds.out",
+  "manualRuns.dir", "manualRuns.require", "verdicts.dir", "verdicts.require", "records.latinOnly", "records.sealsFrom", "spend.fromLogs", "goals", "statements.todoHeadings", "reviewRounds.dir", "reviewRounds.gatesFrom", "taskRecords.dir", "mergeGate.paths", "mergeGate.rules", "mergeGate.codes", "mergeGate.taskState", "mergeGate.verdicts", "mergeGate.releases", "mergeGate.products", "narrowing", "ci.workflow", "budget.newInput", "budget.output", "budget.reserve", "protocolReleases.file", "protocolReleases.evidence", "releases.dir", "releases.pin", "releases.tool", "releases.evidence", "codeNames.require", "codeNames.owner", "approachIds.out",
   "contracts.out", "contracts.classes", "contracts.propertyCase", "map.file", "map.idColumn", "features.dir", "features.cover",
   "tests.dir", "tests.match", "tests.cover", "tests.checks",
   "testSuites[].name", "testSuites[].dir", "testSuites[].match", "testSuites[].cover", "testSuites[].checks", "testSuites[].screens", "testSuites[].proofByChecks", "testReport.exclude", "mutate.survivors",
@@ -247,6 +247,15 @@ export function guardConfig(value, path = "") {
 
 // Loads ont.config.json and resolves every path against the config file's directory. text, when given,
 // is the configuration to use instead of the file's content, such as its staged version.
+// The gates within a task's codes under mergeGate.codes (field.gate-proof.within, D-260): a list of codes is one
+// gate of the task, named by none; an object gives its gates in their order, each { codes, names }, names being
+// what the gate's own diagnostic names, such as the ID of the check of the blind walk.
+// ont: field.gate-proof.within
+export function gatesOfCodes(v) {
+  if (Array.isArray(v)) return [{ gate: null, codes: [...v], names: null }];
+  return Object.entries(v ?? {}).map(([gate, g]) => ({ gate, codes: [...(Array.isArray(g) ? g : (g?.codes ?? []))], names: Array.isArray(g) ? null : (g?.names ?? null) }));
+}
+
 export function loadConfig(configPath, text) {
   const file = resolve(configPath);
   const base = dirname(file);
@@ -336,17 +345,21 @@ export function loadConfig(configPath, text) {
     // the repository, and the rule file of the ruleset of main and the permissions of Actions.
     // ont: field.merge-gate.gate-paths, field.merge-gate.rule-file, field.merge-gate.ci-workflow
     // codes: for each task whose gate a gate proof probes, the codes of the guard that refuse by its rules
-    // (D-170). taskState: the guard holds the merge by the state of the task where the configuration at the
-    // base of a pull request sets it (D-185); the guard reads it from the base, never from here.
+    // (D-170), all of them; gates: the gates within it, in their order, where the configuration gives them as
+    // an object of gates, each with its codes and what its own diagnostic names (field.gate-proof.within, D-260). taskState: the guard holds the merge by the state of the task where the configuration at the
+    // base of a pull request sets it (D-260); the guard reads it from the base, never from here.
     // ont: field.merge-gate.task-state
-    mergeGate: raw.mergeGate && { paths: [...(raw.mergeGate.paths ?? [])], rules: at(raw.mergeGate.rules), codes: Object.fromEntries(Object.entries(raw.mergeGate.codes ?? {}).map(([k, v]) => [k, [...v]])), taskState: raw.mergeGate.taskState === true, verdicts: raw.mergeGate.verdicts === true },
+    mergeGate: raw.mergeGate && { paths: [...(raw.mergeGate.paths ?? [])], rules: at(raw.mergeGate.rules), codes: Object.fromEntries(Object.entries(raw.mergeGate.codes ?? {}).map(([k, v]) => [k, gatesOfCodes(v).flatMap((g) => g.codes)])), gates: Object.fromEntries(Object.entries(raw.mergeGate.codes ?? {}).map(([k, v]) => [k, gatesOfCodes(v)])), taskState: raw.mergeGate.taskState === true, verdicts: raw.mergeGate.verdicts === true, releases: raw.mergeGate.releases === true, products: [...(raw.mergeGate.products ?? [])].map(at) },
     // The workflow file of the project's full check in CI (D-158); a configuration without it is reported.
     ci: raw.ci && { workflow: at(raw.ci.workflow) },
-    // The approach's own releases (D-109): the file of their entries, in the approach's repository only.
-    protocolReleases: raw.protocolReleases && { file: at(raw.protocolReleases.file ?? "releases.md") },
+    // Where it is set at the base of a pull request, a narrowing of this configuration needs an accepted
+    // entry that names it (rule.narrowing-by-entry, D-262); the check reads it from the base.
+    narrowing: raw.narrowing === true,
+    // The approach's own releases (D-260): the file of their entries, in the approach's repository only.
+    protocolReleases: raw.protocolReleases && { file: at(raw.protocolReleases.file ?? "releases.md"), evidence: [...(raw.protocolReleases.evidence ?? [])].map(at) },
     // A product's releases and deployments, one file each, and the pin of the protocol whose hash a
     // release records (D-111).
-    releases: raw.releases && { dir: at(raw.releases.dir), pin: at(raw.releases.pin) },
+    releases: raw.releases && { dir: at(raw.releases.dir), pin: at(raw.releases.pin), evidence: raw.releases.evidence === true },
     // The keys budget.newInput, budget.output and budget.reserve are retired (D-209): a task has no limit,
     // reserve or stop by tokens; each given gives a line of information on the error stream, so that no
     // output a command prints for a machine changes, and the command goes on.
@@ -941,6 +954,194 @@ export function configObligations(cfg) {
   for (const t of suites.filter((t) => left.has(t.name))) for (const x of t.checks) out.set(`judged ${x}`, { kind: "judged", text: `${x}, named by the judged ${name(t)} suite` });
   return out;
 }
+
+// The narrowings of a configuration (derived.config-narrowing, D-262): what an edit takes away from the
+// configuration at the base of a pull request to this one, each with the name an entry gives it on its line
+// Narrows: and what it is. The obligations come from the loaded configurations, as configObligations gives
+// them; the keys that turn a check on, the classes, the gate paths, the gate keys and the keys of the log
+// from the JSON of each, as it is written.
+// ont: derived.config-narrowing
+const dirOf = (d) => posix.normalize(String(d ?? ".").split("\\").join("/")).replace(/\/+$/, "") || ".";
+// What each key the loader reads bounds of the cover of the check (derived.config-narrowing, D-262), by its class:
+// on, a key whose presence turns a check on, narrowed when it is removed; gate, a key true that turns a rule on,
+// narrowed when it is not true; value, a path, a pattern or a name that says what is read, narrowed by any change,
+// since what another one reads cannot be told; list, a list whose elements each the check covers, narrowed by each
+// element of the base not kept, an element kept when the head has one of its name, out or ontology whose lists hold
+// the base's, whose flags that widen the cover stay on, whose flags that narrow it stay off, and whose other values
+// are the same, prose aside, or by the whole list removed; grow, a list of what is left out, narrowed by an element
+// added; obligation, held by derived.config-obligations; classes, held apart below; none, which bounds no cover,
+// with why. Every key of CONFIG_KEYS has its class, found by its path, the list it is an item of, or the nearest key
+// above it, and a test holds that, so that a key added later is classed or named.
+// ont: derived.config-narrowing
+export const CONFIG_COVER = {
+  classes: { kind: "classes" },
+  scoped: { kind: "list" },
+  ontology: { kind: "value" },
+  root: { kind: "value" },
+  agentInstructions: { kind: "on" },
+  glossaryOut: { kind: "on" },
+  mockup: { kind: "on" },
+  notYetShown: { kind: "grow" },
+  oracle: { kind: "on" },
+  adapter: { kind: "on" },
+  systemTests: { kind: "list" },
+  "headings.implementation": { kind: "value" },
+  "headings.retired": { kind: "value" },
+  "headings.otherWords": { kind: "value" },
+  "headings.divergences": { kind: "value" },
+  "headings.history": { kind: "value" },
+  "decisions.file": { kind: "value" },
+  "decisions.entry": { kind: "value" },
+  "decisions.ref": { kind: "value" },
+  "decisions.accepted": { kind: "value" },
+  "decisions.supersedes": { kind: "value" },
+  "decisions.source": { kind: "value" },
+  "decisions.returnWhen": { kind: "value" },
+  "decisions.processLayer": { kind: "value" },
+  "decisions.extends": { kind: "value" },
+  "decisions.overrides": { kind: "value" },
+  code: { kind: "list" },
+  reviewPaths: { kind: "list" },
+  "manualRuns.dir": { kind: "value" },
+  "manualRuns.require": { kind: "list" },
+  "verdicts.dir": { kind: "value" },
+  "verdicts.require": { kind: "list" },
+  "records.latinOnly": { kind: "gate" },
+  "records.sealsFrom": { kind: "gate" },
+  spend: { kind: "none", why: "how the spend of a task is read, no check of the product" },
+  goals: { kind: "none", why: "which tasks a permission covers, read from the base by the guard" },
+  statements: { kind: "none", why: "how the items of a statement are read, no check of the product" },
+  "reviewRounds.dir": { kind: "value" },
+  "reviewRounds.gatesFrom": { kind: "value" },
+  "taskRecords.dir": { kind: "value" },
+  "mergeGate.paths": { kind: "list" },
+  "mergeGate.rules": { kind: "value" },
+  "mergeGate.codes": { kind: "none", why: "the names of the codes of each gate, which the writer of proofs reads" },
+  "mergeGate.taskState": { kind: "gate" },
+  "mergeGate.verdicts": { kind: "gate" },
+  "mergeGate.releases": { kind: "gate" },
+  "mergeGate.products": { kind: "list" },
+  narrowing: { kind: "gate" },
+  "ci.workflow": { kind: "on" },
+  budget: { kind: "none", why: "the limits of the spend of a task, no check of the product" },
+  "protocolReleases.file": { kind: "value" },
+  "protocolReleases.evidence": { kind: "list" },
+  "releases.dir": { kind: "value" },
+  "releases.pin": { kind: "value" },
+  "releases.tool": { kind: "value" },
+  "releases.evidence": { kind: "gate" },
+  "codeNames.require": { kind: "on" },
+  "codeNames.owner": { kind: "on" },
+  "approachIds.out": { kind: "on" },
+  contracts: { kind: "on" },
+  "contracts.out": { kind: "value" },
+  "contracts.classes": { kind: "list", default: ["field", "edge"] },
+  "contracts.propertyCase": { kind: "none", why: "the case of the names of the properties the contract writes, not what it covers" },
+  map: { kind: "on" },
+  "map.file": { kind: "value" },
+  "map.idColumn": { kind: "value" },
+  features: { kind: "on" },
+  "features.dir": { kind: "value" },
+  "features.cover": { kind: "list" },
+  tests: { kind: "obligation", why: "the suite of the key tests, its cover and its checks are obligations of derived.config-obligations" },
+  "tests.dir": { kind: "value" },
+  "tests.match": { kind: "value" },
+  testSuites: { kind: "list", skip: ["cover", "checks"] },
+  "testSuites[].cover": { kind: "obligation", why: "the classes a suite covers are obligations of derived.config-obligations" },
+  "testSuites[].checks": { kind: "obligation", why: "the checks a suite names, judged ones among them, are obligations of derived.config-obligations" },
+  "testReport.exclude": { kind: "grow" },
+  "mutate.survivors": { kind: "none", why: "read from the base of the pull request (D-202), so an edit of the head moves nothing" },
+  "checks.file": { kind: "value" },
+  "checks.require": { kind: "obligation", why: "the classes a check of each must hold are obligations of derived.config-obligations" },
+  "checks.axes": { kind: "list" },
+  "checks.cannotOccur": { kind: "value" },
+  tickets: { kind: "on" },
+  "tickets.dir": { kind: "value" },
+  "tickets.match": { kind: "value" },
+  docSets: { kind: "list" },
+  references: { kind: "list" },
+  external: { kind: "list" },
+};
+// The class of a key of CONFIG_KEYS: by its path, the list it is an item of, or the nearest key above it.
+export function coverOf(key) {
+  if (CONFIG_COVER[key]) return { path: key, ...CONFIG_COVER[key] };
+  const item = key.match(/^(.*?)\[\]/)?.[1];
+  if (item && CONFIG_COVER[item]) return { path: item, ...CONFIG_COVER[item] };
+  const parts = key.split(".");
+  for (let i = parts.length - 1; i > 0; i--) {
+    const up = parts.slice(0, i).join(".");
+    if (CONFIG_COVER[up]) return { path: up, ...CONFIG_COVER[up] };
+  }
+  return null;
+}
+// The fields of an element of a list that narrow the cover when turned on, and those that are prose.
+const NARROWING_FLAGS = new Set(["implementedOnly", "proofByChecks"]);
+const PROSE = new Set(["title", "intro"]);
+const sameJSON = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// Whether the element b of the base is kept by an element of the list now.
+function keptIn(b, now, skip = []) {
+  if (!b || typeof b !== "object") return now.some((x) => sameJSON(x, b));
+  const id = ["name", "out", "ontology"].find((f) => b[f] !== undefined);
+  return now.some((x) => {
+    if (!x || typeof x !== "object" || (id && x[id] !== b[id])) return false;
+    for (const f of new Set([...Object.keys(b), ...Object.keys(x)])) {
+      if (PROSE.has(f) || skip.includes(f)) continue;
+      const [u, v] = [b[f], x[f]];
+      if (NARROWING_FLAGS.has(f)) {
+        if (v === true && u !== true) return false;
+      } else if (typeof u === "boolean" || typeof v === "boolean") {
+        if (u === true && v !== true) return false;
+      } else if (Array.isArray(u)) {
+        if (!Array.isArray(v) || !u.every((e) => v.some((w) => sameJSON(w, e)))) return false;
+      } else if (u === undefined) {
+        // A list absent at the base covers everything: one given now narrows it.
+        if (Array.isArray(v)) return false;
+      } else if (f === "dir" ? dirOf(u) !== dirOf(v) : !sameJSON(u, v)) return false;
+    }
+    return true;
+  });
+}
+const labelOf = (path, b) => (b && typeof b === "object" ? (path === "code" ? `${dirOf(b.dir)} ${b.match ?? "."}` : String(b.name ?? b.out ?? b.ontology ?? b.dir ?? JSON.stringify(b))) : String(b));
+export function configNarrowings({ baseCfg, nowCfg, baseRaw, nowRaw }) {
+  const out = [];
+  const at = (raw, key) => key.split(".").reduce((o, k) => (o && typeof o === "object" ? o[k] : undefined), raw);
+  const set = (v) => v !== undefined && v !== null && v !== false && !(Array.isArray(v) && !v.length) && !(typeof v === "object" && !Array.isArray(v) && !Object.keys(v).length);
+  const now = configObligations(nowCfg);
+  for (const [k, o] of configObligations(baseCfg)) if (!now.has(k)) out.push({ key: k, text: `${o.text}: obliged at the base, no longer` });
+  for (const [k, c] of Object.entries(CONFIG_COVER)) {
+    const [u, v] = [at(baseRaw, k), at(nowRaw, k)];
+    if (c.kind === "on" && set(u) && !set(v)) out.push({ key: k, text: `${k}: set at the base, turning its check on, and not now` });
+    if (c.kind === "gate" && u === true && v !== true) out.push({ key: k, text: `${k}: true at the base, and not now` });
+    // A value narrows where it was in force at the base, given or by default under a parent given there.
+    const up = k.split(".").slice(0, -1).join(".");
+    const inForce = up ? at(baseRaw, up) !== undefined : true;
+    if (c.kind === "value" && inForce && (u !== undefined || v !== undefined) && !sameJSON(u, v)) out.push({ key: k, text: `${k}: ${JSON.stringify(u)} at the base, ${JSON.stringify(v ?? null)} now, and what another one reads cannot be told` });
+    // A list of what is left out narrows where it was in force at the base: one given with a key that turns its
+    // check on, as testReport.exclude with testReport, is part of a widening.
+    if (c.kind === "grow" && inForce) for (const e of Array.isArray(v) ? v : []) if (!(Array.isArray(u) ? u : []).some((x) => sameJSON(x, e))) out.push({ key: `${k} ${labelOf(k, e)}`, text: `${k} ${labelOf(k, e)}: left out now, and not at the base` });
+    if (c.kind === "list") {
+      // A list with a default where its parent is given, contracts.classes, is that default when absent.
+      const eff = (x, raw) => (x === undefined && c.default && up && at(raw, up) !== undefined ? c.default : x);
+      const [bu, nv] = [eff(u, baseRaw), eff(v, nowRaw)];
+      if (!Array.isArray(bu) || !bu.length) continue;
+      if (!set(nv)) {
+        out.push({ key: k, text: `${k}: set at the base, turning its check on, and not now` });
+        continue;
+      }
+      for (const b of bu) if (!keptIn(b, Array.isArray(nv) ? nv : [], c.skip)) out.push({ key: `${k} ${labelOf(k, b)}`, text: `${k} ${labelOf(k, b)}: at the base, and not kept now; a widening adds an element beside it` });
+    }
+  }
+  const objectOf = (c) => (c && typeof c === "object" && !Array.isArray(c) ? c : null);
+  if (objectOf(baseRaw.classes) && !objectOf(nowRaw.classes)) out.push({ key: "classes", text: "classes: an object at the base, whose labels the check holds the kind cells to, and not now" });
+  const baseClasses = objectOf(baseRaw.classes) ? Object.keys(baseRaw.classes) : Array.isArray(baseRaw.classes) ? baseRaw.classes : [];
+  const nowClasses = new Set(objectOf(nowRaw.classes) ? Object.keys(nowRaw.classes) : Array.isArray(nowRaw.classes) ? nowRaw.classes : []);
+  for (const c of baseClasses) if (!nowClasses.has(c)) out.push({ key: `classes.${c}`, text: `the class ${c}: at the base, and not now` });
+  return out;
+}
+// The narrowings an entry allows (field.decision.narrows): each `<configuration>#<narrowing>` in backticks on
+// its line Narrows:.
+// ont: field.decision.narrows
+export const narrowsOf = (body) => [...(body.match(/^- Narrows:(.*)$/m)?.[1] ?? "").matchAll(/`([^`#]+)#([^`]+)`/g)].map((m) => ({ config: m[1].trim(), key: m[2].trim() }));
 
 // Whether the report of one file is given (inv.report-given, D-202): the one decider for each file of each
 // suite and of systemTests. No file at its place, or a file that is no TAP report of node --test, such as

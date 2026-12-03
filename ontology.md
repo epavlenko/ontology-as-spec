@@ -1093,7 +1093,7 @@ Where each concept is realised. Tool files enforce or generate; pages of `docs/`
 | `field.merge-gate.drift-workflow` | `.github/workflows/ont-rules-drift.yml` | |
 | `derived.pr-task`, `rule.merge-by-task-state`, `rule.records-only-pr`, `inv.gate-path-in-approval` | `tools/ont-check/merge-gate.mjs` | |
 | `inv.rules-match-file` | `tools/ont-check/merge-gate.mjs`, `.github/workflows/ont-gate-guard.yml`, `.github/workflows/ont-rules-drift.yml`, `tools/ont-check/ont-check.mjs` | the fields a read-only token does not read are compared by `--task` and the daily workflow, as `docs/limitations.md` says |
-| `field.merge-gate.tag-ruleset`, `field.merge-gate.release-workflow` | `.github/merge-gate.json`, `tools/ont-check/merge-gate.mjs`, `tools/ont-check/release.mjs` | |
+| `field.merge-gate.tag-ruleset`, `field.merge-gate.release-workflow` | `.github/merge-gate.json`, `.github/workflows/ont-release.yml`, `tools/ont-check/merge-gate.mjs`, `tools/ont-check/release.mjs` | |
 | `field.merge-gate.releases`, `rule.release-record-pr`, `rule.judged-records-pr` | `tools/ont-check/merge-gate.mjs` | |
 | `derived.rules-in-force` | `tools/ont-check/merge-gate.mjs`, `tools/ont-check/ont-check.mjs`, `tools/ont-check/tasks.mjs` | |
 | `action.compare-rules` | `tools/ont-check/merge-gate.mjs`, `tools/ont-check/ont-check.mjs` | |
@@ -1322,7 +1322,7 @@ Where each concept is realised. Tool files enforce or generate; pages of `docs/`
 | `field.manual-run.screen` | `tools/ont-check/judge.mjs`, `tools/ont-check/manual-runs.mjs` | |
 | `field.gate-proof.within` | `tools/ont-check/gate-record.mjs`, `tools/ont-check/tasks.mjs`, `tools/ont-check/lib.mjs` | |
 | `derived.release-evidence`, `rule.release-needs-evidence`, `field.product-release.evidence` | `tools/ont-check/releases.mjs`, `tools/ont-check/release.mjs`, `tools/ont-check/judge.mjs`, `tools/ont-check/manual-runs.mjs`, `tools/ont-check/ont-check.mjs` | |
-| `action.publish-release`, `action.start-publication` | `tools/ont-check/release.mjs` | the tag pushed with the deploy key is read only on GitHub, after the merge |
+| `action.publish-release`, `action.start-publication` | `tools/ont-check/release.mjs`, `.github/workflows/ont-release.yml` | the tag pushed with the deploy key is read only on GitHub, after the merge |
 | `derived.newer-releases`, `field.tool-copy.approach-clone` | `tools/ont-check/releases.mjs`, `tools/ont-check/ont-check.mjs` | |
 
 ### Product release

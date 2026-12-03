@@ -311,7 +311,7 @@ function main(argv) {
       "Statement-hash": statement.hash,
       Goal: statement.goal ?? undefined,
       // The gate paths of the statement, on a round of its review, which record carries into the round, so
-      // that a clean round approves them with the version (field.review-round.gate-paths, D-185).
+      // that a clean round approves them with the version (field.review-round.gate-paths, D-260).
       "Gate-paths": step === "statement-review" && statement.gatePaths.length ? statement.gatePaths.join(", ") : undefined,
       Commits: step === "result-review" ? ok.done.commit : head,
       Done: step === "result-review" ? ok.done.file : undefined,
