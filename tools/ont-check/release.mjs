@@ -9,8 +9,8 @@
 //   node tools/ont-check/release.mjs --resume     makes no tag, and says who does
 //   node tools/ont-check/release.mjs --product <version> [--config ont.config.json] [--commit REF]
 //   node tools/ont-check/release.mjs --verify <version> [--config ont.config.json]
-// A release of the protocol needs a clean work tree; it runs npm test, the check and the evidence of the
-// release on HEAD, and on green makes the release commit, which adds only the entry of releases.md, and puts
+// A release of the protocol needs a clean work tree; it runs npm test, the audit pass npm run --silent test:audit
+// (field.test-suite.audit-command, D-230), the check and the evidence of the release on HEAD, and on green makes the release commit, which adds only the entry of releases.md, and puts
 // the branch release/v<version> on it for its pull request; it moves no branch of the clone and makes no tag.
 // The pull request merges under the owner's permission of the release, and the publication workflow alone
 // tags it: --publish checks the entry, the permission, the evidence at the verified commit and the tests and
@@ -20,6 +20,7 @@
 // after reading the tag ruleset on GitHub with its bypass actors. --product runs the project's check and test
 // suites from the configuration of the commit in a temporary worktree and writes the record of the release
 // only when all pass and its evidence holds; --verify runs them again and compares the results with the record.
+// ont: field.test-suite.audit-command
 // ont: action.release-protocol, action.release-product, action.verify-release, inv.release-tagged, rule.intact-is-not-run
 // ont: action.publish-release, action.start-publication, rule.release-needs-evidence, derived.release-evidence, field.product-release.evidence, inv.traces-pass
 // The run of a release is proven by the tool's record of it (D-261): <version> writes the record of the run of
