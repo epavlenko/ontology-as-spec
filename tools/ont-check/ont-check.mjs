@@ -1181,7 +1181,7 @@ if (cfg.mockup.length && cfg.notYetShown.length) {
 }
 // The records of stages and gates (D-250): one row per key under the heading the configuration names, in its form;
 // a key with no record, or with two, is no error here but information of --gates.
-// ont: field.concept.stage, field.concept.hold, inv.obligation-records-formed, ent.audit-key
+// ont: field.concept.stage, field.concept.hold, inv.obligation-records-formed, ent.audit-key, edge.audit-key.obligation
 const gateRecords = { rows: [], keys: null, read: false };
 if (cfg.headings.gates || cfg.auditKeys) {
   const unread = [];
