@@ -33,7 +33,7 @@ import { loadConfig } from "./lib.mjs";
 import { outsideRecord } from "./manual-runs.mjs";
 import { ACCEPT_GOAL, TASK_NAME, ceilingOf } from "./review-rounds.mjs";
 import { writeSealed } from "./seal.mjs";
-import { ceilingRounds, gatePathsLine, readStatement, readTaskInputs } from "./tasks.mjs";
+import { countedRounds, gatePathsLine, readStatement, readTaskInputs } from "./tasks.mjs";
 
 export const REGISTRY_ENV = "ONT_REGISTRY_CMD";
 const MEANS = { approval: ["approve"], gate: ["approve", "answer", "accept"], publish: ["publish"] };
@@ -124,10 +124,9 @@ export function acceptWrong({ cfg, task, round, inputs }) {
   const { rounds } = inputs;
   const r = rounds.find((x) => x.task === task && x.file === round);
   if (!r || r.step !== "result-review") return `the option tagged [accept], merge as is, answers only the gate of a round of the review of the result, and ${round} is not one (D-211)`;
-  // The rounds the ceiling is counted over, as they stood at that round: a confirmed condition before it
-  // spends no ceiling (D-213).
-  const upTo = rounds.filter((x) => x.task !== task || x.step !== "result-review" || x.time <= r.time);
-  const window = ceilingRounds({ rounds: upTo, task });
+  // The rounds the ceiling is counted over, as the records stood at that round, by the one range every reader
+  // of the next round reads: a confirmed condition before it spends no ceiling (D-213, D-215).
+  const window = countedRounds({ rounds, done: inputs.records?.done ?? [], approvals: inputs.records?.approvals ?? [], task, upTo: r.time });
   if (!ceilingOf(window).spent) return `the option tagged [accept], merge as is, holds only at the gate of a round at which the ceiling of the review of the result is spent, two full rounds and one narrow or more rounds than that, and at ${round} it is not (${ceilingOf(window).full} full, ${ceilingOf(window).narrow} narrow; D-210, D-211, D-213)`;
   return null;
 }

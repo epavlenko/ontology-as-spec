@@ -11,7 +11,7 @@ import { commitResolves, gitEnv, listFiles, read, unresolvedCommits } from "./li
 import { CAUSE_CHECK, outsideRecord } from "./manual-runs.mjs";
 import { pendingBriefs } from "./briefs.mjs";
 import { logSpend, snapshotSpend, spendLines } from "./spend.mjs";
-import { LATER_DIR, SHA256, TASK_NAME, acceptTasksOf, blockAt, blockLines, blockedSay, byTime, endsStep, gateSay, isClean, isLegacy, nextRound, notFixableIn, outcomesDue, outcomesOf, ceilingOf, parseContribution, parseRounds, realTime } from "./review-rounds.mjs";
+import { LATER_DIR, SHA256, TASK_NAME, acceptTasksOf, blockAt, blockLines, blockedSay, byTime, dueWhy, endsStep, gateSay, isClean, isLegacy, nextRound, notFixableIn, outcomesOf, stepCount, parseContribution, parseRounds, realTime } from "./review-rounds.mjs";
 
 export const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
@@ -719,11 +719,11 @@ export const reviewedCommit = (r) => {
 // by the records as they were when it was given (inv.acceptance-after-done). null off the path.
 // ont: rule.fixes-held-by-tests
 export function fixesRange({ rounds, done = [], approvals = [], task, head = null, statement = null }) {
-  const { all, held, view } = resultWindow({ rounds, done, approvals, task });
+  const { all, held, view, answered } = resultWindow({ rounds, done, approvals, task });
   const last = all.at(-1);
   if (!last) return null;
   // The window of the last round: the rounds after the end of the step before it (derived.step-end).
-  const before = stepEnds({ all, done: view.done, held }).filter((e) => e.time < last.time).at(-1);
+  const before = stepEnds({ all, done: view.done, held, answered }).filter((e) => e.time < last.time).at(-1);
   const window = all.filter((r) => !before || r.time > before.time);
   const at = window.findIndex((r) => r.condition);
   if (at < 0 || at === window.length - 1) return null;
@@ -740,9 +740,11 @@ export function fixesRange({ rounds, done = [], approvals = [], task, head = nul
 // window, or the end before, the step ends at the first of: a round that ended it, held by the records as
 // they were when it was given (endsStep); or, after a round C with Condition: holds and the narrow round
 // right after it that did not end it, the first record of done after that narrow round on another commit,
-// every check of it passed, which ends the range of fixes. The step's end is the last of them.
+// every check of it passed, which ends the range of fixes, when no answer of the owner to the gate of that
+// narrow round names it, answered: the record of done of the one round his answer gives ends nothing, so that
+// round counts in the ceiling (D-212, D-215). The step's end is the last of them.
 // ont: derived.step-end
-export function stepEnds({ all, done = [], held = () => true }) {
+export function stepEnds({ all, done = [], held = () => true, answered = new Set() }) {
   const ends = [];
   let from = null;
   for (;;) {
@@ -753,7 +755,7 @@ export function stepEnds({ all, done = [], held = () => true }) {
     let end = i >= 0 ? { kind: "round", time: win[i].time, commit: reviewedCommit(win[i]), file: win[i].file, round: win[i] } : null;
     if (c >= 0 && c + 1 < win.length && (i < 0 || i > c + 1)) {
       const n = win[c + 1];
-      const f = reviewedCommit(n);
+      const f = answered.has(n.file) ? null : reviewedCommit(n);
       const d = f ? done.filter((x) => x.time > n.time && !x.commit.startsWith(f) && x.checks.every((k) => k.result === "pass")).sort((a, b) => a.time.localeCompare(b.time) || a.file.localeCompare(b.file))[0] : null;
       if (d && (!end || d.time < end.time)) end = { kind: "done", time: d.time, commit: d.commit, file: d.file, done: d, narrow: n };
     }
@@ -768,8 +770,8 @@ const sameCommit = (a, b) => Boolean(a && b) && (a.startsWith(b) || b.startsWith
 // The end of the step of a task's result and the window that is open after it, or that the last end closed
 // (derived.step-end, rule.round-verdicts): the rounds after the end before the last one, up to that last end.
 export function roundWindow({ rounds, done = [], approvals = [], task }) {
-  const { all, held, view } = resultWindow({ rounds, done, approvals, task });
-  const ends = stepEnds({ all, done: view.done, held });
+  const { all, held, view, answered } = resultWindow({ rounds, done, approvals, task });
+  const ends = stepEnds({ all, done: view.done, held, answered });
   return { all, ends, end: ends.at(-1) ?? null, view };
 }
 
@@ -846,7 +848,17 @@ function resultWindow({ rounds, done = [], approvals = [], task }) {
   const view = taskView({ rounds, done, approvals, task });
   const since = view.window ? [ownerSince, view.window.from].filter(Boolean).sort().at(-1) : ownerSince;
   const all = byTime(view.results).filter((r) => since === null || r.time > since);
-  return { all, held: (r) => !acceptanceWhy(r, rounds, done, null, { approvals }), view };
+  return { all, held: (r) => !acceptanceWhy(r, rounds, done, null, { approvals }), view, answered: answeredRounds(approvals, task) };
+}
+// The rounds the ceiling of the review of a task's result is counted over (rule.rounds-converge, D-215): the
+// one range stepNext, and through it --task, --rounds, round.mjs brief and done.mjs, and approve.mjs read,
+// every round of the step after its last end by stepEnds, whatever version each read; with upTo, as the
+// records stood at that time.
+export function countedRounds({ rounds, done = [], approvals = [], task, upTo = null }) {
+  const at = (x) => upTo === null || x.time <= upTo;
+  const [r, d, a] = [rounds.filter(at), done.filter(at), approvals.filter(at)];
+  const { all, held, view, answered } = resultWindow({ rounds: r, done: d, approvals: a, task });
+  return ceilingRounds({ rounds: r, task, ends: stepEnds({ all, done: view.done, held, answered }), held });
 }
 // Whether a verdict record given on commit is held by a range of fixes (rule.fixes-held-by-tests, D-165):
 // its commit, with no "+working-tree", comes after the commit the narrow round reviewed and is in the
@@ -970,12 +982,12 @@ export function stepNext({ rounds, done = [], approvals = [], task, step, statem
   // it, and a record of done of the window made after the last end on another commit is a new result,
   // whose next action is one narrow round on it.
   const seen = step === "result-review" ? byTime(of).filter((r) => since === null || r.time > since) : [];
-  const ends = step === "result-review" ? stepEnds({ all: seen, done: view.done, held }) : [];
+  const ends = step === "result-review" ? stepEnds({ all: seen, done: view.done, held, answered }) : [];
   const lastRound = seen.at(-1);
   const windowFrom = step !== "result-review" ? undefined : lastRound ? (ends.filter((e) => e.time < lastRound.time).at(-1)?.time ?? null) : null;
   // The ceiling of the review of the result, counted over every version since the last end (D-210), and the
   // owner's answers with the outcome merge as is, with the tickets for later they read (D-211).
-  const ceiling = step === "result-review" ? ceilingRounds({ rounds, task, ends, held }) : undefined;
+  const ceiling = step === "result-review" ? countedRounds({ rounds, done, approvals, task }) : undefined;
   const accepted = step === "result-review" ? acceptedRounds(approvals, task) : new Map();
   const acceptable = (acceptTasks ?? []).includes(task);
   const go = () => nextRound(of, { numbered: all, since, gateSince: ownerSince, held, gate: gates.notFixable, answered, fixes, gatesFrom, windowFrom, ceiling, accepted, tickets, acceptable, refused: (r) => endingWhy(r, { rounds, done, approvals, statement }) });
@@ -1000,11 +1012,14 @@ export function stepNext({ rounds, done = [], approvals = [], task, step, statem
   if (step === "result-review" && view.window && !view.results.length && ceiling.length) {
     const prior = ceiling.at(-1);
     if (!endsStep(prior, held)) {
-      const cap = ceilingOf(ceiling);
-      const lifted = answered.has(prior.file) || ownerApprovals(approvals, task).some((a) => a.time > prior.time);
+      // The one count (D-215): the owner's answer to the gate of the prior round, or his approval of a version
+      // after it, at the same second too, as a round comes before an approval that answers it (approvalEvents),
+      // lifts its outcomes for one round, of the kind the ceiling allows (D-213).
+      const count = stepCount(ceiling, prior, answered.has(prior.file) || ownerApprovals(approvals, task).some((a) => a.time >= prior.time) ? "approval" : null);
+      const cap = count.cap;
       const v = view.window.hash.slice(0, 12);
-      if (outcomesDue(cap, prior) && !lifted) return { ...outcomesOf(prior, `${cap.spent ? `the ceiling of the review of the result is spent at ${prior.file}` : `${prior.file} is a narrow round of the review of the result`} (${cap.full} full, ${cap.narrow} narrow), and the approval of version ${v} gives no round`, acceptable && cap.spent), branch: "ceiling" };
-      const narrow = !cap.fullLeft;
+      if (count.due) return { ...outcomesOf(prior, `${dueWhy(cap, prior)}, and the approval of version ${v} gives no round`, acceptable && cap.spent), branch: "ceiling" };
+      const narrow = count.narrow(false);
       const number = Math.max(0, ...all.filter((r) => r.narrow === narrow).map((r) => r.number)) + 1;
       return { next: narrow ? "narrow" : "full", number, firstOfVersion: true, say: `${narrow ? "narrow" : "full"} round ${number} of the review of the result, the first of version ${v}, counted in the ceiling with the rounds before it (${cap.full} full, ${cap.narrow} narrow)` };
     }
@@ -1104,7 +1119,9 @@ export function taskNext({ rounds, spend = [], done = [], approvals = [], task, 
   const branch = {
     "unreadable record": () => malformed.length && blockedSay(malformed),
     "rules drift": () => rules?.drift?.length && `${RULES_QUESTION} (${rules.drift.join("; ")})`,
-    "open gate": () => gates.length && gateSay(gates),
+    // Where the outcomes of the last round of the result are due, the gate names the outcome of every finding
+    // left of it too (D-215).
+    "open gate": () => gates.length && (result?.outcomes ? `${gateSay(gates)}; ${result.outcomes}` : gateSay(gates)),
     done: () =>
       !forWork &&
       (window ? view.results.length && (!needFile || statement?.hash === window.hash) : rr.length) &&

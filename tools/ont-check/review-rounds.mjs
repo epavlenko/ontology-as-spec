@@ -365,6 +365,24 @@ export function ceilingOf(rounds) {
 // Whether the outcomes are due after the last round counted (D-210, D-213): the ceiling is spent, or the last
 // round is a narrow one, any narrow round of the step, the one after a confirmed condition among them.
 export const outcomesDue = (cap, last) => Boolean(cap) && (cap.spent || Boolean(last?.narrow));
+// The one count of the rounds of the review of a result (rule.rounds-converge, D-215), which every reader of
+// the next round reads, derived.next-round and the first round of a new version alike: over the rounds
+// counted, every round of the step after its last end whatever version each read (tasks.mjs countedRounds),
+// the ceiling at round at; whether its outcomes are due there, unless the owner lifts them for one round, lift:
+// "answer", his answer to its gate, which gives the round of the kind wanted, with no ceiling for it (D-210),
+// or "approval", the first round of a version after it, which his approval of that version, or his answer
+// with it, gives of the kind the ceiling allows (D-213, D-214); and the
+// kind of round it allows, narrow(wanted): the kind wanted while the ceiling leaves it, a full round only while
+// fewer than two were given, a narrow one otherwise.
+// ont: rule.rounds-converge, derived.next-round
+export function stepCount(counted, at, lift = null) {
+  const i = counted.indexOf(at);
+  const cap = ceilingOf(i < 0 ? counted : counted.slice(0, i + 1));
+  const allows = (wanted) => (wanted ? cap.narrowLeft || !cap.fullLeft : !cap.fullLeft);
+  return { cap, lift, due: !lift && outcomesDue(cap, at), narrow: (wanted) => (lift === "answer" ? wanted : allows(wanted)) };
+}
+// Why the outcomes are due at a round, as every reader names it.
+export const dueWhy = (cap, r) => (cap.spent ? `the ceiling of the review of the result is spent at ${r.file} (${cap.full} full, ${cap.narrow} narrow)` : `${r.file} is a narrow round of the review of the result and does not end the step (${cap.full} full, ${cap.narrow} narrow)`);
 // The question of the outcomes after a round at the ceiling, or after a narrow round, that does not end the
 // step (D-210, D-213): no round and no fixes follow; each finding left takes its outcome, a finding of the
 // usual path the question to the owner at the gate of approval of work. accept: the option merge as is is
@@ -394,9 +412,11 @@ export const ticketOf = (tickets, cls) => tickets.find((t) => t.text.includes(cl
 // answered: the files of the rounds whose gate the owner's answer closed, which hold no gate, the last round
 // either (D-185).
 // numbered: every round of the step, over which a next round takes the next free number of its kind.
+// approved: the files of the rounds after which the owner approved a version, for a caller with rounds alone;
+// stepNext reads none, as the window of the new version holds no round before that approval (D-215).
 // windowFrom: the time of the end of the step before the last round, by tasks.mjs stepEnds (derived.step-end,
 // D-187), from which the rounds are compared; without it, the last round that ended the step.
-export function nextRound(stepRounds, { refused = () => null, held = () => true, since = null, gateSince = since, gate = [], answered = new Set(), fixes = null, gatesFrom = null, numbered = stepRounds, windowFrom, ceiling, accepted = new Map(), tickets = [], acceptable = false } = {}) {
+export function nextRound(stepRounds, { refused = () => null, held = () => true, since = null, gateSince = since, gate = [], answered = new Set(), fixes = null, gatesFrom = null, numbered = stepRounds, windowFrom, ceiling, accepted = new Map(), tickets = [], acceptable = false, approved = new Set() } = {}) {
   const every = byTime(stepRounds);
   const nextOf = (narrow) => Math.max(0, ...numbered.filter((r) => r.narrow === narrow).map((r) => r.number)) + 1;
   const [nextFull, nextNarrow] = [nextOf(false), nextOf(true)];
@@ -412,21 +432,31 @@ export function nextRound(stepRounds, { refused = () => null, held = () => true,
   // The last round ends the step by the one end of a step (D-153): held for the latest record of done.
   const ends = last && endsStep(last, (r) => !refused(r));
   const cond = last && last.step === "result-review" && !ends ? conditionIn(window) : null;
-  // The ceiling of the review of a result (D-210), over the rounds the caller counts it by, or the window;
-  // the owner's answer to the gate of the last round, with no outcome, lifts it for one round.
+  // The ceiling of the review of a result (D-210), over the rounds the caller counts it by, or the window, by
+  // the one count (D-215); the owner's answer to the gate of the last round, with no outcome, or his approval
+  // of a version after it, lifts its outcomes for one round.
   const result = last && last.step === "result-review";
-  const counted = ceiling ?? window;
-  const cap = result ? ceilingOf(counted.slice(0, counted.indexOf(last) + 1 || counted.length)) : null;
-  const lifted = Boolean(last && answered.has(last.file));
-  const capped = Boolean(cap) && !lifted;
+  const lift = !last ? null : approved.has(last.file) ? "approval" : answered.has(last.file) ? "answer" : null;
+  const lifted = Boolean(lift);
+  const count = result ? stepCount(ceiling ?? window, last, lift) : null;
+  const cap = count?.cap ?? null;
+  const due = Boolean(count?.due);
   // The option merge as is is offered only at a round at which the ceiling is spent, for a task of the goal
   // enforcement (D-211, D-213).
   const accept = Boolean(acceptable) && Boolean(cap?.spent);
-  // The kind of a next round the ceiling allows: the kind wanted, or the other one.
-  const kindOf = (narrow) => (!capped ? narrow : narrow ? cap.narrowLeft || !cap.fullLeft : !(cap.fullLeft || !cap.narrowLeft));
+  // The kind of a next round the ceiling allows.
+  const kindOf = (narrow) => (count ? count.narrow(narrow) : narrow);
+  // The outcomes of the last round, where they are due (D-210, D-213).
+  const outcomes = (why = dueWhy(cap, last)) => outcomesOf(last, why, accept);
   const answer = last ? accepted.get(last.file) : null;
   const branch = {
-    "open gate": () => gates.length && { next: "question", gates, say: gateSay(gates) },
+    // Where the outcomes of the last round are due, the gate names with it the outcome of every finding left
+    // of that round, the finding not fixable as the open gate (D-215).
+    "open gate": () => {
+      if (!gates.length) return null;
+      const each = due && !ends ? outcomes().say : null;
+      return { next: "question", gates, ...(each ? { outcomes: each } : {}), say: each ? `${gateSay(gates)}; ${each}` : gateSay(gates) };
+    },
     // The owner's answer with the outcome merge as is (D-211): the findings left go to tickets later, then
     // the merge; the step ends at that round.
     "merge as is": () => {
@@ -453,9 +483,10 @@ export function nextRound(stepRounds, { refused = () => null, held = () => true,
         if (cond.after === 1 && (f.acceptance !== "held" || (f.done && !lifted))) return afterNarrow(f);
         // The owner's answer to its gate gives one round, below; with none, the outcomes (D-210).
         if (lifted) return null;
-        return outcomesOf(last, `${last.file} ${cond.after === 1 ? "is the one round after the confirmed condition" : "follows the one round after the confirmed condition"} in ${cond.c.file} and does not end the step`, accept);
+        return outcomes(`${last.file} ${cond.after === 1 ? "is the one round after the confirmed condition" : "follows the one round after the confirmed condition"} in ${cond.c.file} and does not end the step`);
       }
-      if (capped && cap.spent) return outcomesOf(last, `the ceiling of the review of the result is spent at ${last.file} (${cap.full} full, ${cap.narrow} narrow)`, accept);
+      // C itself at a spent ceiling, or C a narrow round: the outcomes, never another round (D-215).
+      if (due) return outcomes();
       const s = stagnates(last, window.slice(0, -1));
       const on = `the reviewer confirmed the goal's condition in ${last.file}`;
       return s
@@ -467,7 +498,7 @@ export function nextRound(stepRounds, { refused = () => null, held = () => true,
     clean: () => clean && { next: "clean", say: "the step ended clean" },
     // The ceiling of the review of a result is spent, or the last round is a narrow one, and it did not end the
     // step (D-210, D-213): never another round without the owner's answer.
-    ceiling: () => capped && outcomesDue(cap, last) && outcomesOf(last, cap.spent ? `the ceiling of the review of the result is spent at ${last.file} (${cap.full} full, ${cap.narrow} narrow)` : `${last.file} is a narrow round of the review of the result and does not end the step (${cap.full} full, ${cap.narrow} narrow)`, accept),
+    ceiling: () => due && outcomes(),
     stagnation: () => {
       const s = stagnates(last, window.slice(0, -1));
       if (!s) return null;
