@@ -7,7 +7,7 @@
 // ont: inv.run-verdict-shows-run, field.manual-run.way, rule.unreachable-reported, rule.manual-evidence-kept, rule.verdicts-hold-merge
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -156,7 +156,7 @@ function exampleCopy({ listed = true } = {}) {
   };
   return { dir, git, check };
 }
-const ofRuns = (e) => readdirSync(join(e.dir, "verify/runs")).filter((f) => f.includes(RUN_CHECK)).map((f) => readFileSync(join(e.dir, "verify/runs", f), "utf8")).filter((t) => /^Origin: run$/m.test(t));
+const ofRuns = (e) => (existsSync(join(e.dir, "verify/runs")) ? readdirSync(join(e.dir, "verify/runs")) : []).filter((f) => f.includes(RUN_CHECK)).map((f) => readFileSync(join(e.dir, "verify/runs", f), "utf8")).filter((t) => /^Origin: run$/m.test(t));
 const record = (e, args) => {
   assert.match(e.check("--run-start", RUN_CHECK).out, /started on/);
   return e.check("--run-record", RUN_CHECK, "--verdict", "pass", "--performer", "agent", "--by", "an agent (a provider)", ...args);

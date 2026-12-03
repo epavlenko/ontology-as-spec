@@ -927,7 +927,7 @@
       "guide": {
         "path": "docs/run-guide.md",
         "anchor": "one-mockup-that-runs-without-a-build",
-        "hash": "91c402c16ac9"
+        "hash": "edd472e35e65"
       }
     },
     {
@@ -954,7 +954,7 @@
       "guide": {
         "path": "docs/run-guide.md",
         "anchor": "an-element-does-what-its-label-says",
-        "hash": "0ed033ef5aa8"
+        "hash": "f798e2d1be62"
       }
     },
     {
@@ -1092,7 +1092,7 @@
       "guide": {
         "path": "docs/run-guide.md",
         "anchor": "deriving-a-case-blind",
-        "hash": "c597c9369823"
+        "hash": "399dbe246e42"
       }
     },
     {
@@ -1401,7 +1401,7 @@
       "guide": {
         "path": "docs/run-guide.md",
         "anchor": "a-section-of-a-run-guide-lets-a-fresh-reader-run-its-check",
-        "hash": "7ac97c091f47"
+        "hash": "377310702423"
       }
     },
     {
@@ -1450,7 +1450,7 @@
       "guide": {
         "path": "docs/run-guide.md",
         "anchor": "a-release-verified-before-it-is-trusted",
-        "hash": "7434cb48adfa"
+        "hash": "35ed016967d9"
       }
     },
     {
