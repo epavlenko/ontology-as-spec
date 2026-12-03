@@ -817,6 +817,7 @@ Where each concept is realised. Tool files enforce or generate; pages of `docs/`
 | `field.concept.term`           | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`                                        |                                                                                   |
 | `field.concept.type`           | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`                                        |                                                                                   |
 | `field.concept.definition`     | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`                                        |                                                                                   |
+| `field.concept.stage`, `field.concept.hold`, `inv.obligation-records-formed` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
 | `edge.concept.entity`          | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`                                        |                                                                                   |
 | `derived.implemented`          | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`                                        |                                                                                   |
 | `derived.target`               | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`                                        |                                                                                   |
@@ -1214,6 +1215,12 @@ Where each concept is realised. Tool files enforce or generate; pages of `docs/`
 | `inv.approach-ids-current`          | `tools/ont-check/ont-check.mjs`                               |                                                                          |
 | `derived.step-end` | `tools/ont-check/tasks.mjs`, `tools/ont-check/review-rounds.mjs` | `stepEnds` is the one function; `stepNext`, `fixesRange`, `roundWindow` and `countedRounds`, the rounds the ceiling is counted over, which `stepNext` and `approve.mjs` read, read it; `stepCount` in `review-rounds.mjs` is the one count of the ceiling |
 | `rule.round-verdicts` | `tools/ont-check/round.mjs`, `tools/ont-check/merge-gate.mjs`, `tools/ont-check/tasks.mjs`, `tools/ont-check/review.mjs`, `tools/ont-check/briefs.mjs` | the brief names them on `Round-checks:`, the writer of the round refuses without them, the guard reads them in the window |
+
+### Audit key
+
+| ID | Implemented in | Note |
+| --- | --- | --- |
+| `ent.audit-key`, `field.audit-key.key`, `field.audit-key.group`, `field.audit-key.stage`, `field.audit-key.decision`, `field.audit-key.task`, `edge.audit-key.obligation`, `action.check-gates` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
 
 ### Contract
 

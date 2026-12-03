@@ -70,7 +70,15 @@ test("[check.merge-gate.full-check-steps] the full check runs on pull requests w
     ["example/ont.config.json", "test-report/example"],
     ["templates/ont.config.json", "test-report/templates"],
   ]);
-  assert.equal(commands.at(-1), "npm run --silent test:report");
+  // The last step runs --gates of the approach and of the example, as information, whatever the steps before it
+  // ended with, and with no continue-on-error, so that it fails only on an input it cannot read (D-250); the step
+  // before it is test:report.
+  const GATES = "node tools/ont-check/ont-check.mjs --config ont.config.json --gates; s=$?; node tools/ont-check/ont-check.mjs --config example/ont.config.json --gates || s=1; exit $s";
+  assert.equal(commands.at(-1), GATES);
+  assert.equal(commands.at(-2), "npm run --silent test:report");
+  const gatesStep = FULL.slice(FULL.lastIndexOf("\n      - name: "));
+  assert.match(gatesStep, /^\n {6}- name: The gates of the obligations, as information\n {8}if: \$\{\{ !cancelled\(\) \}\}\n {8}run: /);
+  assert.doesNotMatch(FULL, /continue-on-error/);
   assert.ok(commands.indexOf("npm run --silent test:ci") < commands.indexOf("npm run --silent test:report"));
   const reportStep = stepBlock(FULL, "The tests by the report of their run");
   assert.match(reportStep, /^ {8}if: \$\{\{ !cancelled\(\) \}\}$/m);
