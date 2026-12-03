@@ -16,6 +16,7 @@ import { outsideRecord } from "../manual-runs.mjs";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { AUDIT, NO_EDIT_WAIT, SCRIPTS, codes, commitIn, copyOfRoot, empty0, fileWith, fixtures, green, held, judgedRecordOf, load, narrowedFiles, once, ontCheck, others, reportScript, rowProblems, run, running, slot, strings, ticketIds, toolIn, waiting, worktrees } from "./audit-rows.audit.mjs";
+import { blocksOf, COMMANDS, EXECUTORS, executorVerdict, gateOfExecutor, gateProblems, outcomeOf, refuses } from "./audit-evaluator.mjs";
 
 const TOP = fileURLToPath(new URL("../../../", import.meta.url));
 const TOOLS = join(TOP, "tools/ont-check");
@@ -1726,6 +1727,120 @@ test("[check.agent-rules.audit-rows-held] the table of the audit rows: its IDs a
 // edited, and those whose code names an edited file as a module, imported or run; a name in a comment, or in a text the
 // test compares, runs nothing of the file, and so does not select it (the bound of npm test, statement of task
 // enforcement-tests-evidence-rest).
+// The test of the class "Audit fixtures miss required edits" (D-273), part a: the runs given as text to the one evaluator
+// every executor of the audit pass calls, a table of executor, role of a command, run and outcome. A clean run, exit 0 with
+// no diagnostic, and a healthy narrowed run pass, and so does a run whose every diagnostic is another gate's that that
+// gate gives on the same content; any other outcome refuses on the edit and on the usual path and is a broken baseline
+// without the edit; a refusal holds a fixture only with the diagnostic it declares for that gate. Part b, in the audit
+// pass, takes each executor through its real path.
+const CLASS_TITLE = '[check.agent-rules.audit-rows-held] the class "Audit fixtures miss required edits", runs given as text: each executor of the table in each role of a command, on the run without the edit, with it and on the usual path, judged by the one evaluator by its exit code and its diagnostics together';
+test(CLASS_TITLE, () => {
+  const STACK = `file:${"/".repeat(3)}copy/tools/ont-check/ont-check.mjs:12\nSyntaxError: Unexpected token\n\nNode.js v26\n`;
+  const FULL = "ERROR · duplicate checks in the catalogue (1):\n  check.hold.cancel\nCHECK check.check.duplicate\nDRIFT: 1\n";
+  const unproven = (id) => `ERROR · TEST_UNPROVEN · what a test must prove and no test of the report ran and passed (1):\n  ${id}: no test with its tag ran and passed\nDRIFT: 1\n`;
+  const tap = (...states) => `TAP version 13\n${states.map((x, i) => `# Subtest: [check.thing.close] case ${i + 1}\n${x === "fail" ? "not ok" : "ok"} ${i + 1} - [check.thing.close] case ${i + 1}\n  ---\n  duration_ms: 1\n  ...\n`).join("")}1..${states.length}\n`;
+  const SUITES = [{ file: "e2e/close.test.mjs", text: tap("pass") }];
+  const HELD = new Set(["ERROR · duplicate checks in the catalogue (1):"]);
+  const SEL = [{ t: "tools/ont-check/test/docs-anchors.test.mjs", code: 0, tags: ["check.doc-section.task-release-anchored"], failed: null }];
+  // The diagnostic each gate's cell fixture declares, and the one its own refusal of each outcome carries.
+  const DECLARED = { a: "check.x", b: ["check.check.duplicate", "check.hold.cancel"], c: ["TEST_UNPROVEN", "check.thing.close"], d: ["MUTANT_SURVIVED", "action.renew"] };
+  const NARROWED = ["TEST_UNPROVEN", "check.doc-section.task-release-anchored"];
+  const report = (code, out, suites = SUITES, elsewhere = new Set()) => ({ run: { code, out }, suites, elsewhere });
+  const OUTCOMES = {
+    list: [
+      ["an empty list", { run: { code: 0, out: 'REVIEW_JSON {"checks":[]}\n' } }, "pass"],
+      ["a list that holds the declared check", { run: { code: 0, out: 'REVIEW_JSON {"checks":[{"id":"check.x","stamp":"s"}]}\n' } }, "own"],
+      ["a list that holds another check", { run: { code: 0, out: 'REVIEW_JSON {"checks":[{"id":"check.y","stamp":"s"}]}\n' } }, "other"],
+      ["no list, exit 0 with no output", { run: { code: 0, out: "" } }, "other"],
+      ["no list, a crash of the tool", { run: { code: 1, out: STACK } }, "other"],
+    ],
+    guard: [
+      ["exit 0 with no code", { run: { code: 0, out: "GUARD_OK\n" } }, "pass"],
+      ["VERDICT_MISSING naming the declared check", { run: { code: 1, out: "VERDICT_MISSING: check.x: no verdict on the commit\nCODE VERDICT_MISSING\n" } }, "own"],
+      ["VERDICT_FAILED naming the declared check", { run: { code: 1, out: "VERDICT_FAILED: check.x: a fail on the commit\nCODE VERDICT_FAILED\n" } }, "own"],
+      ["VERDICT_MISSING naming another check", { run: { code: 1, out: "VERDICT_MISSING: check.y: no verdict on the commit\nCODE VERDICT_MISSING\n" } }, "other"],
+      ["not 0 with no code", { run: { code: 1, out: "the guard stopped\n" } }, "other"],
+      ["a crash of the tool", { run: { code: 1, out: STACK } }, "other"],
+    ],
+    b: [
+      ["exit 0 with no diagnostic", { run: { code: 0, out: "ONT_OK\n" } }, "pass"],
+      ["1 with its own diagnostic", { run: { code: 1, out: FULL } }, "own"],
+      ["2 with its own diagnostic", { run: { code: 2, out: FULL } }, "own"],
+      ["1 with another error of its own", { run: { code: 1, out: FULL.replace("check.hold.cancel", "check.hold.place") } }, "other"],
+      ["not 0 with no diagnostic", { run: { code: 1, out: "DRIFT: 1\n" } }, "other"],
+      ["a crash of the tool or of the adapter", { run: { code: 1, out: STACK } }, "other"],
+    ],
+    c: [
+      ["exit 0 with no diagnostic", report(0, "ONT_OK\n"), "pass"],
+      ["0 with a file of its suites with no test", report(0, "ONT_OK\n", [...SUITES, { file: "app/empty.test.mjs", text: "TAP version 13\n1..0\n" }]), "other"],
+      ["0 with a file of its suites with no report", report(0, "ONT_OK\n", [...SUITES, { file: "app/lost.test.mjs", text: null }]), "other"],
+      ["1 with its own diagnostic", report(1, unproven("check.thing.close")), "own"],
+      ["2 with its own diagnostic", report(2, unproven("check.thing.close")), "own"],
+      ["1 with only another gate's diagnostic, which that gate gives on the same content", report(1, FULL, SUITES, HELD), "pass"],
+      ["1 with only another gate's diagnostic, which no run of that gate gave: no fallback before the selection of its own", report(1, FULL), "other"],
+      ["2 with only another gate's diagnostic, which no run of that gate gave", report(2, FULL), "other"],
+      ["not 0 with no diagnostic", report(1, "DRIFT: 1\n"), "other"],
+      ["a crash of the tool or of the adapter", report(1, STACK), "other"],
+      ["a failing test beside a passing test of the same tag", report(0, "ONT_OK\n", [{ file: "e2e/close.test.mjs", text: tap("pass", "fail") }]), "other"],
+    ],
+    d: [
+      ["exit 0 with no diagnostic", { run: { code: 0, out: "ONT_OK\n" } }, "pass"],
+      ["1 with a survivor", { run: { code: 1, out: "ERROR · MUTANT_SURVIVED · mutants no test killed (1):\n  action.renew: due + 14 to due + 15\n" } }, "own"],
+      ["1 with an empty test", { run: { code: 1, out: "ERROR · (empty tests) · tests that assert nothing (1):\n  action.renew: renewal\n" } }, "other"],
+      ["1 with only another gate's diagnostic, which that gate gives on the same content", { run: { code: 1, out: FULL }, elsewhere: HELD }, "pass"],
+      ["1 with only another gate's diagnostic, which no run of that gate gave", { run: { code: 1, out: FULL } }, "other"],
+      ["not 0 with no diagnostic", { run: { code: 2, out: "" } }, "other"],
+      ["a crash of the tool or of the adapter", { run: { code: 1, out: STACK } }, "other"],
+    ],
+    narrowed: [
+      ["exit 0 with no diagnostic", { run: { code: 0, out: "ONT_OK\n" }, selected: SEL }, "pass"],
+      ["a healthy narrowed run, 1 with TEST_UNPROVEN only of checks outside the selected files", { run: { code: 1, out: unproven("check.thing.elsewhere") }, selected: SEL }, "pass"],
+      ["1 with TEST_UNPROVEN of a check a selected file tests", { run: { code: 1, out: unproven("check.doc-section.task-release-anchored") }, selected: SEL }, "own"],
+      ["2 with TEST_UNPROVEN only of checks outside", { run: { code: 2, out: unproven("check.thing.elsewhere") }, selected: SEL }, "other"],
+      ["1 with another diagnostic beside TEST_UNPROVEN outside", { run: { code: 1, out: unproven("check.thing.elsewhere") + FULL }, selected: SEL }, "other"],
+      ["not 0 with no diagnostic", { run: { code: 1, out: "" }, selected: SEL }, "other"],
+      ["a selected file that failed, a tagged test failing in it", { run: { code: 0, out: "ONT_OK\n" }, selected: [{ ...SEL[0], code: 1, failed: "tools/ont-check/test/docs-anchors.test.mjs: the run ended with 1, a test tagged with a check failing in it" }] }, "other"],
+      ["a selected file that did not load", { run: { code: 0, out: "ONT_OK\n" }, selected: [{ ...SEL[0], code: 1, tags: [], failed: "tools/ont-check/test/docs-anchors.test.mjs: the run ended with 1, and no test of it ran" }] }, "other"],
+    ],
+  };
+  const EXECUTOR_OUTCOMES = { list: "list", guard: "guard", "b:root": "b", "b:example": "b", "b:templates": "b", "c:example": "c", "c:templates": "c", narrowed: "narrowed", d: "d" };
+  assert.deepEqual(Object.keys(EXECUTOR_OUTCOMES), EXECUTORS);
+  const problems = [];
+  let cells = 0;
+  for (const executor of EXECUTORS) {
+    const g = gateOfExecutor(executor);
+    const declared = executor === "narrowed" ? NARROWED : DECLARED[g];
+    // The other gate a cell fixture holds by, with its refusal: the guard's list for a gate under also, the full check
+    // for a gate a under also.
+    const other = g === "a" ? "b" : "a";
+    const otherRefusal = other === "a" ? { codes: ["VERDICT_MISSING"], ids: ["check.z"], blocks: [] } : { codes: [], ids: [], blocks: blocksOf(FULL) };
+    for (const [what, input, kind] of OUTCOMES[EXECUTOR_OUTCOMES[executor]])
+      for (const role of ["main", "also"]) {
+        const fx = role === "main" ? { command: g, diagnostic: declared } : { command: other, diagnostic: other === "a" ? "check.z" : DECLARED.b, also: { [g]: declared } };
+        for (const run of ["baseline", "edit", "usual"]) {
+          cells++;
+          const where = `${executor} · ${role} · ${run} · ${what}`;
+          const refusal = executorVerdict(executor, input);
+          const want = kind === "pass" ? (run === "baseline" ? "no broken baseline" : "passes") : run === "baseline" ? "broken baseline" : "refused";
+          const got = outcomeOf(run, refusal);
+          if (got !== want) problems.push(`${where}: ${got}, not ${want}`);
+          const gates = { ...(role === "also" ? { [other]: otherRefusal } : {}), ...(refuses(refusal) ? { [g]: refusal } : {}) };
+          if (run === "edit") {
+            // Held only by a refusal with the declared diagnostic of this gate.
+            const held = !gateProblems(fx, gates).length;
+            if (held !== (kind === "own")) problems.push(`${where}: the fixture is ${held ? "" : "not "}held`);
+          }
+          if (run === "baseline") {
+            const broken = gateProblems(fx, gates, "", refuses(refusal) ? { [g]: refusal } : {}).some((p) => p.startsWith(`a broken baseline: ${COMMANDS[g]}`));
+            if (broken !== (kind !== "pass")) problems.push(`${where}: ${broken ? "" : "no "}broken baseline named`);
+          }
+        }
+      }
+  }
+  assert.deepEqual(problems, []);
+  assert.equal(cells, 2 * 3 * EXECUTORS.reduce((n, x) => n + OUTCOMES[EXECUTOR_OUTCOMES[x]].length, 0));
+});
+
 test("the narrowed report of an edit of the tool selects the files of its suite whose code names the edited file as a module, never by a comment or a text that holds its name", () => {
   const T = (f) => `tools/ont-check/test/${f}`;
   assert.deepEqual(narrowedFiles(["tools/ont-check/gen-tree.mjs"]), [T("ont-check.test.mjs"), T("tree-refresh.test.mjs")]);

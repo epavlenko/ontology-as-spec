@@ -17,6 +17,7 @@ import { listFiles as listFilesOf, loadConfig as loadConfigOf, reportTests } fro
 import { outsideRecord } from "../manual-runs.mjs";
 import { isGatePath } from "../merge-gate.mjs";
 import { sealed } from "../seal.mjs";
+import { declaredProblem, EXECUTORS, evaluator as EVALUATOR } from "./audit-evaluator.mjs";
 
 const TOP = fileURLToPath(new URL("../../../", import.meta.url));
 const TOOLS = join(TOP, "tools/ont-check");
@@ -79,6 +80,8 @@ const ROOT_PATHS = JSON.parse(readFileSync(join(TOP, "ont.config.json"), "utf8")
 // The automatic checks of the approach's catalogue, which the full check names on its lines CHECK (D-202).
 const ROOT_CHECKS = readFileSync(join(TOP, "checks.md"), "utf8").split("\n").map((l) => l.match(/^\|\s*`(check\.[a-z0-9.-]+)`\s*\|.*\|\s*(auto|judged|review|run)\s*\|/)).filter(Boolean);
 const ROOT_AUTO = new Set(ROOT_CHECKS.filter((m) => m[2] === "auto").map((m) => m[1]));
+// The one evaluator every executor is to call, and the record of its calls (D-273): the test of the class reads them.
+const judge = { use: EVALUATOR, calls: [] };
 
 // At most as many of the commands run() starts, through slot(), at once as the machine has free cores, read each
 // time a job asks for a place and each time one ends (D-218): its cores less the other work running on it, never
@@ -1084,6 +1087,36 @@ test("[check.agent-rules.audit-rows-held] each fixture of the table is held by i
       assert.throws(() => sameRun(one, { ...one, base: [{ file: "x", append: "y" }] }), /differ in more than the edit/);
     }),
   );
+  // The test of the class "Audit fixtures miss required edits" (D-273), part b: cells through the real path of the
+  // executors the fixtures of the table reach in no role, the report gate of the templates and the narrowed report as
+  // the fixture's command and under also, each on the run without the edit, with it and on the usual path.
+  const UNTAG = { file: "tools/ont-check/test/docs-anchors.test.mjs", replace: 'test("[check.doc-section.task-release-anchored] every concept', with: 'test("every concept' };
+  const NOTE = { file: "tools/ont-check/test/docs-anchors.test.mjs", append: `\n${"/".repeat(2)} A note.\n` };
+  const TEMPLATES_RUN = ["RUN_FAILED", "close.test.mjs"];
+  const NARROWED_UNPROVEN = ["TEST_UNPROVEN", "check.doc-section.task-release-anchored"];
+  const CELLS = [
+    { executor: "c:templates", role: "main", fx: { command: "c", diagnostic: TEMPLATES_RUN, edit: [FAILING_TEMPLATES], usual: [HARMLESS_T] } },
+    { executor: "c:templates", role: "also", fx: { command: "b", config: "templates/ont.config.json", diagnostic: ["check.check.duplicate", "x"], also: { c: TEMPLATES_RUN }, edit: [FAILING_TEMPLATES], usual: [HARMLESS_T] } },
+    { executor: "narrowed", role: "main", fx: { command: "c", diagnostic: NARROWED_UNPROVEN, edit: [UNTAG], usual: [NOTE] } },
+    { executor: "narrowed", role: "also", fx: { command: "a", diagnostic: "check.x", also: { c: NARROWED_UNPROVEN }, edit: [UNTAG], usual: [NOTE] } },
+  ];
+  for (const cell of CELLS)
+    runs.push(
+      t.test(`the class "Audit fixtures miss required edits", through the real path: ${cell.executor} as ${cell.role === "main" ? "the fixture's command" : "a gate under also"}, refused with its declared diagnostic on the edit, passing the usual path, no broken baseline`, async () => {
+        const { fx } = cell;
+        const { gates, baseline } = await gatesOf(fx);
+        assert.equal(declaredProblem("c", fx.command === "c" ? fx.diagnostic : fx.also.c, gates.c), null, JSON.stringify(gates.c));
+        assert.equal(baseline.c, undefined, JSON.stringify(baseline.c));
+        if (cell.role === "main") {
+          await held(fx);
+          const r = await green(fx);
+          assert.equal(r.code, 0, r.out);
+        } else {
+          const usual = await gatesOf({ ...fx, edit: fx.usual }, fx.edit.map((e) => e.file), ["c"], "usual");
+          assert.equal(usual.gates.c, undefined, JSON.stringify(usual.gates.c));
+        }
+      }),
+    );
   runs.push(t.test("a fixture that names no command of a to d is refused", () => assert.rejects(held({ command: "e", edit: [dup], diagnostic: "duplicate checks in the catalogue", usual: [dup] }), /no command of a to d/)));
   runs.push(t.test("a fixture whose diagnostic is not in the output of its command is refused", () => assert.rejects(held({ command: "b", config: "example/ont.config.json", edit: [dup], diagnostic: ["check.check.wrong-section", "check.hold.cancel"], usual: [dup] }), /does not fail with check\.check\.wrong-section/)));
   runs.push(t.test("a fixture of b whose diagnostic is the label of the error, not the ID of the check that holds it, is refused", () => assert.rejects(held({ command: "b", config: "example/ont.config.json", edit: [dup], diagnostic: ["duplicate checks in the catalogue", "check.hold.cancel"], usual: [dup] }), /not an automatic check of the approach's catalogue/)));
@@ -1091,6 +1124,43 @@ test("[check.agent-rules.audit-rows-held] each fixture of the table is held by i
   runs.push(t.test("a fixture of b whose ID is not under its error, though it is elsewhere in the output, is refused", () => assert.rejects(held({ command: "b", config: "example/ont.config.json", edit: [dup], diagnostic: ["check.check.duplicate", "check.screens.refusal-understandable"], usual: [dup] }), /check\.check\.duplicate does not name check\.screens\.refusal-understandable/)));
   runs.push(t.test("a fixture of a whose check the list of --review does not hold is refused", () => assert.rejects(held({ command: "a", edit: [{ file: "AGENTS.md", append: "\n" }], diagnostic: "check.ticket.no-behavior", usual: [] }), /is not in the list of --review/)));
   await Promise.all(runs);
+  // Part b of the test of the class (D-273): every executor of the table was judged by the one evaluator through its real
+  // path in each role of a command, the fixture's command and a gate under also, on the run without the edit, with it
+  // and on the usual path; the guard runs on a work, never without it.
+  await t.test('the class "Audit fixtures miss required edits", through the real path: each executor in each role of a command on each run is judged by the one evaluator', () => {
+    const seen = new Set(judge.calls.map((c) => `${c.executor} · ${c.role} · ${c.run}`));
+    const missing = EXECUTORS.flatMap((x) => ["main", "also"].flatMap((role) => ["baseline", "edit", "usual"].filter((run) => !(x === "guard" && run === "baseline")).map((run) => `${x} · ${role} · ${run}`))).filter((k) => !seen.has(k));
+    assert.deepEqual(missing, []);
+  });
+  // A probe that replaces the evaluator (D-273): with one that refuses every run, every executor refuses through its real
+  // path, on runs the sweep already holds, so no gate runs again; with the evaluator back, they pass as before.
+  await t.test('the class "Audit fixtures miss required edits", a probe: an evaluator that refuses every run makes every executor refuse', async () => {
+    const PROBE = { head: "ERROR · PROBE · the evaluator of the probe refuses", items: ["  the probe"], checks: ["check.probe"] };
+    const probing = (keepList) => ({ ...EVALUATOR, executorVerdict: (x, input) => (keepList && x === "list" ? EVALUATOR.executorVerdict(x, input) : { list: null, codes: ["PROBE"], ids: [], blocks: [PROBE] }) });
+    const byCommand = (c) => fixtures.find((f) => f.fx.command === c && !f.fx.base?.length).fx;
+    try {
+      judge.use = probing(false);
+      judge.calls.length = 0;
+      for (const cell of CELLS) await gatesOf(cell.fx);
+      await gatesOf(byCommand("c"));
+      await gatesOf(fixtures.find((f) => f.fx.command === "b" && (f.fx.config ?? "ont.config.json") === "ont.config.json").fx);
+      for (const c of ["b", "c", "d"]) {
+        await assert.rejects(held(byCommand(c)), undefined, `the fixture's command ${c} is held by an evaluator that refuses every run`);
+        assert.notEqual((await green(byCommand(c))).code, 0, `the usual path of the fixture's command ${c} passes an evaluator that refuses every run`);
+      }
+      judge.use = probing(true);
+      await assert.rejects(held(byCommand("a")), /VERDICT_MISSING/);
+      assert.notEqual((await green(byCommand("a"))).code, 0);
+      const reached = new Set(judge.calls.map((c) => c.executor));
+      assert.deepEqual(EXECUTORS.filter((x) => !reached.has(x)), []);
+    } finally {
+      judge.use = EVALUATOR;
+    }
+    for (const c of ["a", "b", "c", "d"]) {
+      await held(byCommand(c));
+      assert.equal((await green(byCommand(c))).code, 0);
+    }
+  });
   // The texts of the carried regression, denied by default (carriedTextProblems), and probes that each break them.
   await t.test("the texts of the carried regression of the evaluator are its titles, the sentences of the runs it recorded, the part of its row of the catalogue with a fixed frame, and comments of a closed list alone", () => {
     const source = readFileSync(fileURLToPath(import.meta.url), "utf8");
