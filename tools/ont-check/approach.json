@@ -490,6 +490,7 @@
     "rule.main-through-gate",
     "rule.manual-evidence-kept",
     "rule.map-by-screen",
+    "rule.mechanism-decided",
     "rule.merge-by-task-state",
     "rule.merge-what-was-checked",
     "rule.mockup-data-fictional",
@@ -764,6 +765,17 @@
       "proof": "review"
     },
     {
+      "id": "check.decision.mechanism-decided",
+      "section": "Decision",
+      "concepts": [
+        "rule.mechanism-decided"
+      ],
+      "given": "in the repository of the approach, a change that adds a check to the catalogue, a rule to the ontology, a file of code or a diagnostic of the checker, or that changes the sentence of the obligation",
+      "when": "a reviewer reads it and the history of its branch",
+      "then": "each new check, generator or format rule it brings is decided by an entry of the log committed no later than the first commit that implements it, and the sentence still says so",
+      "proof": "review"
+    },
+    {
       "id": "check.decision.number-by-role",
       "section": "Decision",
       "concepts": [
@@ -836,7 +848,7 @@
       "concepts": [
         "rule.question-as-tentative"
       ],
-      "given": "a question with options and a recommendation",
+      "given": "in the repository of the approach, a change that adds a line under open questions or a new tentative entry to the log: a question with options and a recommendation",
       "when": "it is written down",
       "then": "it is a tentative entry whose decision is the recommendation and whose rejected alternatives are the other options, not a line under open questions",
       "proof": "review"
@@ -847,7 +859,7 @@
       "concepts": [
         "rule.run-settles-question"
       ],
-      "given": "a tentative entry or an open question waits for the owner",
+      "given": "in the repository of the approach, a change that adds a line under open questions or a new tentative entry to the log: a tentative entry or an open question waits for the owner",
       "when": "a reviewer reads it",
       "then": "it asks what no run can settle; a question about speed, fit or behavior carries the result of a prototype instead of waiting",
       "proof": "review"
@@ -869,7 +881,7 @@
       "concepts": [
         "rule.deferral-returns"
       ],
-      "given": "something is put off: a target concept or an item out of scope",
+      "given": "in the repository of the approach, a change that adds a line under a heading of what is out of scope or limited, changes the ontology or a ticket: something is put off, a target concept or an item out of scope",
       "when": "a reviewer reads the change",
       "then": "an entry defers it with a `Return when:` line",
       "proof": "review"
@@ -1311,7 +1323,7 @@
       "concepts": [
         "rule.start-from-ids"
       ],
-      "given": "a task for an agent",
+      "given": "in the repository of the approach, a change of a task, under `mergeGate.taskState`: a task for an agent",
       "when": "the agent starts",
       "then": "it names the IDs the task touches before writing code",
       "proof": "review"
@@ -1322,7 +1334,7 @@
       "concepts": [
         "rule.findings-mislead"
       ],
-      "given": "a consistency review of a project",
+      "given": "the next round after a round of the review of a task's result with findings, or the merge after a last narrow round with findings: its findings",
       "when": "a reviewer reads its findings",
       "then": "each one says who would be misled or which check would break; style, list completeness and compliance that changes nothing are left out",
       "proof": "review"
@@ -1344,7 +1356,7 @@
       "concepts": [
         "action.critique-change"
       ],
-      "given": "a change to a rule of the approach",
+      "given": "in the repository of the approach, a change of a task, under `mergeGate.taskState`, or a change of a rule of the approach, its definition row or a row of the catalogue",
       "when": "it is reviewed",
       "then": "the reviewer did not write it and got the diff and the IDs it touches, not the author's conclusions",
       "proof": "review"
@@ -1378,7 +1390,7 @@
       "concepts": [
         "rule.value-checked-against-source"
       ],
-      "given": "a change that adds or alters a value with a source",
+      "given": "a change that adds or alters a value with a source: a file under `reviewPaths`, or, in the repository of the approach with none, an added line with a link or a `Source:`",
       "when": "a reviewer reads its review",
       "then": "the reviewer opened the source of each such value, gave the project's check of values against their source a verdict, and recorded it; a source it could not open is not-run with the reason",
       "proof": "review"

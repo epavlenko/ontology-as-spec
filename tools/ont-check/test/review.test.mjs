@@ -385,3 +385,139 @@ test("[check.agent-rules.audit-rows-held] at the root, a changed section of the 
   assert.match(ownerless, /Kinds of artifact: code\n/);
   for (const id of ["check.concept.code-from-ontology", "check.implementation-row.code-names-concepts"]) assert.ok(all(ownerless).includes(id), `${id}\n${ownerless}`);
 });
+
+// ── The events of a diff in the repository of the approach (task enforcement-review-selector-gates, D-251) ──
+// A copy of the example read as the repository of the approach: its configuration names approachIds, and its
+// agents' instructions carry the sentence of the obligation of a mechanism decided first, as the root's
+// AGENTS.md does. Each case is a diff with its one event; the old side is the commit --review is given.
+const OBLIGATION = "- **New mechanisms need a decision.** A new check, generator or format rule is recorded in `decisions.md` before it is implemented (`rule.mechanism-decided`, D-56).\n";
+const asApproach = (dir, extra = {}) => {
+  const cfg = JSON.parse(readFileSync(join(dir, "ont.config.json"), "utf8"));
+  Object.assign(cfg, { approachIds: { out: "approach.json" } }, extra);
+  writeFileSync(join(dir, "ont.config.json"), JSON.stringify(cfg, null, 2));
+  appendFileSync(join(dir, "AGENTS.md"), `\n## Process\n\n${OBLIGATION}- **Commit every change.** Every change ends with a commit of its own files.\n`);
+};
+const approachReview = ({ before, after, cfg = {} } = {}) =>
+  review({
+    before: (dir) => {
+      asApproach(dir, cfg);
+      before?.(dir);
+    },
+    after,
+  });
+const MECH = "check.decision.mechanism-decided";
+const lists = (out, id) => !/: nothing to review/.test(out) && all(out).includes(id);
+const NEW_CHECK = "| `check.loan.renew-limit-shown` | `rule.renewal` | ana renews a third time | she reads the screen | it says she has used both renewals | review | |\n";
+const NEW_RULE = "|           | `rule.renewal-staff`     | Staff renewal        |                  | Staff may renew a loan once more than a member may.                                                         |\n";
+
+test("[check.agent-rules.review-mechanism-events] in the repository of the approach, a check added to the catalogue lists the check of a mechanism decided first", () => {
+  const out = approachReview({ after: (dir) => patch(dir, "checks.md", "| `check.loan.overdue-in-real-time`", NEW_CHECK + "| `check.loan.overdue-in-real-time`") });
+  assert.ok(lists(out, MECH), out);
+});
+
+test("[check.agent-rules.review-mechanism-events] in the repository of the approach, a definition row added to the ontology lists the check of a mechanism decided first", () => {
+  const out = approachReview({ after: (dir) => patch(dir, "ontology.md", "|           | `rule.renewal`           |", NEW_RULE + "|           | `rule.renewal`           |") });
+  assert.ok(lists(out, MECH), out);
+});
+
+test("[check.agent-rules.review-mechanism-events] in the repository of the approach, a new generator at a path no list of the configuration and no implementation row names lists the check of a mechanism decided first", () => {
+  const out = approachReview({ after: (dir) => (mkdirSync(join(dir, "scripts"), { recursive: true }), writeFileSync(join(dir, "scripts/gen-index.mjs"), "import { writeFileSync } from 'node:fs';\nwriteFileSync('index.md', '# Index\\n');\n")) });
+  assert.ok(lists(out, MECH), out);
+});
+
+test("[check.agent-rules.review-mechanism-events] in the repository of the approach, a new diagnostic in a file of code that was there lists the check of a mechanism decided first", () => {
+  const out = approachReview({ after: (dir) => appendFileSync(join(dir, "app/library.mjs"), 'export const audit = (report, bad) => report("loans out of order", bad);\n') });
+  assert.ok(lists(out, MECH), out);
+});
+
+test("[check.agent-rules.review-mechanism-events] in the repository of the approach, a change of the sentence of the obligation lists the check of a mechanism decided first", () => {
+  const out = approachReview({ after: (dir) => patch(dir, "AGENTS.md", "before it is implemented (`rule.mechanism-decided`", "before its code is written (`rule.mechanism-decided`") });
+  assert.ok(lists(out, MECH), out);
+});
+
+// The obligation's place is found in the snapshot of the base of the review by its text, never by the
+// coordinates of another commit, nor by the working tree; the records of the keys of the audit, the section
+// of stages and gates, are on the base or only at the head of the branch.
+const RECORDS = "\n## Stages and gates\n\n| Key | Stage | Gate or mark | Held by | Reason |\n| --- | --- | --- | --- | --- |\n| `AGENTS.md:22#1` | ontology-and-decision | gate | `check.decision.mechanism-decided` | the sentence of a mechanism decided first |\n";
+const INSERTED = "## Before\n\nA line put above the obligation.\nAnother line.\n\n";
+const history = ({ records = "base", advance = false, branch, base = "main" }) => {
+  const dir = mkdtempSync(join(tmpdir(), "ont-review-history-"));
+  try {
+    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
+    asApproach(dir, { headings: { ...JSON.parse(readFileSync(join(dir, "ont.config.json"), "utf8")).headings, gates: "## Stages and gates" } });
+    if (records === "base") appendFileSync(join(dir, "ontology.md"), RECORDS);
+    const git = (...args) => spawnSync("git", ["-C", dir, ...args], { encoding: "utf8", env: ENV });
+    const commit = (m) => (git("add", "-A"), git("commit", "-q", "-m", m));
+    git("init", "-q", "-b", "main");
+    commit("main");
+    git("checkout", "-q", "-b", "work");
+    if (records === "head") appendFileSync(join(dir, "ontology.md"), RECORDS), commit("the records, at the head alone");
+    if (advance) {
+      git("checkout", "-q", "main");
+      patch(dir, "AGENTS.md", "## Process\n", `${INSERTED}## Process\n`);
+      commit("main moves on: lines above the obligation");
+      git("checkout", "-q", "work");
+      assert.equal(git("merge", "-q", "--no-edit", "main").status, 0);
+    }
+    branch(dir);
+    const from = git("merge-base", base, "HEAD").stdout.trim();
+    const r = spawnSync("node", [join(TOOLS, "ont-check.mjs"), "--config", join(dir, "ont.config.json"), "--review", from], { encoding: "utf8" });
+    return r.stdout + r.stderr;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+const dropObligation = (dir) => patch(dir, "AGENTS.md", OBLIGATION, "");
+
+test("[check.agent-rules.review-mechanism-events] the removal of the obligation, its records on the base, lists the check of a mechanism decided first", () => {
+  assert.ok(lists(history({ branch: dropObligation }), MECH));
+});
+
+test("[check.agent-rules.review-mechanism-events] on a base that moved on by lines above the obligation, the branch updated from it: the removal lists the check, the same insertion alone does not, an edit of the shifted obligation does", () => {
+  assert.ok(lists(history({ advance: true, branch: dropObligation }), MECH));
+  const alone = history({ branch: (dir) => patch(dir, "AGENTS.md", "## Process\n", `${INSERTED}## Process\n`) });
+  assert.ok(!lists(alone, MECH), alone);
+  assert.ok(lists(history({ advance: true, branch: (dir) => patch(dir, "AGENTS.md", "format rule is recorded", "format rule is written") }), MECH));
+});
+
+test("[check.agent-rules.review-mechanism-events] on a base that moved on with no records of the keys, which only the head of the branch holds, the removal lists the check by the place of the obligation's text in the base", () => {
+  assert.ok(lists(history({ records: "head", advance: true, branch: dropObligation }), MECH));
+});
+
+test("[check.agent-rules.review-mechanism-events] no event, no check: a comment or spaces in a file of code, a line of the obligation's file outside its sentence, a file of code that only names the concept, a new accepted entry, and a check added to the catalogue of a project that adopts the approach", () => {
+  const comment = approachReview({ after: (dir) => patch(dir, "app/library.mjs", "\n", "\n// loans are kept in the order they were made\n  \n") });
+  assert.ok(!lists(comment, MECH), comment);
+  const otherLine = approachReview({ after: (dir) => patch(dir, "AGENTS.md", "Every change ends with a commit of its own files.", "Every change ends with a commit of its own files, never another's.") });
+  assert.ok(!lists(otherLine, MECH), otherLine);
+  // The other checks of the file stay as they were: those of the agents' rules, as for any change of it.
+  const plain = review({ after: (dir) => appendFileSync(join(dir, "AGENTS.md"), "\nA note.\n") });
+  const rules = listed(plain, "approach").filter((id) => id.startsWith("check.agent-rules."));
+  assert.ok(rules.length && rules.every((id) => lists(otherLine, id)), `${rules}\n${otherLine}`);
+  const names = approachReview({ after: (dir) => appendFileSync(join(dir, "app/library.mjs"), "// ont: rule.mechanism-decided\n") });
+  assert.ok(!lists(names, MECH), names);
+  const entry = approachReview({ after: (dir) => patch(dir, "decisions.md", "## Open questions", "### D-90 · Loans are listed newest first\n\n- Date: 2026-12-03 · Status: accepted\n- Decision: the loans of a member are listed newest first.\n- Why: a member looks for the loan just made.\n\n## Open questions") });
+  assert.ok(!lists(entry, MECH), entry);
+  const adopter = review({ after: (dir) => patch(dir, "checks.md", "| `check.loan.overdue-in-real-time`", NEW_CHECK + "| `check.loan.overdue-in-real-time`") });
+  assert.ok(!lists(adopter, MECH), adopter);
+});
+
+// The steps of the six rows whose checks of review the root lists by the step, not only by a touched concept.
+test("[check.agent-rules.review-step-events] work put off, a question for the owner, a tentative entry, a value with its source, a change of a task and a changed rule each list the check of their step; a project with reviewPaths keeps its selection of values", () => {
+  const limited = approachReview({ before: (dir) => writeFileSync(join(dir, "limits.md"), "# Limitations\n\nA line.\n"), after: (dir) => appendFileSync(join(dir, "limits.md"), "- Renewal by staff is not built yet.\n") });
+  assert.ok(lists(limited, "check.decision.deferral-returns"), limited);
+  const question = approachReview({ after: (dir) => patch(dir, "decisions.md", "## Open questions\n\n", "## Open questions\n\n- Should a hold wait 3 or 5 days? a) 3, b) 5; recommended a.\n") });
+  for (const id of ["check.decision.question-as-tentative", "check.decision.run-settles-question"]) assert.ok(lists(question, id), `${id}\n${question}`);
+  const tentative = approachReview({ after: (dir) => patch(dir, "decisions.md", "## Open questions", "### D-91 · A hold waits 3 days\n\n- Date: 2026-12-03 · Status: tentative\n- Decision: 3 days; rejected: 5 days.\n\n## Open questions") });
+  for (const id of ["check.decision.question-as-tentative", "check.decision.run-settles-question"]) assert.ok(lists(tentative, id), `${id}\n${tentative}`);
+  const value = approachReview({ after: (dir) => appendFileSync(join(dir, "README.md"), "\nThe loan period follows the library's rules.\nSource: https://example.org/lending-rules\n") });
+  assert.ok(lists(value, "check.agent-rules.value-checked-against-source"), value);
+  const paths = approachReview({ cfg: { reviewPaths: [{ dir: "data", concepts: ["rule.loan-period"] }] }, before: (dir) => (mkdirSync(join(dir, "data")), writeFileSync(join(dir, "data/periods.json"), "{}\n")), after: (dir) => appendFileSync(join(dir, "README.md"), "\nSource: https://example.org/lending-rules\n") });
+  assert.ok(!lists(paths, "check.agent-rules.value-checked-against-source"), paths);
+  const task = approachReview({ cfg: { mergeGate: { taskState: true } }, after: (dir) => appendFileSync(join(dir, "README.md"), "\nA note.\n") });
+  for (const id of ["check.agent-rules.start-from-ids", "check.agent-rules.critique-change"]) assert.ok(lists(task, id), `${id}\n${task}`);
+  const rule = approachReview({ after: (dir) => patch(dir, "ontology.md", "Up to 2 renewals per loan, each adds 14 days", "Up to 2 renewals per loan, each adds 7 days") });
+  assert.ok(lists(rule, "check.agent-rules.critique-change"), rule);
+  // Outside the repository of the approach, the same steps list none of them.
+  const adopter = review({ before: (dir) => writeFileSync(join(dir, "notes.md"), "# Notes\n\n## Open questions\n\nNone yet.\n"), after: (dir) => appendFileSync(join(dir, "notes.md"), "- Should a hold wait 3 or 5 days?\n") });
+  assert.ok(!lists(adopter, "check.decision.question-as-tentative"), adopter);
+});
