@@ -1406,9 +1406,12 @@ test("[check.review-round.condition-branch] --task, --rounds, the check and done
 test("[check.review-round.condition-gate] after C a finding not fixable is the open gate: it holds over the task, a reviewer's approval of a new version too, until the owner's approval; an open gate comes first; spend stops no end by C (D-209)", () => {
   // (e) A finding not fixable in the narrow round after C is the question to the owner.
   const failed = [resultV(1, { condition: true, found: 1 }), resultV(1, { narrow: true, found: 1, fix: "not fixable", prefix: "nf" })];
-  const GATE = /^NEXT t: a question to the owner: a finding cannot be fixed without changing what the owner decided; his answer to the gate of the round, recorded with approve\.mjs --kind gate --round, closes that gate alone, and the version keeps its approval or its lack of one \(r2\.md\)$/;
+  // Where the outcomes of the narrow round are due, the gate names with it the outcome of every finding left
+  // of that round (D-215).
+  const GATE = /^NEXT t: a question to the owner: a finding cannot be fixed without changing what the owner decided; his answer to the gate of the round, recorded with approve\.mjs --kind gate --round, closes that gate alone, and the version keeps its approval or its lack of one \(r2\.md\)(; r2\.md is a narrow round of the review of the result and does not end the step \(1 full, 1 narrow\): no round and no fixes follow \(D-210\); the outcome of each finding left of r2\.md: nf 0: not fixable, the open gate; .*)?$/;
   const gate = readers({ rounds: failed });
   for (const l of gate.next) assert.match(l, GATE, gate.out);
+  for (const l of gate.next) assert.match(l, /the outcome of each finding left of r2\.md: nf 0: not fixable, the open gate/, gate.out);
   assert.equal(gate.done, 1, gate.doneOut);
   assert.match(gate.doneOut, /a finding cannot be fixed/);
   const W_TEXT = "version W\nDone-when: true\n";

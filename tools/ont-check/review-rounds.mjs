@@ -450,11 +450,11 @@ export function nextRound(stepRounds, { refused = () => null, held = () => true,
   const outcomes = (why = dueWhy(cap, last)) => outcomesOf(last, why, accept);
   const answer = last ? accepted.get(last.file) : null;
   const branch = {
-    // Where the outcomes of the last round are due, the gate names with it the outcome of every finding left
-    // of that round, the finding not fixable as the open gate (D-215).
+    // Where the outcomes of the last round are due and it has findings left, the gate names with it the
+    // outcome of every finding left of that round, the finding not fixable as the open gate (D-215).
     "open gate": () => {
       if (!gates.length) return null;
-      const each = due && !ends ? outcomes().say : null;
+      const each = due && !ends && !clean ? outcomes().say : null;
       return { next: "question", gates, ...(each ? { outcomes: each } : {}), say: each ? `${gateSay(gates)}; ${each}` : gateSay(gates) };
     },
     // The owner's answer with the outcome merge as is (D-211): the findings left go to tickets later, then
