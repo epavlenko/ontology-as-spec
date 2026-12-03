@@ -534,7 +534,7 @@
           "minimum": 0
         },
         "findings": {
-          "description": "One line for each finding: its class of problem, named the same in every round of the task; its weight, important or nit; whether it is of this change or was there before; whether it is fixable within the task, not fixable without changing what the owner decided, or filed as a limitation or for later (rule.findings-filed); and the test that holds its fix, once fixed, or the file it is filed in.",
+          "description": "One line for each finding: its class of problem, named the same in every round of the task; its weight, important or nit; whether it is of this change or was there before; whether it is fixable within the task, not fixable without changing what the owner decided, or filed as a limitation or for later (rule.findings-filed); and the test that holds its fix, once fixed, or the file it is filed in. On a round of the review of a statement with Approval-rule: (field.review-round.approval-rule), the fourth field is the reviewer's kind of the finding, as round.mjs record copies it: fixable for a fix, which the executor makes with no new verdict; not fixable for a question, which only the owner answers, never filed, opening the gate of the round as derived.next-round says, except a question of a class that is no class of a finding of the full round before it on the narrow round of a goal's statement, which holds nothing and opens no gate; suggestion for a suggestion, which holds no approval, opens no gate and makes no round unclean; suggestion on a round of the result is an error of the record (D-219).",
           "x-ont": "field.review-round.findings",
           "type": "string"
         },
@@ -576,9 +576,17 @@
           "type": "string"
         },
         "gatePaths": {
-          "description": "On a round of the review of a statement, the statement's gate paths, Gate-paths: apart by , , which round.mjs record copies from the brief, so that a clean round approves them with the version it read (field.task-statement.gate-paths); the line on a round of the result is an error of the record (D-260).",
+          "description": "On a round of the review of a statement, the statement's gate paths, Gate-paths: apart by , , which round.mjs record copies from the brief, so that the event of derived.approval that approves the version carries them, a round, a record of corrections (ent.statement-correction) or the owner's approval (field.task-statement.gate-paths); the line on a round of the result is an error of the record (D-260).",
           "x-ont": "field.review-round.gate-paths",
           "type": "string"
+        },
+        "approvalRule": {
+          "description": "On a round of the review of a statement, which round.mjs record writes on every such round since D-219, Approval-rule: one-review on the statement of a task and Approval-rule: full-and-narrow on the statement of a goal, by the configuration's goals when it writes the round: the round follows the rules of one review, the one review of a task's statement or the full and the narrow round of a goal's, and says the kind of its statement (derived.statement-kind, derived.approval, derived.statement-next), and its findings carry their kind (field.review-round.findings). A round of the statement without the line was written before and reads as it did: a clean round approves the version it read, of any number or kind, and derived.next-round follows it. The line on a round of the result, or with another value, is an error of the record.",
+          "x-ont": "field.review-round.approval-rule",
+          "enum": [
+            "one-review",
+            "full-and-narrow"
+          ]
         },
         "cause": {
           "description": "On a round briefed after stagnation, the SHA-256 of the file of the analysis of the cause the executor gave round.mjs brief with --cause, copied from the brief by round.mjs record; a round without it, as every round before it, reads as it did.",
@@ -651,7 +659,7 @@
           "type": "string"
         },
         "gatePaths": {
-          "description": "The gate paths the task may change, in the syntax of mergeGate.paths, on one or more lines Gate-paths:, apart by commas or spaces. The approval of the version carries them: round.mjs brief of a round of the statement's review and approve.mjs --kind approval copy them into the brief, the round and the record of approval, and the guard, which reads no statement, reads them there (inv.gate-path-in-approval); a version with no line allows no gate path (D-260).",
+          "description": "The gate paths the task may change, in the syntax of mergeGate.paths, on one or more lines Gate-paths:, apart by commas or spaces. The approval of the version carries them: round.mjs brief of a round of the statement's review, round.mjs corrected and approve.mjs --kind approval copy them into the brief, the round, the record of corrections and the record of approval, and the guard, which reads no statement, reads them there (inv.gate-path-in-approval); a version with no line allows no gate path (D-260).",
           "x-ont": "field.task-statement.gate-paths",
           "type": "string"
         }
@@ -733,6 +741,58 @@
         "task",
         "by",
         "source",
+        "time",
+        "statement"
+      ]
+    },
+    "statement-correction": {
+      "title": "Statement correction",
+      "description": "The executor's record that the fixes of a round of the review of a statement are made in a version, which it approves (D-219): Record: corrected, one file <time>-<task>-corrected.md in the directory the configuration names under taskRecords, with its seal, written only by round.mjs corrected (action.record-correction), after the one review of a task's statement or the narrow round of a goal's; it is an event of derived.approval, read by every reader of the approval through it, never the owner's approval: it closes no gate.",
+      "x-ont": "ent.statement-correction",
+      "type": "object",
+      "properties": {
+        "task": {
+          "description": "The task, named as in its rounds of review.",
+          "x-ont": "field.statement-correction.task",
+          "type": "string"
+        },
+        "round": {
+          "description": "The file of the round whose fixes it records, a round of the review of the statement of its task; a record that names no such round, or whose version read is not that round's, cannot be read.",
+          "x-ont": "field.statement-correction.round",
+          "type": "string"
+        },
+        "read": {
+          "description": "Read-hash:, the SHA-256 of the version the round read.",
+          "x-ont": "field.statement-correction.read",
+          "type": "string"
+        },
+        "fixed": {
+          "description": "Under Fixed:, one line - class for each class of a fix of the round that holds its approval, word for word: of a task's round every fix, of a goal's narrow round every fix of a class of the full round before it; none when the round has no such fix.",
+          "x-ont": "field.statement-correction.fixed",
+          "type": "string"
+        },
+        "gatePaths": {
+          "description": "The gate paths of the version it approves, Gate-paths: apart by , , from the statement's lines and within those of the round (field.task-statement.gate-paths); none where the statement has none.",
+          "x-ont": "field.statement-correction.gate-paths",
+          "type": "string"
+        },
+        "time": {
+          "description": "When it was written, in UTC to the second.",
+          "x-ont": "field.statement-correction.time",
+          "type": "string",
+          "format": "date-time"
+        },
+        "statement": {
+          "description": "The version it approves, Statement-hash:.",
+          "x-ont": "edge.statement-correction.statement",
+          "type": "string",
+          "x-ont-ref": "ent.task-statement"
+        }
+      },
+      "required": [
+        "task",
+        "round",
+        "read",
         "time",
         "statement"
       ]

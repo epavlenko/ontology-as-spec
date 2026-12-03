@@ -309,7 +309,7 @@ const resultRound = ({ st, commit, time, number = 1, narrow = false, findings = 
     "",
   ].join("\n");
 
-test("[check.round-brief.refused-off-round] a brief is refused when the next action is work, the statement is not corrected, or no newer record of done is on a new tree", () => {
+test("[check.round-brief.refused-off-round] a brief is refused when the next action is work, the statement is not corrected, a task's statement had its one review, or no newer record of done is on a new tree", () => {
   const { p, st } = approved();
   const brief = (step, file = st.file) => p.tool("round.mjs", ["brief", "t", "--step", step, "--statement", file]);
   // The next action is work on the result: no round of either step.
@@ -323,6 +323,15 @@ test("[check.round-brief.refused-off-round] a brief is refused when the next act
   q.put("reviews/rounds/20261101T100000Z-t-statement-1.md", ["Task: t", "Step: statement-review", "Number: 1", `Time: ${at(0)}`, "By: m (p)", `Statement-hash: ${s2.hash}`, "Findings:", "- a gap · important · change · fixable", ""].join("\n"));
   q.commit();
   assert.match(q.tool("round.mjs", ["brief", "t", "--step", "statement", "--statement", s2.file]).out, /no brief written: the statement is version [0-9a-f]{12}, the version 20261101T100000Z-t-statement-1\.md found findings in: correct it first/);
+  // The one review of a task's statement with a fix, of the rule of one review (D-219): no second round of the
+  // version it read, the next being its record of corrections, never a narrow round.
+  const o = project({ fromLogs: false });
+  o.put("reviews/rounds/20261101T100000Z-t-statement-1.md", ["Task: t", "Step: statement-review", "Number: 1", `Time: ${at(0)}`, "By: m (p)", `Statement-hash: ${s2.hash}`, "Approval-rule: one-review", "Findings:", "- a gap · important · change · fixable", ""].join("\n"));
+  o.commit();
+  const one = o.tool("round.mjs", ["brief", "t", "--step", "statement", "--statement", s2.file]);
+  assert.equal(one.code, 1, one.out);
+  assert.match(one.out, /no brief written: no round of the statement after 20261101T100000Z-t-statement-1\.md: .*round\.mjs corrected t --round 20261101T100000Z-t-statement-1\.md/);
+  assert.doesNotMatch(one.out, /narrow round/);
   // A round of the result with findings, then: no newer done; a newer done on the same commit; one on the
   // commit that holds only the record of the round and of done.
   const c1 = p.git("rev-parse", "HEAD");
@@ -1210,7 +1219,7 @@ test("[check.process-record.usual-path] rounds, a verdict, done, the owner's app
   assert.equal(sb.code, 0, sb.out);
   const sl = briefLines(sb.out);
   L.codexSession("rev-s", [{ user: sl, time: soon(1) }, { input: 100, cached: 0, out: 10, time: soon(2) }]);
-  const sr = p.tool("round.mjs", ["record", "t", "--from", writeReply(sl, "By: m (p)\n\n| a choice | important | change |"), "--triage", writeFile("a choice · not fixable\n")], env);
+  const sr = p.tool("round.mjs", ["record", "t", "--from", writeReply(sl, "By: m (p)\n\n| a choice | important | change | usual: the work | question | the evidence |"), "--triage", writeFile("a choice · not fixable\n")], env);
   assert.equal(sr.code, 0, sr.out);
   const round = readdirSync(join(p.dir, "reviews/rounds")).find((f) => f.includes("-t-statement-1"));
   const h = st.hash.slice(0, 12);

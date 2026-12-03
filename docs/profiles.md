@@ -27,7 +27,7 @@ Required, and checked by the tool: every judged check of implemented concepts is
 
 Recommended: every value a model writes that people read has a judged check, run on a fixed sample. `JUDGE` names the model the project trusts to judge, and `JUDGE_VERDICTS` a directory outside the repository. The suite is kept apart and run before a release, or when a prompt or a model changes, since each run costs a call to a model.
 
-<!-- ont: rule.view-state-judged@f32539, rule.screens-kept@17d4e6 -->
+<!-- ont: rule.view-state-judged@f32539, rule.screens-kept@09f759 -->
 
 ## Interface
 

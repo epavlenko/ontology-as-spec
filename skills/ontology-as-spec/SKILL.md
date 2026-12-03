@@ -141,7 +141,7 @@ A ticket is a slice of the gap: an `IDs:` line, a `Checks:` line, what is out of
 
 Later parts, when the product has them: the mockup, the first implementation of the interface, written from the ontology, with each element labelled by `data-ont` and a map that links elements to concepts, and anchoring help pages so the check says which sections to reread after a definition changed. Both are described in `docs/parts/` of the repository.
 
-<!-- ont: rule.start-from-ids@8804d9, rule.ontology-changes-first@a547a8, rule.reviewed-before-merge@8f811c, rule.work-under-approval@619f52, rule.spend-reported@53a044, rule.merge-by-task-state@31e4cc, rule.records-only-pr@cce2cf -->
+<!-- ont: rule.start-from-ids@8804d9, rule.ontology-changes-first@a547a8, rule.reviewed-before-merge@8f811c, rule.work-under-approval@c7e7f5, rule.spend-reported@53a044, rule.merge-by-task-state@8a6c81, rule.records-only-pr@d69da8 -->
 ## Rules for you, the agent
 
 - **Start every task from the IDs it touches.** If a concept you need has no ID, propose its definition row, in its entity's table, before writing code or markup.

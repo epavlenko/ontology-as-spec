@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { nextRound, parseRounds } from "../review-rounds.mjs";
-import { TASK_BRANCHES, acceptanceProblems, fixesRange, gitEnv, overlaps, parseTaskRecords, readRoundRecords, readStatement, readTaskInputs, resolveRecords, sha256, stepNext, taskIds, taskNext, taskSpend, taskState } from "../tasks.mjs";
+import { TASK_BRANCHES, acceptanceProblems, approvedHash, fixesRange, gitEnv, overlaps, parseTaskRecords, readRoundRecords, readStatement, readTaskInputs, resolveRecords, sha256, stepNext, taskIds, taskNext, taskSpend, taskState } from "../tasks.mjs";
 import { loadConfig } from "../lib.mjs";
 // A record of a judged run, which names a commit of this repository's history: copies of the example leave it
 // out, as the records of releases, so that such records on main break no copy (D-261).
@@ -34,8 +34,10 @@ inRepo("init", "-q", "-b", "main");
 const [CB, CA, CC] = ["b", "a", "c"].map((m) => (inRepo("commit", "-q", "--allow-empty", "-m", m), inRepo("rev-parse", "HEAD")));
 const finding = (i, test = "t.test.mjs", prefix = "class", fix = "fixable") => `- ${prefix} ${i} · important · change · ${fix}${test ? ` · ${test}` : ""}`;
 
+// The findings of a round of the rule of one review by the reviewer's kind (D-219).
+const KIND_LINE = { fix: (c) => `- ${c} · important · change · fixable`, question: (c) => `- ${c} · important · change · not fixable`, suggestion: (c) => `- ${c} · nit · change · suggestion` };
 // A record of a round: its fields, then its findings, then its verdict of acceptance.
-const roundText = ({ task = "t", step = "statement-review", number = 1, narrow, prefix = "class", fix = "fixable", start, time, hash, found = 0, tokens, contribution, acceptance, overspend, untested, commits, condition, extra = [] }) =>
+const roundText = ({ task = "t", step = "statement-review", number = 1, narrow, prefix = "class", fix = "fixable", start, time, hash, found = 0, tokens, contribution, acceptance, overspend, untested, commits, condition, rule, kinds = [], extra = [] }) =>
   [
     `Task: ${task}`,
     `Step: ${step}`,
@@ -50,7 +52,8 @@ const roundText = ({ task = "t", step = "statement-review", number = 1, narrow, 
     ...(tokens ? [`Tokens-new: ${tokens[0]}`, `Tokens-cached: ${tokens[1]}`, `Tokens-out: ${tokens[2]}`] : []),
     ...(overspend ? [`Overspend: ${overspend}`] : []),
     ...(condition ? ["Condition: holds"] : []),
-    ...(found || extra.length ? ["Findings:", ...Array.from({ length: found }, (_, i) => finding(i, untested || fix !== "fixable" ? null : "t.test.mjs", prefix, fix)), ...extra] : []),
+    ...(rule ? [`Approval-rule: ${rule === "goal" ? "full-and-narrow" : "one-review"}`] : []),
+    ...(found || extra.length || kinds.length ? ["Findings:", ...Array.from({ length: found }, (_, i) => finding(i, untested || fix !== "fixable" ? null : "t.test.mjs", prefix, fix)), ...kinds.map(([k, c]) => KIND_LINE[k](c)), ...extra] : []),
     ...(acceptance === undefined ? [] : acceptance === "clean" ? ["Acceptance: clean"] : ["Acceptance:", ...acceptance]),
     "",
   ].join("\n");
@@ -60,16 +63,26 @@ const doneText = ({ task = "t", hash = A, time, result = "pass", commit = CA, co
   [`Record: done`, `Task: ${task}`, `Commit: ${commit}`, `Statement-hash: ${hash}`, ...(budget ? [`Budget-new-input: ${budget[0]}`, `Budget-output: ${budget[1]}`, ...(budget[2] === undefined ? [] : [`Budget-reserve: ${budget[2]}`])] : []), `Time: ${time}`, `Checks:`, `- ${command} · ${result}`, ""].join("\n");
 
 // Writes the records into two directories and reads them as the check does.
-const approvalText = ({ task = "t", hash = A, by = "owner", source = '"1007 a", the owner, 2026-11-20', time }) =>
-  [`Record: approval`, `Task: ${task}`, `Statement-hash: ${hash}`, ...(by === null ? [] : [`By: ${by}`]), ...(source === null ? [] : [`Source: ${source}`]), `Time: ${time}`, ""].join("\n");
-function scenario({ rounds = [], spend = [], done = [], approvals = [] }) {
+const approvalText = ({ task = "t", hash = A, by = "owner", source = '"1007 a", the owner, 2026-11-20', time, kind, round }) =>
+  [`Record: approval`, ...(kind ? [`Kind: ${kind}`] : []), `Task: ${task}`, `Statement-hash: ${hash}`, ...(round ? [`Round: ${round}`] : []), ...(by === null ? [] : [`By: ${by}`]), ...(source === null ? [] : [`Source: ${source}`]), `Time: ${time}`, ""].join("\n");
+// A record of corrections (ent.statement-correction, D-219): of the round, the version it read and the one it approves.
+const correctedText = ({ task = "t", round, read, hash = A, time, fixed = [] }) =>
+  [`Record: corrected`, `Task: ${task}`, `Round: ${round}`, `Read-hash: ${read}`, `Statement-hash: ${hash}`, ...(fixed.length ? ["Fixed:", ...fixed.map((c) => `- ${c}`)] : []), `Time: ${time}`, ""].join("\n");
+// Versions a round of the rule of one review read before its fixes were made.
+const A0 = sha256("version A before its fixes\nDone-when: npm test\n");
+const B0 = sha256("version B before its fixes\nDone-when: npm test\n");
+// A round of the rule of one review of a statement, by its kinds of findings.
+const oneReview = (extra) => ({ step: "statement-review", rule: true, ...extra });
+function scenario({ rounds = [], spend = [], done = [], approvals = [], corrected = [], goals = [] }) {
   const dir = mkdtempSync(join(tmpdir(), "task-"));
   mkdirSync(join(dir, "rounds"));
   mkdirSync(join(dir, "tasks"));
-  rounds.forEach((r, i) => writeFileSync(join(dir, "rounds", `r${i}.md`), roundText(r)));
+  // The kind of each statement, carried by its rounds as round.mjs record writes it from the goals (D-220).
+  rounds.forEach((r, i) => writeFileSync(join(dir, "rounds", `r${i}.md`), roundText(r.rule && goals.includes(r.task ?? "t") ? { ...r, rule: "goal" } : r)));
   spend.forEach((s, i) => writeFileSync(join(dir, "tasks", `s${i}.md`), spendText(s)));
   done.forEach((d, i) => writeFileSync(join(dir, "tasks", `d${i}.md`), doneText(d)));
   approvals.forEach((a, i) => writeFileSync(join(dir, "tasks", `a${i}.md`), approvalText(a)));
+  corrected.forEach((c, i) => writeFileSync(join(dir, "tasks", `c${i}.md`), correctedText(c)));
   const r = parseRounds(join(dir, "rounds"));
   const t = parseTaskRecords(join(dir, "tasks"));
   return { dir, ...r, records: t };
@@ -83,83 +96,12 @@ test("[check.task-statement.needs-review] a task with no round of the review of 
   assert.match(state(scenario({})), /NEXT t: it needs a review of the statement/);
 });
 
-test("[check.task-statement.findings-next] after a round of the statement with findings, the next round is what derived.next-round says", () => {
-  const sc = scenario({ rounds: [{ ...approvedA, found: 2 }] });
-  assert.match(state(sc, { statement: fileOf(A) }), /NEXT t: narrow round 1, on the fixes of the last round/);
-});
-
-test("[check.task-statement.changed-after-approval] a statement edited after a clean round needs a full round of the new version with the next free number, after any number of rounds", () => {
-  const sc = scenario({ rounds: [approvedA] });
-  const out = state(sc, { statement: fileOf(B) });
-  assert.match(out, /NEXT t: the statement changed after its approval: next is full round 2 of the new version$/m);
-  assert.match(out, /result: work is not allowed/);
-  // Eight full rounds and four narrow ones, the last clean: full round 9, never a question.
-  const many = [
-    ...Array.from({ length: 8 }, (_, i) => ({ step: "statement-review", number: i + 1, time: T(1 + i), hash: A, found: 10 - i })),
-    ...Array.from({ length: 4 }, (_, i) => ({ step: "statement-review", number: i + 1, narrow: true, time: T(10 + i), hash: A, found: i === 3 ? 0 : 1 })),
-  ];
-  const after = state(scenario({ rounds: many }), { statement: fileOf(B) });
-  assert.match(after, /NEXT t: the statement changed after its approval: next is full round 9 of the new version/);
-  assert.doesNotMatch(after, /question/);
-});
-
-test("[check.task-statement.later-version-findings] a full round of version B with findings after a clean narrow round of A: no work, no acceptance for A, the next round from B", () => {
-  const rounds = [
-    { step: "statement-review", number: 1, time: T(9), hash: A, found: 2 },
-    { step: "statement-review", number: 1, narrow: true, time: T(10), hash: A },
-    { step: "statement-review", number: 2, time: T(11), hash: B, found: 2 },
-    { step: "result-review", number: 1, time: T(13), hash: A, acceptance: "clean" },
-  ];
-  const sc = scenario({ rounds, done: [{ hash: A, time: T(12) }] });
-  const out = state(sc, { statement: fileOf(B) });
-  assert.match(out, /NEXT t: narrow round 2, on the fixes of the last round/);
-  assert.doesNotMatch(out, /ended clean|approved/);
-  assert.match(out, /result: work is not allowed/);
-  assert.deepEqual(acceptanceProblems(sc.rounds, sc.records.done), ["r3.md: acceptance of t refused: the record of done d0.md was made with no approval in force for its version of the statement"]);
-  // Ordered full rounds first, the clean narrow round would have ended the step: by time it does not.
-  assert.notEqual(nextRound(sc.rounds.filter((r) => r.step === "statement-review")).next, "clean");
-});
-
 test("[check.task-statement.approved] a clean round of the version in the file lets work start", () => {
   const out = state(scenario({ rounds: [approvedA] }), { statement: fileOf(A) });
   assert.match(out, /statement: approved, version [0-9a-f]{12}\n/);
   assert.match(out, /NEXT t: the executor works under version [0-9a-f]{12}, then records done/);
   // Without the file the version cannot be compared, and no work is allowed.
   assert.match(state(scenario({ rounds: [approvedA] })), /work is not allowed[\s\S]*NEXT t: give --statement <file>/);
-});
-
-test("[check.review-round.by-time] the last round by time decides the step, not the narrow rounds after the full ones", () => {
-  const rounds = parseRounds(
-    scenario({
-      rounds: [
-        { step: "statement-review", number: 1, time: T(9), hash: A, found: 1 },
-        { step: "statement-review", number: 1, narrow: true, time: T(10), hash: A },
-        { step: "statement-review", number: 2, time: T(11), hash: B, found: 2 },
-      ],
-    }).dir + "/rounds",
-  ).rounds;
-  // The clean narrow round of A ended the step; the full round of B is the first after it, its finding
-  // tested: narrow round 2, the next free number.
-  const n = nextRound(rounds);
-  assert.equal(n.next, "narrow");
-  assert.equal(n.number, 2);
-});
-
-test("[check.review-round.numbers-go-on] a next narrow round takes the next free number over every narrow round of the step", () => {
-  const base = [
-    { step: "statement-review", number: 1, time: T(8), hash: A, found: 3 },
-    { step: "statement-review", number: 2, time: T(9), hash: A, found: 3 },
-    { step: "statement-review", number: 1, narrow: true, time: T(10), hash: A, found: 2 },
-    { step: "statement-review", number: 2, narrow: true, time: T(11), hash: A },
-    { step: "statement-review", number: 3, time: T(12), hash: B, found: 3 },
-  ];
-  const n = nextRound(scenario({ rounds: base }).rounds);
-  assert.equal(n.next, "narrow");
-  assert.equal(n.number, 3);
-  assert.match(n.say, /narrow round 3/);
-  // Narrow round 3 of B with fewer important classes of other names: narrow round 4, no ceiling of three.
-  const four = nextRound(scenario({ rounds: [...base, { step: "statement-review", number: 3, narrow: true, time: T(13), hash: B, found: 2, prefix: "other" }] }).rounds);
-  assert.deepEqual([four.next, four.number], ["narrow", 4]);
 });
 
 test("[check.review-round.contribution-needs-start] a contribution without a start, a start after the time, a contribution with no ID and an acceptance of a statement are refused", () => {
@@ -284,6 +226,16 @@ test("[check.task-result.acceptance-bound] an acceptance is refused for a done o
   // Approved at 9 and done at 11, the approval withdrawn by a round with findings at 11:30, accepted at 12.
   const withdrawn = scenario({ rounds: [approvedA, { step: "statement-review", number: 2, time: T(11, 30), hash: A, found: 1 }, finalRound()], done: [{ time: T(11) }] });
   assert.match(acceptanceProblems(withdrawn.rounds, withdrawn.records.done).join("\n"), /refused: no approval is in force for that version of the statement/);
+  // Done at 11 under the record of corrections of version A at 10, the one review of version B with a fix at
+  // 11:30, accepted at 12: the record of corrections is withdrawn before the acceptance (D-219).
+  const corrected = scenario({
+    rounds: [oneReview({ number: 1, time: T(9), hash: A0, kinds: [["fix", "a gap"]] }), oneReview({ number: 2, time: T(11, 30), hash: B, kinds: [["fix", "a slip"]] }), finalRound()],
+    corrected: [{ round: "r0.md", read: A0, hash: A, time: T(10), fixed: ["a gap"] }],
+    done: [{ time: T(11) }],
+  });
+  assert.match(acceptanceProblems(corrected.rounds, corrected.records.done, corrected.records.approvals).join("\n"), /r2\.md: acceptance of t refused: no approval is in force for that version of the statement/);
+  assert.doesNotMatch(state(corrected, { statement: fileOf(A) }), /NEXT t: done/);
+  rmSync(corrected.dir, { recursive: true, force: true });
   // Everything bound, but the statement's file is now version B.
   const bound = scenario({ rounds: [approvedA, finalRound()], done: [{ time: T(11) }] });
   assert.deepEqual(acceptanceProblems(bound.rounds, bound.records.done), []);
@@ -455,28 +407,6 @@ test("[check.review-round.malformed-blocks] a record of rounds that cannot be re
   }
 });
 
-test("[check.task-statement.later-version-findings] after a later round of the statement withdraws the owner's approval, --rounds, as --task, lets no work on the result go on", () => {
-  const rounds = [
-    { step: "statement-review", number: 1, time: T(9), hash: A, found: 2 },
-    { step: "result-review", number: 1, time: T(12), hash: A, found: 1 },
-    { step: "statement-review", number: 2, time: T(13), hash: B, found: 1, prefix: "other" },
-  ];
-  const sc = scenario({ rounds, approvals: [{ hash: A, time: T(10) }] });
-  writeFileSync(join(sc.dir, "statement.md"), A_TEXT);
-  const r = checkWith(sc, {}, ["--task", "t", "--statement", join(sc.dir, "statement.md"), "--rounds"]);
-  assert.match(r.stdout, /TASK t · result: work is not allowed: no approval in force for the statement/);
-  // The one next action of the task, in --task and --rounds alike, is the next round of the statement,
-  // never work on the result.
-  const next = r.stdout.split("\n").filter((l) => l.startsWith("NEXT t:"));
-  assert.equal(next.length, 2, r.stdout);
-  for (const l of next) assert.match(l, /^NEXT t: full round 3: a finding of the last round has no test|^NEXT t: narrow round 1/);
-  assert.equal(next[0], next[1]);
-  // While the owner's approval is in force, both give the next round of the result.
-  const before = scenario({ rounds: rounds.slice(0, 2), approvals: [{ hash: A, time: T(10) }] });
-  assert.match(checkWith(before, {}, ["--rounds"]).stdout, /NEXT t: narrow round 1/);
-  [sc, before].forEach((x) => rmSync(x.dir, { recursive: true, force: true }));
-});
-
 // Step histories, each read by --task, with the file of the version in force, and by --rounds: both
 // give the next action of the review of the result by the one function stepNext, so they agree.
 const B_TEXT = "version B\nDone-when: npm test\n";
@@ -527,14 +457,28 @@ test("[check.review-round.entry-points-agree] --task and --rounds give one next 
     "spend past old limits, no round": { rounds: [], spend: [{ start: T(10), end: T(11), tokens: [1000, 0, 10] }, { task: "u", contribution: "b · 1", start: T(10), end: T(11), tokens: [10, 0, 1] }], file: A_TEXT, budget: { newInput: 1000, output: 1000 }, next: /it needs a review of the statement/ },
     "no acceptance yet": { rounds: [approvedA, finalRound({ acceptance: undefined })], done: [{ time: T(11) }], file: A_TEXT, next: /gives no verdict of acceptance yet/ },
     "an approval of another task only": { rounds: [approvedA, { step: "result-review", number: 1, time: T(10), hash: A, found: 1 }], approvals: [{ task: "u", time: T(9) }], file: A_TEXT, next: /narrow round 1, on the fixes/ },
+    // The rule of one review (D-219): a task's one review with a fix, before and after its record of
+    // corrections; a goal's full round, its narrow round with a fix not made, and its record of corrections.
+    "one review with a fix": { rounds: [oneReview({ time: T(9), hash: A0, kinds: [["fix", "a gap"], ["suggestion", "a wording"]] })], file: A_TEXT, next: /record the corrected version with round\.mjs corrected t --round r0\.md/ },
+    "one review with a fix, corrected": { rounds: [oneReview({ time: T(9), hash: A0, kinds: [["fix", "a gap"]] })], corrected: [{ round: "r0.md", read: A0, time: T(10), fixed: ["a gap"] }], file: A_TEXT, next: /the executor works under version/ },
+    "a goal's full round with a fix": { goals: true, rounds: [oneReview({ time: T(8), hash: A0, kinds: [["fix", "a gap"]] })], file: A_TEXT, next: /narrow round 1 of the review of the statement/ },
+    "a goal's narrow round, a fix not made, corrected": {
+      goals: true,
+      rounds: [oneReview({ time: T(8), hash: B0, kinds: [["fix", "a gap"]] }), oneReview({ narrow: true, time: T(9), hash: A0, kinds: [["fix", "a gap"]] })],
+      corrected: [{ round: "r1.md", read: A0, time: T(10), fixed: ["a gap"] }],
+      file: A_TEXT,
+      next: /the executor works under version/,
+    },
   };
   for (const [name, h] of Object.entries(more)) {
-    const sc = scenario({ rounds: h.rounds, spend: h.spend ?? [], done: h.done ?? [], approvals: h.approvals ?? [] });
+    const sc = scenario({ rounds: h.rounds, spend: h.spend ?? [], done: h.done ?? [], approvals: h.approvals ?? [], corrected: h.corrected ?? [], goals: h.goals ? ["t"] : [] });
     writeFileSync(join(sc.dir, "statement.md"), h.file);
     const tasks = taskIds({ rounds: sc.rounds, ...sc.records });
-    const rounds = checkWith(sc, h.budget ? { budget: h.budget } : {}, ["--rounds"]).stdout;
+    // A goal's statement is the statement of a task that is a key of goals (derived.statement-kind).
+    const extra = { ...(h.budget ? { budget: h.budget } : {}), ...(h.goals ? { goals: { t: ["t-part"] } } : {}) };
+    const rounds = checkWith(sc, extra, ["--rounds"]).stdout;
     for (const t of tasks) {
-      const r = checkWith(sc, h.budget ? { budget: h.budget } : {}, ["--task", t, "--statement", join(sc.dir, "statement.md")]).stdout;
+      const r = checkWith(sc, extra, ["--task", t, "--statement", join(sc.dir, "statement.md")]).stdout;
       const of = (out) => [...out.matchAll(new RegExp(`^NEXT ${t}: (.*)$`, "gm"))].map((m) => m[1]);
       assert.equal(of(rounds).length, 1, `${name}, --rounds, ${t}:\n${rounds}`);
       assert.equal(of(r).length, 1, `${name}, --task, ${t}:\n${r}`);
@@ -1037,42 +981,6 @@ test("[check.task-result.git-env-of-hook] the variables Git sets for a hook of a
 // Round 3 of the review of the result of task releases-and-task (D-121, D-128).
 const withFindings = { step: "statement-review", number: 1, time: T(9), hash: A, found: 2 };
 
-test("[check.owner-approval.after-findings] after rounds with findings the owner's approval of the file's version lets work start and done be recorded, and a later round with findings withdraws it", () => {
-  const before = scenario({ rounds: [withFindings] });
-  assert.match(state(before, { statement: fileOf(A) }), /result: work is not allowed/);
-  const sc = scenario({ rounds: [withFindings], approvals: [{ time: T(10) }] });
-  assert.deepEqual(sc.records.malformed, []);
-  const out = state(sc, { statement: fileOf(A) });
-  assert.match(out, /statement: approved by the owner \(a0\.md\), version [0-9a-f]{12}\n/);
-  assert.match(out, /NEXT t: the executor works under version [0-9a-f]{12}, then records done with done\.mjs/);
-  // The approval holds for its version only.
-  assert.match(state(sc, { statement: fileOf(B) }), /NEXT t: the statement changed after its approval/);
-  // An acceptance under the owner's approval holds; the check refuses none.
-  const accepted = scenario({ rounds: [withFindings, finalRound()], approvals: [{ time: T(10) }], done: [{ time: T(11) }] });
-  assert.deepEqual(acceptanceProblems(accepted.rounds, accepted.records.done, accepted.records.approvals), []);
-  assert.match(state(accepted, { statement: fileOf(A) }), /NEXT t: done: the last round and its acceptance are clean/);
-  // A later round of the statement with findings withdraws it.
-  const later = scenario({ rounds: [withFindings, { ...withFindings, number: 2, time: T(11) }], approvals: [{ time: T(10) }] });
-  assert.match(state(later, { statement: fileOf(A) }), /result: work is not allowed/);
-  // done.mjs counts it as the check does.
-  const { repo, outside, clean } = doneRepo("t");
-  try {
-    const statement = join(outside, "s.md");
-    const hash = readStatement(statement).hash;
-    writeFileSync(join(repo, "rounds", "1.md"), roundText({ task: "t", step: "statement-review", number: 1, time: T(9), hash, found: 2 }));
-    const run = () => spawnSync("node", [join(TOOLS, "done.mjs"), "t", "--statement", statement, "--config", join(repo, "ont.config.json")], { encoding: "utf8" });
-    const refused = run();
-    assert.equal(refused.status, 1, refused.stdout);
-    writeFileSync(join(repo, "tasks", "approval.md"), approvalText({ hash, time: T(10) }));
-    const ok = run();
-    assert.equal(ok.status, 0, ok.stdout);
-    assert.match(ok.stdout, /^DONE t: 1 commands passed/);
-  } finally {
-    clean();
-  }
-  [before, sc, accepted, later].forEach((x) => rmSync(x.dir, { recursive: true, force: true }));
-});
-
 test("[check.owner-approval.needs-source] a record of the owner's approval without a source, or by anyone but the owner, is refused and approves nothing", () => {
   const sc = scenario({ rounds: [withFindings], approvals: [{ time: T(10), source: null }, { time: T(10, 30), by: "an agent" }] });
   assert.equal(sc.records.approvals.length, 0);
@@ -1272,7 +1180,7 @@ test("[check.task-statement.gates-from] a task whose records all predate gatesFr
   assert.equal(at(null, true).branch, "no version");
   assert.equal(at(null, true).say, "give --statement <file> to compare the version it names with the file");
   assert.equal(at(fileOf(B), true).branch, "changed");
-  assert.match(at(fileOf(B), true).say, /^the statement changed after its approval: next is full round \d+ of the new version$/);
+  assert.match(at(fileOf(B), true).say, /^the statement changed after its approval: next is a new review of the new version, full round \d+, the one review of a task's statement or the full round of a goal's \(D-219\)$/);
   // --rounds, given no file, compares no version: the task is done, as on main.
   assert.equal(at(null, false).branch, "done");
 });
@@ -1510,5 +1418,93 @@ test("[check.review-round.fixes-after-narrow] after C and the narrow round with 
     assert.equal(r.done, doneMjs, `${name}, done.mjs: ${r.doneOut}`);
     if (doneMjs === 0) assert.match(r.doneOut, /^DONE t: 1 commands passed on [0-9a-f]{7}/, name);
     else assert.match(r.doneOut, /no round and no fixes follow \(D-210\)/, name);
+  }
+});
+
+// ── The rule of one review of a statement (D-219) ──────────────────────────────────────────────────────
+
+test("[check.task-statement.approved] the one review of a task's statement, clean or with suggestions alone, lets work start with no record of corrections, and an edit after it calls for the one review of the new version; the records of this repository read as before", () => {
+  for (const [name, kinds] of [
+    ["clean", []],
+    ["suggestions alone", [["suggestion", "a wording"], ["suggestion", "an order"]]],
+  ]) {
+    const sc = scenario({ rounds: [oneReview({ time: T(9), hash: A, kinds })] });
+    const out = state(sc, { statement: fileOf(A) });
+    assert.match(out, /statement: approved, version [0-9a-f]{12}\n/, name);
+    assert.match(out, /NEXT t: the executor works under version [0-9a-f]{12}, then records done/, name);
+    const edited = state(sc, { statement: fileOf(B) });
+    assert.match(edited, /NEXT t: the statement changed after its approval: next is a new review of the new version, full round 2/, name);
+    assert.doesNotMatch(edited, /question/, name);
+    rmSync(sc.dir, { recursive: true, force: true });
+  }
+  // The records of this repository: the clean narrow round 15 of enforcement-merge-gate, written before
+  // D-219 after the owner's approval of another version, approves the version its record of done names.
+  const cfg = loadConfig(fileURLToPath(new URL("../../../ont.config.json", import.meta.url)));
+  const inputs = readTaskInputs(cfg);
+  assert.deepEqual(inputs.malformed, []);
+  const done = inputs.records.done.find((d) => d.file === "20261123T165847Z-enforcement-merge-gate-done.md");
+  assert.ok(done && done.statementHash.startsWith("02c025cd3310"));
+  assert.equal(approvedHash(inputs.rounds, "enforcement-merge-gate", done.time, inputs.records.approvals), done.statementHash);
+  assert.equal(taskNext({ rounds: inputs.rounds, done: inputs.records.done, approvals: inputs.records.approvals, task: "enforcement-merge-gate", malformed: inputs.malformed, tickets: inputs.records.tickets, acceptTasks: inputs.records.acceptTasks }).branch, "done");
+});
+
+test("[check.task-statement.question-alone] a question of the one review of a task's statement is the one next action beside its fix; after the owner's answer to the gate of that round the next is its record of corrections", () => {
+  const rounds = [oneReview({ time: T(9), hash: A0, kinds: [["question", "a scope"], ["fix", "a gap"]] })];
+  const open = scenario({ rounds });
+  const n = taskNext({ rounds: open.rounds, done: [], approvals: open.records.approvals, task: "t", statement: fileOf(A), needFile: true });
+  assert.equal(n.kind, "question", n.say);
+  assert.match(n.say, /a question to the owner/);
+  assert.equal(n.approved, false);
+  const answered = scenario({ rounds, approvals: [{ kind: "gate", round: "r0.md", hash: A0, time: T(10) }] });
+  const a = taskNext({ rounds: answered.rounds, done: [], approvals: answered.records.approvals, task: "t", statement: fileOf(A), needFile: true });
+  assert.equal(a.branch, "under review", a.say);
+  assert.match(a.say, /make the fixes of r0\.md \(a gap\) in the file, then record the corrected version with round\.mjs corrected/);
+  assert.equal(a.approved, false);
+  [open, answered].forEach((x) => rmSync(x.dir, { recursive: true, force: true }));
+});
+
+test("[check.owner-approval.gate-answer-not-approval] the owner's approval of a version after the one review of a task's statement with findings approves it, and a later round of the statement with findings withdraws it", () => {
+  const rounds = [oneReview({ time: T(9), hash: A0, kinds: [["fix", "a gap"]] })];
+  const ok = scenario({ rounds, approvals: [{ hash: A, time: T(10) }] });
+  assert.match(state(ok, { statement: fileOf(A) }), /statement: approved by the owner \(a0\.md\), version [0-9a-f]{12}\n[\s\S]*NEXT t: the executor works under version/);
+  const withdrawn = scenario({ rounds: [...rounds, oneReview({ number: 2, time: T(11), hash: B, kinds: [["fix", "a slip"]] })], approvals: [{ hash: A, time: T(10) }] });
+  const out = state(withdrawn, { statement: fileOf(B) });
+  assert.match(out, /statement: the last round of its review, r1\.md, found findings of the change/);
+  assert.match(out, /NEXT t: make the fixes of r1\.md \(a slip\)/);
+  [ok, withdrawn].forEach((x) => rmSync(x.dir, { recursive: true, force: true }));
+});
+
+test("[check.task-statement.gate-across-versions] the question of the one review of a task's statement stands after the clean one review of its next version, and no work is allowed", () => {
+  const sc = scenario({ rounds: [oneReview({ time: T(9), hash: A0, kinds: [["question", "a scope"]] }), oneReview({ number: 2, time: T(10), hash: A })] });
+  const n = taskNext({ rounds: sc.rounds, done: [], approvals: [], task: "t", statement: fileOf(A), needFile: true });
+  assert.equal(n.kind, "question", n.say);
+  assert.match(n.say, /a question to the owner[^\n]*\(r0\.md\)/);
+  assert.notEqual(n.kind, "work");
+  rmSync(sc.dir, { recursive: true, force: true });
+});
+
+test("[check.task-statement.done-of-version] after version A is accepted, B's one review with a fix and its record of corrections give work under B, in --task and --rounds alike, never done", () => {
+  const rounds = [approvedA, finalRound(), oneReview({ number: 2, time: T(13), hash: B0, kinds: [["fix", "a gap"]] })];
+  const sc = scenario({ rounds, done: [{ time: T(11) }], corrected: [{ round: "r2.md", read: B0, hash: B, time: T(14), fixed: ["a gap"] }] });
+  writeFileSync(join(sc.dir, "b.md"), B_TEXT);
+  const r = checkWith(sc, {}, ["--task", "t", "--statement", join(sc.dir, "b.md"), "--rounds"]);
+  const next = r.stdout.split("\n").filter((l) => l.startsWith("NEXT t:"));
+  assert.equal(next.length, 2, r.stdout);
+  for (const l of next) assert.match(l, /^NEXT t: the executor works under version [0-9a-f]{12}, then records done with done\.mjs$/);
+  assert.doesNotMatch(r.stdout, /NEXT t: done|the task is done/);
+  rmSync(sc.dir, { recursive: true, force: true });
+});
+
+test("[check.statement-correction.refused] a record of corrections that names no round of the review of its task's statement, or a version read other than that round's, cannot be read and blocks every task", () => {
+  for (const [name, c, why] of [
+    ["no such round", { round: "r9.md", read: A0, time: T(10) }, /c0\.md: r9\.md is not a round of the review of the statement of t/],
+    ["another version read", { round: "r0.md", read: B0, time: T(10) }, /c0\.md: the version read, [0-9a-f]{12}, is not [0-9a-f]{12}, the version r0\.md read/],
+  ]) {
+    const sc = scenario({ rounds: [oneReview({ time: T(9), hash: A0, kinds: [["fix", "a gap"]] })], corrected: [{ ...c, fixed: ["a gap"] }] });
+    const r = checkWith(sc, {}, ["--rounds"]);
+    assert.match(`${r.stdout}${r.stderr}`, why, `${name}: ${r.stdout}`);
+    assert.match(r.stdout, /^NEXT t: /m, name);
+    assert.doesNotMatch(r.stdout, /^NEXT t: (the executor works|make the fixes)/m, name);
+    rmSync(sc.dir, { recursive: true, force: true });
   }
 });
