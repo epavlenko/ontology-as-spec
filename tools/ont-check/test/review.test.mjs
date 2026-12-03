@@ -484,6 +484,76 @@ test("[check.agent-rules.review-mechanism-events] on a base that moved on with n
   assert.ok(lists(history({ records: "head", advance: true, branch: dropObligation }), MECH));
 });
 
+// The class "the selection of an obligation depends on IDs written in its sentence, not on the records of the
+// base" (finding 2 of the result round 1 of the task enforcement-review-selector-gates). The real sentence on
+// the base names no concept: "(D-56)" alone. Its record of stages and gates names its key, file:line#n, a row
+// of the file at the commit of the audit that auditKeys names, and the checks that hold it; the obligation is
+// found by that row's text in the snapshot of the base, wherever lines above it moved it, and its removal or
+// edit lists the checks of review its record names, in the agents' instructions or in any other file, the
+// records on the base or at the head alone. The same insertion alone lists nothing.
+const BARE = "- **New mechanisms need a decision.** A new check, generator or format rule is recorded in `decisions.md` before it is implemented (D-56).\n";
+const BARE_DEFER = "Work put off is written with the condition on which it is taken up again (D-49).\n";
+const DEFER = "check.decision.question-as-tentative";
+const recordsOf = (rows) => `\n## Stages and gates\n\n| Key | Stage | Gate or mark | Held by | Reason |\n| --- | --- | --- | --- | --- |\n${rows.map(([key, holder]) => `| \`${key}\` | ontology-and-decision | gate | \`${holder}\` | an obligation of the prose |\n`).join("")}`;
+const bareHistory = ({ records = "base", advance = false, branch }) => {
+  const dir = mkdtempSync(join(tmpdir(), "ont-review-bare-"));
+  try {
+    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
+    const cfg = JSON.parse(readFileSync(join(dir, "ont.config.json"), "utf8"));
+    Object.assign(cfg, { approachIds: { out: "approach.json" }, headings: { ...cfg.headings, gates: "## Stages and gates" }, auditKeys: "audit-keys.json" });
+    writeFileSync(join(dir, "ont.config.json"), JSON.stringify(cfg, null, 2));
+    appendFileSync(join(dir, "AGENTS.md"), `\n## Process\n\n${BARE}- **Commit every change.** Every change ends with a commit of its own files.\n`);
+    mkdirSync(join(dir, "process"), { recursive: true });
+    writeFileSync(join(dir, "process/work.md"), `# Work\n\nA first line.\n\n${BARE_DEFER}\nA last line.\n`);
+    const git = (...args) => spawnSync("git", ["-C", dir, ...args], { encoding: "utf8", env: ENV });
+    const commit = (m) => (git("add", "-A"), git("commit", "-q", "-m", m));
+    git("init", "-q", "-b", "main");
+    commit("the commit of the audit");
+    const audit = git("rev-parse", "HEAD").stdout.trim();
+    const lineOf = (file, text) => readFileSync(join(dir, file), "utf8").split("\n").indexOf(text.trimEnd()) + 1;
+    const rows = [[`AGENTS.md:${lineOf("AGENTS.md", BARE)}#1`, MECH], [`process/work.md:${lineOf("process/work.md", BARE_DEFER)}#1`, DEFER]];
+    writeFileSync(join(dir, "audit-keys.json"), JSON.stringify({ audit, keys: rows.map(([key]) => ({ key, group: "G6", stage: "ontology-and-decision", decision: "gate", task: "t" })) }, null, 2));
+    if (records === "base") appendFileSync(join(dir, "ontology.md"), recordsOf(rows));
+    commit("main");
+    git("checkout", "-q", "-b", "work");
+    if (records === "head") appendFileSync(join(dir, "ontology.md"), recordsOf(rows)), commit("the records, at the head alone");
+    if (advance) {
+      git("checkout", "-q", "main");
+      patch(dir, "AGENTS.md", "## Process\n", `${INSERTED}## Process\n`);
+      patch(dir, "process/work.md", "A first line.\n", `A first line.\n${INSERTED}`);
+      commit("main moves on: lines above the obligations");
+      git("checkout", "-q", "work");
+      assert.equal(git("merge", "-q", "--no-edit", "main").status, 0);
+    }
+    branch(dir);
+    const from = git("merge-base", "main", "HEAD").stdout.trim();
+    const r = spawnSync("node", [join(TOOLS, "ont-check.mjs"), "--config", join(dir, "ont.config.json"), "--review", from], { encoding: "utf8" });
+    return r.stdout + r.stderr;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+test("[check.agent-rules.review-mechanism-events] an obligation whose sentence names no concept is found by its record and the text of its row at the commit of the audit in the snapshot of the base: its removal or edit lists the checks its record names, in the agents' instructions or another file, the records on the base or at the head alone, the base moved on or not; the insertion alone lists nothing", () => {
+  const wrong = [];
+  const cases = [
+    ["the removal of the obligation of the agents' instructions, its records on the base", { branch: (dir) => patch(dir, "AGENTS.md", BARE, "") }, MECH, true],
+    ["an edit of the obligation of the agents' instructions", { branch: (dir) => patch(dir, "AGENTS.md", "format rule is recorded", "format rule is written") }, MECH, true],
+    ["the removal on a base that moved on", { advance: true, branch: (dir) => patch(dir, "AGENTS.md", BARE, "") }, MECH, true],
+    ["an edit of the shifted obligation on a base that moved on", { advance: true, branch: (dir) => patch(dir, "AGENTS.md", "format rule is recorded", "format rule is written") }, MECH, true],
+    ["the removal on a base that moved on, the records at the head alone", { records: "head", advance: true, branch: (dir) => patch(dir, "AGENTS.md", BARE, "") }, MECH, true],
+    ["the removal of an obligation of another file", { branch: (dir) => patch(dir, "process/work.md", BARE_DEFER, "") }, DEFER, true],
+    ["an edit of the shifted obligation of another file, the records at the head alone", { records: "head", advance: true, branch: (dir) => patch(dir, "process/work.md", "with the condition", "with a condition") }, DEFER, true],
+    ["the insertion alone above the obligation", { branch: (dir) => patch(dir, "AGENTS.md", "## Process\n", `${INSERTED}## Process\n`) }, MECH, false],
+    ["the insertion alone above the obligation of another file", { branch: (dir) => patch(dir, "process/work.md", "A first line.\n", `A first line.\n${INSERTED}`) }, DEFER, false],
+  ];
+  for (const [name, opts, id, selects] of cases) {
+    const out = bareHistory(opts);
+    if (lists(out, id) !== selects) wrong.push(`${name}: ${id} ${selects ? "not listed" : "listed"}`);
+  }
+  assert.deepEqual(wrong, []);
+});
+
 test("[check.agent-rules.review-mechanism-events] no event, no check: a comment or spaces in a file of code, a line of the obligation's file outside its sentence, a file of code that only names the concept, a new accepted entry, and a check added to the catalogue of a project that adopts the approach", () => {
   const comment = approachReview({ after: (dir) => patch(dir, "app/library.mjs", "\n", "\n// loans are kept in the order they were made\n  \n") });
   assert.ok(!lists(comment, MECH), comment);
