@@ -43,31 +43,49 @@ const named = (number, names, { narrow = false, step = "result-review", time, ac
   };
   return { task: "t", step, narrow, number, ...(time ? { time } : {}), tokens: { new: 1, cached: 0, out: 1 }, findings: names.map(f), ...(acceptance ? { acceptance: { findings: acceptance.map(f) } } : {}), ...(condition ? { condition: true } : {}) };
 };
-// Rounds one after the other, the full ones numbered first, as records with no time sort.
+// Rounds one after the other, the full ones numbered first, as records with no time sort; seqS, of the
+// review of a statement, which the ceiling of the review of a result does not hold (D-210).
 const seq = (...lists) => lists.map((names, i) => named(i + 1, names));
+const seqS = (...lists) => lists.map((names, i) => named(i + 1, names, { step: "statement-review" }));
 
 test("[check.review-round.converging] while each round finds fewer important classes, the next is a narrow round when every finding is tested, a full one when not", () => {
-  const tested = seq(["a", "b", "c"], ["d", "e"], ["f"]);
+  const tested = seqS(["a", "b", "c"], ["d", "e"], ["f"]);
   assert.equal(nextRound(tested).next, "narrow");
   assert.equal(nextRound(tested).number, 1);
-  const untested = seq(["a", "b", "c"], ["d", "e"], ["f:untested"]);
+  const untested = seqS(["a", "b", "c"], ["d", "e"], ["f:untested"]);
   assert.equal(nextRound(untested).next, "full");
   assert.equal(nextRound(untested).number, 4);
   // Two findings of one class count once: 2 classes, then 1 class written twice, converges.
-  assert.equal(nextRound(seq(["a", "b"], ["c", "c"])).next, "narrow");
+  assert.equal(nextRound(seqS(["a", "b"], ["c", "c"])).next, "narrow");
 });
 
-test("[check.review-round.no-ceiling] past six full and three narrow rounds the step goes on while it converges, and a line Ceiling: changes nothing", () => {
+test("[check.review-round.no-ceiling] past six full and three narrow rounds the review of a statement goes on while it converges; the review of a result stops at its ceiling of two full rounds and one narrow; a line Ceiling: changes nothing", () => {
   const classes = (k, p) => Array.from({ length: k }, (_, i) => `${p}${i}`);
-  const fulls = [7, 6, 5, 4, 3, 2, 1].map((k, i) => named(i + 1, classes(k + 4, `f${i}-`), { time: `2026-11-20T0${i}:00:00Z` }));
-  // Seven full rounds converging, the last untested: an eighth full round, never a question.
-  const untested = [...fulls.slice(0, -1), { ...fulls.at(-1), findings: fulls.at(-1).findings.map((x) => ({ ...x, test: null })) }];
+  const stepOf = (step) => {
+    const fulls = [7, 6, 5, 4, 3, 2, 1].map((k, i) => named(i + 1, classes(k + 4, `f${i}-`), { step, time: `2026-11-20T0${i}:00:00Z` }));
+    const narrows = [4, 3, 2, 1].map((k, i) => named(i + 1, classes(k, `n${i}-`), { step, narrow: true, time: `2026-11-20T1${i}:00:00Z` }));
+    return { fulls, narrows };
+  };
+  // The review of a statement: seven full rounds converging, the last untested, an eighth full round, never
+  // a question; then a narrow round after each narrow one.
+  const st = stepOf("statement-review");
+  const untested = [...st.fulls.slice(0, -1), { ...st.fulls.at(-1), findings: st.fulls.at(-1).findings.map((x) => ({ ...x, test: null })) }];
   assert.deepEqual([nextRound(untested).next, nextRound(untested).number], ["full", 8]);
-  const narrows = [4, 3, 2, 1].map((k, i) => named(i + 1, classes(k, `n${i}-`), { narrow: true, time: `2026-11-20T1${i}:00:00Z` }));
-  for (let i = 0; i <= narrows.length; i++) {
-    const n = nextRound([...fulls, ...narrows.slice(0, i)]);
+  for (let i = 0; i <= st.narrows.length; i++) {
+    const n = nextRound([...st.fulls, ...st.narrows.slice(0, i)]);
     assert.equal(n.next, "narrow", `${i} narrow rounds: ${n.say}`);
     assert.equal(n.number, i + 1);
+  }
+  // The review of a result: after two full rounds, the last untested, the next is narrow, never a third
+  // full round; after two full rounds and one narrow, and past them, no round but the outcomes (D-210).
+  const re = stepOf("result-review");
+  const two = [re.fulls[0], { ...re.fulls[1], findings: re.fulls[1].findings.map((x) => ({ ...x, test: null })) }];
+  assert.deepEqual([nextRound(two).next, nextRound(two).number], ["narrow", 1]);
+  for (const rounds of [[...re.fulls.slice(0, 2), re.narrows[0]], [...re.fulls, ...re.narrows]]) {
+    const n = nextRound(rounds);
+    assert.equal(n.next, "question", n.say);
+    assert.equal(n.branch, "ceiling", n.say);
+    assert.match(n.say, /the ceiling of the review of the result is spent at .*no round and no fixes follow \(D-210\)/);
   }
   // Records with and without a ceiling read alike.
   const dir = mkdtempSync(join(tmpdir(), "rounds-ceiling-"));
@@ -82,7 +100,7 @@ test("[check.review-round.no-ceiling] past six full and three narrow rounds the 
 });
 
 test("[check.review-round.stagnation-count] a round with as many important classes as the round before is followed by the analysis of its cause, then a full round; one fewer goes on", () => {
-  const same = nextRound(seq(["a", "b"], ["c", "d"]));
+  const same = nextRound(seqS(["a", "b"], ["c", "d"]));
   assert.equal(same.next, "cause");
   // The next action names the analysis, why the round found no fewer, and never a change of design alone.
   assert.match(same.say, /first a short analysis of the cause, why the round found no fewer important classes; by it, change the design where the cause lies in it, otherwise fix the error, and file a rare case \(rule\.findings-filed\); give the analysis to round\.mjs brief with --cause FILE; then full round 3$/);
@@ -91,20 +109,20 @@ test("[check.review-round.stagnation-count] a round with as many important class
   assert.equal(same.number, 3);
   assert.doesNotMatch(same.say, /question/);
   // More is stagnation too; exactly one fewer is not.
-  assert.equal(nextRound(seq(["a"], ["c", "d"])).next, "cause");
-  assert.equal(nextRound(seq(["a", "b", "c"], ["d", "e"])).next, "narrow");
+  assert.equal(nextRound(seqS(["a"], ["c", "d"])).next, "cause");
+  assert.equal(nextRound(seqS(["a", "b", "c"], ["d", "e"])).next, "narrow");
 });
 
 test("[check.review-round.stagnation-repeat] an important class that was important before is followed by the analysis of its cause even when the count falls; a nit on either side is no repeat", () => {
-  const repeat = nextRound(seq(["a", "x"], ["b", "c", "d"], ["a"]));
+  const repeat = nextRound(seqS(["a", "x"], ["b", "c", "d"], ["a"]));
   assert.equal(repeat.next, "cause");
   assert.match(repeat.say, /repeated: a/);
   assert.match(repeat.say, /first a short analysis of the cause, why the earlier fix of a did not hold and the one cause behind it; .*then full round 4$/);
   assert.deepEqual(repeat.classes, ["a"]);
   // A nit before, important now, with fewer important classes: no repeat.
-  assert.equal(nextRound(seq(["a:nit", "b", "c"], ["a"])).next, "narrow");
+  assert.equal(nextRound(seqS(["a:nit", "b", "c"], ["a"])).next, "narrow");
   // Important before, a nit now: no repeat, and a round with nits only is no stagnation.
-  assert.equal(nextRound(seq(["a", "b"], ["a:nit"])).next, "narrow");
+  assert.equal(nextRound(seqS(["a", "b"], ["a:nit"])).next, "narrow");
 });
 
 test("[check.review-round.nits-only] two rounds with nits only, of the same classes, are followed by another round", () => {
@@ -155,9 +173,8 @@ test("[check.review-round.branch-order] not fixable comes before stagnation, fin
   const refusedRound = [named(1, [], { acceptance: [] })];
   assert.equal(nextRound(refusedRound, { refused: () => "no record of done" }).next, "refused");
   assert.equal(nextRound(refusedRound).next, "clean");
-  // The budget is ordered by the next action of the task only: a step given "exhausted" ignores it.
-  assert.equal(nextRound(notFixable, { exhausted: true }).next, "question");
-  assert.ok(!BRANCHES.some((b) => /budget/.test(b)));
+  // No branch of a step is named by spend, nor by a budget (D-209).
+  assert.ok(!BRANCHES.some((b) => /budget|spend|token/.test(b)));
 });
 
 test("[check.review-round.branch-order-documented] the ontology lists the branches of the next round by the names and in the order the code takes them, and the guide and the skill point to it without restating them", () => {
@@ -189,8 +206,8 @@ test("[check.review-round.branch-order-documented] the ontology lists the branch
   assert.equal(nextRound([named(1, [], { acceptance: [] })]).branch, "clean");
   assert.equal(nextRound(seq(["a"], ["a"])).branch, "stagnation");
   assert.equal(nextRound([named(1, ["a"])]).branch, "next round");
-  // The guide to rounds says the budget is ordered by the task's next action.
-  assert.match(guideAll, /The budget is no branch of a step/);
+  // The guide to rounds says spend is no branch of a step and no stop (D-209).
+  assert.match(guideAll, /Spend is no branch of a step and no stop/);
 });
 
 test("[check.review-round.not-fixable] a gate opened by a finding not fixable holds over later rounds, a clean acceptance too, until the owner's approval", () => {
@@ -206,12 +223,16 @@ test("[check.review-round.not-fixable] a gate opened by a finding not fixable ho
   assert.equal(nextRound([named(1, ["a"], { time: t(3) })], { gate: ["s.md"] }).next, "question");
 });
 
-test("[check.review-round.narrow-needs-test] a narrow round with fewer important classes, one finding without a test, is followed by a full round", () => {
-  const rounds = [named(1, ["a", "b"]), named(1, ["c:untested"], { narrow: true })];
-  const n = nextRound(rounds);
+test("[check.review-round.narrow-needs-test] a narrow round with fewer important classes, one finding without a test, is followed by a full round on a statement, and on a result by the outcomes", () => {
+  const of = (step, c) => [named(1, ["a", "b"], { step }), named(1, [c], { narrow: true, step })];
+  const n = nextRound(of("statement-review", "c:untested"));
   assert.deepEqual([n.next, n.number], ["full", 2]);
   assert.match(n.say, /no test/);
-  assert.equal(nextRound([named(1, ["a", "b"]), named(1, ["c"], { narrow: true })]).next, "narrow");
+  // Every finding tested: a narrow round on a statement.
+  assert.equal(nextRound(of("statement-review", "c")).next, "narrow");
+  // On a result a narrow round with findings is followed by no round, tested or not: each finding left takes
+  // its outcome (D-210, D-213).
+  for (const c of ["c:untested", "c"]) assert.equal(nextRound(of("result-review", c)).next, "question", c);
 });
 
 test("[check.review-round.not-fixable] a finding not fixable goes to the owner, in the review of a statement and of a result", () => {
@@ -516,7 +537,7 @@ test("[check.manual-run.record-verdicts] --review --record writes the records in
 const C = (number, names, opts = {}) => named(number, names, { condition: true, ...opts });
 const before = (r) => ({ ...r, findings: [...r.findings, { cls: "old", weight: "important", ofChange: false, fixable: true, filed: null, test: null }] });
 
-test("[check.review-round.condition-branch] after C one narrow round alone, then its fixes held by tests, never the owner's gate; C or the round after it ends the step only with no finding left and an acceptance that holds", () => {
+test("[check.review-round.condition-branch] after C one narrow round alone, then, with a finding left, its outcomes, no fixes and no round (D-210); C or the round after it ends the step only with no finding left and an acceptance that holds", () => {
   // C with no finding left and a clean acceptance that holds ends the step, a finding there before too.
   assert.equal(nextRound([C(1, [], { acceptance: [] })]).next, "clean");
   assert.equal(nextRound([before(C(1, [], { acceptance: [] }))]).next, "clean");
@@ -536,20 +557,24 @@ test("[check.review-round.condition-branch] after C one narrow round alone, then
   assert.equal(nextRound([C(1, ["a"]), named(1, [], { narrow: true, acceptance: [] })]).next, "clean");
   assert.equal(nextRound([C(1, ["a"]), named(2, [], { acceptance: [] })]).next, "clean");
   assert.equal(nextRound([C(1, ["a"]), before(named(1, [], { narrow: true, acceptance: [] }))]).next, "clean");
-  // The round after C with a finding left: its fixes with tests, then done; with no acceptance or one that
-  // does not hold, that verdict again on the same result; never a question nor a round (D-182).
-  for (const [why, rounds, opts, next] of [
-    ["a finding", [C(1, ["a"]), named(1, ["b"], { narrow: true, acceptance: [] })], {}, "fixes"],
-    ["full, no acceptance", [C(1, ["a"]), named(2, [])], {}, "acceptance"],
-    ["not held", [C(1, ["a"]), named(1, ["b"], { narrow: true, acceptance: [] })], { held: (r) => !r.narrow }, "acceptance"],
+  // The round after C with a finding left: the outcome of each finding, the question to the owner for one
+  // of the usual path, neither fixes nor a round (D-210).
+  const left = nextRound([C(1, ["a"]), named(1, ["b"], { narrow: true, acceptance: [] })]);
+  assert.deepEqual([left.branch, left.next, left.ceiling], ["condition confirmed", "question", true], left.say);
+  assert.match(left.say, /no round and no fixes follow \(D-210\); the outcome of each finding left of .*: b: usual path, a question to the owner at the gate of approval of work/);
+  assert.doesNotMatch(left.say, /(narrow|full) round \d|fix its findings/);
+  // With no acceptance or one that does not hold, that verdict again on the same result, no new round.
+  for (const [why, rounds, opts] of [
+    ["full, no acceptance", [C(1, ["a"]), named(2, [])], {}],
+    ["not held", [C(1, ["a"]), named(1, ["b"], { narrow: true, acceptance: [] })], { held: (r) => !r.narrow }],
   ]) {
     const n = nextRound(rounds, opts);
-    assert.deepEqual([n.branch, n.next], ["condition confirmed", next], `${why}: ${n.say}`);
+    assert.deepEqual([n.branch, n.next], ["condition confirmed", "acceptance"], `${why}: ${n.say}`);
     assert.match(n.say, /rule\.fixes-held-by-tests/);
     assert.doesNotMatch(n.say, /a question to the owner|(narrow|full) round \d/);
   }
   // A repeat of Condition: holds adds nothing: the round after C is still the last one allowed.
-  assert.equal(nextRound([C(1, ["a"]), C(1, ["b"], { narrow: true, acceptance: [] })]).next, "fixes");
+  assert.equal(nextRound([C(1, ["a"]), C(1, ["b"], { narrow: true, acceptance: [] })]).next, "question");
   // An open gate comes first.
   assert.equal(nextRound([C(1, ["a:not"])]).branch, "open gate");
   assert.equal(nextRound([C(1, ["a"]), named(1, ["b:not"], { narrow: true, acceptance: [] })]).branch, "open gate");
@@ -569,8 +594,11 @@ test("[check.review-round.condition-stagnation] a C that stagnates, by a repeate
     assert.doesNotMatch(n.say, /do not patch it/);
     assert.equal(n.narrow, true);
   }
-  // Without C the same rounds go to a full round.
-  assert.equal(nextRound([named(1, ["a", "b"]), named(2, ["a"])]).number, 3);
+  // Without C the same rounds of a statement go to a full round; of a result, to the narrow round the
+  // ceiling allows after two full ones (D-210).
+  assert.equal(nextRound([named(1, ["a", "b"], { step: "statement-review" }), named(2, ["a"], { step: "statement-review" })]).number, 3);
+  const capped = nextRound([named(1, ["a", "b"]), named(2, ["a"])]);
+  assert.deepEqual([capped.narrow, capped.number], [true, 1], capped.say);
 });
 
 test("[check.review-round.condition-well-formed] a record gives Condition: holds only, and only on a review of the result", () => {

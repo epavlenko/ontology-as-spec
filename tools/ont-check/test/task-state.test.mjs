@@ -158,7 +158,7 @@ const copy = (p) => {
 };
 
 // The brief's lines, which the reviewer's reply begins with word for word.
-const briefLines = (out) => out.split("\n").filter((l) => /^(Task|Step|Narrow|Number|Statement-hash|Goal|Budget-new-input|Budget-output|Budget-reserve|Gate-paths|Commits|Done|Brief-time): /.test(l)).join("\n");
+const briefLines = (out) => out.split("\n").filter((l) => /^(Task|Step|Narrow|Number|Statement-hash|Goal|Budget-new-input|Budget-output|Budget-reserve|Gate-paths|Commits|Done|Cause|Brief-time): /.test(l)).join("\n");
 const reply = (lines, rest) => writeFile(`${lines}\n${rest}\n`);
 // A round of the statement by round.mjs, its reply the reviewer's, then committed.
 function statementRound(p, st, rest = "By: m (p)", triage = null, task = "t") {
@@ -230,36 +230,124 @@ test("[check.merge-gate.task-state-usual-path] a task's pull request with the wh
   assert.deepEqual(inputs.rounds.find((r) => r.step === "statement-review").gatePaths, ["tools/ont-check/"]);
 });
 
-test("[check.merge-gate.task-state-usual-path] a task's pull request after a narrow round with findings, their fixes, the record of their tests and a new record of done passes the guard", () => {
-  const { p, st } = approved();
+// The path to the narrow round after a confirmed condition with a finding of the usual path, by the writers:
+// the work and done, round C with a finding, its fix and done, then the narrow round with the finding "a
+// slip"; its file.
+function toNarrow(p, st) {
   workAndDone(p, st);
-  // Round C confirms the condition with a finding of the usual path; the fix, done, then the narrow round,
-  // which has a finding of its own and a clean acceptance.
   resultRound(p, st, "By: m (p)\n\n| a gap | important | change |\n\nCondition: holds\nAcceptance: clean", "a gap · usual path: the work\n");
   p.put("docs/page.md", `${readFileSync(join(p.dir, "docs/page.md"), "utf8")}The fix of the gap.\n`);
   p.put("app/fix.test.mjs", 'test("the fix of the gap", () => {});\n');
   p.commit("the fix");
   recordDone(p, st);
   p.commit("done");
-  const narrow = resultRound(p, st, "By: m (p)\n\n| a slip | important | change |\n\nCondition: holds\nAcceptance: clean", "a slip · usual path: the work\n");
-  assert.ok(narrow);
-  assert.ok(readdirSync(join(p.dir, "reviews/rounds")).some((f) => /-t-result-narrow-1\.md$/.test(f)));
-  // The fixes of the narrow round with their tests, then the record of done that ends the range.
-  p.put("docs/page.md", `${readFileSync(join(p.dir, "docs/page.md"), "utf8")}The fix of the slip.\n`);
-  p.put("app/fix.test.mjs", 'import { test } from "node:test";\ntest("the fix of the gap", () => {});\ntest("the fix of the slip", () => {});\n');
-  p.commit("the fixes of the narrow round");
+  resultRound(p, st, "By: m (p)\n\n| a slip | important | change |\n\nCondition: holds\nAcceptance: clean", "a slip · usual path: the work\n");
   const round = readdirSync(join(p.dir, "reviews/rounds")).find((f) => /-t-result-narrow-1\.md$/.test(f));
-  const fx = p.tool("round.mjs", ["fixes", "t", "--round", round, "--from", writeFile("a slip · app/fix.test.mjs · the fix of the slip\n")]);
-  assert.equal(fx.code, 0, fx.out);
-  recordDone(p, st);
-  p.commit("the record of the tests and done");
+  assert.ok(round);
+  return round;
+}
+// The owner's answer to the gate of a round by approve.mjs, the option tagged [accept] when meaning is
+// "accept", committed; the file of its record.
+function gateAnswer(p, st, round, meaning, n) {
+  const before = new Set(readdirSync(join(p.dir, "reviews/tasks")));
+  const a = p.tool("approve.mjs", ["t", "--statement", st.file, "--english", ENGLISH, "--question", String(n), "--kind", "gate", "--round", round], { ONT_REGISTRY_CMD: registry({ [n]: answered(`Task t: the gate of ${round}`, meaning) }) });
+  assert.equal(a.code, 0, a.out);
+  p.commit("the owner's answer");
+  return readdirSync(join(p.dir, "reviews/tasks")).find((f) => !before.has(f));
+}
+const nextOf = (p) => {
   const inputs = readTaskInputs(p.config());
-  const next = taskNext({ rounds: inputs.rounds, done: inputs.records.done, approvals: inputs.records.approvals, task: "t", malformed: inputs.malformed, head: p.git("rev-parse", "HEAD") });
-  assert.equal(next.branch, "done", next.say);
-  assert.ok(next.result.fixes?.done);
-  const g = p.gate();
-  assert.deepEqual(g.codes, [], g.out);
-  assert.match(g.out, /^GATE_OK$/m);
+  return taskNext({ rounds: inputs.rounds, done: inputs.records.done, approvals: inputs.records.approvals, task: "t", malformed: inputs.malformed, head: p.git("rev-parse", "HEAD"), tickets: inputs.records.tickets });
+};
+
+test("[check.merge-gate.task-state-usual-path] after a narrow round with a finding the guard waits for its outcome (D-210); the owner's answer that gives one round, then its clean round, passes; within the goal enforcement, once the ceiling is spent, his answer tagged [accept] and the ticket later pass (D-213); a range of fixes recorded before D-210, its fixes, the record of their tests and a new record of done, passes", () => {
+  // No outcome yet: done.mjs refuses and the guard holds the task as not done.
+  const { p, st } = approved();
+  const round = toNarrow(p, st);
+  p.put("docs/page.md", `${readFileSync(join(p.dir, "docs/page.md"), "utf8")}The fix of the slip.\n`);
+  p.commit("a fix with no outcome");
+  const refused = p.tool("done.mjs", ["t", "--statement", st.file]);
+  assert.equal(refused.code, 1, refused.out);
+  assert.match(refused.out, /no round and no fixes follow \(D-210\)/);
+  assert.ok(p.gate().codes.includes("TASK_NOT_DONE"));
+  // The owner's answer gives one round: the fix, done, then that round, clean.
+  {
+    const q = copy(p);
+    gateAnswer(q, st, round, "answer", 7);
+    recordDone(q, st);
+    q.commit("done");
+    // The narrow round found no fewer classes than C: the one round comes after the analysis of the cause.
+    const b = q.tool("round.mjs", ["brief", "t", "--step", "result", "--statement", st.file, "--cause", writeFile("The fix of a gap left a slip beside it; the cause is one reader.\n")]);
+    assert.equal(b.code, 0, b.out);
+    const r = q.tool("round.mjs", ["record", "t", "--from", reply(briefLines(b.out), "By: m (p)\n\nCondition: holds\nAcceptance: clean")]);
+    assert.equal(r.code, 0, r.out);
+    q.commit("the one round");
+    const g = q.gate();
+    assert.deepEqual(g.codes, [], g.out);
+    assert.match(g.out, /^GATE_OK$/m);
+  }
+  // Within the goal enforcement: the answer tagged [accept], the finding left in its ticket later, then the
+  // merge of the commit the narrow round reviewed.
+  {
+    const e = base({ publish: "enforcement", goals: { enforcement: ["t", "u"], other: ["x"] } });
+    const se = statement({ goal: "enforcement" });
+    statementRound(e, se);
+    const narrow = toNarrow(e, se);
+    assert.ok(e.gate().codes.includes("TASK_NOT_DONE"));
+    // Before the ceiling is spent the tag is refused (D-213): the owner's answer gives one round first, the
+    // full round 2 that spends it, which finds the slip again.
+    gateAnswer(e, se, narrow, "answer", 7);
+    e.put("docs/page.md", `${readFileSync(join(e.dir, "docs/page.md"), "utf8")}The fix of the slip.\n`);
+    e.commit("a fix");
+    recordDone(e, se);
+    e.commit("done");
+    const b = e.tool("round.mjs", ["brief", "t", "--step", "result", "--statement", se.file, "--cause", writeFile("The fix of a gap left a slip beside it; the cause is one reader.\n")]);
+    assert.equal(b.code, 0, b.out);
+    assert.match(b.out, /^BRIEF t: full round 2 of the result/m);
+    const rec = e.tool("round.mjs", ["record", "t", "--from", reply(briefLines(b.out), "By: m (p)\n\n| a slip | important | change |\n\nCondition: holds\nAcceptance: clean"), "--triage", writeFile("a slip · usual path: the work\n")]);
+    assert.equal(rec.code, 0, rec.out);
+    e.commit("full round 2");
+    const r = readdirSync(join(e.dir, "reviews/rounds")).filter((f) => /-t-result-2\.md$/.test(f)).at(-1);
+    assert.ok(r);
+    assert.ok(e.gate().codes.includes("TASK_NOT_DONE"));
+    gateAnswer(e, se, r, "accept", 8);
+    assert.match(nextOf(e).say, /as is \(D-211\): file each finding left as a ticket later .*"a slip"/);
+    e.put("issues/0001-a-slip.md", "# Left by the narrow round\n\na slip\n");
+    e.commit("the ticket later");
+    const next = nextOf(e);
+    assert.equal(next.branch, "done", next.say);
+    const g = e.gate();
+    assert.deepEqual(g.codes, [], g.out);
+    assert.match(g.out, /^GATE_OK$/m);
+  }
+  // A range of fixes recorded before D-210 (D-212): the fixes of the narrow round with their tests, the
+  // record of their tests and the record of done that ends the range, which no answer of the owner names.
+  // done.mjs writes no new such record, so it runs on a copy under the owner's answer to the gate of the
+  // narrow round, which lifts the question and leaves the range as it is, and the record alone is taken into
+  // the history.
+  {
+    const q = copy(p);
+    q.put("app/fix.test.mjs", 'import { test } from "node:test";\ntest("the fix of the gap", () => {});\ntest("the fix of the slip", () => {});\n');
+    q.commit("the fixes of the narrow round");
+    const fx = q.tool("round.mjs", ["fixes", "t", "--round", round, "--from", writeFile("a slip · app/fix.test.mjs · the fix of the slip\n")]);
+    assert.equal(fx.code, 0, fx.out);
+    q.commit("the record of the tests");
+    const w = copy(q);
+    gateAnswer(w, st, round, "answer", 9);
+    const before = new Set(readdirSync(join(w.dir, "reviews/tasks")));
+    recordDone(w, st);
+    const added = readdirSync(join(w.dir, "reviews/tasks")).filter((f) => !before.has(f));
+    assert.equal(added.length, 1);
+    q.put(join("reviews/tasks", added[0]), readFileSync(join(w.dir, "reviews/tasks", added[0]), "utf8"));
+    assert.match(readFileSync(join(q.dir, "reviews/tasks", added[0]), "utf8"), /^Fix-tests:\n- app\/fix\.test\.mjs · the fix of the slip · passed$/m);
+    q.commit("done, recorded before D-210");
+    const next = nextOf(q);
+    assert.equal(next.branch, "done", next.say);
+    assert.ok(next.result.fixes?.done);
+    const g = q.gate();
+    assert.deepEqual(g.codes, [], g.out);
+    assert.match(g.out, /^GATE_OK$/m);
+  }
 });
 
 // A command of gh api that answers by a part of the path asked, as GitHub answers the writer of a gate proof:
