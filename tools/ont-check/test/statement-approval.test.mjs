@@ -12,6 +12,7 @@ import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "../lib.mjs";
+import { parseRounds } from "../review-rounds.mjs";
 import { approvedHash, readStatement, readTaskInputs, sha256, taskNext } from "../tasks.mjs";
 
 const TOP = fileURLToPath(new URL("../../../", import.meta.url));
@@ -171,15 +172,15 @@ const works = (p, task, st) => {
 };
 const records = (p) => readdirSync(join(p.dir, "reviews/tasks")).filter((f) => f.endsWith("-corrected.md"));
 // The work, its record of done and a clean round of the result, committed.
-function finish(p, st) {
+function finish(p, st, task = "t") {
   p.put("docs/page.md", `${readFileSync(join(p.dir, "docs/page.md"), "utf8")}A line of the work.\n`);
   p.commit("the work");
-  const d = p.tool("done.mjs", ["t", "--statement", st.file]);
+  const d = p.tool("done.mjs", [task, "--statement", st.file]);
   assert.equal(d.code, 0, d.out);
   p.commit("done");
-  const b = p.tool("round.mjs", ["brief", "t", "--step", "result", "--statement", st.file]);
+  const b = p.tool("round.mjs", ["brief", task, "--step", "result", "--statement", st.file]);
   assert.equal(b.code, 0, b.out);
-  const r = p.tool("round.mjs", ["record", "t", "--from", writeFile(`${briefLines(b.out)}\nBy: m (p)\n\nCondition: holds\nAcceptance: clean\n`)]);
+  const r = p.tool("round.mjs", ["record", task, "--from", writeFile(`${briefLines(b.out)}\nBy: m (p)\n\nCondition: holds\nAcceptance: clean\n`)]);
   assert.equal(r.code, 0, r.out);
   p.commit("a round of the result");
 }
@@ -267,6 +268,17 @@ test("[check.statement-correction.refused] round.mjs corrected writes nothing fo
     { name: "a class that is no fix", make: (p) => ({ task: "t", r: round(p, "t", v1, [["fix", "a gap"], ["suggestion", "a wording"]]), st: v2, fixed: ["a gap", "a wording"] }), why: /a wording.*not a fix/ },
     { name: "the version read with a fix", make: (p) => ({ task: "t", r: round(p, "t", v1, [["fix", "a gap"]]), st: v1, fixed: ["a gap"] }), why: /the version the round read/ },
     { name: "an unanswered question", make: (p) => ({ task: "t", r: round(p, "t", v1, [["fix", "a gap"], ["question", "a scope"]]), st: v2, fixed: ["a gap"] }), why: /no answer of the owner/ },
+    {
+      // The owner's approval of the version the round read approves that version itself; it is no answer to
+      // the gate of the round for a record of corrections that approves another version (D-219).
+      name: "the owner's approval of another version, with no answer to the gate of the round",
+      make: (p) => {
+        const r = round(p, "t", v1, [["fix", "a gap"], ["question", "a scope"]]);
+        owner(p, "t", v1);
+        return { task: "t", r, st: v2, fixed: ["a gap"] };
+      },
+      why: /no answer of the owner/,
+    },
     { name: "wider gate paths", make: (p) => ({ task: "t", r: round(p, "t", v1, [["fix", "a gap"]]), st: statement({ extra: "The fix of the gap.\n", gatePaths: ["tools/ont-check/", "ont.config.json"] }), fixed: ["a gap"] }), why: /gate paths.*beyond/ },
     { name: "a full round of a goal's statement", make: (p) => ({ task: "g", r: round(p, "g", v1, [["fix", "a gap"]]), st: v2, fixed: ["a gap"] }), why: /not a narrow round after a full one/ },
     {
@@ -349,6 +361,34 @@ test("[check.task-statement.goal-rounds] a goal's statement: a clean full round 
       },
     },
     {
+      // A question of a new class in the narrow round holds nothing and opens no gate (D-219): it is for a
+      // new version or the review of the result.
+      name: "a narrow round with a question of a new class",
+      run: (p) => {
+        const v1 = statement();
+        round(p, "g", v1, [["fix", "a gap"]]);
+        const v2 = statement({ extra: "The fix of the gap.\n" });
+        round(p, "g", v2, [["question", "a new scope"]]);
+        assert.notEqual(next(p, "g", v2).kind, "question", "no gate of the owner");
+        works(p, "g", v2);
+      },
+    },
+    {
+      name: "a narrow round with a question of a new class and a fix of the full round left",
+      run: (p) => {
+        const v1 = statement();
+        round(p, "g", v1, [["fix", "a gap"]]);
+        const v2 = statement({ extra: "A part of the fix.\n" });
+        const n1 = round(p, "g", v2, [["fix", "a gap"], ["question", "a new scope"]]);
+        const n = next(p, "g", v2);
+        assert.notEqual(n.kind, "question", n.say);
+        assert.match(n.say, /round\.mjs corrected/);
+        const v3 = statement({ extra: "The whole fix of the gap.\n" });
+        correct(p, "g", n1, v3, ["a gap"]);
+        works(p, "g", v3);
+      },
+    },
+    {
       name: "an open gate of the full round, then the owner's answer",
       run: (p) => {
         const v1 = statement();
@@ -389,6 +429,118 @@ test("[check.task-statement.goal-rounds] a goal's statement: a clean full round 
         const n = brief(p, "g", v3);
         assert.match(n.out, /^Narrow: true$/m);
         assert.match(n.out, /^Number: 2$/m, "the numbers of narrow rounds go on over the versions");
+      },
+    },
+  ];
+  for (const row of rows) {
+    const p = base();
+    try {
+      row.run(p);
+    } catch (e) {
+      e.message = `${row.name}: ${e.message}`;
+      throw e;
+    }
+  }
+});
+
+// ── One approval for every reader, whatever the configuration says later ─────────────────────────────
+
+// The approval in force of a task as each reader reads it: --task, gate-record.mjs and done.mjs through
+// readTaskInputs, and the guard of the merge gate from the records it copies out of Git's objects, by
+// parseRounds alone.
+function readers(p, task) {
+  const cfg = p.config();
+  const raw = parseRounds(join(p.dir, "reviews/rounds"), { latinOnly: true, root: p.dir, hashFrom: "" }).rounds;
+  const { records } = readTaskInputs(cfg);
+  return { task: approved(p, task), guard: approvedHash(raw, task, null, records.approvals) };
+}
+
+test("[check.task-statement.goal-rounds] the guard of the merge gate, --task and gate-record.mjs read one approval of a goal's statement on every history of its rounds, a clean full round approving nothing for each", () => {
+  const p = base();
+  const v1 = statement();
+  const steps = [
+    ["a clean full round", () => round(p, "g", v1), null],
+    ["a clean narrow round", () => round(p, "g", v1), v1.hash],
+  ];
+  for (const [name, make, want] of steps) {
+    make();
+    assert.deepEqual(readers(p, "g"), { task: want, guard: want }, name);
+  }
+  const v2 = statement({ extra: "An edit after the approval.\n" });
+  round(p, "g", v2);
+  assert.deepEqual(readers(p, "g"), { task: null, guard: null }, "a clean full round of a new version withdraws the approval for every reader");
+  const g = p.tool("gate-record.mjs", ["change", "g", "--statement", v2.file, "--clause", "1", "--paths", "tools/ont-check/x.mjs", "--base", "main"]);
+  assert.equal(g.code, 1, g.out);
+  assert.match(g.out, /no approval in force/);
+});
+
+test("[check.task-statement.goal-rounds] a gate path the approval of a goal's narrow round allows, with a new class in it, passes the guard of the merge gate as gate-record.mjs wrote it", () => {
+  const p = base();
+  const v1 = statement();
+  round(p, "g", v1, [["fix", "a gap"]]);
+  const v2 = statement({ extra: "The fix of the gap.\n" });
+  round(p, "g", v2, [["fix", "a new slip"]]);
+  works(p, "g", v2);
+  p.put("tools/ont-check/added.mjs", "export const added = 1;\n");
+  p.commit("the work on a gate path");
+  const g = p.tool("gate-record.mjs", ["change", "g", "--statement", v2.file, "--clause", "1", "--paths", "tools/ont-check/added.mjs", "--base", "main"]);
+  assert.equal(g.code, 0, g.out);
+  p.commit("the record of the gate change");
+  const d = p.tool("done.mjs", ["g", "--statement", v2.file]);
+  assert.equal(d.code, 0, d.out);
+  p.commit("done");
+  const b = p.tool("round.mjs", ["brief", "g", "--step", "result", "--statement", v2.file]);
+  assert.equal(b.code, 0, b.out);
+  const r = p.tool("round.mjs", ["record", "g", "--from", writeFile(`${briefLines(b.out)}\nBy: m (p)\n\nCondition: holds\nAcceptance: clean\n`)]);
+  assert.equal(r.code, 0, r.out);
+  p.commit("a round of the result");
+  const gate = p.gate();
+  assert.deepEqual(gate.codes, [], gate.out);
+  assert.equal(gate.code, 0, gate.out);
+});
+
+// The configuration's goals with the keys given, as a goal is opened or closed after its rounds.
+function setGoals(p, goals) {
+  const cfg = JSON.parse(readFileSync(join(p.dir, "ont.config.json"), "utf8"));
+  cfg.goals = goals;
+  p.put("ont.config.json", JSON.stringify(cfg, null, 2));
+  p.commit("the goals change");
+}
+
+test("[check.task-statement.goal-rounds] the kind of a statement is that of its rounds as they were recorded: closing a goal or opening one with the task's ID changes no approval and no next action", () => {
+  const rows = [
+    {
+      name: "a goal's narrow round with a new class, then the goal closed",
+      run: (p) => {
+        const v1 = statement();
+        round(p, "g", v1, [["fix", "a gap"]]);
+        const v2 = statement({ extra: "The fix of the gap.\n" });
+        round(p, "g", v2, [["fix", "a new slip"]]);
+        works(p, "g", v2);
+        setGoals(p, { h: ["t", "u"] });
+        works(p, "g", v2);
+        assert.deepEqual(readers(p, "g"), { task: v2.hash, guard: v2.hash });
+      },
+    },
+    {
+      name: "a goal's clean full round, then the goal closed",
+      run: (p) => {
+        const v1 = statement();
+        round(p, "g", v1);
+        setGoals(p, { h: ["t", "u"] });
+        assert.equal(approved(p, "g"), null, "the full round approves nothing still");
+        assert.match(next(p, "g", v1).say, /narrow round 1/);
+      },
+    },
+    {
+      name: "a task's clean one review, then a goal opened with its ID",
+      run: (p) => {
+        const v1 = statement();
+        round(p, "t", v1);
+        works(p, "t", v1);
+        setGoals(p, { g: ["u"], t: ["u"] });
+        works(p, "t", v1);
+        assert.deepEqual(readers(p, "t"), { task: v1.hash, guard: v1.hash });
       },
     },
   ];
