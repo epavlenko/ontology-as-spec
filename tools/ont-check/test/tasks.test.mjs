@@ -9,6 +9,9 @@ import { fileURLToPath } from "node:url";
 import { nextRound, parseRounds } from "../review-rounds.mjs";
 import { TASK_BRANCHES, acceptanceProblems, approvedHash, fixesRange, gitEnv, overlaps, parseTaskRecords, readRoundRecords, readStatement, readTaskInputs, resolveRecords, sha256, stepNext, taskIds, taskNext, taskSpend, taskState } from "../tasks.mjs";
 import { loadConfig } from "../lib.mjs";
+// A record of a judged run, which names a commit of this repository's history: copies of the example leave it
+// out, as the records of releases, so that such records on main break no copy (D-261).
+const judgedRecord = (src) => src.endsWith(".md") && src.includes(join("verify", "runs")) && /^Origin: judged$/m.test(readFileSync(src, "utf8"));
 
 const TOOLS = fileURLToPath(new URL("../", import.meta.url));
 const EXAMPLE = fileURLToPath(new URL("../../../example/", import.meta.url));
@@ -164,7 +167,7 @@ test("[check.task-result.acceptance-not-clean] a verdict of acceptance that find
 // The check on a copy of the example, with the records of rounds and of a task in its configuration.
 function checkWith(sc, extra = {}, args = []) {
   const cfgDir = mkdtempSync(join(REPO, "task-cfg-"));
-  cpSync(EXAMPLE, cfgDir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) });
+  cpSync(EXAMPLE, cfgDir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
   const cfgPath = join(cfgDir, "ont.config.json");
   const cfg = JSON.parse(readFileSync(cfgPath, "utf8"));
   writeFileSync(cfgPath, JSON.stringify({ ...cfg, reviewRounds: { dir: join(sc.dir, "rounds") }, taskRecords: { dir: join(sc.dir, "tasks") }, ...extra }));
@@ -1034,7 +1037,7 @@ test("[check.task-result.missing-commit-information] in a real git clone, old re
   const src = join(top, "src");
   mkdirSync(src);
   at(src, "init", "-q", "-b", "main");
-  cpSync(EXAMPLE, join(src, "example"), { recursive: true, filter: (p) => !p.startsWith(join(EXAMPLE, "releases")) });
+  cpSync(EXAMPLE, join(src, "example"), { recursive: true, filter: (p) => !p.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(p) });
   const cfgPath = join(src, "example", "ont.config.json");
   const cfg = JSON.parse(readFileSync(cfgPath, "utf8"));
   writeFileSync(cfgPath, JSON.stringify({ ...cfg, reviewRounds: { dir: "../reviews/rounds" }, taskRecords: { dir: "../reviews/tasks" } }));

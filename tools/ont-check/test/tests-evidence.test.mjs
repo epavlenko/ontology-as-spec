@@ -1729,7 +1729,7 @@ test("[check.agent-rules.audit-rows-held] the table of the audit rows: its IDs a
 test("the narrowed report of an edit of the tool selects the files of its suite whose code names the edited file as a module, never by a comment or a text that holds its name", () => {
   const T = (f) => `tools/ont-check/test/${f}`;
   assert.deepEqual(narrowedFiles(["tools/ont-check/gen-tree.mjs"]), [T("ont-check.test.mjs"), T("tree-refresh.test.mjs")]);
-  assert.deepEqual(narrowedFiles(["tools/ont-check/judge.mjs"]), [T("judge.test.mjs"), T("review.test.mjs")]);
+  assert.deepEqual(narrowedFiles(["tools/ont-check/judge.mjs"]), [T("config-release.test.mjs"), T("judge.test.mjs"), T("review.test.mjs")]);
   assert.deepEqual(narrowedFiles([T("docs-anchors.test.mjs")]), [T("docs-anchors.test.mjs")]);
   const suite = narrowedFiles([], () => "").length === 0 && readdirSync(join(TOP, "tools/ont-check/test")).filter((f) => f.endsWith(".test.mjs") && f !== "tests-evidence.test.mjs").map(T);
   const texts = [
