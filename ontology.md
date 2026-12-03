@@ -1342,10 +1342,10 @@ IDs that had to change. The decision log keeps using them; everywhere else the c
 
 ## Revision history
 
-- 2026-12-02: on the merge of main of task enforcement-tests-evidence-rest: a run of a file of `systemTests` for its cases that fails is an error of the full check that names the file, never a file with no cases (`derived.report-proven`); D-209.
-- 2026-12-01: after round 1 of the review of the result of task enforcement-tests-evidence-rest: a title held twice is read from the run of its file, not from its text (`derived.report-proven`); D-209.
+- 2026-12-02: on the merge of main of task enforcement-tests-evidence-rest: a run of a file of `systemTests` for its cases that fails is an error of the full check that names the file, never a file with no cases (`derived.report-proven`); D-216.
+- 2026-12-01: after round 1 of the review of the result of task enforcement-tests-evidence-rest: a title held twice is read from the run of its file, not from its text (`derived.report-proven`); D-216.
 - 2026-12-01: after narrow round 3 of the review of the result of task enforcement-review-run: the definitions that still called a verdict record a manual run name it a verdict record, and every verdict record of whatever origin is information when its commit is missing (`inv.named-commits-resolve`, `rule.value-checked-against-source`); the intro names the three ways of a run (D-154, D-157).
-- 2026-11-30: task enforcement-tests-evidence-rest: a plain test of `systemTests` is no trace, and a title it shares with a registered case is held twice (`derived.report-proven`); D-209.
+- 2026-11-30: task enforcement-tests-evidence-rest: a plain test of `systemTests` is no trace, and a title it shares with a registered case is held twice (`derived.report-proven`); D-216.
 - 2026-11-29: after round 12 of the review of the result of task enforcement-tests-evidence: a registered case by its file, its title and its kind, and the tags of a report read as the sources' are (`derived.report-proven`); D-208.
 - 2026-11-29: after round 11 of the review of the result of task enforcement-tests-evidence: one reader of the evidence of a test for every reader of the tool, and a trace on the code proven only by the test registered as it (`derived.report-proven`); D-207.
 - 2026-11-29: after round 10 of the review of the result of task enforcement-tests-evidence: an entry of kind suite of a TAP report proves nothing by itself (`derived.report-proven`); D-206.

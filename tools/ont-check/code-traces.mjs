@@ -78,7 +78,7 @@ export function allowedDivergences(adapter, lines, catalogue) {
 // A test of a check that runs on a system: by default its trace. Registered tests are collected for
 // --mutate when the registry is open; otherwise each runs as a test of node:test on the code.
 export const registry = () => (globalThis.__ontCheckTests ??= { open: false, tests: [] });
-// The run that only gives the cases of a file of systemTests (D-209): the full check runs each such file with
+// The run that only gives the cases of a file of systemTests (D-216): the full check runs each such file with
 // ONT_CASES_ONLY set, and the tool hands its registered tests to node:test with no body, so that the report names
 // every case of the file, a test of node:test written directly among them, without running the traces again.
 const body = (fn) => (process.env.ONT_CASES_ONLY ? () => {} : fn);
@@ -209,7 +209,7 @@ export function compareTest(title, fn) {
   reg.tests.push({ kind: "compare", check: id, name: title });
   if (!reg.open) test(title, body(fn));
 }
-// A plain test of a file of systemTests is registered too, as kind plain (D-209), so that its title is a case of the
+// A plain test of a file of systemTests is registered too, as kind plain (D-216), so that its title is a case of the
 // file: it never stands for a trace, and the title of a trace it shares is a title registered twice.
 export function plainTest(title, fn) {
   registry().tests.push({ kind: "plain", check: title.match(/^\[(check\.[a-z0-9.-]+)\]/)?.[1], name: title });
