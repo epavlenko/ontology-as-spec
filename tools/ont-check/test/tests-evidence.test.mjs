@@ -15,7 +15,7 @@ import { parseTaskRecords as parseTaskRecordsOf } from "../tasks.mjs";
 import { outsideRecord } from "../manual-runs.mjs";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
-import { AUDIT, NO_EDIT_WAIT, SCRIPTS, codes, commitIn, copyOfRoot, empty0, fileWith, fixtures, green, held, judgedRecordOf, load, narrowedFiles, once, ontCheck, others, reportScript, rowProblems, run, running, slot, strings, ticketIds, toolIn, waiting, worktrees } from "./audit-rows.audit.mjs";
+import { AUDIT, PROBES, RECORDS, markProblems, placeMarks, NO_EDIT_WAIT, SCRIPTS, codes, commitIn, copyOfRoot, empty0, fileWith, fixtures, green, held, judgedRecordOf, load, narrowedFiles, once, ontCheck, others, reportScript, rowProblems, run, running, slot, strings, ticketIds, toolIn, waiting, worktrees } from "./audit-rows.audit.mjs";
 import { blocksOf, COMMANDS, EXECUTORS, executorVerdict, gateOfExecutor, gateProblems, outcomeOf, refuses } from "./audit-evaluator.mjs";
 
 const TOP = fileURLToPath(new URL("../../../", import.meta.url));
@@ -1655,7 +1655,7 @@ test("[check.check.required-kept] each of four edits that takes an obligation of
   }
 });
 
-test("[check.agent-rules.audit-rows-held] the table of the audit rows: its IDs are the 105 of issue 0022, each trigger is a quote of its gap held by its fixtures, each mark and wait quotes its gap, and its texts are English with no path of a machine; a mark of a step that is an edit of a diff is refused", () => {
+test("[check.agent-rules.audit-rows-held] the table of the audit rows: its IDs are the 105 of issue 0022, each trigger is a quote of its gap held by its fixtures or by marks at their place, each mark and wait quotes its gap, and its texts are English with no path of a machine; a mark of a step that is an edit of a diff is refused, a mark at the place of a fixture held by the record of its row", () => {
   const ids = ticketIds();
   assert.equal(ids.length, 105);
   assert.deepEqual(AUDIT.rows.map((r) => r.id).sort(), [...ids].sort());
@@ -1678,7 +1678,7 @@ test("[check.agent-rules.audit-rows-held] the table of the audit rows: its IDs a
   assert.match(rowProblems({ id: "inv.x", gap: "an empty body.", triggers: [{ quote: "an empty body", fixtures: [{ ...bare, exercises: "an edit" }] }] }).join("\n"), /says on exercises in no sentence/);
   // A fixture of a test of a validator (D-216) invokes the validator and asserts its exit: one that asserts a
   // literal is refused.
-  const val = AUDIT.rows.find((r) => r.id === "rule.validator-test-breaks");
+  const val = PROBES.validator;
   assert.deepEqual(rowProblems(val), []);
   const literal = { ...val.triggers[0].fixtures[0], edit: [{ file: "tools/ont-check/test/docs-anchors.test.mjs", append: '\ntest("[check.doc-section.not-an-id] the anchors of the docs are IDs", () => {\n  assert.ok(true);\n});\n' }] };
   assert.match(rowProblems({ ...val, triggers: [{ ...val.triggers[0], fixtures: [literal] }, val.triggers[1]] }).join("\n"), /does not invoke the validator and assert its exit status/);
@@ -1706,14 +1706,14 @@ test("[check.agent-rules.audit-rows-held] the table of the audit rows: its IDs a
   const two = { quote: "An agent commits an entry with no Why line, or an empty one", fixtures: [{ ...fx, diagnostic: ["check.check.duplicate", "x"], arm: "or an empty one" }] };
   const gap2 = `${two.quote}.`;
   assert.match(rowProblems({ id: "inv.x", gap: gap2, triggers: [{ ...two, fixtures: two.fixtures.map(({ arm, ...f }) => f) }] }).join("\n"), /holds "or" and names neither its arms/);
-  assert.match(rowProblems({ id: "inv.x", gap: gap2, triggers: [{ ...two, arms: ["with no Why line", "or an empty one"] }] }).join("\n"), /the arm "with no Why line" of its trigger has no fixture of its own/);
+  assert.match(rowProblems({ id: "inv.x", gap: gap2, triggers: [{ ...two, arms: ["with no Why line", "or an empty one"] }] }).join("\n"), /the arm "with no Why line" of its trigger has no fixture or mark of its own/);
   assert.deepEqual(rowProblems({ id: "inv.x", gap: gap2, triggers: [{ ...two, arms: ["with no Why line", "or an empty one"], fixtures: [...two.fixtures, { ...two.fixtures[0], arm: "with no Why line" }] }] }), []);
   // The gaps are the audit's own text, verbatim; the audit writes "file:line" as a word, which the check of
   // records reads as a scheme, in the gap of rule.manual-evidence-kept alone. The text an edit replaces, held
   // verbatim by its file in the repository, is the repository's own, such as a regular expression of a test,
   // which the check of records reads as a path (D-216).
   const quoted = new Set(
-    AUDIT.rows.flatMap((row) => (row.triggers ?? []).flatMap((t) => t.fixtures.flatMap((fx) => [...(fx.base ?? []), ...fx.edit, ...(fx.usual ?? [])]))).filter((e) => typeof e.replace === "string" && existsSync(join(TOP, e.file)) && readFileSync(join(TOP, e.file), "utf8").includes(e.replace)).map((e) => e.replace),
+    AUDIT.rows.flatMap((row) => (row.triggers ?? []).flatMap((t) => (t.fixtures ?? []).flatMap((fx) => [...(fx.base ?? []), ...fx.edit, ...(fx.usual ?? [])]))).filter((e) => typeof e.replace === "string" && existsSync(join(TOP, e.file)) && readFileSync(join(TOP, e.file), "utf8").includes(e.replace)).map((e) => e.replace),
   );
   for (const row of AUDIT.rows)
     for (const s of strings(row)) {
@@ -1727,6 +1727,40 @@ test("[check.agent-rules.audit-rows-held] the table of the audit rows: its IDs a
 // edited, and those whose code names an edited file as a module, imported or run; a name in a comment, or in a text the
 // test compares, runs nothing of the file, and so does not select it (the bound of npm test, statement of task
 // enforcement-tests-evidence-rest).
+// The one common test of the marks at the place of fixtures (D-271): 95 marks where fixtures stood, 39 fixtures left, each
+// mark with the kind and holders of the record of its row, each holder found on the result of the branch; a table of
+// the refusals, each a mark broken on purpose.
+test("[check.agent-rules.audit-rows-held] the marks at the place of fixtures of the table of the audit rows: each names the kind and holders of the record of its row, each holder found on the branch, a check, a test or a line of docs/limitations.md that names the key; a holder that is none, a check of kind auto held by a verdict, a kind or a holder other than the record's, a mark where the record waits, and a mark with no holder or no quote are refused", () => {
+  assert.equal(placeMarks.length, 95);
+  assert.equal(fixtures.length, 39);
+  for (const { row, trigger, mark } of placeMarks) assert.deepEqual(markProblems(row, trigger, mark), [], `${row.id}: ${mark.quote}`);
+  // Each kind of the marks of the table is the kind of a record of a mark, never of a wait or a gate.
+  assert.deepEqual([...new Set(placeMarks.map((m) => RECORDS.get(m.row.id).hold.form))], ["mark"]);
+  const of = (id) => placeMarks.find((m) => m.row.id === id);
+  const review = of("rule.cite-decisions");
+  const rare = of("rule.reread-then-stamp");
+  const waits = AUDIT.rows.find((r) => r.id === "rule.run-settles-question");
+  const REFUSED = [
+    ["a check the catalogue does not hold", review, { heldBy: [...review.mark.heldBy, "check.decision.no-such-check"] }, /check\.decision\.no-such-check is no check of the catalogue/],
+    ["a test its file does not hold", review, { heldBy: ["tools/ont-check/test/docs-anchors.test.mjs :: no test of this name"] }, /is no test of its file/],
+    ["a section of the limitations that is not there", rare, { heldBy: ["docs/limitations.md#no-such-section"] }, /is no section of its page/],
+    ["a section of the limitations with no line of the key", rare, { heldBy: ["docs/limitations.md#the-check-reads-names-in-code-not-what-code-does"] }, /has no line that names `rule\.reread-then-stamp`/],
+    ["a check of kind auto as held by a verdict", review, { verdicts: ["check.merge-gate.verdict-missing"] }, /a check of kind auto as held by its verdict/],
+    ["a kind other than the record's", review, { kind: "proved by a test of the tool" }, /not the kind of the record of its row, caught by other gates/],
+    ["a holder the record does not name", review, { heldBy: [...review.mark.heldBy, "check.decision.has-reason"] }, /names the holder check\.decision\.has-reason, which the record of its row does not name/],
+    ["a mark where the record waits for the task of its gate", { row: waits, trigger: waits.triggers[0] }, { quote: waits.triggers[0].quote, kind: "caught by other gates", heldBy: ["check.decision.one-choice"] }, /stands where the record of its row is waits for enforcement-review-selector-gates/],
+    ["a mark with no holder", review, { heldBy: [] }, /names no holder/],
+    ["a mark with no quote", review, { quote: "" }, /does not quote its part of the gap/],
+    ["a mark whose quote is no part of the gap", review, { quote: "a quote of no gap" }, /does not quote its part of the gap/],
+  ];
+  for (const [what, base, change, refusal] of REFUSED) assert.match(markProblems(base.row, base.trigger, { ...(base.mark ?? {}), ...change }).join("\n"), refusal, what);
+  // A trigger with neither a fixture nor a mark, and an arm with neither, are refused (D-271).
+  const row = of("rule.ticket-without-behavior").row;
+  const trigger = row.triggers[0];
+  assert.match(rowProblems({ ...row, triggers: [{ ...trigger, marks: [] }] }).join("\n"), /the trigger has no fixture and no mark at the place of one/);
+  assert.match(rowProblems({ ...row, triggers: [{ ...trigger, marks: trigger.marks.slice(1) }] }).join("\n"), /has no fixture or mark of its own/);
+});
+
 // The test of the class "Audit fixtures miss required edits" (D-273), part a: the runs given as text to the one evaluator
 // every executor of the audit pass calls, a table of executor, role of a command, run and outcome. A clean run, exit 0 with
 // no diagnostic, and a healthy narrowed run pass, and so does a run whose every diagnostic is another gate's that that

@@ -1,5 +1,3 @@
-// The evaluator of the runs of the gates of the audit table as task enforcement-tests-evidence-rest carried it, moved here
-// unchanged behind one entry for the test of the class written before its fix (D-273).
 // The one evaluator of the runs of the gates of the audit table (D-217, D-273): every executor of the pass, the list of
 // the root's --review and the guard, the full check of the root, the example and the templates, the report gates of
 // the example and of the templates with the runs of their suites, the mutations of the example and the narrowed report
@@ -52,11 +50,15 @@ export const OWN = { b: () => true, c: (b) => REPORT_CODES.some((x) => b.head.in
 // selected first, when it has none of its own: with no diagnostic at all, or with a diagnostic of another gate that
 // that gate does not give on the same content (`elsewhere`, the heads of the errors the gate that owns them gave), it
 // is RUN_FAILED; with every diagnostic another gate's that that gate gives, the refusal is that gate's alone.
-export function gateVerdict(gate, runs) {
+export function gateVerdict(gate, runs, { elsewhere = new Set() } = {}) {
   return runs.flatMap((r) => {
     const blocks = blocksOf(r.out);
-    if (r.code !== 0 && !blocks.length) return [{ head: `ERROR · RUN_FAILED · the run of ${COMMANDS[gate]} ended with ${r.code} with no diagnostic it gives`, items: [lastError(r.out)], checks: [] }];
-    return blocks.filter(OWN[gate]);
+    const own = blocks.filter(OWN[gate]);
+    if (r.code === 0 || own.length) return own;
+    if (!blocks.length) return [{ head: `ERROR · RUN_FAILED · the run of ${COMMANDS[gate]} ended with ${r.code} with no diagnostic it gives`, items: [lastError(r.out)], checks: [] }];
+    const loose = blocks.filter((b) => !elsewhere.has(b.head));
+    if (!loose.length) return [];
+    return [{ head: `ERROR · RUN_FAILED · the run of ${COMMANDS[gate]} ended with ${r.code} with only diagnostics of another gate, which no run of that gate gave on the same content`, items: loose.map((b) => `  ${b.head.slice(8, 160)}`), checks: [] }];
   });
 }
 
@@ -68,6 +70,7 @@ export function suiteRunsVerdict(root, files) {
     if (text === null || text === undefined) return [`${file}: no TAP report of its run`];
     const g = reportTests(text, file);
     if (!g.report) return [`${file}: no TAP report of its run`];
+    if (!g.tests.length) return [`${file}: no test ran in its run`];
     return g.tests.some((x) => x.state === "fail") ? [`${file}: a test failed in its run`] : [];
   });
   return failed.length ? [{ head: `ERROR · RUN_FAILED · runs of the files of the suites of ${root} that failed (${failed.length}):`, items: failed.map((x) => `  ${x}`), checks: [] }] : [];
