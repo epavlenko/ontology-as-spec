@@ -15,7 +15,7 @@ import { existsSync, lstatSync, readFileSync, readlinkSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { pendingBriefs } from "./briefs.mjs";
 import { parseAnchors } from "./docs.mjs";
-import { APPROACH_FILE, backtickIds, codeNames, gitEnv, loadConfig, parseChecks, parseGlossary, parseImplemented, readApproach, untested } from "./lib.mjs";
+import { APPROACH_FILE, TEXT_KEY, backtickIds, codeNames, gitEnv, loadConfig, parseChecks, parseGlossary, parseImplemented, parseObligationRecords, readApproach, untested } from "./lib.mjs";
 
 // Sections of the approach's catalogue whose checks of review and run concern each kind of artifact.
 export const KIND_SECTIONS = {
@@ -153,6 +153,22 @@ const docSections = (text) => {
   );
 };
 
+// The words of a line, for the place of an obligation whose text changed on the base since the audit.
+const words = (l) => new Set(l.toLowerCase().match(/[a-z0-9]+/g) ?? []);
+const likeness = (a, b) => {
+  const [x, y] = [words(a), words(b)];
+  const both = [...x].filter((w) => y.has(w)).length;
+  return both / (x.size + y.size - both || 1);
+};
+// The line of a text that is an obligation's, by its text: the same line, or else the most like it, at least
+// two thirds of their words shared; null when the text holds none.
+export function obligationPlace(text, obligation) {
+  const ls = text.split("\n").map((l) => l.trim()).filter(Boolean);
+  if (ls.includes(obligation)) return obligation;
+  const best = ls.map((l) => [l, likeness(l, obligation)]).sort((a, b) => b[1] - a[1])[0];
+  return best && best[1] >= 2 / 3 ? best[0] : null;
+}
+
 export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids, approachFile = APPROACH_FILE, briefs = pendingBriefs(cfg.base), within = null }) {
   const top = git(cfg.base, "rev-parse", "--show-toplevel")?.trim();
   if (!top) return { error: "--review needs a git repository" };
@@ -193,6 +209,43 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
   const approachRoot = Boolean(cfg.approachIds) && !within;
   // The concepts a changed sentence of the agents' instructions names.
   const sentence = new Set();
+  // The obligations of the prose that a record of stages and gates holds by checks, by the file of their key
+  // (D-251, result round 1): the key, file:line#n, names a row of the file at the commit of the audit that the
+  // list of the audit's keys names, so its text is read there, and its place in the snapshot of the base is
+  // found by that text, never by the line of the key. The records are those of the base and of the head, so
+  // that records written at the head alone still find an obligation the base holds.
+  const obligations = new Map();
+  // The checks the records of the obligations removed or changed name, the project's own among them.
+  const held = new Set();
+  if (approachRoot && cfg.headings?.gates) {
+    const rel = (f) => relative(top, f).split(sep).join("/");
+    const rows = [before(cfg.ontology), now(cfg.ontology)].flatMap((t) => {
+      try {
+        return t.includes(cfg.headings.gates) ? parseObligationRecords(t, cfg.headings.gates) : [];
+      } catch {
+        return [];
+      }
+    });
+    let audit = null;
+    for (const t of cfg.auditKeys ? [now(cfg.auditKeys), before(cfg.auditKeys)] : []) {
+      try {
+        audit ??= JSON.parse(t).audit ?? null;
+      } catch {}
+    }
+    const all = [...checks, ...(approachChecks ?? [])];
+    for (const r of rows) {
+      if (r.hold.form !== "gate" || !TEXT_KEY.test(r.key) || !audit) continue;
+      const [, file, line] = r.key.match(/^(.*):(\d+)#\d+$/);
+      const path = rel(resolve(cfg.root, file));
+      const text = (git(top, "show", `${audit}:${path}`) ?? "").split("\n")[Number(line) - 1]?.trim();
+      // The checks of review or run that hold it; a test holds it by its own run, never by a verdict.
+      const holders = [...r.holder.matchAll(/`([^`]+)`/g)].map((m) => m[1]).filter((id) => all.some((c) => c.id === id && untested(c.proof)));
+      if (!text || !holders.length) continue;
+      const of = obligations.get(path) ?? [];
+      if (!of.some((o) => o.text === text && o.holders.join() === holders.join())) of.push({ key: r.key, text, holders });
+      obligations.set(path, of);
+    }
+  }
   for (const f of changed) {
     const known =
       own.has(f) ||
@@ -301,6 +354,15 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
       // The sentence of an obligation: a line of the agents' instructions, removed from the base or added,
       // touches the concepts it names, so the checks of their rules are listed.
       if (cfg.agentInstructions.includes(f)) ids(diffLines(f)).forEach((x) => sentence.add(x));
+      // An obligation a record holds, found in the snapshot of the base by its text, removed or changed: the
+      // checks its record names, and the concepts its line names on either side (D-251, result round 1).
+      for (const o of obligations.get(rel) ?? []) {
+        const place = obligationPlace(was, o.text);
+        if (!place || is.split("\n").some((l) => l.trim() === place)) continue;
+        nameAll(o.holders);
+        o.holders.forEach((x) => held.add(x));
+        ids(place).forEach((x) => sentence.add(x));
+      }
       // A rule of the approach changed: its definition row or a row of the catalogue (action.critique-change).
       if (f === cfg.ontology && changedKeys(signatures(was), signatures(is)).some((k) => RULE_CLASSES.test(k))) nameAll([CRITIQUE_CHECK]);
       if (f === cfg.checks?.file && was !== is) nameAll([CRITIQUE_CHECK]);
@@ -340,7 +402,7 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
   add([...sentence]);
   nameAll((approachChecks ?? []).filter((c) => c.concepts.some((x) => sentence.has(x))).map((c) => c.id));
   // A changed section of a run guide lists the checks of run its anchor names.
-  const project = checks.filter((c) => untested(c.proof) && (c.concepts.some((x) => touched.has(x)) || (c.proof === "run" && inGuide.has(c.id))));
+  const project = checks.filter((c) => untested(c.proof) && (c.concepts.some((x) => touched.has(x)) || held.has(c.id) || (c.proof === "run" && inGuide.has(c.id))));
   const sections = new Set([...kinds].flatMap((k) => KIND_SECTIONS[k]));
   const taken = new Set(project.map((c) => c.id));
   if ([...touched].some((x) => x.startsWith("view."))) screens = true;
