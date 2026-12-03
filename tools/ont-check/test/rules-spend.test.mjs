@@ -77,7 +77,7 @@ function helpers(dir) {
   const inputs = () => readTaskInputs(config());
   const next = (statement = null, task = "t") => {
     const i = inputs();
-    return taskNext({ rounds: i.rounds, spend: i.records.spend, done: i.records.done, approvals: i.records.approvals, task, statement: statement ? readStatement(statement.file) : null, malformed: i.malformed, needFile: Boolean(statement), head: git("rev-parse", "HEAD"), tickets: i.records.tickets });
+    return taskNext({ rounds: i.rounds, spend: i.records.spend, done: i.records.done, approvals: i.records.approvals, task, statement: statement ? readStatement(statement.file) : null, malformed: i.malformed, needFile: Boolean(statement), head: git("rev-parse", "HEAD"), tickets: i.records.tickets, acceptTasks: i.records.acceptTasks });
   };
   return { dir, put, git, commit, tool, config, gate, inputs, next };
 }
@@ -607,3 +607,194 @@ test("[check.review-round.accept-merge-gate] the real sequence of task enforceme
   git("commit", "-q", "-m", "another change");
   assert.ok(guard(git("rev-parse", "HEAD")).codes.includes("TASK_HEAD_UNREVIEWED"));
 });
+
+// ── Round 1 of the review of the result of enforcement-rules-spend: each class over its whole extent ───────
+
+// The class "the ceiling bypassed by the choice of a round": every reader that chooses the next round of the
+// review of a result, derived.next-round over rounds, --task and round.mjs brief, after a narrow round with
+// findings and after an approval of a new version, names no round the ceiling does not allow.
+test("[check.review-round.ceiling-outcomes] after one full round and one narrow round with findings each finding left has its outcome, never another full round: tested, untested and stagnating, until the owner's answer gives one round", () => {
+  for (const narrowFound of [["b"], ["b:untested"], ["a"]]) {
+    const rounds = [named(1, ["a", "c"], { time: T(1) }), named(1, narrowFound, { time: T(2), narrow: true })];
+    const n = nextRound(rounds);
+    assert.equal(n.next, "question", `${narrowFound}: ${n.say}`);
+    assert.doesNotMatch(n.say, /full round \d|narrow round \d/);
+    // The owner's answer to its gate gives one round, the full round the ceiling still allows.
+    const a = nextRound(rounds, { answered: new Set([rounds.at(-1).file]) });
+    assert.deepEqual([a.next === CAUSE ? (a.narrow ? "narrow" : "full") : a.next, a.number], ["full", 2], a.say);
+    // After that round with findings the ceiling is spent: the outcomes again.
+    const more = [...rounds, named(2, ["d"], { time: T(3) })];
+    assert.equal(nextRound(more, { answered: new Set([rounds.at(-1).file]) }).next, "question");
+  }
+});
+
+test("[check.review-round.ceiling-full] an approval of a new version after the ceiling is spent restarts no count: --task and round.mjs brief name no third full round, and the owner's approval gives one round of the kind the ceiling allows", () => {
+  const { p, st, round } = atCeiling(["a seam"]);
+  // A new version the reviewer approves alone: the outcomes of the last round still stand.
+  const v2 = statement({ reserve: "2" });
+  statementRound(p, v2);
+  const q = p.next(v2);
+  assert.equal(q.kind, "question", q.say);
+  assert.match(q.say, /a seam: usual path/);
+  assert.doesNotMatch(q.say, /full round 3/);
+  assert.equal(p.tool("done.mjs", ["t", "--statement", v2.file]).code, 1);
+  // The owner's approval of a newer version, his answer to drop an item, gives one round: work, then the
+  // narrow round the ceiling allows, never a third full one.
+  const v3 = statement({ reserve: "3" });
+  const h = v3.hash.slice(0, 12);
+  const a = p.tool("approve.mjs", ["t", "--statement", v3.file, "--english", ENGLISH, "--question", "12", "--kind", "approval"], { ONT_REGISTRY_CMD: registry({ 12: answered(`Approve task t, version ${h}, the item of ${round} dropped?`, "approve") }) });
+  assert.equal(a.code, 0, a.out);
+  p.commit("the owner's approval");
+  workAndDone(p, v3);
+  const t = p.tool("ont-check.mjs", ["--task", "t", "--statement", v3.file]).stdout;
+  assert.doesNotMatch(t, /full round 3/, t);
+  assert.match(t, /^NEXT t: .*narrow round 2/m, t);
+  const b = p.tool("round.mjs", ["brief", "t", "--step", "result", "--statement", v3.file]);
+  assert.equal(b.code, 0, b.out);
+  assert.match(b.out, /^BRIEF t: narrow round 2 of the result/m);
+});
+
+// The class "the outcome merge as is beyond the owner's words": the writer of the answer and the action shown
+// to the executor offer and take the tag only for a task of the goal enforcement at a round at which the
+// ceiling is spent.
+test("[check.owner-approval.accept-record] the option tagged [accept] is refused at the narrow round after a confirmed condition before the ceiling is spent; the outcomes offer [accept] only for a task of the goal enforcement at the spent ceiling", () => {
+  const { p, st } = approved();
+  workAndDone(p, st);
+  resultRound(p, st, { findings: ["a gap"], condition: true });
+  workAndDone(p, st);
+  const narrow = resultRound(p, st, { findings: ["a seam"] });
+  const n = p.next(st);
+  assert.equal(n.kind, "question", n.say);
+  assert.doesNotMatch(n.say, /\[accept\]|merges as is/, n.say);
+  const tasks = readdirSync(join(p.dir, "reviews/tasks")).length;
+  const r = answer(p, st, narrow, "accept");
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /ceiling of the review of the result is spent/);
+  assert.equal(readdirSync(join(p.dir, "reviews/tasks")).length, tasks);
+  // At the spent ceiling: [accept] offered for a task of enforcement, not for a task outside it.
+  const at = atCeiling(["a seam"]);
+  assert.match(at.p.next(at.st).say, /\[accept\]/);
+  const out = copy(at.p);
+  const cfg = JSON.parse(readFileSync(join(out.dir, "ont.config.json"), "utf8"));
+  out.put("ont.config.json", JSON.stringify({ ...cfg, goals: { g: ["t"], enforcement: ["u"] } }, null, 2));
+  out.commit("t outside enforcement");
+  const o = out.next(at.st);
+  assert.equal(o.kind, "question", o.say);
+  assert.doesNotMatch(o.say, /\[accept\]|merges as is/, o.say);
+  assert.doesNotMatch(out.tool("ont-check.mjs", ["--task", "t", "--statement", at.st.file]).stdout, /\[accept\]/);
+});
+
+// The class "the check before the merge refuses what the guard allows": records-only takes the same tickets
+// after the reviewed commit as the guard.
+test("[check.review-round.accept-merge-gate] merge-gate.mjs records-only takes the tickets later of the outcome merge as is after the reviewed commit, as the guard does, and refuses any other change", () => {
+  const { p, st, round } = atCeiling(["a seam"]);
+  assert.equal(answer(p, st, round, "accept").code, 0);
+  p.commit("the answer");
+  const reviewed = readFileSync(join(p.dir, "reviews/rounds", round), "utf8").match(/^Commits: (.*)$/m)[1].split("..").at(-1).trim();
+  const only = (q) => q.tool("merge-gate.mjs", ["records-only", "--reviewed", reviewed, "--head", q.git("rev-parse", "HEAD"), "--base", q.git("rev-parse", "main")]);
+  const good = copy(p);
+  good.put("issues/0002-a-seam.md", "# Left\n\na seam\n");
+  good.commit("the ticket");
+  assert.ok(!good.gate().codes.includes("TASK_HEAD_UNREVIEWED"));
+  const ok = only(good);
+  assert.equal(ok.code, 0, ok.out);
+  assert.match(ok.out, /^RECORDS_ONLY: /m);
+  const other = copy(good);
+  other.put("docs/page.md", "# A page\n\nAnother change.\n");
+  other.commit("another change");
+  assert.equal(only(other).code, 1);
+  // With no answer that merges as is, a ticket after the reviewed commit is a change no reviewer read.
+  const { p: none } = atCeiling(["a seam"]);
+  none.put("issues/0002-a-seam.md", "# Left\n\na seam\n");
+  none.commit("a ticket");
+  assert.equal(only(none).code, 1);
+});
+
+// The class "a fail waived beyond the classes the owner put off": in the real sequence of task
+// enforcement-tests-evidence-rest, a fail of a class that is not a finding left of the round answered, even
+// with a ticket that names it, is refused.
+test("[check.review-round.accept-merge-gate] a failed verdict of a class the answer with the outcome merge as is did not put off is refused, even when a ticket holds the class", { skip: hasRest ? false : `commit ${REST} is not in this clone` }, () => {
+  const dir = temp("ont-rest-");
+  const git = (...a) => {
+    const r = spawnSync("git", ["-C", dir, ...a], { encoding: "utf8", env: GIT_ENV });
+    assert.equal(r.status, 0, `git ${a.join(" ")}: ${r.stderr}`);
+    return r.stdout.trim();
+  };
+  assert.equal(spawnSync("git", ["clone", "-q", "--shared", "--no-checkout", TOP, dir], { env: GIT_ENV }).status, 0);
+  git("checkout", "-q", "-b", "rest", REST);
+  const subject = git("log", "-1", "--format=%B");
+  git("reset", "-q", "--soft", `${REST}~1`);
+  const checked = git("rev-parse", "a4f62d16");
+  const STRAY = "A stray class no finding of the round names";
+  for (const f of readdirSync(join(dir, "reviews/runs"))) {
+    const text = readFileSync(join(dir, "reviews/runs", f), "utf8");
+    if (!/^Commit: a4f62d1\+working-tree$/m.test(text)) continue;
+    let body = text.replace(/^Seal: .*\n/, "").replace(/^Commit: a4f62d1\+working-tree$/m, `Commit: ${checked}`);
+    // One verdict that passed fails now, of a class no finding of round 4 names.
+    if (/^Check: check\.check\.redundant$/m.test(body)) body = body.replace(/^Verdict: pass$/m, "Verdict: fail").replace(/^Evidence: (.*)$/m, `Evidence: [${STRAY}] $1`).replace(/^Origin: /m, `Class: ${STRAY}\nOrigin: `);
+    writeFileSync(join(dir, "reviews/runs", f), sealed(body));
+  }
+  git("add", "-A");
+  git("commit", "-q", "-m", subject);
+  const mb = spawnSync("git", ["-C", dir, "merge-base", "--is-ancestor", "6c1bd46b", REST]).status === 0 ? git("rev-parse", "6c1bd46b") : git("rev-parse", `${REST}~5`);
+  const old = readFileSync(join(dir, "reviews/tasks/20261202T201523Z-enforcement-tests-evidence-rest-gate-answer.md"), "utf8").replace(/^Seal: .*\n/, "");
+  const body = old.split("\n").filter((l) => !/^Budget-/.test(l)).join("\n").replace(/^Round: (.*)$/m, "Round: $1\nOutcome: merge as is").replace(/^Time: .*$/m, "Time: 2026-12-02T20:30:00Z");
+  writeFileSync(join(dir, "reviews/tasks/20261202T203000Z-enforcement-tests-evidence-rest-gate-answer.md"), sealed(body));
+  // The ticket of the class put off names the stray class too.
+  const ticket = "issues/0023-findings-left-by-the-test-evidence-rest.md";
+  writeFileSync(join(dir, ticket), `${readFileSync(join(dir, ticket), "utf8")}\n${STRAY}.\n`);
+  git("add", "-A");
+  git("commit", "-q", "-m", "the answer with the outcome");
+  const r = spawnSync(process.execPath, [join(TOOLS, "merge-gate.mjs"), "guard", "--base", mb, "--head", git("rev-parse", "HEAD"), "--config", join(dir, "ont.config.json")], { encoding: "utf8", env: GIT_ENV, cwd: dir });
+  const codes = [...r.stdout.matchAll(/^CODE (\S+)$/gm)].map((m) => m[1]);
+  assert.ok(codes.includes("VERDICT_FAILED"), r.stdout);
+  assert.match(r.stdout, new RegExp(STRAY));
+});
+
+// The class "no stop by spend counted from the session logs": the four steps, for a task of a goal and a
+// task alone, at a small and a huge spend in the logs, with old lines of a budget.
+function sessionLogs(newIn, out) {
+  const d = temp("ont-logs-");
+  mkdirSync(join(d, "claude"));
+  mkdirSync(join(d, "codex"));
+  const claude = (id, entries) => writeFileSync(join(d, "claude", `${id}.jsonl`), `${entries.map((e) => JSON.stringify(e.user ? { type: "user", sessionId: id, timestamp: e.time, message: { role: "user", content: e.user } } : { type: "assistant", sessionId: id, timestamp: e.time, message: { id: e.msg, role: "assistant", usage: { input_tokens: e.new, cache_creation_input_tokens: 0, cache_read_input_tokens: 777, output_tokens: e.out } } })).join("\n")}\n`);
+  claude("exec-1", [{ user: "task t", time: "2026-01-01T00:00:00Z" }, { msg: "m1", time: "2026-01-01T00:00:01Z", new: newIn, out }]);
+  const env = { ONT_CLAUDE_LOGS: join(d, "claude"), ONT_CODEX_LOGS: join(d, "codex"), ONT_EXECUTOR_SESSIONS: "exec-1" };
+  // The reviewer's session of a round, which holds its brief.
+  const reviewer = (briefOut) => {
+    const lines = briefLines(briefOut);
+    const time = lines.match(/^Brief-time: (.*)$/m)[1];
+    claude(`rev-${time.replace(/\D/g, "")}`, [{ user: lines, time }, { msg: `r${time}`, time, new: newIn, out }]);
+  };
+  return { env, reviewer };
+}
+for (const goal of ["g", null])
+  for (const [newIn, out] of [[1, 1], [1000000000, 1000000000]])
+    test(`[check.task-statement.no-token-stop-next] [check.task-statement.no-token-stop-brief] [check.task-statement.no-token-stop-done] [check.task-statement.no-token-stop-merge] spend from the session logs, ${goal ? "a task of a goal" : "a task alone"}, new input ${newIn} and output ${out}: --task, --rounds, round.mjs brief, done.mjs and the guard stop nothing`, () => {
+      // A task listed under one goal: the count of spend from the logs refuses one under two.
+      const q = base({ goals: goal ? { g: ["t"] } : { g: ["u"] } });
+      const s = statement({ goal, reserve: "1,5" });
+      const L = sessionLogs(newIn, out);
+      statementRound(q, s);
+      fromLogs(q);
+      const task = q.tool("ont-check.mjs", ["--task", "t", "--statement", s.file], L.env);
+      assert.match(task.stdout, /^NEXT t: the executor works under version [0-9a-f]{12}, then records done with done\.mjs$/m, task.out);
+      assert.match(task.stdout, /^SPEND t: from the session logs since /m, task.out);
+      assert.doesNotMatch(task.stdout, /question|budget|REPORT|exhausted|overspend|limit/i, task.out);
+      assert.doesNotMatch(q.tool("ont-check.mjs", ["--rounds"], L.env).stdout, /budget|REPORT|question/i);
+      q.put("docs/page.md", "# A page\n\nThe work.\n");
+      q.commit("the work");
+      const d = q.tool("done.mjs", ["t", "--statement", s.file], L.env);
+      assert.equal(d.code, 0, d.out);
+      q.commit("done");
+      const b = q.tool("round.mjs", ["brief", "t", "--step", "result", "--statement", s.file], L.env);
+      assert.equal(b.code, 0, b.out);
+      assert.doesNotMatch(b.out, /^Budget-/m);
+      L.reviewer(b.out);
+      const r = q.tool("round.mjs", ["record", "t", "--from", reply(briefLines(b.out), "By: m (p)\n\nCondition: holds\nAcceptance: clean")], L.env);
+      assert.equal(r.code, 0, r.out);
+      q.commit("the round");
+      assert.match(q.tool("ont-check.mjs", ["--task", "t", "--statement", s.file], L.env).stdout, /^NEXT t: done: /m);
+      const g = q.gate();
+      assert.ok(!g.codes.includes("TASK_NOT_DONE"), g.out);
+    });
