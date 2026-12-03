@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { loadConfig } from "../lib.mjs";
 import { parseRounds } from "../review-rounds.mjs";
 import { approvedHash, readStatement, readTaskInputs, sha256, taskNext } from "../tasks.mjs";
+import { timeAfter, writeSealed } from "../seal.mjs";
 
 const TOP = fileURLToPath(new URL("../../../", import.meta.url));
 const TOOLS = join(TOP, "tools/ont-check");
@@ -548,6 +549,171 @@ test("[check.task-statement.goal-rounds] the kind of a statement is that of its 
     const p = base();
     try {
       row.run(p);
+    } catch (e) {
+      e.message = `${row.name}: ${e.message}`;
+      throw e;
+    }
+  }
+});
+
+// ── Every branch of derived.statement-next, as --task names it and round.mjs brief follows it ─────────
+
+// The table of the branches of derived.statement-next (D-219, D-220): each history of the rounds of a
+// statement and the owner's records, what --task names next, and the files round.mjs brief is given with
+// what it does on each: a narrow round, or a refusal. After a round whose next is the record of corrections
+// no round is briefed, neither on the version the round read nor on the corrected file before the record.
+test("[check.round-brief.refused-off-round] every branch of derived.statement-next: --task names the next action of the table, and round.mjs brief briefs only the round it names, refusing on the version read and on the corrected file before the record of corrections, after a task's one review and after a goal's narrow round, a question of the full round's class answered included", () => {
+  const v1 = statement();
+  const v2 = statement({ extra: "The fix of the round.\n" });
+  const v3 = statement({ extra: "The fix of the narrow round.\n" });
+  const rows = [
+    { name: "a task's review, clean", make: (p) => round(p, "t", v1), task: "t", next: "work", briefs: [[v1, null]] },
+    { name: "a task's review with a fix", make: (p) => round(p, "t", v1, [["fix", "a gap"]]), task: "t", next: "corrected", briefs: [[v1, null], [v2, null]] },
+    { name: "a task's review with a question, open", make: (p) => round(p, "t", v1, [["question", "a scope"]]), task: "t", next: "question", briefs: [[v1, null], [v2, null]] },
+    { name: "a task's review with a question, answered", make: (p) => owner(p, "t", v1, round(p, "t", v1, [["question", "a scope"]])), task: "t", next: "corrected", briefs: [[v1, null], [v2, null]] },
+    { name: "a task's review with a fix and a question, answered", make: (p) => owner(p, "t", v1, round(p, "t", v1, [["fix", "a gap"], ["question", "a scope"]])), task: "t", next: "corrected", briefs: [[v1, null], [v2, null]] },
+    { name: "a goal's full round, clean", make: (p) => round(p, "g", v1), task: "g", next: "narrow", briefs: [[v1, "narrow"]] },
+    { name: "a goal's full round with a fix", make: (p) => round(p, "g", v1, [["fix", "a gap"]]), task: "g", next: "narrow", briefs: [[v1, null], [v2, "narrow"]] },
+    { name: "a goal's full round with a question, open", make: (p) => round(p, "g", v1, [["question", "a scope"]]), task: "g", next: "question", briefs: [[v1, null], [v2, null]] },
+    { name: "a goal's full round with a question, answered", make: (p) => owner(p, "g", v1, round(p, "g", v1, [["question", "a scope"]])), task: "g", next: "narrow", briefs: [[v1, "narrow"]] },
+    { name: "the owner's approval after a goal's full round", make: (p) => (round(p, "g", v1, [["question", "a scope"]]), owner(p, "g", v1)), task: "g", next: "work", file: v1, briefs: [[v1, null]] },
+    {
+      name: "a goal's narrow round with a fix of the full round left",
+      make: (p) => (round(p, "g", v1, [["fix", "a gap"]]), round(p, "g", v2, [["fix", "a gap"]])),
+      task: "g",
+      next: "corrected",
+      file: v2,
+      briefs: [[v2, null], [v3, null]],
+    },
+    {
+      name: "a goal's narrow round with a question of the full round's class, open",
+      make: (p) => {
+        owner(p, "g", v1, round(p, "g", v1, [["question", "a scope"]]));
+        round(p, "g", v1, [["question", "a scope"]]);
+      },
+      task: "g",
+      next: "question",
+      briefs: [[v1, null], [v3, null]],
+    },
+    {
+      // The returning class of round 2: the gate the narrow round opened, once answered, is followed by the
+      // record of corrections of that narrow round, never by another narrow round.
+      name: "a goal's narrow round with a question of the full round's class, answered",
+      make: (p) => {
+        owner(p, "g", v1, round(p, "g", v1, [["question", "a scope"]]));
+        owner(p, "g", v1, round(p, "g", v1, [["question", "a scope"]]));
+      },
+      task: "g",
+      next: "corrected",
+      briefs: [[v1, null], [v3, null]],
+    },
+    { name: "a goal's narrow round with a question of a new class", make: (p) => (round(p, "g", v1, [["fix", "a gap"]]), round(p, "g", v2, [["question", "a new scope"]])), task: "g", next: "work", file: v2, briefs: [[v2, null]] },
+  ];
+  for (const row of rows) {
+    const p = base();
+    try {
+      row.make(p);
+      const file = row.file ?? v1;
+      const n = next(p, row.task, file);
+      if (row.next === "work") works(p, row.task, file);
+      else if (row.next === "question") assert.equal(n.kind, "question", n.say);
+      else if (row.next === "narrow") assert.match(n.say, /narrow round \d+ of the review of the statement/);
+      else {
+        assert.match(n.say, /round\.mjs corrected/);
+        assert.doesNotMatch(n.say, /narrow round/, "the record of corrections, never a narrow round");
+        // --task names the same with the corrected file given, before the record.
+        assert.match(next(p, row.task, row.briefs.at(-1)[0]).say, /round\.mjs corrected/);
+      }
+      for (const [st, want] of row.briefs) {
+        const b = brief(p, row.task, st);
+        if (want === "narrow") {
+          assert.equal(b.code, 0, b.out);
+          assert.match(b.out, /^Narrow: true$/m);
+        } else {
+          assert.equal(b.code, 1, `no round on version ${st.hash.slice(0, 12)}: ${b.out}`);
+          assert.match(b.out, /no brief written/);
+          if (row.next === "corrected") assert.match(b.out, /round\.mjs corrected/, "the refusal names the record of corrections");
+        }
+      }
+    } catch (e) {
+      e.message = `${row.name}: ${e.message}`;
+      throw e;
+    }
+  }
+});
+
+// ── The kind of every finding of a statement is the reviewer's, and a question is never filed ─────────
+
+test("[check.round-brief.record-refused] round.mjs record writes no round of a statement with a finding the reviewer gives no kind, a fix, a suggestion or a question, and none whose question the triage files as later or limitation, on a task's statement and a goal's", () => {
+  const v1 = statement();
+  const rows = [
+    { name: "a row of three cells", task: "t", rows: ["| a gap | important | change |"], triage: ["a gap · usual path: the work"], why: /a gap.*no kind/ },
+    { name: "a kind that is none of the three", task: "t", rows: ["| a gap | important | change | usual: the work | maybe | the evidence |"], triage: ["a gap · usual path: the work"], why: /a gap.*no kind/ },
+    { name: "a question filed later", task: "t", rows: [ROW.question("a scope")], triage: ["a scope · later: issues/0001-a-scope.md"], why: /a scope.*question.*later/ },
+    { name: "a question filed as a limitation", task: "t", rows: [ROW.question("a scope")], triage: ["a scope · limitation"], why: /a scope.*question.*limitation/ },
+    { name: "a question of a goal's full round filed later", task: "g", rows: [ROW.question("a scope")], triage: ["a scope · later: issues/0001-a-scope.md"], why: /a scope.*question.*later/ },
+  ];
+  for (const row of rows) {
+    const p = base();
+    p.put("issues/0001-a-scope.md", "# a scope\n\nThe class a scope, for later.\n");
+    p.put("docs/limitations.md", "# Limitations\n\n- a scope: a limitation.\n");
+    p.commit("the files a finding may be filed in");
+    const b = brief(p, row.task, v1);
+    assert.equal(b.code, 0, `${row.name}: ${b.out}`);
+    const reply = writeFile(`${briefLines(b.out)}\nBy: m (p)\n\n${row.rows.join("\n")}\n`);
+    const r = p.tool("round.mjs", ["record", row.task, "--from", reply, "--triage", writeFile(row.triage.join("\n"))]);
+    assert.equal(r.code, 1, `${row.name}: ${r.out}`);
+    assert.match(r.out, /no record written/, row.name);
+    assert.match(r.out, row.why, `${row.name}: ${r.out}`);
+    assert.deepEqual(readdirSync(join(p.dir, "reviews/rounds")).filter((f) => f.endsWith(".md")), [], `${row.name}: no round written`);
+    // The same reply with the kind given and the question left to the owner is recorded, and it holds the approval.
+    if (/question/.test(row.name)) {
+      const ok = p.tool("round.mjs", ["record", row.task, "--from", reply, "--triage", writeFile("a scope · not fixable")]);
+      assert.equal(ok.code, 0, `${row.name}: ${ok.out}`);
+      p.commit("the round");
+      assert.equal(next(p, row.task, v1).kind, "question", `${row.name}: the question waits for the owner`);
+    }
+  }
+});
+
+// ── No record of corrections after the owner's approval of a version ─────────────────────────────────
+
+// The owner's explicit approval of a version after a round approves that version and ends what followed
+// the round (derived.statement-next): a record of corrections of the round after it, of any version, is
+// refused by its writer, and one found in the records, as written by hand, cannot be read (D-220).
+test("[check.statement-correction.refused] after the owner's approval of a version made after a round of the statement, round.mjs corrected writes no record of corrections of that round, of the version he approved or of another, on a task's review and on a goal's narrow round, his approval staying in force; a record of corrections made after his approval cannot be read", () => {
+  const v1 = statement();
+  const v2 = statement({ extra: "The version the owner approved.\n" });
+  const v3 = statement({ extra: "The fix of the round.\n" });
+  const rows = [
+    { name: "a task's review with a fix", task: "t", make: (p) => round(p, "t", v1, [["fix", "a gap"]]), fixed: ["a gap"] },
+    { name: "a task's review with a fix and a question, answered", task: "t", make: (p) => { const r = round(p, "t", v1, [["fix", "a gap"], ["question", "a scope"]]); owner(p, "t", v1, r); return r; }, fixed: ["a gap"] },
+    { name: "a task's review with a question, answered", task: "t", make: (p) => { const r = round(p, "t", v1, [["question", "a scope"]]); owner(p, "t", v1, r); return r; }, fixed: [], also: [v1] },
+    { name: "a goal's narrow round with a fix of the full round left", task: "g", make: (p) => (round(p, "g", v1, [["fix", "a gap"]]), round(p, "g", v3, [["fix", "a gap"]])), fixed: ["a gap"] },
+  ];
+  for (const row of rows) {
+    const p = base();
+    try {
+      const r = row.make(p);
+      owner(p, row.task, v2);
+      works(p, row.task, v2);
+      for (const st of [v3, v2, ...(row.also ?? [])]) {
+        if (st === v3 && row.task === "g") continue;
+        const out = corrected(p, row.task, r, st, row.fixed);
+        assert.equal(out.code, 1, `on version ${st.hash.slice(0, 12)}: ${out.out}`);
+        assert.match(out.out, /no record written/);
+        assert.match(out.out, /owner's approval/, out.out);
+        assert.deepEqual(records(p), [], "nothing written");
+      }
+      works(p, row.task, v2);
+      // A record of corrections made after his approval, sealed as a writer would seal it: no reader takes it.
+      const inputs = readTaskInputs(p.config());
+      const after = inputs.records.approvals.filter((a) => a.task === row.task).map((a) => a.time);
+      const time = timeAfter(...after);
+      writeSealed(join(p.dir, "reviews/tasks"), () => `${time.replace(/[-:]/g, "")}-${row.task}-corrected.md`, ["Record: corrected", `Task: ${row.task}`, `Round: ${r}`, `Read-hash: ${inputs.rounds.find((x) => x.file === r).statementHash}`, `Statement-hash: ${v3.hash}`, "Gate-paths: tools/ont-check/", ...(row.fixed.length ? ["Fixed:", ...row.fixed.map((c) => `- ${c}`)] : []), `Time: ${time}`, ""].join("\n"));
+      const read = readTaskInputs(p.config());
+      assert.ok(read.malformed.some((m) => /after the owner's approval/.test(m)), `the record cannot be read: ${read.malformed.join("; ")}`);
+      assert.equal(approvedHash(read.rounds, row.task, null, read.records.approvals), v2.hash, "his approval stays in force");
     } catch (e) {
       e.message = `${row.name}: ${e.message}`;
       throw e;
