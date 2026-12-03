@@ -81,6 +81,35 @@ for (const [check, label, edit, named] of cases)
     assert.match(b, new RegExp(`^CHECK ${check.replace(/\./g, "\\.")}$`, "m"));
   });
 
+// One class: an accepted mark on any line of an entry that the pattern of acceptance does not read, whatever the
+// line starts with — another bullet, an indent, a date without its colon, the status without its colon or in the
+// middle of another line. Each fails the full check, so that no entry visibly accepted is read as tentative.
+const OFF_PATTERN = [
+  ["a star bullet", "* Date: 2026-10-17 · Status: accepted"],
+  ["a plus bullet", "+ Date: 2026-10-17 · Status: accepted"],
+  ["an indented line", "  - Date: 2026-10-17 · Status: accepted"],
+  ["a date without its colon", "- Date 2026-10-17 · Status: accepted"],
+  ["a bullet without its space", "-Date: 2026-10-17 · Status: accepted"],
+  ["a status without its colon", "- Date: 2026-10-17 · Status accepted"],
+  ["a status in bold", "- Date: 2026-10-17 · **Status:** accepted"],
+  ["a status in the middle of another line", "- Date: 2026-10-17\n- Decision: a hold is placed on a title · Status: accepted"],
+  ["a status line of its own under a tentative date line", "- Date: 2026-10-17 · Status: tentative\nStatus: accepted"],
+];
+for (const [name, line] of OFF_PATTERN)
+  test(`[check.decision.form-unread] an accepted mark the pattern of acceptance does not read: ${name}`, () => {
+    const r = run((p) => p("decisions.md", ACCEPTED, line.includes("Decision:") ? line : `${line}\n- Decision: a hold is placed on a title`));
+    assert.equal(r.code, 1, r.out);
+    const b = block(r.out, FORMS);
+    assert.ok(b, `expected "${FORMS}" in:\n${r.out}`);
+    assert.match(b, /D-\d+: a status accepted that the pattern of acceptance does not read/);
+    assert.match(b, /^CHECK check\.decision\.form-unread$/m);
+  });
+
+test("[check.decision.form-unread] an accepted mark quoted as code in an entry is no status", () => {
+  const r = run((p) => p("decisions.md", "## Tentative", "### D-20 · An entry that quotes the mark\n\n- Date: 2026-10-18 · Status: tentative\n- Decision: the line `- Date: … · Status: accepted` marks an entry accepted.\n\n## Tentative"));
+  assert.equal(block(r.out, FORMS), null, r.out);
+});
+
 test("[check.decision.form-unread] [check.decision.unknown-reference] the log in its form and a reference on a generated page pass", () => {
   // An entry in the form, and the generated reference page citing an entry the log lacks: it is no source.
   const r = run((p, config, dir) => {
