@@ -20,7 +20,7 @@ Findings of round 1 of the review of the statement of task enforcement-task-stat
 
 IDs: `rule.work-under-approval`, `derived.approval`.
 
-Checks: `check.task-statement.changed-after-approval`.
+Checks: `check.task-statement.approved`.
 
 ## Depends on
 

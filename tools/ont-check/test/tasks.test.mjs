@@ -80,83 +80,12 @@ test("[check.task-statement.needs-review] a task with no round of the review of 
   assert.match(state(scenario({})), /NEXT t: it needs a review of the statement/);
 });
 
-test("[check.task-statement.findings-next] after a round of the statement with findings, the next round is what derived.next-round says", () => {
-  const sc = scenario({ rounds: [{ ...approvedA, found: 2 }] });
-  assert.match(state(sc, { statement: fileOf(A) }), /NEXT t: narrow round 1, on the fixes of the last round/);
-});
-
-test("[check.task-statement.changed-after-approval] a statement edited after a clean round needs a full round of the new version with the next free number, after any number of rounds", () => {
-  const sc = scenario({ rounds: [approvedA] });
-  const out = state(sc, { statement: fileOf(B) });
-  assert.match(out, /NEXT t: the statement changed after its approval: next is full round 2 of the new version$/m);
-  assert.match(out, /result: work is not allowed/);
-  // Eight full rounds and four narrow ones, the last clean: full round 9, never a question.
-  const many = [
-    ...Array.from({ length: 8 }, (_, i) => ({ step: "statement-review", number: i + 1, time: T(1 + i), hash: A, found: 10 - i })),
-    ...Array.from({ length: 4 }, (_, i) => ({ step: "statement-review", number: i + 1, narrow: true, time: T(10 + i), hash: A, found: i === 3 ? 0 : 1 })),
-  ];
-  const after = state(scenario({ rounds: many }), { statement: fileOf(B) });
-  assert.match(after, /NEXT t: the statement changed after its approval: next is full round 9 of the new version/);
-  assert.doesNotMatch(after, /question/);
-});
-
-test("[check.task-statement.later-version-findings] a full round of version B with findings after a clean narrow round of A: no work, no acceptance for A, the next round from B", () => {
-  const rounds = [
-    { step: "statement-review", number: 1, time: T(9), hash: A, found: 2 },
-    { step: "statement-review", number: 1, narrow: true, time: T(10), hash: A },
-    { step: "statement-review", number: 2, time: T(11), hash: B, found: 2 },
-    { step: "result-review", number: 1, time: T(13), hash: A, acceptance: "clean" },
-  ];
-  const sc = scenario({ rounds, done: [{ hash: A, time: T(12) }] });
-  const out = state(sc, { statement: fileOf(B) });
-  assert.match(out, /NEXT t: narrow round 2, on the fixes of the last round/);
-  assert.doesNotMatch(out, /ended clean|approved/);
-  assert.match(out, /result: work is not allowed/);
-  assert.deepEqual(acceptanceProblems(sc.rounds, sc.records.done), ["r3.md: acceptance of t refused: the record of done d0.md was made with no approval in force for its version of the statement"]);
-  // Ordered full rounds first, the clean narrow round would have ended the step: by time it does not.
-  assert.notEqual(nextRound(sc.rounds.filter((r) => r.step === "statement-review")).next, "clean");
-});
-
 test("[check.task-statement.approved] a clean round of the version in the file lets work start", () => {
   const out = state(scenario({ rounds: [approvedA] }), { statement: fileOf(A) });
   assert.match(out, /statement: approved, version [0-9a-f]{12}\n/);
   assert.match(out, /NEXT t: the executor works under version [0-9a-f]{12}, then records done/);
   // Without the file the version cannot be compared, and no work is allowed.
   assert.match(state(scenario({ rounds: [approvedA] })), /work is not allowed[\s\S]*NEXT t: give --statement <file>/);
-});
-
-test("[check.review-round.by-time] the last round by time decides the step, not the narrow rounds after the full ones", () => {
-  const rounds = parseRounds(
-    scenario({
-      rounds: [
-        { step: "statement-review", number: 1, time: T(9), hash: A, found: 1 },
-        { step: "statement-review", number: 1, narrow: true, time: T(10), hash: A },
-        { step: "statement-review", number: 2, time: T(11), hash: B, found: 2 },
-      ],
-    }).dir + "/rounds",
-  ).rounds;
-  // The clean narrow round of A ended the step; the full round of B is the first after it, its finding
-  // tested: narrow round 2, the next free number.
-  const n = nextRound(rounds);
-  assert.equal(n.next, "narrow");
-  assert.equal(n.number, 2);
-});
-
-test("[check.review-round.numbers-go-on] a next narrow round takes the next free number over every narrow round of the step", () => {
-  const base = [
-    { step: "statement-review", number: 1, time: T(8), hash: A, found: 3 },
-    { step: "statement-review", number: 2, time: T(9), hash: A, found: 3 },
-    { step: "statement-review", number: 1, narrow: true, time: T(10), hash: A, found: 2 },
-    { step: "statement-review", number: 2, narrow: true, time: T(11), hash: A },
-    { step: "statement-review", number: 3, time: T(12), hash: B, found: 3 },
-  ];
-  const n = nextRound(scenario({ rounds: base }).rounds);
-  assert.equal(n.next, "narrow");
-  assert.equal(n.number, 3);
-  assert.match(n.say, /narrow round 3/);
-  // Narrow round 3 of B with fewer important classes of other names: narrow round 4, no ceiling of three.
-  const four = nextRound(scenario({ rounds: [...base, { step: "statement-review", number: 3, narrow: true, time: T(13), hash: B, found: 2, prefix: "other" }] }).rounds);
-  assert.deepEqual([four.next, four.number], ["narrow", 4]);
 });
 
 test("[check.review-round.contribution-needs-start] a contribution without a start, a start after the time, a contribution with no ID and an acceptance of a statement are refused", () => {
@@ -450,28 +379,6 @@ test("[check.review-round.malformed-blocks] a record of rounds that cannot be re
       clean();
     }
   }
-});
-
-test("[check.task-statement.later-version-findings] after a later round of the statement withdraws the owner's approval, --rounds, as --task, lets no work on the result go on", () => {
-  const rounds = [
-    { step: "statement-review", number: 1, time: T(9), hash: A, found: 2 },
-    { step: "result-review", number: 1, time: T(12), hash: A, found: 1 },
-    { step: "statement-review", number: 2, time: T(13), hash: B, found: 1, prefix: "other" },
-  ];
-  const sc = scenario({ rounds, approvals: [{ hash: A, time: T(10) }] });
-  writeFileSync(join(sc.dir, "statement.md"), A_TEXT);
-  const r = checkWith(sc, {}, ["--task", "t", "--statement", join(sc.dir, "statement.md"), "--rounds"]);
-  assert.match(r.stdout, /TASK t · result: work is not allowed: no approval in force for the statement/);
-  // The one next action of the task, in --task and --rounds alike, is the next round of the statement,
-  // never work on the result.
-  const next = r.stdout.split("\n").filter((l) => l.startsWith("NEXT t:"));
-  assert.equal(next.length, 2, r.stdout);
-  for (const l of next) assert.match(l, /^NEXT t: full round 3: a finding of the last round has no test|^NEXT t: narrow round 1/);
-  assert.equal(next[0], next[1]);
-  // While the owner's approval is in force, both give the next round of the result.
-  const before = scenario({ rounds: rounds.slice(0, 2), approvals: [{ hash: A, time: T(10) }] });
-  assert.match(checkWith(before, {}, ["--rounds"]).stdout, /NEXT t: narrow round 1/);
-  [sc, before].forEach((x) => rmSync(x.dir, { recursive: true, force: true }));
 });
 
 // Step histories, each read by --task, with the file of the version in force, and by --rounds: both
@@ -1033,42 +940,6 @@ test("[check.task-result.git-env-of-hook] the variables Git sets for a hook of a
 
 // Round 3 of the review of the result of task releases-and-task (D-121, D-128).
 const withFindings = { step: "statement-review", number: 1, time: T(9), hash: A, found: 2 };
-
-test("[check.owner-approval.after-findings] after rounds with findings the owner's approval of the file's version lets work start and done be recorded, and a later round with findings withdraws it", () => {
-  const before = scenario({ rounds: [withFindings] });
-  assert.match(state(before, { statement: fileOf(A) }), /result: work is not allowed/);
-  const sc = scenario({ rounds: [withFindings], approvals: [{ time: T(10) }] });
-  assert.deepEqual(sc.records.malformed, []);
-  const out = state(sc, { statement: fileOf(A) });
-  assert.match(out, /statement: approved by the owner \(a0\.md\), version [0-9a-f]{12}\n/);
-  assert.match(out, /NEXT t: the executor works under version [0-9a-f]{12}, then records done with done\.mjs/);
-  // The approval holds for its version only.
-  assert.match(state(sc, { statement: fileOf(B) }), /NEXT t: the statement changed after its approval/);
-  // An acceptance under the owner's approval holds; the check refuses none.
-  const accepted = scenario({ rounds: [withFindings, finalRound()], approvals: [{ time: T(10) }], done: [{ time: T(11) }] });
-  assert.deepEqual(acceptanceProblems(accepted.rounds, accepted.records.done, accepted.records.approvals), []);
-  assert.match(state(accepted, { statement: fileOf(A) }), /NEXT t: done: the last round and its acceptance are clean/);
-  // A later round of the statement with findings withdraws it.
-  const later = scenario({ rounds: [withFindings, { ...withFindings, number: 2, time: T(11) }], approvals: [{ time: T(10) }] });
-  assert.match(state(later, { statement: fileOf(A) }), /result: work is not allowed/);
-  // done.mjs counts it as the check does.
-  const { repo, outside, clean } = doneRepo("t");
-  try {
-    const statement = join(outside, "s.md");
-    const hash = readStatement(statement).hash;
-    writeFileSync(join(repo, "rounds", "1.md"), roundText({ task: "t", step: "statement-review", number: 1, time: T(9), hash, found: 2 }));
-    const run = () => spawnSync("node", [join(TOOLS, "done.mjs"), "t", "--statement", statement, "--config", join(repo, "ont.config.json")], { encoding: "utf8" });
-    const refused = run();
-    assert.equal(refused.status, 1, refused.stdout);
-    writeFileSync(join(repo, "tasks", "approval.md"), approvalText({ hash, time: T(10) }));
-    const ok = run();
-    assert.equal(ok.status, 0, ok.stdout);
-    assert.match(ok.stdout, /^DONE t: 1 commands passed/);
-  } finally {
-    clean();
-  }
-  [before, sc, accepted, later].forEach((x) => rmSync(x.dir, { recursive: true, force: true }));
-});
 
 test("[check.owner-approval.needs-source] a record of the owner's approval without a source, or by anyone but the owner, is refused and approves nothing", () => {
   const sc = scenario({ rounds: [withFindings], approvals: [{ time: T(10), source: null }, { time: T(10, 30), by: "an agent" }] });

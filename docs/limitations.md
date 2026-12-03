@@ -35,12 +35,12 @@ A mockup shows a state: overdue, reserved, suspended. It cannot show a loan beco
 
 The check confirms that the files named in the table exist and which of them name the concept in an `ont:` comment, not that they implement it. For the classes that tests must cover, a tagged test is required as well. For the other classes, a row is a claim that a reviewer confirms.
 
-<!-- ont: derived.approval@2d30c2, derived.statement-state@749d42 -->
+<!-- ont: derived.approval@0f6372, derived.statement-state@36e909 -->
 ### A later version of a statement is trusted to keep the owner's items
 
-A finding `not fixable` is a question to the owner, and only his record of approval of a new version answers it; a clean round of review cannot. When the author edits a statement for any other reason, a clean round of its review approves the new version. The tool compares versions by their hash only: it does not see whether a version approved by a round still holds every item the owner decided, with its source, nor whether an edit changed one of them, which would need his approval. The reviewer of the new version judges that, against the owner's words (D-152).
+A finding `not fixable`, a question among the findings of the review of a statement, is a question to the owner, and only his answer to the gate of that round or his record of approval of a version answers it; a clean round of review cannot. When the author edits the statement of a task for any other reason, its one review approves the new version: clean or with suggestions alone, it approves the version itself, and a record of corrections is needed only after the fixes or after the owner's answer to a question; the statement of a goal is approved by its full and narrow round, or by the owner's explicit record of approval (D-219). The tool compares versions by their hash only: it does not see whether a version approved by a review still holds every item the owner decided, nor whether the version a record of corrections approves made only the fixes of its round, since every edit after that round is approved by the record, the what as much as the how, so a version changed beyond its fixes is trusted to get its own review; with its source, nor whether an edit changed one of them, which would need his approval. The reviewer of the new version judges that, against the owner's words (D-152).
 
-<!-- ont: rule.rounds-converge@235bb5, derived.next-round@63339c -->
+<!-- ont: rule.rounds-converge@235bb5, derived.next-round@94c319 -->
 ### The tool does not see whether the design changed after stagnation
 
 When the rounds stagnate, `--task` and `--rounds` name a short analysis of the cause first, and `round.mjs brief` refuses the next round's brief without it, `--cause`, keeping its SHA-256 on `Cause:` of the brief and of the round's record; then what `derived.next-round` names follows, except after a narrow round that does not end the step, the one round after a confirmed condition among them, and once the ceiling is spent: there no round and no fixes follow without the owner's answer to the gate of that round, and each finding left takes one of the three outcomes, the question to the owner, a limitation or a ticket `later` (D-210, D-213). The tool reads only the records of rounds and the hash of the analysis: it cannot tell whether the analysis names the cause, whether what was chosen, a change of design where the cause lies, a fix of the error or a rare case filed, follows from it, nor whether the next round read the whole change. The reviewer of that round judges them (D-182, D-183).
@@ -50,7 +50,7 @@ When the rounds stagnate, `--task` and `--rounds` name a short analysis of the c
 
 The tool checks that a finding filed as `limitation` or `later` names `docs/limitations.md` or a file under `issues/` that holds its class word for word, and refuses it in a verdict of acceptance. It does not see whether the finding is a rare history, whether the step of usual work the notes name is real, whether the finding is outside the approved statement, or whether the text there says what the finding means. The executor decides that (`rule.executor-triage`); the reviewer of the next round, if there is one, may name a wrong filing as a finding (D-182).
 
-<!-- ont: field.review-round.condition@b7e15c, derived.next-round@63339c -->
+<!-- ont: field.review-round.condition@b7e15c, derived.next-round@94c319 -->
 ### A full round after a confirmed condition counts as the one round
 
 Once a reviewer of the result has confirmed the goal's condition, the one round allowed after it should be narrow. The tool counts whatever round is recorded next, narrow or full, as that one round: a full round written in its place ends the step when it is clean, and when it is not each finding left takes one of the three outcomes, as after the narrow round, and no round follows without the owner's answer to its gate (D-182, D-210, D-213).
@@ -251,10 +251,10 @@ The owner's answers are kept in a registry outside the repository, which CI does
 
 The guard refuses a commit of the work made before the task's first approval by the time its committer gave it (D-185). Git takes that time from the committer's clock or from what the committer sets, so a commit dated after the approval passes whenever it was written; the owner accepted that the gate does not stop a deliberate forgery of records or times (his answer to question 1036, a).
 
-<!-- ont: derived.statement-state@749d42 -->
+<!-- ont: derived.statement-state@36e909 -->
 ### A statement edited after its approval is seen only where its file is given
 
-The statement may live outside the repository, so the guard and the full check read its version only from the records: the version of the record of done and of the round that ends the task is the version in force, and the guard holds that (D-185). A file edited after its approval with no new round is seen only by `done.mjs` and `--task`, which are given the file and refuse it; a merge after such an edit, with no new step, is not refused by the server.
+The statement may live outside the repository, so the guard and the full check read its version only from the records: the version of the record of done and of the round that ends the task is the version in force, and the guard holds that (D-185). A file edited after its approval with no new review is seen only by `done.mjs` and `--task`, which are given the file and refuse it; a merge after such an edit, with no new step, is not refused by the server.
 
 <!-- ont: action.cut-slice@2b0910, derived.gap@14d3ee, derived.next-slice@187668, derived.slice-done@debd06 -->
 ### Here the work is cut by statements, not by slices
