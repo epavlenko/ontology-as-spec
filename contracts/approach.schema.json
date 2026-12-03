@@ -894,7 +894,7 @@
       "type": "object",
       "properties": {
         "fullCheck": {
-          "description": "The workflow ont-check, run on pull_request with a read-only token: the check of the approach, of the example and of the templates, the guard of decisions against the pull request's base, which fails when that base is not a commit it finds, and every test suite npm test runs but the judged; it runs the pull request's code. Each step after the drift check runs whatever the steps before it ended with, and the report of the example is read when the approach's fails, so that no failure hides the diagnostics of another; test:ci runs each file of each suite apart by ont-check --run-suites and writes the report of each run.",
+          "description": "The workflow ont-check, run on pull_request with a read-only token: the check of the approach, of the example and of the templates, the guard of decisions against the pull request's base, which fails when that base is not a commit it finds, and every test suite npm test runs but the judged; it runs the pull request's code. Each step after the drift check runs whatever the steps before it ended with, and the report of the example is read when the approach's fails, so that no failure hides the diagnostics of another; test:ci runs each file of each suite apart by ont-check --run-suites and writes the report of each run. On a pull request whose diff touches a gate path of the configuration at its base (derived.gate-paths-touched), a step of the same job starts the audit pass, test:audit (field.test-suite.audit-command), before test:ci, so that the two run side by side, and a step after the report waits for its end and fails when it failed or did not end; on any other pull request the pass does not run, and the step that waits says so. No filter of paths of the workflow decides it, so that the required check never waits for a run that was skipped.",
           "x-ont": "field.merge-gate.full-check",
           "type": "string"
         },
@@ -1276,6 +1276,11 @@
           "x-ont": "field.test-suite.judged-command",
           "type": "string"
         },
+        "auditCommand": {
+          "description": "npm run --silent test:audit: runs the suite audit of the approach, the pass of the table of the audit rows (check.agent-rules.audit-rows-held), by ont-check --run-apart audit (action.run-apart), and fails when a run of its file fails or the check it names did not pass in the report of its run: a test of it skipped, marked todo or failed, or none found. It runs before a release of the protocol (action.release-protocol), in the full check of a pull request whose diff touches a gate path of the configuration at its base (derived.gate-paths-touched), beside test:ci, and in the final check of the goal enforcement; npm test and test:ci do not run it, and CI does not run it on any other pull request (answer 1301 a, D-230).",
+          "x-ont": "field.test-suite.audit-command",
+          "type": "string"
+        },
         "screens": {
           "description": "For a judged suite, the state of the screen of each judged check of a view it names, { \"<check>\": \"<state>\" }: the writer of judged records asks for a capture of that view in that state, the screen of the check's own state.",
           "x-ont": "field.test-suite.screens",
@@ -1299,7 +1304,8 @@
       "required": [
         "name",
         "cover",
-        "judgedCommand"
+        "judgedCommand",
+        "auditCommand"
       ]
     },
     "test-report": {
@@ -1309,7 +1315,7 @@
       "type": "object",
       "properties": {
         "exclude": {
-          "description": "The suites, by name, that the report does not cover, such as the judged suite, run apart: they are neither read in it nor empty. It covers every other suite and, apart from them, the files of systemTests.",
+          "description": "The suites, by name, that the report does not cover, such as the judged suite and the suite of the audit pass, run apart: they are neither read in it nor empty. It covers every other suite and, apart from them, the files of systemTests.",
           "x-ont": "field.test-report.exclude",
           "type": "string"
         },
