@@ -728,7 +728,10 @@ test("[check.manual-run.performer] --review --record makes the directory of verd
         writeFileSync(tableFile, table(rows));
         return check(dir, ["--review", "HEAD", "--record", tableFile]);
       };
-      const others = rest.map((id) => `| ${id} | pass | x |`);
+      // A pass of a check of run shows its run, its way and the place of its evidence (D-240).
+      const ofRun = new Set([...listedNow.slice(listedNow.indexOf("Checks of run of the project")).matchAll(/^ {2}(check\.\S+) \[/gm)].map((m) => m[1]));
+      assert.ok(![one, two, three, four].some((id) => ofRun.has(id)), listedNow);
+      const others = rest.map((id) => (ofRun.has(id) ? `| ${id} | pass | the run log of ${id}, 2026-12-03, kept outside | | product |` : `| ${id} | pass | x |`));
       const refused = (row, problem) => {
         const r = record([row, `| ${two} | pass | x |`, `| ${three} | pass | x |`, `| ${four} | pass | x |`, ...others]);
         assert.equal(r.code, 1, r.out);

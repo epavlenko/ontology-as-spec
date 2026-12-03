@@ -334,7 +334,8 @@ for (const [name, lines] of GUARD_ATTACKS)
   });
 
 test("[check.merge-gate.verdict-run-unshown] where the base does not list the code, the guard reads a pass of a check of run with no way, its evidence the reading of the code, as before", () => {
-  const { p, work, checks, recorded } = reviewedTask({ listed: false, run: runRow("", "read the code") });
+  // The writers refuse such a record whatever the configuration lists: it is one written by hand.
+  const { p, work, checks, recorded } = reviewedTask({ listed: false });
   assert.equal(recorded.code, 0, recorded.out);
   lateRecord(p, work, checks, ["Evidence: read the code"]);
   const g = p.gate();

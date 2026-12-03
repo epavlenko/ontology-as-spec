@@ -82,14 +82,17 @@ function helpers(dir) {
     return JSON.parse(line.slice(12)).checks;
   };
   // The reviewer's table of verdicts recorded by --record, then committed: every check of the list a pass
-  // but those given, and those omitted left out of the table.
+  // but those given, and those omitted left out of the table; a pass of a check of run by default shows its
+  // run, its way and the place of its evidence (D-240).
   const verdicts = (from = "main", given = {}, { omit = [], by = "reviewer (other)" } = {}) => {
     // A check given that the list of the change does not hold, as the one --review --record adds after a
     // failed analysis of the cause, is a row too.
-    const ids = [...new Set([...list(from).map((c) => c.id), ...Object.keys(given)])];
+    const listed = list(from);
+    const ofRun = new Set(listed.filter((c) => c.proof === "run").map((c) => c.id));
+    const ids = [...new Set([...listed.map((c) => c.id), ...Object.keys(given)])];
     const rows = ids
       .filter((id) => !omit.includes(id))
-      .map((id) => `| ${id} | ${given[id]?.[0] ?? "pass"} | ${given[id]?.[1] ?? "read the change"} |`);
+      .map((id) => (given[id] || !ofRun.has(id) ? `| ${id} | ${given[id]?.[0] ?? "pass"} | ${given[id]?.[1] ?? "read the change"} |` : `| ${id} | pass | the run log of ${id}, 2026-12-03, kept outside | | product |`));
     const r = tool("ont-check.mjs", ["--review", from, "--record", writeFile(`By: ${by}\n\n${rows.join("\n")}\n`)]);
     return r;
   };

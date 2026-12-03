@@ -252,19 +252,20 @@ const RUN_DATE = /\b\d{4}-\d{2}-\d{2}\b|\b\d{8}T\d{6}Z\b/;
 const WEB = /\bhttps?:\/\/[^\s<>`"'|,;()\[\]]+/gi;
 // Why a verdict does not show its run, or null (inv.run-verdict-shows-run, D-240): the one function the
 // writer of the table, --run-record and the guard read. A way is given on a pass or a fail of a check of run
-// only, and is one of WAYS; where required, a pass or a fail of a check of run names its way, and its
+// only, and is one of WAYS; a pass or a fail of a check of run names its way, and its
 // evidence, after the classes of a fail, names the place outside the repository where the evidence of the run
 // is kept, a URL of the web or words with the check's ID and the date, and speaks of no reading and no part
-// not touched (rule.manual-evidence-kept, rule.unreachable-reported).
+// not touched (rule.manual-evidence-kept, rule.unreachable-reported). The writers hold it on every record they
+// write; only the guard reads the configuration at the base, to read the records of a base before the rule as before.
 // ont: inv.run-verdict-shows-run, rule.unreachable-reported, rule.manual-evidence-kept
-export function runShownWhy({ check, verdict, way, evidence }, required = true) {
+export function runShownWhy({ check, verdict, way, evidence }) {
   const held = runHeld(check);
   const judged = verdict === "pass" || verdict === "fail";
   if (way) {
     if (!WAYS.includes(way)) return `way ${way} is not one of ${WAYS.join(", ")}`;
     if (!held || !judged) return "a way is given on a pass or a fail of a check of run only";
   }
-  if (!required || !held || !judged) return null;
+  if (!held || !judged) return null;
   if (!way) return `a ${verdict} of a check of run with no way of its run: give one of ${WAYS.join(", ")}, for a run on the working product, in the mockup or blind; a check of run not carried out again is carried, or given not-run with its reason`;
   const text = String(evidence ?? "").replace(/^(?:\s*\[[^\]]*\])+/, "").trim();
   if (!text) return `a ${verdict} of a check of run with no evidence of its run: name where it is kept outside the repository`;
@@ -288,7 +289,7 @@ const cell = (x) => (x ?? "").replace(/\\\|/g, "|").replace(/^`|`$/g, "");
 // carried as a verdict of the reviewer only when its stamp is the check's, its commit is committed, and no
 // file outside the directories of records changed between it and the head of the review, nor differs in
 // the working copy; the files read are not asked for, since the rule is stricter than they are.
-export function recordVerdicts({ text, listed, runs, base = null, stamp, commit, now, changedSince = () => [], runFresh = () => "the run cannot be compared", source = "the table", latinOnly = false, unlisted = () => "", runShown = false }) {
+export function recordVerdicts({ text, listed, runs, base = null, stamp, commit, now, changedSince = () => [], runFresh = () => "the run cannot be compared", source = "the table", latinOnly = false, unlisted = () => "" }) {
   // The reviewer is named on the By: line itself; a value on the next line is no value (D-151).
   const by = text.match(/^By:[ \t]*(\S.*?)[ \t]*$/m)?.[1];
   const lines = text.split("\n");
@@ -329,8 +330,8 @@ export function recordVerdicts({ text, listed, runs, base = null, stamp, commit,
       else if (run.stamp !== stamp(c)) problems.push(`${r.check}: carries ${file}, given at stamp ${run.stamp}, and the check's stamp is now ${stamp(c)}`);
       // A carry shows its run by the record it rests on; one written without a way, before the rule, is read
       // as before (D-240).
-      else if (runShown && r.way) problems.push(`${r.check}: a carry gives no way of its own: it has the way of the record it carries`);
-      else if (runShown && originOf(run, runs).way && runShownWhy({ check: c, verdict: run.verdict, way: originOf(run, runs).way, evidence: originOf(run, runs).evidence })) problems.push(`${r.check}: carries ${file}, whose run is not shown: ${runShownWhy({ check: c, verdict: run.verdict, way: originOf(run, runs).way, evidence: originOf(run, runs).evidence })}`);
+      else if (r.way) problems.push(`${r.check}: a carry gives no way of its own: it has the way of the record it carries`);
+      else if (originOf(run, runs).way && runShownWhy({ check: c, verdict: run.verdict, way: originOf(run, runs).way, evidence: originOf(run, runs).evidence })) problems.push(`${r.check}: carries ${file}, whose run is not shown: ${runShownWhy({ check: c, verdict: run.verdict, way: originOf(run, runs).way, evidence: originOf(run, runs).evidence })}`);
       else if (run.origin === "run") {
         const why = runFresh(run);
         if (why) problems.push(`${r.check}: carries ${file}, a run outside a review, and ${why}`);
@@ -346,7 +347,7 @@ export function recordVerdicts({ text, listed, runs, base = null, stamp, commit,
     else if (r.verdict === "fail" && !classesOf(r.evidence).length) problems.push(`${r.check}: a fail names no class of its findings: begin its evidence with each class in square brackets, such as [missing test]`);
     else if (abstains(r.verdict) && !r.evidence.trim()) problems.push(`${r.check}: a ${r.verdict} without its reason in the evidence`);
     if (r.verdict !== "carried" && VERDICTS.includes(r.verdict)) {
-      const why = runShownWhy({ check: c, verdict: r.verdict, way: r.way, evidence: r.evidence }, runShown);
+      const why = runShownWhy({ check: c, verdict: r.verdict, way: r.way, evidence: r.evidence });
       if (why) problems.push(`${r.check}: ${why}`);
     }
   }

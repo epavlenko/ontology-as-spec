@@ -1615,10 +1615,10 @@ if (flag("--review") > 0) {
       const changed = runChanged(run.commit);
       return changed ? `${changed.join(", ")} changed outside the records since its commit ${run.commit}` : null;
     };
-    // Each record names the base of the diff it was given on, Base: (D-187). Where the configuration lists
-    // VERDICT_RUN_UNSHOWN under mergeGate.codes, a pass or a fail of a check of run shows its run (D-240).
+    // Each record names the base of the diff it was given on, Base: (D-187). A pass or a fail of a check of run
+    // shows its run, whatever the configuration lists (D-240).
     // ont: field.manual-run.base, inv.run-verdict-shows-run
-    const res = recordVerdicts({ runShown: Object.values(cfg.mergeGate?.codes ?? {}).flat().includes("VERDICT_RUN_UNSHOWN"), text: read(table), listed, runs, base: fullOf(base), stamp: stampFor, commit: dirty ? `${top}+working-tree` : top, now: new Date(timeAfter(latestRecordTime(cfg))), changedSince, runFresh, source: table, latinOnly: cfg.records.latinOnly, unlisted: (id) => (id === CAUSE_CHECK ? ": it is listed after stagnation while the round's brief, which carries Cause:, is kept; record the verdicts before round.mjs record removes it (D-184)" : "") });
+    const res = recordVerdicts({ text: read(table), listed, runs, base: fullOf(base), stamp: stampFor, commit: dirty ? `${top}+working-tree` : top, now: new Date(timeAfter(latestRecordTime(cfg))), changedSince, runFresh, source: table, latinOnly: cfg.records.latinOnly, unlisted: (id) => (id === CAUSE_CHECK ? ": it is listed after stagnation while the round's brief, which carries Cause:, is kept; record the verdicts before round.mjs record removes it (D-184)" : "") });
     if (res.problems.length) {
       fail(`the table of verdicts is refused, no record written (${res.problems.length}):\n${res.problems.map((x) => `  ${x}`).join("\n")}`, 1);
     }
@@ -1664,9 +1664,9 @@ if (flag("--run-start") > 0 || flag("--run-record") > 0) {
     if (changed) fail(`since --run-start on ${start.head.slice(0, 12)} the files ${changed.join(", ")} changed outside the records: the run is not of one state; start it again`, 1);
     const arg = (f) => (flag(f) > 0 ? process.argv[flag(f) + 1] : undefined);
     const [verdict, performer, by, evidence, way] = [arg("--verdict"), arg("--performer"), arg("--by"), arg("--evidence"), arg("--way")];
-    // The way of the run and the place of its evidence, where the configuration lists VERDICT_RUN_UNSHOWN (D-240).
+    // The way of the run and the place of its evidence, whatever the configuration lists (D-240).
     // ont: inv.run-verdict-shows-run, field.manual-run.way
-    const unshown = ["pass", "fail"].includes(verdict) ? runShownWhy({ check: c, verdict, way, evidence }, Object.values(cfg.mergeGate?.codes ?? {}).flat().includes("VERDICT_RUN_UNSHOWN")) : null;
+    const unshown = ["pass", "fail"].includes(verdict) ? runShownWhy({ check: c, verdict, way, evidence }) : null;
     const wrong = [
       !["pass", "fail"].includes(verdict) && `--verdict ${verdict ?? "(none)"} is not pass or fail: a run carried out gives one of them`,
       !PERFORMERS.includes(performer) && `--performer ${performer ?? "(none)"} is not one of ${PERFORMERS.join(", ")}`,

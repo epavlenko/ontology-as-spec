@@ -1372,11 +1372,14 @@ function runDue() {
   p.config((c) => (c.verdicts = { dir: "verify/runs" }));
   const base = p.commit("a check of run implemented");
   const tool = (args) => p.check(args);
-  // The table of verdicts of the change from the base: every listed check a pass but those given.
+  // The table of verdicts of the change from the base: every listed check a pass but those given; a pass of a
+  // check of run by default shows its run, its way and the place of its evidence (D-240).
   const record = (from, given) => {
     const r = tool(["--review", from, "--json"]);
-    const listed = JSON.parse(r.out.split("\n").find((l) => l.startsWith("REVIEW_JSON ")).slice(12)).checks.map((c) => c.id);
-    const rows = listed.map((id) => `| ${id} | ${given[id]?.[0] ?? "pass"} | ${given[id]?.[1] ?? "read the change"} |`);
+    const checks = JSON.parse(r.out.split("\n").find((l) => l.startsWith("REVIEW_JSON ")).slice(12)).checks;
+    const listed = checks.map((c) => c.id);
+    const ofRun = new Set(checks.filter((c) => c.proof === "run").map((c) => c.id));
+    const rows = listed.map((id) => (given[id] || !ofRun.has(id) ? `| ${id} | ${given[id]?.[0] ?? "pass"} | ${given[id]?.[1] ?? "read the change"} |` : `| ${id} | pass | the run log of ${id}, 2026-12-03, kept outside | | product |`));
     const table = join(temp("ont-table-"), "table.md");
     writeFileSync(table, `By: reviewer (other)\n\n${rows.join("\n")}\n`);
     const w = tool(["--review", from, "--record", table]);
@@ -1421,7 +1424,7 @@ test("[check.manual-run.run-due] a check of run given not-run is due through a m
   // main's, and the check stays due; merged, it is cleared.
   p.git("checkout", "-q", "-b", "work");
   assert.equal(tool(["--run-start", RUN_CHECK]).code, 0);
-  const ran = tool(["--run-record", RUN_CHECK, "--verdict", "pass", "--performer", "agent", "--by", "an agent", "--evidence", "run by its guide"]);
+  const ran = tool(["--run-record", RUN_CHECK, "--verdict", "pass", "--performer", "agent", "--by", "an agent", "--way", "product", "--evidence", `the run log of ${RUN_CHECK}, 2026-12-03, kept outside`]);
   assert.equal(ran.code, 0, ran.out);
   assert.ok(due().includes(RUN_CHECK));
   p.commit("the run");
@@ -1450,7 +1453,7 @@ test("[check.manual-run.run-due] a checkout that lacks a not-run merged on main 
   assert.ok(behind(defined).includes(RUN_CHECK), "a not-run merged on main counts though the checkout lacks it");
   // Main then holds the run that clears it; the checkout of the not-run's commit lacks that run.
   assert.equal(p.check(["--run-start", RUN_CHECK]).code, 0);
-  const ran = p.check(["--run-record", RUN_CHECK, "--verdict", "pass", "--performer", "agent", "--by", "an agent", "--evidence", "run by its guide"]);
+  const ran = p.check(["--run-record", RUN_CHECK, "--verdict", "pass", "--performer", "agent", "--by", "an agent", "--way", "product", "--evidence", `the run log of ${RUN_CHECK}, 2026-12-03, kept outside`]);
   assert.equal(ran.code, 0, ran.out);
   p.commit("the run");
   assert.equal(due(), "");
@@ -1518,8 +1521,10 @@ function narrowedTask(tests, files = {}) {
   const brief = (out) => out.split("\n").filter((l) => /^(Task|Step|Narrow|Number|Statement-hash|Goal|Budget-new-input|Budget-output|Budget-reserve|Gate-paths|Commits|Done|Cause|Round-checks|Brief-time): /.test(l)).join("\n");
   const verdicts = (from) => {
     const r = tool("ont-check.mjs", ["--review", from, "--json"]);
-    const ids = JSON.parse(r.out.split("\n").find((l) => l.startsWith("REVIEW_JSON ")).slice(12)).checks.map((c) => c.id);
-    const w = tool("ont-check.mjs", ["--review", from, "--record", fileOf(`By: reviewer (other)\n\n${ids.map((id) => `| ${id} | pass | read the change |`).join("\n")}\n`)]);
+    // A pass of a check of run shows its run, its way and the place of its evidence (D-240).
+    const checks = JSON.parse(r.out.split("\n").find((l) => l.startsWith("REVIEW_JSON ")).slice(12)).checks;
+    const rows = checks.map((c) => (c.proof === "run" ? `| ${c.id} | pass | the run log of ${c.id}, 2026-12-03, kept outside | | product |` : `| ${c.id} | pass | read the change |`));
+    const w = tool("ont-check.mjs", ["--review", from, "--record", fileOf(`By: reviewer (other)\n\n${rows.join("\n")}\n`)]);
     assert.equal(w.code, 0, w.out);
   };
   const round = (step, rest, triage = null) => {
