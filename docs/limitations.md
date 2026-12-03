@@ -40,7 +40,7 @@ The check confirms that the files named in the table exist and which of them nam
 
 A finding `not fixable` is a question to the owner, and only his record of approval of a new version answers it; a clean round of review cannot. When the author edits a statement for any other reason, a clean round of its review approves the new version. The tool compares versions by their hash only: it does not see whether a version approved by a round still holds every item the owner decided, with its source, nor whether an edit changed one of them, which would need his approval. The reviewer of the new version judges that, against the owner's words (D-152).
 
-<!-- ont: rule.rounds-converge@7cad19, derived.next-round@42085f -->
+<!-- ont: rule.rounds-converge@235bb5, derived.next-round@63339c -->
 ### The tool does not see whether the design changed after stagnation
 
 When the rounds stagnate, `--task` and `--rounds` name a short analysis of the cause first, and `round.mjs brief` refuses the next round's brief without it, `--cause`, keeping its SHA-256 on `Cause:` of the brief and of the round's record; then what `derived.next-round` names follows, except after a narrow round that does not end the step, the one round after a confirmed condition among them, and once the ceiling is spent: there no round and no fixes follow without the owner's answer to the gate of that round, and each finding left takes one of the three outcomes, the question to the owner, a limitation or a ticket `later` (D-210, D-213). The tool reads only the records of rounds and the hash of the analysis: it cannot tell whether the analysis names the cause, whether what was chosen, a change of design where the cause lies, a fix of the error or a rare case filed, follows from it, nor whether the next round read the whole change. The reviewer of that round judges them (D-182, D-183).
@@ -50,7 +50,7 @@ When the rounds stagnate, `--task` and `--rounds` name a short analysis of the c
 
 The tool checks that a finding filed as `limitation` or `later` names `docs/limitations.md` or a file under `issues/` that holds its class word for word, and refuses it in a verdict of acceptance. It does not see whether the finding is a rare history, whether the step of usual work the notes name is real, whether the finding is outside the approved statement, or whether the text there says what the finding means. The executor decides that (`rule.executor-triage`); the reviewer of the next round, if there is one, may name a wrong filing as a finding (D-182).
 
-<!-- ont: field.review-round.condition@b7e15c, derived.next-round@42085f -->
+<!-- ont: field.review-round.condition@b7e15c, derived.next-round@63339c -->
 ### A full round after a confirmed condition counts as the one round
 
 Once a reviewer of the result has confirmed the goal's condition, the one round allowed after it should be narrow. The tool counts whatever round is recorded next, narrow or full, as that one round: a full round written in its place ends the step when it is clean, and when it is not each finding left takes one of the three outcomes, as after the narrow round, and no round follows without the owner's answer to its gate (D-182, D-210, D-213).
@@ -70,7 +70,7 @@ A round of the result whose verdict of acceptance names a commit that is not the
 
 The tool looks up the file a filed finding names, and the class it holds, in the working tree of the repository, not in the commit of the round's record. A filing written but not yet committed, or removed after the commit, is read as the working tree has it (D-182).
 
-<!-- ont: field.owner-approval.outcome@993ed4, rule.rounds-converge@7cad19 -->
+<!-- ont: field.owner-approval.outcome@993ed4, rule.rounds-converge@235bb5 -->
 ### The outcome merge as is rests on the registry's tag and the goal's list
 
 `approve.mjs` writes `Outcome: merge as is` when the option the owner chose has the meaning `accept`, which the registry's adapter gives for an option tagged `[accept]`; the tool does not read the owner's words, only that meaning, as it reads `approve` and `answer`. Its scope ends when the configuration no longer lists the task under the goal `enforcement`, so the end of the goal is the edit that removes that list, not a date. A ticket `later` is any file under `issues/` that holds the class word for word: the tool does not see whether it says more than the class, as it does not for a finding filed by triage (D-211).
