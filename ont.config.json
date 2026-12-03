@@ -18,8 +18,10 @@
   "ontology": "ontology.md",
   "headings": {
     "implementation": "## Implementation status",
-    "retired": "## Retired IDs"
+    "retired": "## Retired IDs",
+    "gates": "## Stages and gates"
   },
+  "auditKeys": "tools/ont-check/test/audit-keys.json",
   "root": ".",
   "agentInstructions": [
     "AGENTS.md",

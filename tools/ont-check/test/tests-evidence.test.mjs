@@ -483,7 +483,7 @@ test("[check.test-report.unproven] the approach's workflow, its drift check and 
   const r = runWorkflow(FULL, { cwd: dir, base });
   assert.ok(r.failed, r.out);
   // The copy's diff to its base is empty: the audit pass does not start, and the step that waits for it passes.
-  assert.deepEqual(r.outcomes, ["Drift check on the approach, the example and the templates: failure", "Accepted decisions are not edited: success", "The audit pass, started beside the tests when the pull request touches a gate path of its base: success", "Tests of every suite but the judged: failure", "The tests by the report of their run, and the survivors of the mutations, against the base: failure", "The audit pass, waited for when it started: success"]);
+  assert.deepEqual(r.outcomes, ["Drift check on the approach, the example and the templates: failure", "Accepted decisions are not edited: success", "The audit pass, started beside the tests when the pull request touches a gate path of its base: success", "Tests of every suite but the judged: failure", "The tests by the report of their run, and the survivors of the mutations, against the base: failure", "The gates of the obligations, as information: failure", "The audit pass, waited for when it started: success"]);
   assert.match(r.out, /no gate path of the base is touched: the audit pass does not run/);
   // Both reports are read: the approach's, and the example's after it, with its mutations.
   const reports = r.out.split("\n").filter((l) => /^REPORT \d+ tests/.test(l));

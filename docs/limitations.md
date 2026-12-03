@@ -309,6 +309,38 @@ The rows of the release, groups C, F2 and L, and the parts of the settings, the 
 - **The guard of the log reads the settings of the head.** The guard of accepted entries, `npm run guard`, reads the place and the patterns of the decision log from the configuration it runs with, the head's on a pull request, so a pull request that moves the log can escape it; reading them from the base is the work of another task of the goal, with the guard from the text an entry was accepted with.
 - **A forged log or settings.** The gate of narrowing reads the log and the configurations as files: an agent with access to the disk who writes an entry with a source by hand, or changes the base it is compared with, is not refused by it, a limitation the owner accepted (answer 1036 a).
 
+<!-- ont: ent.audit-key@ba9803, field.concept.hold@371143 -->
+### Rare histories of the audit of obligations
+
+The markup of the audit of 2026-11-22 by the rule of need left these keys of the list of the audit's keys as rare histories: no step of the usual work skips them, or a skip changes nothing that reaches main, a release or the owner. Their records of stages and gates name this section (D-250); four more name the sections above that already named them.
+
+- `rule.scoped-ids`: no step of the usual work: an ID of another class with an extra segment does not change what reaches main; a field out of its place is caught by the check of a field elsewhere.
+- `inv.other-word-not-used`: no step: the lexer of a script skips a rare form such as `obj . if() / 2`, a known divergence with its ticket; the rest is caught by the checks of an other word used, cited and none listed.
+- `inv.implementation-files-exist`: no step: the removal of the change-review skill or of the post-merge hook, outside the paths of the hook; the rest is caught by the check of a missing file.
+- `derived.in-force`: a rare step: a reference to an entry after its replacement, in a page, a ticket or code outside the area of the check; the list is kept by the check of the report of what is in force, and contradictions by its neighbour (the agent's opinion).
+- `inv.supersedes-older`: no step: only the first line `Supersedes:` is read, and no entry has a second; the rest is the automatic check of an entry that supersedes an older one.
+- `rule.reread-then-stamp`: no step can be named: a reread without reading cannot be told apart, by a test or by a review, and no gate can be built (the agent's opinion).
+- `inv.no-manual-tested`: the step, a test tagged with one of the checks of review or of run of the approach in a project, does not happen in the usual work; the check of a test that names a check of review or of run holds the rest (the agent's opinion).
+- `derived.step-payoff`: a report that stops nothing; a skipped report does not change what reaches main (the agent's opinion).
+- `derived.newer-releases`: there is a step, an adopting agent reads the output of `pin.mjs update`, but its skip changes neither main, nor a release, nor the owner of the approach; the output advises and does not require.
+- `derived.running-now`: no step anyone sees: a deployment happens outside the repository, nobody asks for its record and nothing can catch its skip; this repository deploys nothing, and the check of what runs now stays a test of the tool.
+- `AGENTS.md:19#2`: a step can be named, writing the example, but the harm is the style of the example, which changes nothing that matters in main, a release or for the owner.
+- `CONTRIBUTING.md:23#2`: a duplicate of `AGENTS.md:19#2`: the style of the example, no harm to main.
+- `docs/parts/agent-rules.md:86#1`: a setting of an adopter; the template sets `agentInstructions` itself, so a skip can only happen to an adopter (the agent's opinion).
+- `docs/parts/agent-rules.md:107#3`: a step can be named, the reviewer of the second round, but the reading is seen neither by a test nor by a record (the agent's opinion).
+- `docs/parts/agent-rules.md:157#2`: no step in this repository: no `reviewPaths` is configured, a setting of an adopter.
+- `skills/change-review/SKILL.md:38#2`: an advice to the reviewer, to run on the base; a skip does not harm main, whose merge the verdict holds.
+- `skills/change-review/SKILL.md:50#1`: the reviewer's judgement of the size, with no step anyone sees.
+- `skills/change-review/SKILL.md:63#1`: no usual step: a literal key in a diff is rare; a ban for the reviewer, in a sandbox without a network (the agent's opinion).
+- `skills/change-review/SKILL.md:95#1`: the same as `skills/change-review/SKILL.md:38#2`: an advice on a check that failed on the base.
+- `skills/change-review/SKILL.md:146#1`: optional lines given when known; a skip is no harm, and the check that a contribution needs its start holds their consistency.
+- `skills/ontology-as-spec/SKILL.md:103#1`: a setting of an adopter with formal forms; a skip can only happen to an adopter.
+
+<!-- ont: action.check-gates@78ebba, inv.obligation-record-formed@154f2a -->
+### Records of stages and gates are information until the goal check
+
+The full check refuses a record out of form, never a key with no record or with two: that is what `--gates` names, as information, until task enforcement-goal-check makes it required. A record removed between the merge of task enforcement-obligation-fields and that task's is seen only there. The key of a sentence of the prose, `file:line#n`, names a row of the audit at its commit and is never compared with the line of the file now, so a sentence moved or reworded keeps its key and its record (D-250).
+
 <!-- ont: -->
 ## Kinds of checks the approach does not run yet
 

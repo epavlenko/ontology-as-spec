@@ -72,9 +72,16 @@ test("[check.merge-gate.full-check-steps] the full check runs on pull requests w
     ["example/ont.config.json", "test-report/example"],
     ["templates/ont.config.json", "test-report/templates"],
   ]);
-  // The last command of the tests is test:report; after it only the step that waits for the audit pass, which starts
-  // before test:ci on a pull request that touches a gate path of its base (D-231).
-  assert.equal(commands.filter((c) => c !== "|").at(-1), "npm run --silent test:report");
+  // After test:report, the step of --gates runs --gates of the approach and of the example, as information, whatever
+  // the steps before it ended with, and with no continue-on-error, so that it fails only on an input it cannot read
+  // (D-250); after it only the step that waits for the audit pass, which starts before test:ci on a pull request that
+  // touches a gate path of its base (D-231).
+  const GATES = "node tools/ont-check/ont-check.mjs --config ont.config.json --gates; s=$?; node tools/ont-check/ont-check.mjs --config example/ont.config.json --gates || s=1; exit $s";
+  const tail = commands.filter((c) => c !== "|");
+  assert.equal(tail.at(-1), GATES);
+  assert.equal(tail.at(-2), "npm run --silent test:report");
+  assert.match(stepBlock(FULL, "The gates of the obligations, as information"), /^- name: The gates of the obligations, as information\n {8}if: \$\{\{ !cancelled\(\) \}\}\n {8}run: /);
+  assert.doesNotMatch(FULL, /continue-on-error/);
   assert.ok(commands.indexOf("npm run --silent test:ci") < commands.indexOf("npm run --silent test:report"));
   assert.match(stepBlock(FULL, "The audit pass, started beside the tests"), /merge-gate\.mjs gate-touched --base "\$BASE" --head HEAD[\s\S]*npm run --silent test:audit/);
   assert.match(FULL.slice(FULL.lastIndexOf("\n      - name: ")), /^\n {6}- name: The audit pass, waited for when it started\n/);
