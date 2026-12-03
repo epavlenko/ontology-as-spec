@@ -4,6 +4,7 @@
 // of its own and run the check on it.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -239,15 +240,41 @@ const PROOF_OF_CHECK = /(?<!\bgate )\bproofs?\b(?! of\b| by\b)|\b(?:values?|kind
 const SETS = /\b(?:keep|keeps|kept|reuse|reuses|reused|write|writes|written|set|sets|use|uses|used|give|gives|mark|marks|leave|leaves|put|puts|copy|copies|take|takes)\b/i;
 const VALUE_NAMED = /\b(?:review|run|auto|judged)\b/i;
 const byReference = (x) => PROOF_OF_CHECK.test(x) && SETS.test(x) && !VALUE_NAMED.test(x) && !/manual/i.test(x);
+// A kind given in other words, a synonym such as by hand or by a person (D-242): no list of synonyms or of
+// verbs selects it. Every sentence of a paragraph that names a check or a verdict, and that speaks of a
+// proof, a kind or who or what carries a check out, is selected whatever it says, and passes only as a
+// place of a list: what is allowed is closed, what is refused is not listed.
+const CHECK_NAMED = /\b(?:checks?|verdicts?)\b/i;
+const KIND_TOPIC =
+  /\b(?:proofs?|proven|proves?|proved|kinds?|types?|sorts?|columns?|by hand|hand-?\w+|humans?|persons?|people|eyes?|eyeball\w*|verified|performers?|done by|checked by)\b/i;
+// An ID names a concept, not a kind: field.manual-run.performer speaks of no performer of a check.
+const CONCEPT_ID = /\b(?:ent|field|edge|check|inv|rule|action|derived|concept|hook|view|screen)\.[\w*-]+(?:\.[\w*-]+)*/g;
+const kindSentence = (paragraphNamesCheck, x) => paragraphNamesCheck && KIND_TOPIC.test(x.replace(CONCEPT_ID, " ")) && !manualIn(x) && !byReference(x);
 
 // Class B, a check of run said to be carried out somewhere other than on the working product, in the
 // mockup or blind. A sentence that names a check of run, by any of its names, and a place or a way it is
 // carried out names the three, never forbidding one, or is a sentence of RUN_PLACES with its reason.
-const RUN_NAMED = [/\bchecks? of (?:review (?:and|or) (?:of )?)?run\b/i, /`run`/, /\*\*run\*\*/, /\b[\w-]+'s run\b/i, /\brun guides?:/i, /\bproof\b[^.]*\brun\b/i, /\bof run\b/i, /\breview and run\b/i];
-const RUN_PLACE = /\b(?:working )?product\b(?!['’-])|\bmockup\b|\bblind\b|\bscreens?\b|\bcarr(?:y|ies|ied|ying)\b(?:\s+\S+){0,6}?\s+out\b|\bby an? (?:agent|person|reviewer|model)\b/i;
-const FORBIDS = /\b(?:invalid|not valid|not allowed|forbidden|never|must not|may not|no longer)\b/i;
-const runSentence = (x) => RUN_NAMED.some((re) => re.test(x)) && RUN_PLACE.test(x);
-const threeWays = (x) => /\bworking product\b/i.test(x) && /\bmockup\b/i.test(x) && /\bblind\b/i.test(x);
+// The selection names no place and no verb (D-242): every sentence of a paragraph that names a check of
+// run is selected, and passes only in the one form that names the three as a choice, or as a place of a
+// list. Outside the lists the form is closed: the three, each named once, joined by nothing but on, in,
+// the, a, or, and and commas; before them no word that denies; after them nothing, or that a person may
+// carry it out where the project chooses so. A sentence that excludes one of the three in any words, or
+// names a place of its own, is not of that form.
+const RUN_NAMED = [/\bchecks? of (?:review (?:and|or) (?:of )?)?run\b/i, /`run`/, /\*\*run\*\*/, /\b[\w-]+'s run\b/i, /\brun guides?:/i, /\bproof\b[^.]*\brun\b/i, /\bof run\b/i, /\breview and run\b/i, /\brun[- ]checks?\b/i];
+const namesRun = (x) => RUN_NAMED.some((re) => re.test(x));
+const WAY = /\bworking product\b|\bproduct\b|\bmockup\b|\bblind\b/gi;
+const DENIES = /\b(?:not|never|no|nor|neither|none|without|except|unless|instead|only|but|avoid\w*)\b|n't\b/i;
+const THREE_TAIL = /^(?:,?\s*or by a person where the project chooses(?: so)?)?\s*[.;:]?$/i;
+const threeWays = (x) => {
+  const ways = [...x.matchAll(WAY)];
+  const count = (re) => ways.filter((m) => re.test(m[0])).length;
+  if (ways.length !== 3 || count(/^working product$/i) !== 1 || count(/^mockup$/i) !== 1 || count(/^blind$/i) !== 1) return false;
+  const from = ways[0].index;
+  const to = ways[2].index + ways[2][0].length;
+  const glue = x.slice(from, to).replace(WAY, " ").replace(/\b(?:on|in|the|a|or|and)\b|,/gi, " ").trim();
+  return !glue && !DENIES.test(x.slice(0, from)) && THREE_TAIL.test(x.slice(to).trim());
+};
+const runSentence = (x) => namesRun(x) && threeWays(x);
 
 // The closed lists: each place a sentence, by the files it stands in and its text, with its reason. A
 // sentence changed or removed leaves its place, and a place no file holds is an error, so that the diff of
@@ -272,8 +299,8 @@ const MANUAL_PLACES = [
   ["ontology.md", "The proofs whose checks the set must name in its anchors, `run` for a run guide; the earlier `manual` asks for the checks of run and those whose proof is still `manual`.", EARLIER],
   ["ontology.md", "A check may instead have a line that says why it has none only when it sits in a section of views, is of review or run, or of the earlier proof `manual`, or covers the error outcome.", EARLIER],
   [["checks.md","docs/reference.md"], "a catalogue whose checks keep the earlier proof `manual`", EARLIER],
-  [["checks.md","docs/reference.md"], "the catalogues of the approach, the example and the templates, and the texts of the approach outside its decision logs, its records and its revision history: its pages, the generated ones included, its configuration, the example, the templates, the skills, the contracts and the tool's sources, tests and messages; and an agent's edit of one of them that gives a check or a verdict record the earlier proof `manual` in any wording: the word in any form, quoted, in capitals, as `manually`, wrapped by a line break, a value of JSON or a cell of a table, or a reference to the earlier value by a word or by the step, section or example that shows it", EARLIER],
-  [["checks.md","docs/reference.md"], "no catalogue holds the proof `manual`; each use of manual in the texts, read by paragraphs, the strings of the configuration included, is part of an ID, a key, a file name or a name of code left by the earlier rename, or a place of the test's closed list with its reason, and every other one, the agent's edits included, is refused with its file and line; and every paragraph that says where or how a check of run is carried out names the working product, the mockup and blind, or is a place of the closed list", EARLIER],
+  [["checks.md","docs/reference.md"], "the catalogues of the approach, the example and the templates, and the texts of the approach outside its decision logs, its records and its revision history: its pages, the generated ones included, its configuration, the example, the templates, the skills, the contracts and the tool's sources, tests and messages; and an agent's edit of one of them that gives a check or a verdict record the earlier proof `manual` in any wording: the word in any form, quoted, in capitals, as `manually`, wrapped by a line break, a value of JSON or a cell of a table, a reference to the earlier value by a word or by the step, section or example that shows it, or a synonym that gives a check the earlier kind, such as by hand or checked by a person", EARLIER],
+  [["checks.md","docs/reference.md"], "no catalogue holds the proof `manual`; each use of manual in the texts, read by paragraphs, the strings of the configuration included, is part of an ID, a key, a file name or a name of code left by the earlier rename, or a place of the test's closed list with its reason, and every other one, the agent's edits included, is refused with its file and line; every sentence of a paragraph that names a check or a verdict and speaks of a proof, a kind or who carries a check out is a place of the closed list, by its text or its hash, and every other one is refused, whatever words it gives the kind in; and every sentence of a paragraph about a check of run names the working product, the mockup and blind as a choice, in the one form the test allows, or is a place of the closed list", EARLIER],
   [["checks.md","docs/reference.md"], "`require` is set, and a check of review, a check of run and a check whose proof is the earlier `manual`, all of implemented concepts, have no record", EARLIER],
   [["checks.md","docs/reference.md"], "a check whose proof is `manual`, then the same check as `review`, then as `run`; and a check of review and a check of run of the approach in a project", OLD_ROW],
   [["checks.md","docs/reference.md"], "`review` has the stamp of `manual`, `run` another, and moving between them changes it; the approach's check of review has the stamp of its case and concepts, and its check of run a stamp that changes with its proof and with the hash of its guide's section", OLD_ROW],
@@ -395,33 +422,411 @@ const RUN_PLACES = [
   ["tools/ont-check/test/review-run.test.mjs", "[check.check.run-ways-named] each variant of a check of run carried out without the working product, the mockup and blind, or with one of them forbidden, in a page, a string, a comment, a message and wrapped, is refused with its place", OWN],
   ["tools/ont-check/test/review-run.test.mjs", "[check.agent-rules.review-run-listed] a changed guide section lists its check of run, a changed help section anchored to it does not; a changed mockup lists the approach's checks of run of the mockup apart, with their guide", NO_WAY],
 ];
+// The sentences the texts held when the selection was widened to every sentence of a check's proof, kind
+// or performer and every sentence of a paragraph about a check of run (D-242, round 1 of the review of the
+// result of task enforcement-review-run-wording), by file and hash. Each was read then: none gives a check
+// or a record a kind other than auto, judged, review and run, and none says a check of run is carried out
+// elsewhere than on the working product, in the mockup or blind, or excludes one of them. A sentence
+// changed or added leaves this list and is refused until a reviewer reads it in the diff of this file.
+const SEEN_KIND = "a sentence the texts held when the selection was widened, read then: it gives no check or record a kind other than auto, judged, review and run";
+const SEEN_RUN = "a sentence the texts held when the selection was widened, read then: it names no place of a run other than the three and excludes none of them";
+const KIND_SEEN = {
+  "README.md": `
+    b8c05b1741 dbe1ead999 47c708bf3e f78567ceab 8ea40b011c`,
+  "AGENTS.md": `
+    5e86f52787 cf5e7fee5e 6f89fb67e0`,
+  "ontology.md": `
+    338a0cdc70 be51a030af 4a08ba95bc 0174b0cb25 7fbb3ccf96 19b1e38110 b983c3b4dc 78116bb192 8d6253049f 15b404a670
+    3f228b3051 f4b163abde 9335f599fc f6caa931ed 10e5d59d56 9d03d75695 3d7d527e5d 2e936faf1b 6c6d31e891 2c5f4b4aeb
+    9d914b34a9 dbc96ede14 774cdccf65 183fac0992 57c38a5689 4e3f90ccc5 972fe0b8ef ed836579ab 97dfc3abb3 c97cd26fb4
+    90bcbc8345 e155c2fe41 47332193c7 8d4e38ed81 d63e16e537 6c42e8d316 01a93f513c f0777aa64f fc960d6320 1a0429a048
+    a3979bc9db 9e5fc142bf 7073e67d2c 34c95d0e10 606810e265 af089b325b 1c91fb6167 534666eb2e ae1a797e12 3f7ba3b88a
+    571be6891c 7ea1bd95b7 fcdce1e04f 3d0c97ff1a 6c09ca2078 2e3da00976 630e8a4fbe c79f65af83 01ffb8c254 876e9a9788
+    1a0df5e70a 75891ca94c ee2092a4b9 c8c49c5367 aa6bcf61e4 eefe2bb8f2 2aa8e1fb34 08af4503a5 c40dd8c475`,
+  "checks.md": `
+    7fbb3ccf96 1e8f68ecb3 5d59f6a7c8 abce51d220 f880ed4bfc 5bde1acd69 bb7832c20c 4cf04809ab 2865b4c0cc 32f8df370e
+    84d0b34d82 e126d04dfe 828c57d2d8 13be4a3b4b 424d272719 4d98049f1a 5494171b18 e32b5b481c 9869d6bfe2 007e895ffc
+    1f59587819 9f4bae563e 6a79f631e1 4bcc1c7e4c 44457a37d1 47b060ad24 bcbfebcba9 a23c77c307 44bff9c1c8 c17e238767
+    150ab1d53e 1f2d22f0ed 07e0b1d161 bd8a859d99 fe3b9240cd 06b529df64 51ee42b420 bc9e95695a cb56eae457 53d247aed4
+    1f0269e5ca 4bffaab9c7 85c12e0a7e b354b8222f 70b87934a7 991887c5ba 7f4709984a 02b45758f2 83ec7f5852 40b9cdb7b7
+    45006e3783 f07d23a06e b46420105f 2030a6d648 954a86b182 83b1042c7e bee0c2449e 6da419ae26 84d6209ce3 77e2defe3e
+    d5e9ed2683 9eb54a9a53 1f37690ec2 da5ab97c42 1cc49f1022 a31827f7b4 7dd6ce57cb 5a62afb3ec a0bf9cfa3f cb4e622d0f
+    0408f6d01e 2e76ba4711 a0c5e905dc f20780d392 c4d53a8adf 74b3ad53d5 5fa1937b9c 0bb4843b17 0dcb99b29b ce79ea16d9
+    49a7d8e427`,
+  "ont.config.json": `
+    2fedd9d0c6`,
+  "docs/comparison.md": `
+    9261dde740`,
+  "docs/lifecycle.md": `
+    ead1ec3296 b234bf88ed b7058c8e34 c6f29e898d fd1badda42 83e2cb4846 9e9a47cfff aef8b85c87 37308c4c33 7b5b7e3599
+    b70acd090f afa8e377cd 414683139f f01eb84603 faaf2953e2`,
+  "docs/limitations.md": `
+    bd79a5274f 4d8d9cc2d2 79e98475c2 53a9074e18 361a6a81f9 01167dea29 db49ddfd5e e644e2109a 3a05cb3116 f3b9730b6a
+    60cc692837 51779377fc f1c8e796b9 6f7259d35f 49b4952cb9 be5492da61 532159538f f15e8cc606 a0dc42eda2 34a4adff03
+    1dd100f3e3 efeb015ee8 b7a6e6ce0e 47f51e66a9 f2cd9159ab 490ece8de4 32d2338131`,
+  "docs/parts/README.md": `
+    5901e5c3b5 e389626c7a`,
+  "docs/parts/agent-rules.md": `
+    002f3a9052 6f15ad579b 6b915a91b2 c8c901a6a2 d289a85e0b ddbe2a6d2f d8893239fe 03d7df86f9 76ba3918c7 b65dad78bf
+    c8540706ae a5fd961ab5 6896c6dc4a e51ee0e2dc df5b4dd28d`,
+  "docs/parts/agent-workflow.md": `
+    f25cd318c3 656883ad31`,
+  "docs/parts/checks-and-tests.md": `
+    b3f2add269 7fbb3ccf96 f5c0247627 7bed5027e5 52564bc1ee efe6db6459 9133ecbd79 6e2e640858 601886253b 2dff71b1bb
+    55f18df545 1d683cce1f 13ec9c665f 3f1c1b12a1 41ae64b5a1 ff3ed4f022 2a1d35c320 ddcd8ca1ad c6a27258a2 bc251fc581
+    dd208103bd 30e08b523c 4259a23087 4315d7244a 4a6e564514 67cdf1df10 e667f83ae6 55344b5be6 5da43264d2 56968a1e11
+    4a9bd7ca91`,
+  "docs/parts/decision-log.md": `
+    8dfa0ca83d 62c87b6911`,
+  "docs/parts/documentation.md": `
+    fef19258d1 fc26575b0b c5f3707863 5739695049 f531647edd cbb7694fa3 be5383c774`,
+  "docs/parts/drift-check.md": `
+    fd6a9756ef`,
+  "docs/parts/glossary-and-ids.md": `
+    a1088755a9 27cdaabae1 c8e147a2c0 bbdd21fcc5 5dc2bf603c de5ebbaff2 306d72a8e7`,
+  "docs/parts/oracle.md": `
+    ea37d32438 50c1e400fc`,
+  "docs/parts/target-and-reality.md": `
+    e29255f46c cd02fbbc1b d2d46cbdbb 0984aae97a 2ac6e1b541`,
+  "docs/profiles.md": `
+    114888a674 746b3b319a c86a2c6e5f 750a73f2b8 54cb6de6a7 a18a846e08 17c2c35558 9749313dbc 5bfe0a88a4 2979ddd8e2
+    f8c3982a82`,
+  "docs/reference.md": `
+    69f18c55c3 2fedd9d0c6 7fbb3ccf96 1e8f68ecb3 5d59f6a7c8 abce51d220 f880ed4bfc 5bde1acd69 bb7832c20c 4cf04809ab
+    5c3eeb8c88 b983c3b4dc 78116bb192 8d6253049f 2865b4c0cc 32f8df370e 84d0b34d82 e126d04dfe 828c57d2d8 8f6b5b9d4e
+    3f228b3051 f4b163abde 9335f599fc 203bccacf8 c80396ceec 8225cccacd 52d1d62ebe 7b5c885d62 7b8c3c5555 765881be37
+    90f2ecbae4 13be4a3b4b 424d272719 75e8c64702 a49c40a3f5 4e3f90ccc5 972fe0b8ef 4d98049f1a 8fb523708f 5494171b18
+    e32b5b481c 9869d6bfe2 007e895ffc 1f59587819 edd3f1baeb 9afb742835 e155c2fe41 9f4bae563e 5365ab252c 8d4e38ed81
+    c15a7cde85 6a79f631e1 4bcc1c7e4c 44457a37d1 47b060ad24 bcbfebcba9 a23c77c307 44bff9c1c8 6c42e8d316 01a93f513c
+    3a1a4f7d55 c17e238767 150ab1d53e 1f2d22f0ed 07e0b1d161 fc960d6320 b36cb2586d 38709de45a bd8a859d99 fe3b9240cd
+    06b529df64 51ee42b420 bc9e95695a 9e5fc142bf 7073e67d2c 34c95d0e10 606810e265 8d42930fb3 beaf1cde6d 3c3e9e054b
+    c251a76880 3f7ba3b88a 02fd15cbbc 307ce8d9b6 cb56eae457 53d247aed4 1f0269e5ca 4bffaab9c7 85c12e0a7e b354b8222f
+    bea29565ca 70b87934a7 991887c5ba 7f4709984a 02b45758f2 83ec7f5852 3d0c97ff1a 40b9cdb7b7 45006e3783 f07d23a06e
+    b46420105f 2030a6d648 954a86b182 83b1042c7e bee0c2449e 2e3da00976 6da419ae26 84d6209ce3 77e2defe3e d5e9ed2683
+    9eb54a9a53 5a92d76f65 c79f65af83 01ffb8c254 2702c5fef1 1f37690ec2 da5ab97c42 1cc49f1022 a31827f7b4 7dd6ce57cb
+    5a62afb3ec 75891ca94c 7d468f2038 a0bf9cfa3f cb4e622d0f 0408f6d01e 2e76ba4711 a0c5e905dc f20780d392 c4d53a8adf
+    74b3ad53d5 5fa1937b9c 0bb4843b17 0dcb99b29b ce79ea16d9 c8c49c5367 49a7d8e427`,
+  "docs/run-guide.md": `
+    14bfbcd62e`,
+  "example/AGENTS.md": `
+    ba8681189f 8f50f61f7e fa5d5b04d6 8ea755e86f`,
+  "example/README.md": `
+    8a9fc5f05b`,
+  "example/checks.md": `
+    b3f2add269 011feb1a55 10535f079c 5942f28f4d 7fbb3ccf96 e8dcdaf28e 237f76d0c7`,
+  "example/contracts/ontology.schema.json": `
+    139751e195`,
+  "example/help/terms.md": `
+    69f18c55c3`,
+  "example/mockup/ontology.js": `
+    139751e195`,
+  "example/ontology.md": `
+    e5eef4f2cc 5eb96f366e af805415dc f0c1b09fed 700c0732aa`,
+  "example/verify/overdue.md": `
+    52f9af1f6a`,
+  "templates/agents-section.md": `
+    4aab584fb2 5f562efb4d 002f3a9052`,
+  "templates/checks.md": `
+    272bd02427 7fbb3ccf96`,
+  "templates/contracts/ontology.schema.json": `
+    139751e195`,
+  "templates/help/terms.md": `
+    69f18c55c3`,
+  "templates/mockup/ontology.js": `
+    139751e195`,
+  "templates/ontology.md": `
+    ae8448eb60 b659170bdb`,
+  "skills/change-review/SKILL.md": `
+    157e22380b 7f0894f488 0f3a14db24 b2ed0a08f5 cfe40789eb ffe44736ee a1efe3cb68 2da55715e7 4f5a9015d0 9f94304db4
+    65cc3820b4 38a81e87e7 f44093cdba 4464eed534 fb408563a7 dc47186c95 5d5ba10652`,
+  "skills/ontology-as-spec/SKILL.md": `
+    f03f846aa8 3f8b38ef37 d57a0eaffd 4a0a6a367a 05766eb265 7fbb3ccf96 bee5b37755 5f2feec7e7`,
+  "contracts/approach.schema.json": `
+    139751e195 5c3eeb8c88 78116bb192 8f6b5b9d4e 3f228b3051 203bccacf8 c80396ceec 6c42e8d316 fc960d6320 b36cb2586d
+    7073e67d2c 5a92d76f65`,
+  "tools/ont-check/README.md": `
+    9d212946f5 aba69cd3af ab992324b1 3f5b132b6a 09bd381ddd fffffe5889 0446b0ffff aa83a07468 1b46ea3b54 50d4da7f29
+    0f285355c2 f74bb0eb17 51456d7994 40f2e50321 703dcf131b 598f127e75 412d8f7663 47e8710a16 e076dd0cc6`,
+  "tools/ont-check/approve.mjs": `
+    67560869f6 7aea960aad a1333bbb83 6aa9e62925`,
+  "tools/ont-check/code-traces.mjs": `
+    2e33c7dbb7 4f9384cbc1`,
+  "tools/ont-check/contracts.mjs": `
+    139751e195`,
+  "tools/ont-check/docs.mjs": `
+    40af98824c 5fed2288dc 3ab8bbdab7 1012f66e10 69f18c55c3`,
+  "tools/ont-check/format-ontology.mjs": `
+    f6f447effd`,
+  "tools/ont-check/gate-record.mjs": `
+    187e8a7b26 a92338ffaf a7fc5f35e7 8e33238908 4b536a9180`,
+  "tools/ont-check/gen-approach.mjs": `
+    2d6446149e`,
+  "tools/ont-check/gen-contracts.mjs": `
+    9db8994558`,
+  "tools/ont-check/gen-reference.mjs": `
+    35af2e37d3`,
+  "tools/ont-check/gen-tree.mjs": `
+    4a57b40b25 55d64ec216 9b9b3cee4e`,
+  "tools/ont-check/judge.mjs": `
+    e4dfed2ecc 6c3235d980`,
+  "tools/ont-check/lib.mjs": `
+    7eeb8595ce 129c97b17a 62e0f139aa ed4153c2bc a67f8c7cb5 882304437c`,
+  "tools/ont-check/manual-runs.mjs": `
+    9b69feeccd 5910d51fd8 1f35d16a79 2f51be8130 1b3d0f68ad 1e6e2d324a 6b19531b86 3bb78212ef a339446d9a`,
+  "tools/ont-check/merge-gate.mjs": `
+    84bbcaee10 d8616d9c72 d220378c4b 8e092536fc 07c71cb6c5 9e147b71f4`,
+  "tools/ont-check/ont-check.mjs": `
+    72ac896075 4a5af4ed7e 91ab5cee51 c722ff5ba7 64c1a553e2 bbb1366dc2 de8c42d66b 6b6c82c206 839c01e8d0 ada960ffe7
+    56e0972300 2f81a048e1 329657a431 d260d5ff90 3146359c5d ba7aea3b40 faec65e95e 5a6f69d0ed e5a9c110a0 a87ed099a7
+    e1d6452528 ef0aea84eb`,
+  "tools/ont-check/oracle.mjs": `
+    88e8354143`,
+  "tools/ont-check/release.mjs": `
+    1e0d031587 02d7c24c42 f5e1fe40e0 77957565a1`,
+  "tools/ont-check/releases.mjs": `
+    02529c3b96 3a453b1356`,
+  "tools/ont-check/review-rounds.mjs": `
+    4a23acce9d e7ece1b42a d0ad2693c3`,
+  "tools/ont-check/review.mjs": `
+    3fd777b07e 59e42f93db ad9118073d eabc1486bb c98cca8895 c18acdd647`,
+  "tools/ont-check/stamp-docs.mjs": `
+    3dee6c398f`,
+  "tools/ont-check/tasks.mjs": `
+    41f0deac0b 2cded012b9 3204cfb3cc 771d661516 0458dfa9d1 3948a783cd`,
+  "tools/ont-check/test/manual-runs.test.mjs": `
+    c88f029ae8`,
+  "tools/ont-check/test/merge-gate.test.mjs": `
+    135f00603a 7b6e3b4a76`,
+  "tools/ont-check/test/ont-check.test.mjs": `
+    d3b6beef8d 2bfd7913b5 3b4e9788d4 29ab5f8dde`,
+  "tools/ont-check/test/oracle.test.mjs": `
+    ac9bbb203f`,
+  "tools/ont-check/test/releases.test.mjs": `
+    b876080b34 4abd9f2c9a 6f9513c33d f84fd6f91a 9b8924e736 66963e96bf 8ff10ae764 67beac97c8 dc809fb4e3`,
+  "tools/ont-check/test/review-rounds.test.mjs": `
+    3645e29232`,
+  "tools/ont-check/test/review-run.test.mjs": `
+    da2dc73be7 b8745c2986 223a3b0f99 333ce59d3f acbc4c7d1d 09383443c7 8d4ef76a38 9e9f28cfa9 80974f0406 1058fdd6cc
+    ff8caee3ae`,
+  "tools/ont-check/test/review.test.mjs": `
+    b23582aa93`,
+  "tools/ont-check/test/rules-spend.test.mjs": `
+    7cd066efed 37e5262823`,
+  "tools/ont-check/test/run-evidence.test.mjs": `
+    e220dfd635 2df155d2ba`,
+  "tools/ont-check/test/task-state.test.mjs": `
+    776344f724`,
+  "tools/ont-check/test/tests-evidence.test.mjs": `
+    69ee836308 044df6efbd 8ce75d72a5 5dea32ac2d 9d8826b926 52b91962f0 e9027cdff1 87ff6f8189 d6243ffba1 f1028c35f6
+    9961897f16 7b742ba3d9 868d272f1b a73b6a064f 4d35be17d6 0fe48b3f03 3a623361f0 e842e817da c8f849d9a6 88133a15ad
+    161a66b02a d008db748e dda302a6fd 0ae1811a17 a0ca9b0f63 9b0ceceef1 e06ee90550 a6264f5e37 7048aaac9e`,
+  "tools/ont-check/test/tool-records.test.mjs": `
+    f91ae5b12d 48a186b974 4971d0622f ac4a2e1453 1a7b0aae01 da39380047 4a16f5daa9 9de318cd3a 4aadd273cd a7d2d64d53`,
+  "tools/ont-check/test/verdicts-gate.test.mjs": `
+    bdf363d364 b6a550009f c7a18e9dcd`,
+};
+const RUN_SEEN = {
+  "README.md": `
+    e8f0d24cd9 957b0fed12`,
+  "AGENTS.md": `
+    cfeb34ef32 54e24410d5 0e85d1ca85 04d69d133a`,
+  "ontology.md": `
+    8590f992ab 0174b0cb25 eede2d364c 7fbb3ccf96 08c452ee02 19b1e38110 951a03f8b7 7ab752ef7f 02144a8d17 6304be7454
+    f663c185da 4f1171287e 94cf5a7be7 851ec71de7 cb724d2a7a f4fb1c7eec eef9eab9d7 471e9bc393 2ed3bb60c9 aa29529f45
+    64dc74b7ae 1e99fa13ca 6dea067651 d3e1c5f8a6 c9fe48223c 17caff63eb 302b82660c bea4d79705 3922bf8784 10e5d59d56
+    b1d4f3309d 6c61b6673d c163cfeee7 edb6af46fa 2af7827e2a 59d1373631 3f743a1544 66acef717f c55c2231db 774c98aa5a
+    99b0cdd0b7 3d7d527e5d bf0e74d400 8d054fef25 5f70b22796 c4bca1c0cb 2e936faf1b e4170e3e2c 4639dd771f ef40bd6518
+    479087471e 99330f966a dbc96ede14 8815fc6360 64893c69a2 959177bf31 e9190d3370 0c13eb071c d74026bb62 147231c7b8
+    20016b5aea c0f41ff0c5 323f5c0da9 cebfbd41ed 3847d74cba d6a4a959c0 87e947cbfe 64cff1319d 3cf1e9344e 01a93f513c
+    f0777aa64f 8938c3936b 830f17df15 2a8cee8540 10809b749b d07e1ebecf 8f8f18fca7 0f170f9298 54287be806 08d0ac02c8
+    5dc6ec04ee fcdce1e04f 18b2ce929c 03462e8084 8fc5db00fb fbb7e60a19 6e38ae099f cc169b2db6 87e313e0ca fe570bc995
+    5c0ca8dba5 de07d07209 6ec2cb3907 b0873d3855`,
+  "checks.md": `
+    4da5694a62 04df4e0be0 6863251093 e15fffd638 3249fdc32a 4a68fc816e fcb6bde472 db29044c23 acba255121 8d98d02e7b
+    315d418cb8 7dae9d95c5 04bea75d5f 0d643cf1b8 2574a77d2e a25af81c43 26a3aefe17 5c064b3246 a1216b52fa 929260ad9b
+    03c34cac96 eede2d364c 1d04948cf1 a830f280b1 f7df0e6b77 c405b17dab 32f8df370e 84d0b34d82 2bae0ad855 65f3c28243
+    b61f852d86 e126d04dfe ec3d58edeb cdecd76cdc 968871cb5b d4be37d8bd c97ace4c8f ed8723b977 3f743a1544 5364ced7f4
+    f62e650795 8dfca371a2 c7b18fbc13 7cf86e8941 d59bb0ad8f 157ca6b850 aa78f2f360 4cb1c6d1c0 784e4f5504 6a7f1b17eb
+    8513d92b37 de1d540662 6c61b6673d 4141bff2af d5305034c9 fbb055ed14 601e7edb5e ba4a5a163e bcbfebcba9 c97901e1ee
+    08504dcfc8 68566cde9e 8938c3936b 5965a66cf7 3221009c42 22eb73d8b1 831df63a58 d386f3b63e 868a31a416 4bffaab9c7
+    b03bfdd369 d07e1ebecf 3df223a4a0 4c441a74d3 de83753844 64ece910db 42121cce82 e935a1763a cc169b2db6 4b272bb51d
+    d94b220eaa 0c2590a17b f6b9c6a341 3898d3b399 adbaaf6502 87e0dc70f6 bf8536d028 889ed0f89d d0135a183d 5ab9113c16
+    7ba0776bd7 ec0ade3b7f 315789c05f d95504f5fd 8ac9f34312 b89365c588 6a4f0dc7d2 70b87934a7 15ebc5d03e d0719fd6dc
+    d7b679ac64 65ad6721fe 3cf4266bb2 ebee2958b9 5090e3fe83 d4e13f9a78 cc595f04c1 6c714315b1 3ffb37bedb cbb5746054
+    43e83d43b5 4e202d5f63 fc11964e02 77e2defe3e 2c55fb2724 3bd235a2f3 3c04db7238 8d976e9bf9 46db756fc7 d5e9ed2683
+    c8a17456a9 9eb54a9a53 198cfbeaae 8edb5ca9d4 96b5c6d375 b16976915c fc10d3b9c9 201550b92c 4d1e55e30b 113057ed34
+    44ce40a190 0c78cc969e`,
+  "ont.config.json": `
+    2fedd9d0c6 49d32f9b9a 45a8ddac43`,
+  "docs/lifecycle.md": `
+    fd1badda42 83e2cb4846 ad6d52cb23 13c3d0d2d1 9e9a47cfff 29bf2798df c87ced4706 db31835e10 267c23695b f135c50d7d
+    2922905980`,
+  "docs/limitations.md": `
+    bd79a5274f fd0213626a 53dd3c8632 4d8d9cc2d2 9c8a4bf35f 8465c44f0a 1c2110d018 77b814fa2c 01167dea29 a8a7d03987
+    c947b98160 cf8604e0db 49b4952cb9 e36399d08a be5492da61 532159538f 8908569516 f15e8cc606 a0dc42eda2 34a4adff03
+    ededed6dbd 08b69c7b21 f773ebb290 1dd100f3e3 0cfb11d979 ad48e1306a f13378e1ac 9f9db07e52 852378048e`,
+  "docs/parts/README.md": `
+    11667ada51 5901e5c3b5 cc103d5dea`,
+  "docs/parts/agent-rules.md": `
+    c8c901a6a2 fc1520feb2 93171d3a7b 95f58af18e 4cd77201c4 9364bee190 bc6dccf0d0 d3b816d31d 5576b8663e 8f513f8383
+    5ee7e1011c 8c58fb0c5f fc86b18538 76de2c0957 b24390d8f7 e1d50f5a8b 2f304e416c 12982ba5cb 6896c6dc4a d0ca3fea87`,
+  "docs/parts/agent-workflow.md": `
+    ed989fd9de`,
+  "docs/parts/checks-and-tests.md": `
+    f5c0247627 51d98632f6 0056283cb4 7bed5027e5 5407573736 52564bc1ee a8ca8dac12 3c870101cf e54a62264b 4e3e7c6fb3
+    601886253b 1950c5a1fe 6026edce56 ff3ed4f022 f2d9baea0a 7352ab33e8 2a1d35c320 ddcd8ca1ad c734f84cc5 56924c0564
+    e0bf161833 c6a27258a2 af63254df8 25f77f5337 aa2263cf9e 71f4c6beac 73a3a16080 f097e19355 dfa7c64415 3749b7f2c8
+    dc0eb03973 017c8445cf 30e08b523c 4259a23087 44fb8d403a ddf7747ef8 5c8e7b85f0 1c921d4409 792c70ff20 6b33f4285f
+    139e244ee4 b667c69dc4 2e5ed9096b 8e885389d5 8bab2ab897 e667f83ae6 7ddba54d19 7cc0ebfca7 001599d0c0 fbd3a5d723
+    4c47f02f7f 843e34f6d1 8eed296103 df656c3688 55344b5be6 62458022da 56968a1e11 381f6a34d1 4a9bd7ca91 7dfd867a65
+    6721e1d091 8710b0161a 0f70430d51 9164a6c9ec 92bc6e8981 9219c2fc47`,
+  "docs/parts/documentation.md": `
+    062f5ff4e1 e98c4dd350`,
+  "docs/parts/drift-check.md": `
+    6bd63e3d8f ea99239554 ae51c2ef58 359a8e01f4 2d0b74b7b2`,
+  "docs/parts/mockup-as-ui-spec.md": `
+    14de9cee01 84acd6d9cf 4a62036ab7`,
+  "docs/parts/oracle.md": `
+    5e8b3270c4 e8fb44bf8c ea37d32438 05db55cf8b`,
+  "docs/profiles.md": `
+    5bfe0a88a4 2979ddd8e2`,
+  "docs/reference.md": `
+    2fedd9d0c6 49d32f9b9a 45a8ddac43 e15fffd638 3249fdc32a 4a68fc816e fcb6bde472 db29044c23 acba255121 8d98d02e7b
+    315d418cb8 7dae9d95c5 04bea75d5f f45fc1dfdc 7fbb3ccf96 eede2d364c 08c452ee02 5c3eeb8c88 62845f31a2 02144a8d17
+    7ab752ef7f f663c185da 6304be7454 4f1171287e 851ec71de7 94cf5a7be7 cb724d2a7a 59d1373631 eef9eab9d7 f4fb1c7eec
+    4c5fdc813e 0d643cf1b8 2574a77d2e a25af81c43 26a3aefe17 5c064b3246 a1216b52fa 929260ad9b 03c34cac96 1d04948cf1
+    a830f280b1 f7df0e6b77 c405b17dab 32f8df370e 84d0b34d82 2bae0ad855 65f3c28243 b61f852d86 e126d04dfe ec3d58edeb
+    cdecd76cdc 968871cb5b d4be37d8bd c97ace4c8f 2ed3bb60c9 64dc74b7ae aa29529f45 2783a54a12 d3e1c5f8a6 6dea067651
+    c9fe48223c 7412c2e1f2 bea4d79705 302b82660c 3922bf8784 c80396ceec 10809b749b c163cfeee7 6c61b6673d d482fd5aba
+    2af7827e2a 66acef717f 3f743a1544 66e3a74df2 99b0cdd0b7 774c98aa5a 52d1d62ebe 47f77c52d2 5f70b22796 8d054fef25
+    d0eb8804d5 7b5c885d62 64cff1319d ef40bd6518 4639dd771f 9088e9426e ed8723b977 5364ced7f4 f62e650795 8dfca371a2
+    c7b18fbc13 7cf86e8941 d59bb0ad8f 157ca6b850 aa78f2f360 4cb1c6d1c0 784e4f5504 6a7f1b17eb 8513d92b37 de1d540662
+    4141bff2af d5305034c9 fbb055ed14 64893c69a2 8815fc6360 11f178bca1 e9190d3370 0c13eb071c d74026bb62 147231c7b8
+    c0f41ff0c5 20016b5aea da7a7a1904 273527f8e5 1815bfd691 a0d2f179da 06a15fe0c5 601e7edb5e ba4a5a163e bcbfebcba9
+    c97901e1ee 08504dcfc8 01a93f513c 3cf1e9344e 3a1a4f7d55 830f17df15 8938c3936b 21c506de77 68566cde9e 5965a66cf7
+    3221009c42 22eb73d8b1 831df63a58 d386f3b63e 868a31a416 4bffaab9c7 8f8f18fca7 d07e1ebecf 54287be806 5dc6ec04ee
+    08d0ac02c8 bea29565ca 03462e8084 18b2ce929c 8fc5db00fb fbb7e60a19 2b3927757d 87e313e0ca cc169b2db6 1840a7e843
+    b03bfdd369 3df223a4a0 4c441a74d3 de83753844 64ece910db 42121cce82 e935a1763a 4b272bb51d d94b220eaa 0c2590a17b
+    f6b9c6a341 3898d3b399 adbaaf6502 87e0dc70f6 bf8536d028 889ed0f89d d0135a183d 5ab9113c16 7ba0776bd7 ec0ade3b7f
+    315789c05f d95504f5fd 8ac9f34312 b89365c588 6a4f0dc7d2 70b87934a7 de07d07209 5c0ca8dba5 6ec2cb3907 c0ba147be8
+    15ebc5d03e d0719fd6dc d7b679ac64 65ad6721fe 3cf4266bb2 ebee2958b9 5090e3fe83 d4e13f9a78 cc595f04c1 6c714315b1
+    3ffb37bedb cbb5746054 43e83d43b5 4e202d5f63 fc11964e02 77e2defe3e 2c55fb2724 3bd235a2f3 3c04db7238 8d976e9bf9
+    46db756fc7 d5e9ed2683 c8a17456a9 9eb54a9a53 198cfbeaae 8edb5ca9d4 96b5c6d375 b16976915c fc10d3b9c9 201550b92c
+    4d1e55e30b 113057ed34 44ce40a190 0c78cc969e`,
+  "docs/run-guide.md": `
+    74821100e7 57e2c77e17 cc46d8f974 5134bd2479 14bfbcd62e 07a4e787d7 f3a9357eaf 31e7403e93`,
+  "example/AGENTS.md": `
+    467cac4ad0 d6a346205e 7b214f3429`,
+  "example/README.md": `
+    a6c10ad4cc`,
+  "example/checks.md": `
+    011feb1a55 379d9512dd aa16783274 dd917f763e 4e69700007`,
+  "example/verify/overdue.md": `
+    44b9ded499 98748b62f1 d672dc56dd`,
+  "example/verify/refusal.md": `
+    b96e11cc17 056d3cf7ce d672dc56dd`,
+  "templates/README.md": `
+    cc497c8452 92c001a4fa fad51cbd7c d422fcb196 4aab1d5d05`,
+  "templates/checks.md": `
+    f49bbcdd3e 5275941f97 45ea9e725e 64b26ea292 aa16783274 54e6e19567 272bd02427`,
+  "templates/verify/close.md": `
+    a957d200d3 9fc12dc42f 3e125e03cb 239ecfd5cf`,
+  "skills/change-review/SKILL.md": `
+    033eea4745 3b8e0a00dc e61545a44d 0a792a0d0d 6c506e3882 e8a008ea2c cfe40789eb 33b5c881ad 8b609a4b9b e5517037ef
+    7e11bf7d70 0bbb3d3f96 11e221bd1b ee8250fb76 0acd215f6f c351cefdbe d74ff0ee8d 65cc3820b4 38a81e87e7 f44093cdba
+    6b9f4ae544 b0f0ecb1ce a8792157cb 4464eed534 4132c16d79 309074dc48 c57313d7a3 88123a2bd9 5c0ca83852 7eec366334
+    3176854750 f4c5189a09 fd4724e970 83a7d5551c`,
+  "skills/ontology-as-spec/SKILL.md": `
+    f54d6241d2 66c2d20bb5 05766eb265`,
+  "contracts/approach.schema.json": `
+    5c3eeb8c88 2783a54a12 7412c2e1f2 c80396ceec c0ba147be8`,
+  "tools/ont-check/README.md": `
+    a592981e70 be94752b50 9d212946f5 ff55246ca1 5285e67264 8ba2ff9cc9 24947b2aed 0f285355c2 44b3f3c340 598f127e75
+    dddaa06ee2 a53fe57e11 9f4db90b7e 3e1f062a1a 9390298f3f f105f6a7c6 1365e51936 a17ef6a8db ae124e42fb f00651d4b8
+    34de7001c0`,
+  "tools/ont-check/approach.json": `
+    b0e4a12e43 b590a5ce66 fcb6bde472 d4be37d8bd b16976915c`,
+  "tools/ont-check/docs.mjs": `
+    465faf2c53`,
+  "tools/ont-check/gate-record.mjs": `
+    47e5ca789b`,
+  "tools/ont-check/gen-approach.mjs": `
+    5493c5612d db666b8ff3 978166190c 17b12124a7 a03ee8e244 7b2430ca5a 2d6446149e`,
+  "tools/ont-check/lib.mjs": `
+    7eeb8595ce 42168df889 84710b13e9 129c97b17a b0e4a12e43 b590a5ce66 c9a369b8ec 90e20f1431 5a0f31dd9b 75e87c894f
+    9a67ecbcb0 a67f8c7cb5`,
+  "tools/ont-check/manual-runs.mjs": `
+    e6125c884c 85cb9df117 3cf06408b8 632ab9c116 9b69feeccd 5910d51fd8 673fb39bd8 1b3d0f68ad fb698ce542 f2b89b8878
+    9f78774363 b055053ed6 a284583be9 e851038c64`,
+  "tools/ont-check/merge-gate.mjs": `
+    6f8076fe47 76c16a1d26 e7f88a40db 07c71cb6c5`,
+  "tools/ont-check/ont-check.mjs": `
+    74e1968370 72ac896075 61b60a5ef4 df64c93fbb 941f26d9fe 2e9aec6353 712b88ee78 e519837cbb 9a57fcadc9 19b619c074
+    388814a317 5082dd589f 839c01e8d0 26616be9f3 e592924207 281f17d9ee 1fb3866bf7 4aac8d10e1 7ad3a28001 8ad11b0993
+    086993618f 1e04aa9b5e 1394547bd6 38a5b759a9 0ff361877b 0f7178facd 53dcca4e2d 15b5fb54bb 1efa3364a5 37dea4cd07
+    e21a6d4d00 e78fa7356c`,
+  "tools/ont-check/oracle.mjs": `
+    2d0061f4a7 c6505862da 32762cff7a`,
+  "tools/ont-check/pin.mjs": `
+    629947d926 c474244935 0385cdd0fc 203a2e039f 40e004e47f`,
+  "tools/ont-check/review.mjs": `
+    3fd777b07e fe16670424 912008a442 4937147015 78485cb0e6 59e42f93db 790ed1db6d 7a454f7e1b 5c5215d23f 213a62a42f
+    119f02f3e2`,
+  "tools/ont-check/test/manual-runs.test.mjs": `
+    2ca5a9cc04 5cc71cae79`,
+  "tools/ont-check/test/review-run.test.mjs": `
+    7a46f6e9f2 c495c91e85 d49d0367ea 9b633dab64 333ce59d3f dc9838c6ce acbc4c7d1d 09383443c7 bad5ef8b9e 4414856134
+    fddf4fbdc5 5f0fd101b7 898921858f 3a873e4d61 715fb4ec71 c2d9e2a213 8606a29621 bf7de0702f 361bb06932 be18606a77
+    71dba5ca1e 3304f667f7 ae78ea573c 3c91b1b187 ff8caee3ae c0cdf5ee42 f9ac6e2f24 547de21080 2a4b0f660e`,
+  "tools/ont-check/test/review.test.mjs": `
+    e1585dafc0 5d4e1e71a0 25576b8af9`,
+  "tools/ont-check/test/run-evidence.test.mjs": `
+    5b1a828560 47b1f5b857 e220dfd635 a4a8f9d920 a6e8bca89b ad8643b62d 259b8b5311 d7c1dffd4a 2df155d2ba db8f3f3327
+    ea8b07e611 20ca4effc0 adc98eb512`,
+  "tools/ont-check/test/tests-evidence.test.mjs": `
+    4b7fc22171 6d536a000a d23c83308f 3f5155b1e4 66df71fed1 3ec85a4928 44474a4fe4 34ee927508 2fedcfd4df 840db4fd1e
+    6440ea6608 a7e5f0ab15 98b02a458b 969898bacf 458c15e454 93e89050a1 be18606a77 c5adbcb5d8`,
+  "tools/ont-check/test/tool-records.test.mjs": `
+    62c8cb22fa`,
+  "tools/ont-check/test/verdicts-gate.test.mjs": `
+    9578906933`,
+};
 const placesOf = (list) => list.map(([files, text, why]) => ({ files: [files].flat(), text, why }));
-const listed = (places, rel, x) => places.some((p) => p.files.includes(rel) && p.text === x);
+// A place may also be a sentence by its hash, for the sentences the texts held when the selection was
+// widened (D-242): the hash of the sentence, the first ten hexadecimal digits of its SHA-256.
+const sentenceHash = (x) => createHash("sha256").update(x).digest("hex").slice(0, 10);
+const hashPlacesOf = (byFile, why) => Object.entries(byFile).flatMap(([file, hashes]) => hashes.split(/\s+/).filter(Boolean).map((hash) => ({ files: [file], hash, why })));
+const listed = (places, rel, x) => places.find((p) => p.files.includes(rel) && (p.text === undefined ? p.hash === sentenceHash(x) : p.text === x));
+const placeKey = (f, p) => `${f}\u0000${p.text ?? p.hash}`;
 
-// What the class finds in the texts: each sentence outside the lists, with its file and line, and each
-// place of the lists no text holds.
-const wordingFound = (texts, { manual = placesOf(MANUAL_PLACES), reference = placesOf(REFERENCE_PLACES), run = placesOf(RUN_PLACES) } = {}) => {
-  const found = { manual: [], reference: [], run: [], unplaced: [] };
+// What the class finds in the texts: each sentence outside the lists, with its file and line and the
+// entry that would list it, and each place of the lists no text holds.
+const wordingFound = (
+  texts,
+  { manual = placesOf(MANUAL_PLACES), reference = placesOf(REFERENCE_PLACES), kind = hashPlacesOf(KIND_SEEN, SEEN_KIND), run = [...placesOf(RUN_PLACES), ...hashPlacesOf(RUN_SEEN, SEEN_RUN)] } = {},
+) => {
+  const found = { manual: [], reference: [], kind: [], run: [], unplaced: [] };
   const seen = new Set();
   for (const [rel, text] of texts) {
     for (const [at, p] of paragraphsOf(rel, text)) {
       const sentences = sentencesOf(p);
-      // In a paragraph about a check of run, a sentence that forbids one of the three ways.
-      const aboutRun = sentences.some(runSentence);
+      const namesCheck = CHECK_NAMED.test(p);
+      const aboutRun = sentences.some(namesRun);
       for (const x of sentences) {
         const keep = (list, places, why) => {
-          if (listed(places, rel, x)) seen.add(`${rel}\u0000${x}`);
-          else list.push(`${at}: ${why}: ${x}`);
+          const place = listed(places, rel, x);
+          if (place) seen.add(placeKey(rel, place));
+          else list.push(`${at}: ${why}: ${x} [to list it: ${rel} ${sentenceHash(x)}]`);
         };
         if (manualIn(x)) keep(found.manual, manual, "the earlier proof manual");
         if (byReference(x)) keep(found.reference, reference, "a value of the proof taken by a reference");
-        if (runSentence(x) && !threeWays(x)) keep(found.run, run, "a check of run without the working product, the mockup and blind");
-        else if (aboutRun && FORBIDS.test(x) && /\b(?:working product|mockup|blind)\b/i.test(x)) keep(found.run, run, "a check of run that forbids one of the three");
+        if (kindSentence(namesCheck, x)) keep(found.kind, kind, "a proof, a kind or a performer of a check outside the list");
+        if (aboutRun && !threeWays(x)) keep(found.run, run, "a sentence about a check of run that does not name the working product, the mockup and blind as a choice");
       }
     }
   }
   const rels = new Set(texts.map(([rel]) => rel));
-  for (const p of [...manual, ...reference, ...run]) for (const f of p.files) if (rels.has(f) && !seen.has(`${f}\u0000${p.text}`)) found.unplaced.push(`${f}: ${p.text}`);
+  for (const p of [...manual, ...reference, ...kind, ...run]) for (const f of p.files) if (rels.has(f) && !seen.has(placeKey(f, p))) found.unplaced.push(`${f}: ${p.text ?? p.hash}`);
   return found;
 };
 
@@ -448,7 +853,7 @@ const placesFor = (sentence, { page = "" } = {}) => {
     ["title of a test", [["tools/ont-check/test/x.test.mjs", `test(${JSON.stringify(sentence)}, () => {});\n`]]],
   ];
 };
-const NO_LISTS = { manual: [], reference: [], run: [] };
+const NO_LISTS = { manual: [], reference: [], kind: [], run: [] };
 const found = (texts, kind, lists = NO_LISTS) => wordingFound(texts, lists)[kind];
 
 test("[check.check.no-manual-left] the class reads every root, the strings of ont.config.json and whole paragraphs, so a wrapped phrase is found", () => {
@@ -475,23 +880,36 @@ test("[check.check.no-manual-left] no text of the approach names manual as a kin
   const f = wordingFound(approachTexts());
   assert.deepEqual(f.manual, []);
   assert.deepEqual(f.reference, []);
+  assert.deepEqual(f.kind, []);
 });
 
 test("[check.check.no-manual-left] every text that says what a check of run is names the working product, the mockup and blind, in any wording, read by paragraphs", () => {
   const texts = approachTexts();
-  // The selection still finds the definitions of run: a selection that found none would refuse nothing.
-  const named = texts.flatMap(([rel, text]) => paragraphsOf(rel, text).flatMap(([, p]) => sentencesOf(p))).filter((x) => runSentence(x) && threeWays(x));
-  assert.ok(named.length >= 12, `only ${named.length} sentences name a check of run with its three ways; the selection no longer finds them`);
+  // The selection still reads the paragraphs about a check of run, and the form of the three still passes
+  // the definitions written in it: a selection that read none would refuse nothing.
+  const sentences = texts.flatMap(([rel, text]) => paragraphsOf(rel, text).map(([, p]) => sentencesOf(p)));
+  const aboutRun = sentences.filter((ss) => ss.some(namesRun)).flat();
+  assert.ok(aboutRun.length >= 500, `only ${aboutRun.length} sentences stand in paragraphs about a check of run; the selection no longer reads them`);
+  assert.ok(aboutRun.filter(runSentence).length >= 3, "no definition of run passes in the form of the three");
   assert.deepEqual(wordingFound(texts).run, []);
 });
 
 test("[check.check.no-manual-left] a place of the closed lists that no text holds is an error, and a changed sentence leaves its place", () => {
   assert.deepEqual(wordingFound(approachTexts()).unplaced, []);
-  const lists = { manual: [{ files: ["docs/page.md"], text: "A check still manual is read as review.", why: EARLIER }], reference: [], run: [] };
+  const lists = { ...NO_LISTS, manual: [{ files: ["docs/page.md"], text: "A check still manual is read as review.", why: EARLIER }] };
   assert.deepEqual(wordingFound([["docs/page.md", "Intro.\n\nA check still manual is read as review.\n"]], lists).manual, []);
   const changed = wordingFound([["docs/page.md", "Intro.\n\nA check still manual is read as a review.\n"]], lists);
   assert.equal(changed.manual.length, 1);
   assert.deepEqual(changed.unplaced, ["docs/page.md: A check still manual is read as review."]);
+  // A place by its hash: the sentence it hashes passes, a changed one is refused with the entry that
+  // would list it, and the hash no text holds any more is an error.
+  const sentence = "The proof of a check is review.";
+  const byHash = { ...NO_LISTS, kind: [{ files: ["docs/page.md"], hash: sentenceHash(sentence), why: SEEN_KIND }] };
+  assert.deepEqual(wordingFound([["docs/page.md", `${sentence}\n`]], byHash).kind, []);
+  const edited = wordingFound([["docs/page.md", "The proof of a check is by hand.\n"]], byHash);
+  assert.equal(edited.kind.length, 1);
+  assert.match(edited.kind[0], new RegExp(`\\[to list it: docs/page\\.md ${sentenceHash("The proof of a check is by hand.")}\\]$`));
+  assert.deepEqual(edited.unplaced, [`docs/page.md: ${sentenceHash(sentence)}`]);
 });
 
 // Class A in any wording: the word in any form, and the value taken by a reference with no word manual,
@@ -525,15 +943,22 @@ test("[check.check.no-manual-left] each variant of the earlier proof manual give
     "`check.test.tags-manual`, `check.doc-set.old-manual-guide`, `check.check.no-manual-left` and `check.check.manual-read-as-before` hold it.",
     "The keys `manualRuns` and `manualChecks`, the files `manual-runs.mjs` and `manual-runs.test.mjs`, and the section `manual-run`.",
     "const isManualProof = readsManualRuns(cfg);",
-    "Write `review` in the proof column for checks a reviewer reads.",
-    "Keep the proof `run` for checks an agent carries out on the working product, in the mockup or blind.",
   ];
-  for (const v of pass) for (const [where, texts] of placesFor(v)) assert.deepEqual([...found(texts, "manual"), ...found(texts, "reference")], [], `${where}: ${v}`);
+  for (const v of pass) for (const [where, texts] of placesFor(v)) assert.deepEqual([...found(texts, "manual"), ...found(texts, "reference"), ...found(texts, "kind")], [], `${where}: ${v}`);
+  // A sentence that names a value is no longer passed for naming it: a proof, a kind or a performer of a
+  // check outside the list is refused whatever it says, and passes as a place of the list.
+  for (const v of ["Write `review` in the proof column for checks a reviewer reads.", "Keep the proof `run` for checks an agent carries out on the working product, in the mockup or blind."]) {
+    for (const [where, texts] of placesFor(v)) {
+      assert.deepEqual([...found(texts, "manual"), ...found(texts, "reference")], [], `${where}: ${v}`);
+      assert.equal(found(texts, "kind").length, 1, `${where}: ${v}`);
+    }
+    assert.deepEqual(found([["docs/page.md", `${v}\n`]], "kind", { ...NO_LISTS, kind: [{ files: ["docs/page.md"], hash: sentenceHash(v), why: SEEN_KIND }] }), []);
+  }
   // A value of JSON and a list of them, as a configuration writes them.
   assert.equal(found([["ont.config.json", JSON.stringify({ checks: [{ proof: "manual" }] })]], "manual").length, 1);
   assert.equal(found([["ont.config.json", JSON.stringify({ docSets: [{ checks: ["manual"] }] })]], "manual").length, 1);
   const place = "A check still manual is read as review.";
-  const lists = { manual: [{ files: ["docs/page.md"], text: place, why: EARLIER }], reference: [], run: [] };
+  const lists = { ...NO_LISTS, manual: [{ files: ["docs/page.md"], text: place, why: EARLIER }] };
   assert.deepEqual(wordingFound([["docs/page.md", `${place}\n`]], lists).manual, []);
 });
 
@@ -564,13 +989,17 @@ test("[check.check.run-ways-named] each variant of a check of run carried out wi
     "A check of run is carried out on the working product, in the mockup or blind.",
     "A check of run is carried out blind, in the mockup or on the working product, or by a person where the project chooses so.",
     "An agent carries a check of run out in the mockup, blind or on the working product.",
-    "A check of run is given its verdict by the reviewer of the change.",
   ];
   for (const v of pass) for (const [where, texts] of placesFor(v)) assert.deepEqual(found(texts, "run"), [], `${where}: ${v}`);
+  // Any other sentence about a check of run, one that names no place included, passes only as a place of
+  // the list: the selection does not tell a place from no place.
+  const other = "A check of run is given its verdict by the reviewer of the change.";
+  assert.equal(found([["docs/page.md", `${other}\n`]], "run").length, 1);
+  assert.deepEqual(found([["docs/page.md", `${other}\n`]], "run", { ...NO_LISTS, run: [{ files: ["docs/page.md"], text: other, why: NO_WAY }] }), []);
   // A section of a guide that says it is about its own checks passes as a place of the list.
   const own = "This section is about its own check only: carry out the check of run of the overdue loan on the desk's screen of the mockup.";
   assert.equal(found([["docs/page.md", `${own}\n`]], "run").length, 1);
-  assert.deepEqual(found([["docs/page.md", `${own}\n`]], "run", { manual: [], reference: [], run: [{ files: ["docs/page.md"], text: own, why: OWN_CHECK }] }), []);
+  assert.deepEqual(found([["docs/page.md", `${own}\n`]], "run", { ...NO_LISTS, run: [{ files: ["docs/page.md"], text: own, why: OWN_CHECK }] }), []);
 });
 
 // Class A by a synonym: the earlier kind given to a check or a record in words that name neither the
