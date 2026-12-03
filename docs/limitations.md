@@ -304,7 +304,7 @@ The markup of the audit of 2026-11-22 by the rule of need left these keys of the
 - `derived.in-force`: a rare step: a reference to an entry after its replacement, in a page, a ticket or code outside the area of the check; the list is kept by the check of the report of what is in force, and contradictions by its neighbour (the agent's opinion).
 - `inv.supersedes-older`: no step: only the first line `Supersedes:` is read, and no entry has a second; the rest is the automatic check of an entry that supersedes an older one.
 - `rule.reread-then-stamp`: no step can be named: a reread without reading cannot be told apart, by a test or by a review, and no gate can be built (the agent's opinion).
-- `inv.no-manual-tested`: the step, a test tagged with one of the manual checks of the approach in a project, does not happen in the usual work; the check of a test of a manual check holds the rest (the agent's opinion).
+- `inv.no-manual-tested`: the step, a test tagged with one of the checks of review or of run of the approach in a project, does not happen in the usual work; the check of a test that names a check of review or of run holds the rest (the agent's opinion).
 - `derived.step-payoff`: a report that stops nothing; a skipped report does not change what reaches main (the agent's opinion).
 - `derived.newer-releases`: there is a step, an adopting agent reads the output of `pin.mjs update`, but its skip changes neither main, nor a release, nor the owner of the approach; the output advises and does not require.
 - `derived.running-now`: no step anyone sees: a deployment happens outside the repository, nobody asks for its record and nothing can catch its skip; this repository deploys nothing, and the check of what runs now stays a test of the tool.
