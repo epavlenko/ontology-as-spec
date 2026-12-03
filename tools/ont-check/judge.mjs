@@ -318,22 +318,26 @@ export function judgedRecordsOf({ cfg, dir, env = process.env }) {
   };
   const problems = [];
   const records = [];
-  // A record of a check of a view that names no screen of each of its views in the state the suite gives it
-  // counts for no release (rule.screens-kept, D-261): its own problems, apart from those of a missing record.
+  // A check of a view with no record that counts and names the screen of each of its views in the state the
+  // suite gives it counts for no release (rule.screens-kept, D-261): a screen missing, with the check and its
+  // views, whether its record lacks the screen or there is no record that counts at all, the writer having
+  // refused to write it; the problems of a missing record are said besides.
   const screens = [];
   for (const c of s.checks) {
+    const views = c.concepts.filter((x) => x.startsWith("view."));
+    const state = s.suite.screens?.[c.id] ?? "(none under screens)";
+    const unscreened = (why) => views.length && screens.push(`${c.id}: ${why}, so no record names a screen of ${views.join(", ")} in its state ${state}`);
     const own = runs.filter((r) => r.check === c.id && r.origin === "judged");
     const at = own.filter((r) => r.stamp === c.stamp && r.verdict === "pass").sort((a, b) => a.time.localeCompare(b.time) || a.file.localeCompare(b.file));
-    if (!own.length) { problems.push(`${c.id}: no record of a judged run`); continue; }
-    if (!at.length) { problems.push(`${c.id}: no record of a passing judged run at its stamp now, ${c.stamp}`); continue; }
+    if (!own.length) { problems.push(`${c.id}: no record of a judged run`); unscreened("no record of a judged run"); continue; }
+    if (!at.length) { problems.push(`${c.id}: no record of a passing judged run at its stamp now, ${c.stamp}`); unscreened("no record of a passing judged run at its stamp now"); continue; }
     const r = at.at(-1);
     const seal = sealState(readFileSync(join(runsDir, r.file), "utf8"));
-    if (seal.state !== "valid") problems.push(`${c.id}: ${r.file} has no valid seal: ${seal.why}`);
-    else if (!fresh(r.commit)) problems.push(`${c.id}: ${r.file} is of the commit ${r.commit.slice(0, 12)}, and files outside the records changed from it to ${commit.slice(0, 12)}`);
+    if (seal.state !== "valid") { problems.push(`${c.id}: ${r.file} has no valid seal: ${seal.why}`); unscreened(`${r.file} has no valid seal`); }
+    else if (!fresh(r.commit)) { problems.push(`${c.id}: ${r.file} is of the commit ${r.commit.slice(0, 12)}, and files outside the records changed from it to ${commit.slice(0, 12)}`); unscreened(`${r.file} is of another commit`); }
     else {
-      const views = c.concepts.filter((x) => x.startsWith("view."));
       const lacking = views.filter((v) => !(r.screens ?? []).some((x) => x.view === v && x.state === s.suite.screens?.[c.id]));
-      if (lacking.length) screens.push(`${c.id}: ${r.file} names no screen of ${lacking.join(", ")} in its state ${s.suite.screens?.[c.id] ?? "(none under screens)"}`);
+      if (lacking.length) screens.push(`${c.id}: ${r.file} names no screen of ${lacking.join(", ")} in its state ${state}`);
       else records.push({ check: c.id, file: r.file });
     }
   }
