@@ -330,7 +330,7 @@ test("[check.round-brief.refused-off-round] a brief is refused when the next act
   o.commit();
   const one = o.tool("round.mjs", ["brief", "t", "--step", "statement", "--statement", s2.file]);
   assert.equal(one.code, 1, one.out);
-  assert.match(one.out, /no brief written: no second round of version [0-9a-f]{12} of the statement after 20261101T100000Z-t-statement-1\.md: .*round\.mjs corrected t --round 20261101T100000Z-t-statement-1\.md/);
+  assert.match(one.out, /no brief written: no round of the statement after 20261101T100000Z-t-statement-1\.md: .*round\.mjs corrected t --round 20261101T100000Z-t-statement-1\.md/);
   assert.doesNotMatch(one.out, /narrow round/);
   // A round of the result with findings, then: no newer done; a newer done on the same commit; one on the
   // commit that holds only the record of the round and of done.
@@ -1219,7 +1219,7 @@ test("[check.process-record.usual-path] rounds, a verdict, done, the owner's app
   assert.equal(sb.code, 0, sb.out);
   const sl = briefLines(sb.out);
   L.codexSession("rev-s", [{ user: sl, time: soon(1) }, { input: 100, cached: 0, out: 10, time: soon(2) }]);
-  const sr = p.tool("round.mjs", ["record", "t", "--from", writeReply(sl, "By: m (p)\n\n| a choice | important | change |"), "--triage", writeFile("a choice · not fixable\n")], env);
+  const sr = p.tool("round.mjs", ["record", "t", "--from", writeReply(sl, "By: m (p)\n\n| a choice | important | change | usual: the work | question | the evidence |"), "--triage", writeFile("a choice · not fixable\n")], env);
   assert.equal(sr.code, 0, sr.out);
   const round = readdirSync(join(p.dir, "reviews/rounds")).find((f) => f.includes("-t-statement-1"));
   const h = st.hash.slice(0, 12);

@@ -4,7 +4,8 @@
 //   node tools/ont-check/round.mjs record <task> --from REPLY --triage FILE [--step statement|result] [--statement FILE] [--config ont.config.json]
 //   node tools/ont-check/round.mjs fixes <task> --round FILE --from FILE [--config ont.config.json]
 // brief refuses unless the task's next action, as --task gives it, is a round of that step: for the
-// statement, while the file is the version the last round with findings read, it is not corrected yet; for
+// statement, while the file is the version the last round with findings read, it is not corrected yet, and
+// while the next is the record of corrections, whatever version the file is (derived.statement-next); for
 // the result, it needs a record of done newer than the step's last round on a commit whose tree differs,
 // the records of that step's own rounds aside, from the commit of the record of done that round checked,
 // except for a round that gives the verdict of acceptance alone, on the same result, when the last round
@@ -62,19 +63,19 @@ export function briefAllowed({ cfg, task, step, statement, inputs, head, git }) 
   const nextOf = (narrow) => Math.max(0, ...of.filter((r) => r.narrow === narrow).map((r) => r.number)) + 1;
   if (step === "statement-review") {
     if (!["no review", "under review", "changed"].includes(next.branch)) return refuse(`the task's next action is not a round of the review of its statement: ${next.say}`);
-    // After a round of the rule of one review that approves nothing (derived.statement-next, D-219): after a
-    // goal's full round its narrow round, on the version with the fixes, or on the same version after a clean
-    // full round or the owner's answer to its gate; after a task's one review or a goal's narrow round no
-    // round of the version it read, whose next is the record of corrections, and a new review of another.
+    // After a round of the rule of one review that approves nothing, the round derived.statement-next names,
+    // by the one function --task asks (D-219, D-220): after a goal's full round its narrow round, on the
+    // version with the fixes, or on the same version after a clean full round or the owner's answer to its
+    // gate; after a task's one review or a goal's narrow round the record of corrections, and no round,
+    // whatever version the file is: a changed hash cannot tell the corrected version from one changed beyond
+    // the fixes, so the corrections are recorded first and a change after them is a new version.
     const lastRound = of.at(-1);
     if (next.branch === "under review" && oneReview(lastRound)) {
+      const after = stepNext({ rounds, done: records.done, approvals: records.approvals, task, step, statement, gatesFrom: cfg.reviewRounds.gatesFrom, head, tickets: records.tickets, acceptTasks: records.acceptTasks });
+      if (after.next !== "narrow") return refuse(`no round of the statement after ${lastRound.file}: ${after.say}`);
       const same = lastRound.statementHash === statement.hash;
-      if (lastRound.goalStatement && !lastRound.narrow) {
-        if (same && !isClean(lastRound) && !answeredRounds(records.approvals, task).has(lastRound.file)) return refuse(`the statement is version ${statement.hash.slice(0, 12)}, the version the full round ${lastRound.file} found findings in: make its fixes first, then brief its narrow round (derived.statement-next)`);
-        return { narrow: true, number: nextOf(true), next };
-      }
-      if (same) return refuse(`no second round of version ${statement.hash.slice(0, 12)} of the statement after ${lastRound.file}: ${next.say}`);
-      return { narrow: false, number: nextOf(false), next };
+      if (same && !isClean(lastRound) && !answeredRounds(records.approvals, task).has(lastRound.file)) return refuse(`the statement is version ${statement.hash.slice(0, 12)}, the version the full round ${lastRound.file} found findings in: make its fixes first, then brief its narrow round (derived.statement-next)`);
+      return { narrow: true, number: after.number, next };
     }
     // A statement not corrected since the last round with findings is not reviewed again.
     const found = of.filter((r) => !isClean(r)).at(-1);
@@ -238,12 +239,14 @@ function recordCorrected({ cfg, task, value, inputs, refuse }) {
   ];
   if (wrong.length) return refuse(wrong.join("; "));
   if (holding.length && statement.hash === r.statementHash) return refuse(`the statement ${file} is version ${statement.hash.slice(0, 12)}, the version the round read, and ${r.file} has fixes to make`);
-  // A question that holds the round's approval is answered by the owner's answer to the gate of that round;
-  // his approval of a version after the round answers it only for the version it names, which it approves
-  // itself, never for a record of another version (action.record-correction, D-219, D-220).
-  const answered = answeredRounds(records.approvals, task).has(r.file) || ownerApprovals(records.approvals, task).some((a) => a.time >= r.time && a.statementHash === statement.hash);
+  // A question that holds the round's approval is answered by the owner's answer to the gate of that round
+  // alone (action.record-correction, D-219, D-220).
   const questions = questionsOf(rounds, r);
-  if (questions.length && !answered) return refuse(`the question ${questions.map((x) => x.cls).join(", ")} of ${r.file} has no answer of the owner to the gate of that round, and no approval of his after it of version ${statement.hash.slice(0, 12)}`);
+  if (questions.length && !answeredRounds(records.approvals, task).has(r.file)) return refuse(`the question ${questions.map((x) => x.cls).join(", ")} of ${r.file} has no answer of the owner to the gate of that round`);
+  // The owner's approval of a version after the round approves that version itself and ends what followed
+  // the round: no record of its corrections follows it, of the version he approved or of another (D-220).
+  const approvedAfter = ownerApprovals(records.approvals, task).filter((a) => a.time >= r.time).at(-1);
+  if (approvedAfter) return refuse(`the owner's approval ${approvedAfter.file} of version ${approvedAfter.statementHash.slice(0, 12)}, after ${r.file}, approves that version itself: no record of the corrections of the round follows it, and a change of the version he approved is a new version, whose one review follows`);
   const allowed = r.gatePaths ?? [];
   const wider = statement.gatePaths.filter((g) => !allowed.includes(g));
   if (wider.length) return refuse(`the gate paths of version ${statement.hash.slice(0, 12)}, ${wider.join(", ")}, go beyond those of ${r.file}, ${allowed.join(", ") || "none"}: widening them is no fix`);
@@ -437,7 +440,11 @@ function main(argv) {
   const tri = (f) => triage.get(f.cls.toLowerCase());
   for (const f of all) {
     const t = tri(f);
-    if (!t) wrong.push(`the finding ${f.cls} has no triage: usual path with its step, not fixable, limitation or later with its ticket`);
+    // The kind of a finding of a statement is the reviewer's, a fix, a suggestion or a question, and a
+    // question, which the owner alone answers, is never put off to a limitation or a ticket (D-219, D-220).
+    if (step === "statement-review" && !f.kind) wrong.push(`the finding ${f.cls} has no kind of the reviewer in the column Fixability: fix, suggestion or question (D-219)`);
+    else if (step === "statement-review" && f.kind === "not fixable" && (t?.fix === "limitation" || t?.fix === "later")) wrong.push(`the finding ${f.cls} is a question by the reviewer's column Fixability, and the triage files it as ${t.fix}: only the owner answers a question (D-219)`);
+    else if (!t) wrong.push(`the finding ${f.cls} has no triage: usual path with its step, not fixable, limitation or later with its ticket`);
     else if (t.fix === "suggestion" && step !== "statement-review") wrong.push(`the finding ${f.cls} is triaged as a suggestion, which only a finding of the review of a statement is (D-219)`);
     else if (step === "statement-review" && f.kind && ["fixable", "not fixable", "suggestion"].includes(t.fix) && f.kind !== t.fix) wrong.push(`the finding ${f.cls} is a ${KIND_SAY[f.kind]} by the reviewer's column Fixability, and the triage makes it a ${KIND_SAY[t.fix]}: the kind of a finding of a statement is the reviewer's (D-219)`);
     else if (f.at === "acceptance" && (t.fix === "limitation" || t.fix === "later")) wrong.push(`the finding of acceptance ${f.cls} is filed as ${t.fix}: an item of the approved statement not met is not put off`);

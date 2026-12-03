@@ -137,11 +137,15 @@ export function readTaskInputs(cfg, at = null) {
   // The tests of the findings that records of fixes give (D-168), before any reader sees the rounds.
   const withTests = applyFixes(parsedRounds0, parsed.fixes);
   // A record of corrections names a round of the review of its task's statement and the version that round
-  // read; one that does not cannot be read, and blocks every task (field.statement-correction.round, D-219).
+  // read, and follows no approval of the owner's after that round; one that does not cannot be read, and
+  // blocks every task (field.statement-correction.round, D-219, D-220).
   const correctionWrong = (a) => {
     const r = withTests.find((x) => x.file === a.round);
     if (!r || r.task !== a.task || r.step !== "statement-review") return `${a.file}: ${a.round} is not a round of the review of the statement of ${a.task}`;
     if (r.statementHash !== a.readHash) return `${a.file}: the version read, ${a.readHash.slice(0, 12)}, is not ${r.statementHash?.slice(0, 12) ?? "none"}, the version ${a.round} read`;
+    // The owner's approval of a version between the round and the record ends what followed the round (D-220).
+    const approval = ownerApprovals(parsed.approvals, a.task).find((o) => o.time >= r.time && o.time <= a.time);
+    if (approval) return `${a.file}: a record of corrections of ${a.round} made after the owner's approval ${approval.file} of a version after that round, which approves that version itself`;
     return null;
   };
   const badCorrections = parsed.approvals.filter((a) => a.kind === "corrected").map((a) => [a, correctionWrong(a)]).filter(([, w]) => w);

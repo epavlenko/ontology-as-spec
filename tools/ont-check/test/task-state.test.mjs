@@ -446,7 +446,7 @@ test("[check.merge-gate.task-not-done] no approval in force, an answer to a gate
   {
     const { p, st } = finished();
     const v2 = statement({ extra: "A change.\n\n" });
-    statementRound(p, v2, "By: m (p)\n\n| a hole | important | change |", "a hole · usual path: the statement\n");
+    statementRound(p, v2, "By: m (p)\n\n| a hole | important | change | usual: the work | fix | the evidence |", "a hole · usual path: the statement\n");
     assert.equal(approvedHash(readTaskInputs(p.config()).rounds, "t", null, readTaskInputs(p.config()).records.approvals), null);
     assert.ok(st);
     notDone(p);
@@ -455,7 +455,7 @@ test("[check.merge-gate.task-not-done] no approval in force, an answer to a gate
   {
     const p = base();
     const st = statement();
-    statementRound(p, st, "By: m (p)\n\n| a choice | important | change |", "a choice · not fixable\n");
+    statementRound(p, st, "By: m (p)\n\n| a choice | important | change | usual: the work | question | the evidence |", "a choice · not fixable\n");
     const round = readdirSync(join(p.dir, "reviews/rounds")).find((f) => f.includes("-t-statement-1"));
     const cmd = registry({ 8: answered(`Task t: the gate of ${round}`, "answer") });
     assert.equal(p.tool("approve.mjs", ["t", "--statement", st.file, "--english", ENGLISH, "--question", "8", "--kind", "gate", "--round", round], { ONT_REGISTRY_CMD: cmd }).code, 0);
@@ -694,7 +694,7 @@ test("[check.owner-approval.gate-answer-not-approval] the next action of an open
   const p = base();
   const st = statement();
   // Two rounds of the statement with a finding not fixable each.
-  statementRound(p, st, "By: m (p)\n\n| a choice | important | change |", "a choice · not fixable\n");
+  statementRound(p, st, "By: m (p)\n\n| a choice | important | change | usual: the work | question | the evidence |", "a choice · not fixable\n");
   // A second round with a gate while the first is open, which no writer briefs: written as round.mjs writes.
   const v2 = statement({ extra: "Corrected.\n\n" });
   const t2 = soon(1);
