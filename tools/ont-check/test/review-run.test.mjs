@@ -838,7 +838,8 @@ const halves = (s) => {
   const at = Math.max(1, Math.floor(words.length / 2));
   return [words.slice(0, at).join(" "), words.slice(at).join(" ")];
 };
-const PAGE_BEFORE = "## Update the format\n\n1. The earlier catalogue writes `manual` in the proof column.\n\n";
+const inTemplate = (s) => s.replace(/[`\\$]/g, "\\$&");
+const PAGE_BEFORE ="## Update the format\n\n1. The earlier catalogue writes `manual` in the proof column.\n\n";
 const placesFor = (sentence, { page = "" } = {}) => {
   const [a, b] = halves(sentence);
   return [
@@ -850,6 +851,7 @@ const placesFor = (sentence, { page = "" } = {}) => {
     ["comment, wrapped", [["tools/ont-check/tool.mjs", `// ${a}\n// ${b}\nconst x = 1;\n`]]],
     ["message", [["tools/ont-check/tool.mjs", `fail(${JSON.stringify(sentence)});\n`]]],
     ["message, wrapped", [["tools/ont-check/tool.mjs", `fail(${JSON.stringify(`${a} `)} +\n  ${JSON.stringify(b)});\n`]]],
+    ["message, a template literal across lines", [["tools/ont-check/tool.mjs", `fail(\`${inTemplate(a)}\n${inTemplate(b)}\`);\n`]]],
     ["title of a test", [["tools/ont-check/test/x.test.mjs", `test(${JSON.stringify(sentence)}, () => {});\n`]]],
   ];
 };
@@ -1049,6 +1051,68 @@ test("[check.check.run-ways-named] each paraphrase of where a check of run is pe
       assert.ok(f.length >= 1, `not refused, ${where}: ${v}`);
       assert.match(f[0], /^(?:docs\/page\.md:\d+|ont\.config\.json#references\.0\.intro(?::\d+)?|tools\/ont-check\/(?:test\/x\.test\.mjs|tool\.mjs):\d+): /, f[0]);
     }
+  }
+});
+
+// The classes of round 2 of the review of the result: the earlier kind given by another wording or by a
+// reference to the step that shows it, a definition of run in other words, and a message of the tool
+// written across lines. The first of each are the reviewer's probes; the rest are this test's own, and
+// hold no word of the vocabularies that selected a sentence before round 2 (ROUND_2_WORDS), so that a
+// class cannot pass by a word the reader does not know: with every list empty, each is refused.
+const ROUND_2_WORDS =
+  /\b(?:checks?|verdicts?|proofs?|proven|proves?|proved|kinds?|types?|sorts?|columns?|hand|hand-?\w+|humans?|persons?|people|eyes?|eyeball\w*|verified|performers?|done|checked|values?|keep|keeps|kept|reuse|reuses|reused|write|writes|written|set|sets|use|uses|used|give|gives|mark|marks|leave|leaves|put|puts|copy|copies|take|takes|review|run|runs|auto|judged|manual\w*|product|mockup|blind)\b/i;
+const refusedOf = (f) => Object.entries(f).filter(([k]) => k !== "unplaced").flatMap(([, v]) => v);
+const ROUND_2_KIND = [
+  ["Classify checks assessed from the diff as by-hand.", "reviewer"],
+  ["For checks assessed from the diff, retain the label shown in step 2.", "reviewer"],
+  ["Tag assertions assessed from the diff as non-automated."],
+  ["Assertions a reader settles from the diff are labelled operator-assessed."],
+  ["Record such an assertion's category as the one from the former format."],
+  ["For assertions settled from the diff, retain the label listed in step 2."],
+  ["Each assertion a reader assesses is classed as operator-confirmed."],
+  ["Assertions settled by reading the change carry the legacy label."],
+];
+const ROUND_2_RUN = [
+  ["For checks with run evidence, execute against the application.", "reviewer"],
+  ["Executable assertions are exercised against staging."],
+  ["An executed assertion is carried out on the live site."],
+  ["Exercised assertions happen in the deployed build alone."],
+  ["Assertions of execution are performed against the application."],
+  ["An executed assertion happens on a preview server."],
+  ["Assertions needing execution go against the release candidate."],
+];
+const ROUND_2_CODE = [
+  ["a template literal across lines", "fail(`A check of run is performed\nagainst the application.`);\n", "performed against the application", "reviewer"],
+  ["a template literal with a value, across lines", "fail(`${id}: executable assertions are exercised\nagainst staging.`);\n", "exercised against staging"],
+  ["a string continued by a backslash", 'throw new Error("Executable assertions are exercised \\\nagainst staging.");\n', "exercised against staging"],
+  ["a block comment across lines", "/* Executable assertions\n   are exercised against staging. */\nconst x = 1;\n", "exercised against staging"],
+  ["a template literal opened and closed on lines of its own", "console.error(\n  `\n  Exercised assertions happen\n  in the deployed build alone.\n  `,\n);\n", "happen in the deployed build alone"],
+  ["strings a + joins across a value", 'const message = "Assertions of execution " +\n  kind +\n  " are performed against the application.";\nfail(message);\n', "are performed against the application"],
+  ["a template literal across lines, of the earlier kind", "fail(`Tag assertions assessed from the diff\nas non-automated.`);\n", "as non-automated"],
+];
+test("[check.check.no-manual-left] each wording of round 2 that gives a check the earlier kind, by another word or by the step that shows it, is refused with every list empty, in every place", () => {
+  for (const [v, by] of ROUND_2_KIND) {
+    if (!by) assert.doesNotMatch(v, ROUND_2_WORDS, `a paraphrase of this test holds a word of the selection before round 2: ${v}`);
+    for (const [where, texts] of placesFor(v, { page: PAGE_BEFORE })) {
+      const refused = refusedOf(wordingFound(texts, NO_LISTS));
+      assert.ok(refused.some((x) => x.includes(v)), `not refused, ${where}: ${v}`);
+    }
+  }
+});
+test("[check.check.run-ways-named] each wording of round 2 that says where a check of run is carried out in other words is refused with every list empty, in every place", () => {
+  for (const [v, by] of ROUND_2_RUN) {
+    if (!by) assert.doesNotMatch(v, ROUND_2_WORDS, `a paraphrase of this test holds a word of the selection before round 2: ${v}`);
+    for (const [where, texts] of placesFor(v)) {
+      const refused = refusedOf(wordingFound(texts, NO_LISTS));
+      assert.ok(refused.some((x) => x.includes(v)), `not refused, ${where}: ${v}`);
+    }
+  }
+});
+test("[check.check.no-manual-left] a message or a comment of the tool written across lines, in any form of a string or a comment, is read whole and refused with every list empty", () => {
+  for (const [form, source, words] of ROUND_2_CODE) {
+    const refused = refusedOf(wordingFound([["tools/ont-check/tool.mjs", source]], NO_LISTS));
+    assert.ok(refused.some((x) => x.includes(words)), `not refused, ${form}: ${JSON.stringify(source)}`);
+    assert.ok(refused.every((x) => /^tools\/ont-check\/tool\.mjs:\d+: /.test(x)), refused.join("\n"));
   }
 });
 
