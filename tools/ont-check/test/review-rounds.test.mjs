@@ -9,6 +9,9 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { recordVerdicts } from "../manual-runs.mjs";
 import { BRANCHES, GRAMMAR, nextRound, parseRounds, readRecord, renderRounds } from "../review-rounds.mjs";
+// A record of a judged run, which names a commit of this repository's history: copies of the example leave it
+// out, as the records of releases, so that such records on main break no copy (D-261).
+const judgedRecord = (src) => src.endsWith(".md") && src.includes(join("verify", "runs")) && /^Origin: judged$/m.test(readFileSync(src, "utf8"));
 
 const TOOLS = fileURLToPath(new URL("../", import.meta.url));
 const EXAMPLE = fileURLToPath(new URL("../../../example/", import.meta.url));
@@ -324,7 +327,7 @@ test("[check.review-round.malformed] names each record of rounds that cannot be 
     assert.equal(rounds.length, 2);
     // Through the check: the records fail it.
     const cfgDir = mkdtempSync(join(tmpdir(), "rounds-cfg-"));
-    cpSync(EXAMPLE, cfgDir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) });
+    cpSync(EXAMPLE, cfgDir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     const cfgPath = join(cfgDir, "ont.config.json");
     const cfg = JSON.parse(readFileSync(cfgPath, "utf8"));
     // Rounds before gatesFrom, as these, need no line Statement-hash: (D-152).
@@ -488,7 +491,7 @@ test("[check.manual-run.record-refused] a table with a check not listed, twice, 
 test("[check.manual-run.record-verdicts] --review --record writes the records into the directory of manualRuns", () => {
   const dir = mkdtempSync(join(tmpdir(), "record-"));
   try {
-    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) });
+    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     const git = (...a) => spawnSync("git", ["-C", dir, ...a], { encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
     git("init", "-q");
     git("add", "-A");

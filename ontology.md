@@ -817,58 +817,58 @@ Where each concept is realised. Tool files enforce or generate; pages of `docs/`
 
 ### Concept
 
-| ID                             | Implemented in                                                                                    | Note                                                                              |
-| ------------------------------ | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `ent.concept`                  | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`                                        |                                                                                   |
-| `field.concept.id`             | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`                                        |                                                                                   |
-| `field.concept.kind`           | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`                                        |                                                                                   |
-| `field.concept.term`           | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`                                        |                                                                                   |
-| `field.concept.type`           | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`                                        |                                                                                   |
-| `field.concept.definition`     | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`                                        |                                                                                   |
-| `edge.concept.entity`          | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`                                        |                                                                                   |
-| `derived.implemented`          | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`                                        |                                                                                   |
-| `derived.target`               | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`                                        |                                                                                   |
-| `rule.kind-order`              | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`, `tools/ont-check/format-ontology.mjs` |                                                                                   |
-| `rule.scoped-ids`              | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`                                        |                                                                                   |
-| `rule.definition-says-what`    | `docs/parts/glossary-and-ids.md`                                                                  | reviewed, not checked                                                             |
-| `rule.concept-with-its-entity` | `docs/parts/glossary-and-ids.md`                                                                  | reviewed, not checked                                                             |
+| ID | Implemented in | Note |
+| --- | --- | --- |
+| `ent.concept` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `field.concept.id` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `field.concept.kind` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `field.concept.term` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `field.concept.type` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `field.concept.definition` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `edge.concept.entity` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `derived.implemented` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `derived.target` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `rule.kind-order` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`, `tools/ont-check/format-ontology.mjs` | |
+| `rule.scoped-ids` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `rule.definition-says-what` | `docs/parts/glossary-and-ids.md` | reviewed, not checked |
+| `rule.concept-with-its-entity` | `docs/parts/glossary-and-ids.md` | reviewed, not checked |
 | `rule.ontology-is-source` | `docs/principles.md` | |
 | `rule.behavior-in-ontology` | `docs/principles.md` | |
 | `rule.ontology-changes-first` | `docs/principles.md` | |
 | `rule.types-not-instances` | `docs/parts/glossary-and-ids.md` | reviewed, not checked |
 | `rule.other-thing-new-id` | `docs/lifecycle.md` | reviewed, not checked |
 | `rule.link-is-real` | `docs/parts/glossary-and-ids.md` | reviewed, not checked |
-| `inv.one-definition-row`       | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`                                        |                                                                                   |
-| `inv.known-classes`            | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`                                        |                                                                                   |
-| `inv.kind-named-once`          | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`, `tools/ont-check/format-ontology.mjs` |                                                                                   |
-| `inv.field-in-its-entity`      | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`                                        |                                                                                   |
-| `inv.references-defined`       | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`                                        |                                                                                   |
-| `inv.concept-referenced`       | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`                                        |                                                                                   |
-| `inv.concept-tried`            | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`                                        |                                                                                   |
-| `inv.one-concept-per-term`     | `tools/ont-check/ont-check.mjs`                                                                   |                                                                                   |
+| `inv.one-definition-row` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `inv.known-classes` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `inv.kind-named-once` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`, `tools/ont-check/format-ontology.mjs` | |
+| `inv.field-in-its-entity` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `inv.references-defined` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `inv.concept-referenced` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `inv.concept-tried` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `inv.one-concept-per-term` | `tools/ont-check/ont-check.mjs` | |
 | `inv.ontology-connected` | `tools/ont-check/ont-check.mjs` | |
-| `inv.ids-permanent`            | `docs/parts/glossary-and-ids.md`                                                                  | a rule for people; the check sees a changed ID only as a removal plus an addition |
-| `inv.no-restated-definition`   | `docs/parts/glossary-and-ids.md`                                                                  | reviewed, not checked                                                             |
-| `action.add-concept`           | `docs/lifecycle.md`                                                                               | a procedure                                                                       |
-| `action.rename-term`           | `docs/lifecycle.md`                                                                               | a procedure                                                                       |
-| `action.change-id`             | `docs/lifecycle.md`                                                                               | a procedure                                                                       |
-| `action.remove-concept`        | `docs/lifecycle.md`                                                                               | a procedure                                                                       |
+| `inv.ids-permanent` | `docs/parts/glossary-and-ids.md` | a rule for people; the check sees a changed ID only as a removal plus an addition |
+| `inv.no-restated-definition` | `docs/parts/glossary-and-ids.md` | reviewed, not checked |
+| `action.add-concept` | `docs/lifecycle.md` | a procedure |
+| `action.rename-term` | `docs/lifecycle.md` | a procedure |
+| `action.change-id` | `docs/lifecycle.md` | a procedure |
+| `action.remove-concept` | `docs/lifecycle.md` | a procedure |
 
 ### Retired ID
 
-| ID                            | Implemented in                                             | Note |
-| ----------------------------- | ---------------------------------------------------------- | ---- |
-| `ent.retired-id`              | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |      |
-| `edge.retired-id.replaced-by` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |      |
-| `edge.retired-id.decision`    | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |      |
-| `inv.retired-not-defined`     | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |      |
-| `inv.retired-only-in-log`     | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |      |
-| `inv.replacement-exists`      | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |      |
+| ID | Implemented in | Note |
+| --- | --- | --- |
+| `ent.retired-id` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `edge.retired-id.replaced-by` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `edge.retired-id.decision` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `inv.retired-not-defined` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `inv.retired-only-in-log` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `inv.replacement-exists` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
 
 ### Other word
 
 | ID | Implemented in | Note |
-| -- | -------------- | ---- |
+| --- | --- | --- |
 | `ent.other-word` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
 | `field.other-word.word` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
 | `edge.other-word.concept` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
@@ -877,131 +877,131 @@ Where each concept is realised. Tool files enforce or generate; pages of `docs/`
 
 ### Decision
 
-| ID                                | Implemented in                                                         | Note                                                                                         |
-| --------------------------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `ent.decision`                    | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` |                                                                                              |
-| `field.decision.number`           | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` |                                                                                              |
-| `field.decision.status`           | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` |                                                                                              |
-| `field.decision.date`             | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` |                                                                                              |
-| `field.decision.choice`           | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` |                                                                                              |
-| `field.decision.why`              | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` |                                                                                              |
-| `field.decision.rejected`         | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` |                                                                                              |
-| `field.decision.title`            | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` |                                                                                              |
-| `edge.decision.concepts`          | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` |                                                                                              |
-| `edge.decision.supersedes`        | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` |                                                                                              |
-| `derived.in-force`                | `tools/ont-check/ont-check.mjs`                                        |                                                                                              |
-| `derived.named-by`                | `tools/ont-check/ont-check.mjs`                                        |                                                                                              |
-| `derived.meaning-changed`         | `tools/ont-check/guard-decisions.mjs`, `tools/ont-check/lib.mjs`       |                                                                                              |
-| `rule.one-choice`                 | `docs/parts/decision-log.md`                                           | reviewed; the check reports partial supersessions                                            |
-| `rule.cite-decisions`             | `docs/parts/decision-log.md`                                           | reviewed, not checked                                                                        |
-| `rule.product-decisions-only`     | `docs/parts/decision-log.md`                                           | reviewed, not checked                                                                        |
-| `rule.unconfirmed-tentative`      | `docs/parts/decision-log.md`                                           | reviewed, not checked                                                                        |
-| `rule.number-by-role`             | `docs/parts/decision-log.md`                                           | reviewed, not checked                                                                        |
-| `inv.accepted-never-edited`       | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` |                                                                                              |
-| `inv.decision-numbers-unique`     | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` |                                                                                              |
-| `inv.decision-references-resolve` | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` |                                                                                              |
-| `inv.superseded-whole`            | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` |                                                                                              |
-| `inv.decision-has-reason`         | `docs/parts/decision-log.md`                                           | reviewed, not checked                                                                        |
-| `inv.rejected-recorded`           | `docs/parts/decision-log.md`                                           | reviewed, not checked                                                                        |
-| `inv.supersession-named`          | `docs/parts/decision-log.md`                                           | reviewed, not checked                                                                        |
-| `inv.supersedes-older`            | `tools/ont-check/ont-check.mjs`                                        |                                                                                              |
-| `inv.meaning-change-decided`      | `docs/parts/decision-log.md`, `tools/ont-check/guard-decisions.mjs`    | the guard names definitions changed silently; whether a change rests on a choice is reviewed |
-| `action.supersede-decision`       | `docs/lifecycle.md`                                                    | a procedure                                                                                  |
-| `field.decision.source`           | `tools/ont-check/lib.mjs`, `tools/ont-check/guard-decisions.mjs`       |                                                                                              |
-| `field.decision.return-when`      | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`             |                                                                                              |
-| `derived.waiting-for-owner`       | `tools/ont-check/ont-check.mjs`                                        |                                                                                              |
-| `derived.deferral-in-force`       | `tools/ont-check/ont-check.mjs`                                        |                                                                                              |
-| `rule.source-precedence`          | `docs/parts/decision-log.md`                                           | reviewed, not checked                                                                        |
+| ID | Implemented in | Note |
+| --- | --- | --- |
+| `ent.decision` | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` | |
+| `field.decision.number` | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` | |
+| `field.decision.status` | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` | |
+| `field.decision.date` | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` | |
+| `field.decision.choice` | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` | |
+| `field.decision.why` | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` | |
+| `field.decision.rejected` | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` | |
+| `field.decision.title` | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` | |
+| `edge.decision.concepts` | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` | |
+| `edge.decision.supersedes` | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` | |
+| `derived.in-force` | `tools/ont-check/ont-check.mjs` | |
+| `derived.named-by` | `tools/ont-check/ont-check.mjs` | |
+| `derived.meaning-changed` | `tools/ont-check/guard-decisions.mjs`, `tools/ont-check/lib.mjs` | |
+| `rule.one-choice` | `docs/parts/decision-log.md` | reviewed; the check reports partial supersessions |
+| `rule.cite-decisions` | `docs/parts/decision-log.md` | reviewed, not checked |
+| `rule.product-decisions-only` | `docs/parts/decision-log.md` | reviewed, not checked |
+| `rule.unconfirmed-tentative` | `docs/parts/decision-log.md` | reviewed, not checked |
+| `rule.number-by-role` | `docs/parts/decision-log.md` | reviewed, not checked |
+| `inv.accepted-never-edited` | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` | |
+| `inv.decision-numbers-unique` | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` | |
+| `inv.decision-references-resolve` | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` | |
+| `inv.superseded-whole` | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` | |
+| `inv.decision-has-reason` | `docs/parts/decision-log.md` | reviewed, not checked |
+| `inv.rejected-recorded` | `docs/parts/decision-log.md` | reviewed, not checked |
+| `inv.supersession-named` | `docs/parts/decision-log.md` | reviewed, not checked |
+| `inv.supersedes-older` | `tools/ont-check/ont-check.mjs` | |
+| `inv.meaning-change-decided` | `docs/parts/decision-log.md`, `tools/ont-check/guard-decisions.mjs` | the guard names definitions changed silently; whether a change rests on a choice is reviewed |
+| `action.supersede-decision` | `docs/lifecycle.md` | a procedure |
+| `field.decision.source` | `tools/ont-check/lib.mjs`, `tools/ont-check/guard-decisions.mjs` | |
+| `field.decision.return-when` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `derived.waiting-for-owner` | `tools/ont-check/ont-check.mjs` | |
+| `derived.deferral-in-force` | `tools/ont-check/ont-check.mjs` | |
+| `rule.source-precedence` | `docs/parts/decision-log.md` | reviewed, not checked |
 | `rule.unknown-author-not-owner` | `docs/parts/decision-log.md` | reviewed, not checked |
-| `rule.question-as-tentative`      | `docs/parts/decision-log.md`                                           | reviewed; the check lists tentative entries                                                  |
-| `rule.run-settles-question`        | `docs/parts/decision-log.md`, `templates/agents-section.md`            | reviewed, not checked                                                                         |
-| `rule.deferral-returns`           | `docs/parts/decision-log.md`                                           | reviewed; the check lists deferrals with their conditions                                    |
-| `inv.sourced-since-first`         | `tools/ont-check/guard-decisions.mjs`                                  |                                                                                              |
-| `action.answer-tentative`         | `docs/parts/decision-log.md`                                           | a procedure                                                                                  |
-| `field.decision.layer`            | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`             |                                                                                              |
-| `edge.decision.extends`           | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`             |                                                                                              |
-| `edge.decision.overrides`         | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`             |                                                                                              |
-| `inv.departure-well-formed`       | `tools/ont-check/ont-check.mjs`                                        |                                                                                              |
+| `rule.question-as-tentative` | `docs/parts/decision-log.md` | reviewed; the check lists tentative entries |
+| `rule.run-settles-question` | `docs/parts/decision-log.md`, `templates/agents-section.md` | reviewed, not checked |
+| `rule.deferral-returns` | `docs/parts/decision-log.md` | reviewed; the check lists deferrals with their conditions |
+| `inv.sourced-since-first` | `tools/ont-check/guard-decisions.mjs` | |
+| `action.answer-tentative` | `docs/parts/decision-log.md` | a procedure |
+| `field.decision.layer` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `edge.decision.extends` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `edge.decision.overrides` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `inv.departure-well-formed` | `tools/ont-check/ont-check.mjs` | |
 
 ### Implementation row
 
-| ID                                | Implemented in                                             | Note                                |
-| --------------------------------- | ---------------------------------------------------------- | ----------------------------------- |
-| `ent.implementation-row`          | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |                                     |
-| `field.implementation-row.files`  | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |                                     |
-| `field.implementation-row.note`   | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |                                     |
-| `edge.implementation-row.concept` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |                                     |
-| `rule.table-with-code`            | `docs/parts/target-and-reality.md`                         | reviewed, not checked               |
-| `derived.named-in-code`           | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |                                     |
-| `rule.code-names-concepts`        | `docs/parts/target-and-reality.md`                         | reviewed; the check reads the names |
-| `inv.code-names-resolve`          | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |                                     |
-| `inv.implemented-named`           | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |                                     |
+| ID | Implemented in | Note |
+| --- | --- | --- |
+| `ent.implementation-row` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `field.implementation-row.files` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `field.implementation-row.note` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `edge.implementation-row.concept` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `rule.table-with-code` | `docs/parts/target-and-reality.md` | reviewed, not checked |
+| `derived.named-in-code` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `rule.code-names-concepts` | `docs/parts/target-and-reality.md` | reviewed; the check reads the names |
+| `inv.code-names-resolve` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `inv.implemented-named` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
 | `inv.code-has-owner` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
-| `rule.partial-noted`              | `docs/parts/target-and-reality.md`                         | reviewed, not checked               |
-| `inv.implementation-files-exist`  | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |                                     |
-| `inv.implementation-true`         | `docs/parts/target-and-reality.md`                         | reviewed, not checked               |
+| `rule.partial-noted` | `docs/parts/target-and-reality.md` | reviewed, not checked |
+| `inv.implementation-files-exist` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `inv.implementation-true` | `docs/parts/target-and-reality.md` | reviewed, not checked |
 
 ### Divergence
 
-| ID                              | Implemented in                     | Note                                      |
-| ------------------------------- | ---------------------------------- | ----------------------------------------- |
-| `ent.divergence`                | `tools/ont-check/ont-check.mjs`    |                                           |
-| `field.divergence.description`  | `tools/ont-check/ont-check.mjs`    |                                           |
-| `edge.divergence.concepts`      | `tools/ont-check/ont-check.mjs`    |                                           |
-| `rule.divergence-contradicts`   | `docs/parts/target-and-reality.md` | reviewed, not checked                     |
-| `rule.divergence-becomes-work`  | `docs/parts/target-and-reality.md` | reviewed, not checked                     |
-| `rule.second-vocabulary`        | `docs/parts/target-and-reality.md` | reviewed, not checked                     |
-| `inv.divergence-names-concepts` | `tools/ont-check/ont-check.mjs`    |                                           |
-| `action.walk-blind`             | `docs/parts/target-and-reality.md` | a procedure, recommended before a release |
+| ID | Implemented in | Note |
+| --- | --- | --- |
+| `ent.divergence` | `tools/ont-check/ont-check.mjs` | |
+| `field.divergence.description` | `tools/ont-check/ont-check.mjs` | |
+| `edge.divergence.concepts` | `tools/ont-check/ont-check.mjs` | |
+| `rule.divergence-contradicts` | `docs/parts/target-and-reality.md` | reviewed, not checked |
+| `rule.divergence-becomes-work` | `docs/parts/target-and-reality.md` | reviewed, not checked |
+| `rule.second-vocabulary` | `docs/parts/target-and-reality.md` | reviewed, not checked |
+| `inv.divergence-names-concepts` | `tools/ont-check/ont-check.mjs` | |
+| `action.walk-blind` | `docs/parts/target-and-reality.md`, `tools/ont-check/review.mjs`, `tools/ont-check/merge-gate.mjs` | a procedure, required before a release and recorded by its verdict, which the pull request of the release record needs (`rule.walk-before-release`); how well the walk was done is the reviewer's |
 
 ### Mockup element
 
-| ID                            | Implemented in                                                                                         | Note                  |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------ | --------------------- |
-| `ent.mockup-element`          | `tools/ont-check/ont-check.mjs`, `tools/ont-check/gen-glossary.mjs`, `tools/ont-check/ont-tooltips.js` |                       |
-| `edge.mockup-element.concept` | `tools/ont-check/ont-check.mjs`, `tools/ont-check/gen-glossary.mjs`, `tools/ont-check/ont-tooltips.js` |                       |
-| `rule.one-mockup`             | `docs/parts/mockup-as-ui-spec.md`                                                                      | reviewed, not checked |
-| `rule.mockup-shows-target`    | `docs/parts/mockup-as-ui-spec.md`                                                                      | reviewed, not checked |
-| `rule.mockup-data-fictional`  | `docs/parts/mockup-as-ui-spec.md`                                                                      | reviewed, not checked |
-| `inv.mockup-matches-map`      | `tools/ont-check/ont-check.mjs`, `tools/ont-check/gen-glossary.mjs`, `tools/ont-check/ont-tooltips.js` |                       |
-| `inv.tooltips-generated`      | `tools/ont-check/ont-check.mjs`, `tools/ont-check/gen-glossary.mjs`, `tools/ont-check/ont-tooltips.js` |                       |
-| `inv.dynamic-ids-declared`    | `tools/ont-check/ont-check.mjs`, `tools/ont-check/gen-glossary.mjs`, `tools/ont-check/ont-tooltips.js` |                       |
-| `inv.label-is-true`           | `docs/parts/mockup-as-ui-spec.md`                                                                      | reviewed, not checked |
+| ID | Implemented in | Note |
+| --- | --- | --- |
+| `ent.mockup-element` | `tools/ont-check/ont-check.mjs`, `tools/ont-check/gen-glossary.mjs`, `tools/ont-check/ont-tooltips.js` | |
+| `edge.mockup-element.concept` | `tools/ont-check/ont-check.mjs`, `tools/ont-check/gen-glossary.mjs`, `tools/ont-check/ont-tooltips.js` | |
+| `rule.one-mockup` | `docs/parts/mockup-as-ui-spec.md` | reviewed, not checked |
+| `rule.mockup-shows-target` | `docs/parts/mockup-as-ui-spec.md` | reviewed, not checked |
+| `rule.mockup-data-fictional` | `docs/parts/mockup-as-ui-spec.md` | reviewed, not checked |
+| `inv.mockup-matches-map` | `tools/ont-check/ont-check.mjs`, `tools/ont-check/gen-glossary.mjs`, `tools/ont-check/ont-tooltips.js` | |
+| `inv.tooltips-generated` | `tools/ont-check/ont-check.mjs`, `tools/ont-check/gen-glossary.mjs`, `tools/ont-check/ont-tooltips.js` | |
+| `inv.dynamic-ids-declared` | `tools/ont-check/ont-check.mjs`, `tools/ont-check/gen-glossary.mjs`, `tools/ont-check/ont-tooltips.js` | |
+| `inv.label-is-true` | `docs/parts/mockup-as-ui-spec.md` | reviewed, not checked |
 
 ### Map row
 
-| ID                          | Implemented in                    | Note                  |
-| --------------------------- | --------------------------------- | --------------------- |
-| `ent.map-row`               | `tools/ont-check/ont-check.mjs`   |                       |
-| `field.map-row.shows`       | `tools/ont-check/ont-check.mjs`   |                       |
-| `edge.map-row.concept`      | `tools/ont-check/ont-check.mjs`   |                       |
-| `rule.map-by-screen`        | `docs/parts/mockup-as-ui-spec.md` | reviewed, not checked |
-| `rule.limits-in-ontology`   | `docs/parts/mockup-as-ui-spec.md` | reviewed, not checked |
+| ID | Implemented in | Note |
+| --- | --- | --- |
+| `ent.map-row` | `tools/ont-check/ont-check.mjs` | |
+| `field.map-row.shows` | `tools/ont-check/ont-check.mjs` | |
+| `edge.map-row.concept` | `tools/ont-check/ont-check.mjs` | |
+| `rule.map-by-screen` | `docs/parts/mockup-as-ui-spec.md` | reviewed, not checked |
+| `rule.limits-in-ontology` | `docs/parts/mockup-as-ui-spec.md` | reviewed, not checked |
 
 ### Check
 
-| ID                              | Implemented in                                                | Note                                                                                                       |
-| ------------------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `ent.check`                     | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`    |                                                                                                            |
-| `field.check.given`             | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`    |                                                                                                            |
-| `field.check.when`              | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`    |                                                                                                            |
-| `field.check.then`              | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`    |                                                                                                            |
-| `field.check.proof`             | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`    |                                                                                                            |
-| `edge.check.concepts`           | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`    |                                                                                                            |
-| `concept.ontology-layer`        | `docs/parts/checks-and-tests.md`                              |                                                                                                            |
-| `concept.product-layer`         | `docs/parts/checks-and-tests.md`                              |                                                                                                            |
-| `concept.completeness-axis`     | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`    |                                                                                                            |
-| `rule.check-in-product-terms`   | `docs/parts/checks-and-tests.md`                              | reviewed, not checked                                                                                      |
-| `rule.unreachable-reported`     | `docs/parts/checks-and-tests.md`                              | reviewed, not checked                                                                                      |
-| `rule.manual-evidence-kept`     | `docs/parts/checks-and-tests.md`                              | reviewed, not checked                                                                                      |
-| `rule.chosen-value-checked`     | `docs/parts/checks-and-tests.md`                              | reviewed, not checked                                                                                      |
-| `inv.check-ids-unique`          | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`    |                                                                                                            |
-| `inv.check-in-its-section`      | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`    |                                                                                                            |
-| `inv.check-well-formed`         | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`    |                                                                                                            |
-| `inv.required-concepts-checked` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`    |                                                                                                            |
-| `inv.auto-check-tested`         | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`    |                                                                                                            |
-| `inv.section-keys-match`        | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`    |                                                                                                            |
-| `inv.judged-check-tested`       | `tools/ont-check/ont-check.mjs`                               |                                                                                                            |
+| ID | Implemented in | Note |
+| --- | --- | --- |
+| `ent.check` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `field.check.given` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `field.check.when` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `field.check.then` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `field.check.proof` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `edge.check.concepts` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `concept.ontology-layer` | `docs/parts/checks-and-tests.md` | |
+| `concept.product-layer` | `docs/parts/checks-and-tests.md` | |
+| `concept.completeness-axis` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `rule.check-in-product-terms` | `docs/parts/checks-and-tests.md` | reviewed, not checked |
+| `rule.unreachable-reported` | `docs/parts/checks-and-tests.md` | reviewed, not checked |
+| `rule.manual-evidence-kept` | `docs/parts/checks-and-tests.md` | reviewed, not checked |
+| `rule.chosen-value-checked` | `docs/parts/checks-and-tests.md` | reviewed, not checked |
+| `inv.check-ids-unique` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `inv.check-in-its-section` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `inv.check-well-formed` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `inv.required-concepts-checked` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `inv.auto-check-tested` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `inv.section-keys-match` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `inv.judged-check-tested` | `tools/ont-check/ont-check.mjs` | |
 | `inv.check-row-readable` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
 | `ent.test-report`, `field.test-report.exclude`, `edge.test-report.suites`, `derived.report-proven`, `inv.report-proves`, `inv.report-file-ran`, `inv.report-classes-kept`, `inv.report-given` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | the reports are the TAP reports of `node --test`, one for the run of each file of each covered suite and of `systemTests`; a project whose test command writes none gets `REPORT_MISSING` once something implemented needs a test |
 | `concept.mutation-baseline`, `inv.no-new-survivor` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
@@ -1012,11 +1012,12 @@ Where each concept is realised. Tool files enforce or generate; pages of `docs/`
 | `field.test-suite.proof-by-checks` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`, `templates/ont.config.json` | |
 | `inv.required-classes-kept`, `inv.judged-named-apart` | `tools/ont-check/ont-check.mjs` | |
 | `derived.config-obligations` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
-| `inv.axis-values-covered`       | `tools/ont-check/ont-check.mjs`                               |                                                                                                            |
-| `rule.check-not-redundant`      | `docs/parts/checks-and-tests.md`                              | reviewed, not checked                                                                                      |
-| `action.derive-blind`           | `tools/ont-check/judge.mjs`, `docs/parts/checks-and-tests.md` | a procedure                                                                                                |
-| `rule.judge-sees-the-check`     | `tools/ont-check/judge.mjs`, `docs/parts/checks-and-tests.md` | the helper gives the judge the case and the output only; a test that calls a judge another way is reviewed |
-| `rule.verdict-kept`             | `tools/ont-check/judge.mjs`, `docs/parts/checks-and-tests.md` | the helper writes the verdict where `JUDGE_VERDICTS` points; that it is outside the repository is reviewed |
+| `derived.config-narrowing`, `rule.narrowing-by-entry`, `field.decision.narrows` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `inv.axis-values-covered` | `tools/ont-check/ont-check.mjs` | |
+| `rule.check-not-redundant` | `docs/parts/checks-and-tests.md` | reviewed, not checked |
+| `action.derive-blind` | `tools/ont-check/judge.mjs`, `docs/parts/checks-and-tests.md` | a procedure |
+| `rule.judge-sees-the-check` | `tools/ont-check/judge.mjs`, `docs/parts/checks-and-tests.md` | the helper gives the judge the case and the output only; a test that calls a judge another way is reviewed |
+| `rule.verdict-kept` | `tools/ont-check/judge.mjs`, `docs/parts/checks-and-tests.md` | the helper writes the verdict where `JUDGE_VERDICTS` points; that it is outside the repository is reviewed |
 | `rule.view-state-judged` | `docs/profiles.md`, `docs/parts/checks-and-tests.md` | a judged suite that covers views proves a test for each implemented view; that each state of its note has a judged check is reviewed |
 | `rule.screens-kept` | `tools/ont-check/judge.mjs`, `docs/profiles.md` | the helper writes where `JUDGE_SCREENS` points; that it is outside the repository is reviewed |
 
@@ -1035,7 +1036,7 @@ Where each concept is realised. Tool files enforce or generate; pages of `docs/`
 ### Task statement
 
 | ID | Implemented in | Note |
-| -- | -------------- | ---- |
+| --- | --- | --- |
 | `ent.task-statement`, `field.task-statement.file`, `field.task-statement.done-when`, `derived.approval`, `derived.statement-state`, `derived.spend-line`, `derived.task-next`, `rule.work-under-approval`, `rule.spend-reported` | `tools/ont-check/tasks.mjs`, `tools/ont-check/ont-check.mjs`, `tools/ont-check/done.mjs` | |
 | `field.task-statement.goal` | `tools/ont-check/tasks.mjs`, `tools/ont-check/spend.mjs`, `tools/ont-check/ont-check.mjs` | |
 | `field.task-statement.gate-paths` | `tools/ont-check/tasks.mjs`, `tools/ont-check/round.mjs`, `tools/ont-check/approve.mjs` | |
@@ -1047,7 +1048,7 @@ Where each concept is realised. Tool files enforce or generate; pages of `docs/`
 ### Task result
 
 | ID | Implemented in | Note |
-| -- | -------------- | ---- |
+| --- | --- | --- |
 | `ent.task-result`, `field.task-result.task`, `field.task-result.commit`, `field.task-result.goal`, `field.task-result.checks`, `field.task-result.evidence`, `field.task-result.time`, `edge.task-result.statement`, `inv.acceptance-after-done` | `tools/ont-check/tasks.mjs`, `tools/ont-check/ont-check.mjs`, `tools/ont-check/done.mjs` | |
 | `inv.named-commits-resolve` | `tools/ont-check/lib.mjs`, `tools/ont-check/tasks.mjs`, `tools/ont-check/releases.mjs`, `tools/ont-check/ont-check.mjs` | |
 | `ent.owner-approval`, `field.owner-approval.task`, `field.owner-approval.by`, `field.owner-approval.source`, `field.owner-approval.time`, `edge.owner-approval.statement`, `inv.owner-approval-sourced` | `tools/ont-check/tasks.mjs`, `tools/ont-check/ont-check.mjs` | |
@@ -1059,7 +1060,7 @@ Where each concept is realised. Tool files enforce or generate; pages of `docs/`
 ### Publish permission
 
 | ID | Implemented in | Note |
-| -- | - | ---- |
+| --- | --- | --- |
 | `ent.publish-permission`, `field.publish-permission.scope`, `field.publish-permission.question`, `field.publish-permission.by`, `field.publish-permission.source`, `field.publish-permission.time` | `tools/ont-check/tasks.mjs`, `tools/ont-check/approve.mjs` | |
 | `edge.publish-permission.guard` | `tools/ont-check/merge-gate.mjs` | |
 | `action.record-publication` | `tools/ont-check/approve.mjs` | |
@@ -1067,13 +1068,13 @@ Where each concept is realised. Tool files enforce or generate; pages of `docs/`
 ### Task spend
 
 | ID | Implemented in | Note |
-| -- | -------------- | ---- |
+| --- | --- | --- |
 | `ent.task-spend`, `field.task-spend.contribution`, `field.task-spend.start`, `field.task-spend.end`, `field.task-spend.tokens-new`, `field.task-spend.tokens-cached`, `field.task-spend.tokens-out`, `edge.task-spend.task`, `inv.contributions-apart` | `tools/ont-check/tasks.mjs`, `tools/ont-check/ont-check.mjs` | |
 
 ### Merge gate
 
 | ID | Implemented in | Note |
-| -- | -------------- | ---- |
+| --- | --- | --- |
 | `ent.merge-gate` | `tools/ont-check/merge-gate.mjs`, `.github/workflows/ont-check.yml`, `docs/lifecycle.md` | the ruleset is created on GitHub from the rule file after the merge of the task that brings it |
 | `field.merge-gate.full-check` | `.github/workflows/ont-check.yml` | |
 | `field.merge-gate.guard` | `.github/workflows/ont-gate-guard.yml`, `tools/ont-check/merge-gate.mjs` | |
@@ -1092,41 +1093,44 @@ Where each concept is realised. Tool files enforce or generate; pages of `docs/`
 | `field.merge-gate.drift-workflow` | `.github/workflows/ont-rules-drift.yml` | |
 | `derived.pr-task`, `rule.merge-by-task-state`, `rule.records-only-pr`, `inv.gate-path-in-approval` | `tools/ont-check/merge-gate.mjs` | |
 | `inv.rules-match-file` | `tools/ont-check/merge-gate.mjs`, `.github/workflows/ont-gate-guard.yml`, `.github/workflows/ont-rules-drift.yml`, `tools/ont-check/ont-check.mjs` | the fields a read-only token does not read are compared by `--task` and the daily workflow, as `docs/limitations.md` says |
+| `field.merge-gate.tag-ruleset`, `field.merge-gate.release-workflow` | `.github/merge-gate.json`, `tools/ont-check/merge-gate.mjs`, `tools/ont-check/release.mjs` | |
+| `field.merge-gate.releases`, `rule.release-record-pr`, `rule.judged-records-pr` | `tools/ont-check/merge-gate.mjs` | |
+| `derived.rules-in-force` | `tools/ont-check/merge-gate.mjs`, `tools/ont-check/ont-check.mjs`, `tools/ont-check/tasks.mjs` | |
 | `action.compare-rules` | `tools/ont-check/merge-gate.mjs`, `tools/ont-check/ont-check.mjs` | |
 | `field.merge-gate.verdicts`, `derived.change-list`, `derived.change-verdict`, `rule.verdicts-hold-merge`, `rule.one-issue-after-narrow` | `tools/ont-check/merge-gate.mjs`, `tools/ont-check/ont-check.mjs`, `tools/ont-check/lib.mjs` | the guard of the base computes the list in a working tree of its own, every read of the checker through the boundary of `lib.mjs`, and reads the records at the head |
 
 ### Gate change
 
 | ID | Implemented in | Note |
-| -- | -------------- | ---- |
+| --- | --- | --- |
 | `ent.gate-change`, `field.gate-change.task`, `field.gate-change.item`, `field.gate-change.paths`, `field.gate-change.commit`, `field.gate-change.time`, `edge.gate-change.statement`, `inv.gate-records-well-formed` | `tools/ont-check/tasks.mjs` | |
 | `action.record-gate-change` | `tools/ont-check/gate-record.mjs` | |
 
 ### Gate proof
 
 | ID | Implemented in | Note |
-| -- | -------------- | ---- |
+| --- | --- | --- |
 | `ent.gate-proof`, `field.gate-proof.kind`, `field.gate-proof.probe`, `field.gate-proof.result`, `field.gate-proof.refused-by`, `field.gate-proof.head`, `field.gate-proof.base`, `field.gate-proof.main-after`, `field.gate-proof.check`, `field.gate-proof.run`, `field.gate-proof.required`, `field.gate-proof.answer`, `field.gate-proof.merge`, `field.gate-proof.time`, `edge.gate-proof.gate` | `tools/ont-check/tasks.mjs` | |
 | `action.record-gate-proof` | `tools/ont-check/gate-record.mjs` | |
 
 ### Process record
 
 | ID | Implemented in | Note |
-| -- | -------------- | ---- |
+| --- | --- | --- |
 | `ent.process-record`, `field.process-record.seal`, `rule.records-by-tool`, `edge.process-record.guard` | `tools/ont-check/seal.mjs`, `tools/ont-check/round.mjs`, `tools/ont-check/done.mjs`, `tools/ont-check/approve.mjs`, `tools/ont-check/gate-record.mjs` | |
 | `field.process-record.seals-from`, `field.process-record.refusal-code`, `inv.record-sealed`, `inv.records-immutable` | `tools/ont-check/merge-gate.mjs`, `tools/ont-check/seal.mjs` | the guard refuses; the full check and pre-commit only inform |
 
 ### Round brief
 
 | ID | Implemented in | Note |
-| -- | -------------- | ---- |
+| --- | --- | --- |
 | `ent.round-brief`, `field.round-brief.lines`, `edge.round-brief.round`, `edge.round-brief.statement` | `tools/ont-check/briefs.mjs`, `tools/ont-check/round.mjs` | |
 | `action.brief-round`, `action.record-round` | `tools/ont-check/round.mjs` | |
 
 ### Fixes record
 
 | ID | Implemented in | Note |
-| -- | -------------- | ---- |
+| --- | --- | --- |
 | `ent.fixes-record`, `field.fixes-record.round`, `field.fixes-record.tests`, `edge.fixes-record.round` | `tools/ont-check/tasks.mjs`, `tools/ont-check/round.mjs` | |
 | `field.fixes-record.issue` | `tools/ont-check/tasks.mjs` | the reader reads it; its writer is the one of task enforcement-verdicts-tests |
 | `action.record-fixes` | `tools/ont-check/round.mjs` | |
@@ -1135,73 +1139,73 @@ Where each concept is realised. Tool files enforce or generate; pages of `docs/`
 ### Spend snapshot
 
 | ID | Implemented in | Note |
-| -- | -------------- | ---- |
+| --- | --- | --- |
 | `ent.spend-snapshot`, `field.spend-snapshot.unit`, `field.spend-snapshot.sums`, `field.spend-snapshot.version`, `field.spend-snapshot.round`, `edge.spend-snapshot.task`, `edge.spend-snapshot.round` | `tools/ont-check/tasks.mjs`, `tools/ont-check/spend.mjs` | |
 | `derived.log-spend` | `tools/ont-check/spend.mjs`, `tools/ont-check/tasks.mjs`, `tools/ont-check/ont-check.mjs` | |
 
 ### Test
 
-| ID                              | Implemented in                   | Note                  |
-| ------------------------------- | -------------------------------- | --------------------- |
-| `ent.test`                      | `tools/ont-check/ont-check.mjs`  |                       |
+| ID | Implemented in | Note |
+| --- | --- | --- |
+| `ent.test` | `tools/ont-check/ont-check.mjs` | |
 | `rule.validator-test-breaks` | `docs/parts/checks-and-tests.md` | reviewed, not checked |
-| `edge.test.checks`              | `tools/ont-check/ont-check.mjs`  |                       |
-| `edge.test.suite`               | `tools/ont-check/ont-check.mjs`  |                       |
-| `inv.test-names-known-checks`   | `tools/ont-check/ont-check.mjs`  |                       |
-| `inv.test-only-implemented`     | `tools/ont-check/ont-check.mjs`  |                       |
-| `inv.no-manual-tested`          | `tools/ont-check/ont-check.mjs`  |                       |
+| `edge.test.checks` | `tools/ont-check/ont-check.mjs` | |
+| `edge.test.suite` | `tools/ont-check/ont-check.mjs` | |
+| `inv.test-names-known-checks` | `tools/ont-check/ont-check.mjs` | |
+| `inv.test-only-implemented` | `tools/ont-check/ont-check.mjs` | |
+| `inv.no-manual-tested` | `tools/ont-check/ont-check.mjs` | |
 | `inv.test-does-what-check-says` | `docs/parts/checks-and-tests.md` | reviewed, not checked |
 
 ### Test suite
 
-| ID                            | Implemented in                                             | Note |
-| ----------------------------- | ---------------------------------------------------------- | ---- |
-| `ent.test-suite`              | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |      |
-| `field.test-suite.name`       | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |      |
-| `field.test-suite.cover`      | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |      |
-| `inv.suite-names-unique`      | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |      |
-| `inv.suite-not-empty`         | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |      |
-| `inv.suite-covers-classes`    | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |      |
-| `edge.test-suite.checks`      | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |      |
-| `inv.suite-implements-checks` | `tools/ont-check/ont-check.mjs`                            |      |
+| ID | Implemented in | Note |
+| --- | --- | --- |
+| `ent.test-suite` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `field.test-suite.name` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `field.test-suite.cover` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `inv.suite-names-unique` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `inv.suite-not-empty` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `inv.suite-covers-classes` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `edge.test-suite.checks` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `inv.suite-implements-checks` | `tools/ont-check/ont-check.mjs` | |
 | `field.test-suite.judged-command` | `tools/ont-check/judge.mjs`, `package.json` | the executor runs it; CI does not |
 
 ### Ticket
 
-| ID                             | Implemented in                  | Note                                                     |
-| ------------------------------ | ------------------------------- | -------------------------------------------------------- |
-| `ent.ticket`                   | `tools/ont-check/ont-check.mjs` |                                                          |
-| `field.ticket.why-now`         | `docs/parts/agent-workflow.md`  | written by people; the tool does not read it             |
-| `field.ticket.out-of-scope`    | `docs/parts/agent-workflow.md`  | written by people; the tool does not read it             |
-| `field.ticket.pre-authorized`  | `docs/parts/agent-workflow.md`  | written by people; the tool does not read it             |
-| `edge.ticket.concepts`         | `tools/ont-check/ont-check.mjs` |                                                          |
-| `edge.ticket.checks`           | `tools/ont-check/ont-check.mjs` |                                                          |
-| `edge.ticket.depends-on`       | `docs/parts/agent-workflow.md`  | written by people; the tool does not read it             |
-| `derived.gap`                  | `tools/ont-check/ont-check.mjs` | |
-| `derived.slice-done`           | `tools/ont-check/ont-check.mjs` | |
-| `derived.readiness`            | `tools/ont-check/ont-check.mjs` |                                                          |
-| `derived.next-slice`           | `tools/ont-check/ont-check.mjs` |                                                          |
-| `rule.take-ready`              | `docs/parts/agent-workflow.md`  | reviewed; `--gap` and `--next` show what is ready        |
-| `rule.cut-when-started`         | `docs/parts/agent-workflow.md`  | reviewed, not checked                                     |
-| `rule.ticket-closed-on-done`    | `docs/parts/agent-workflow.md`  | reviewed, not checked                                     |
-| `rule.coordinator-cuts`          | `docs/parts/agent-workflow.md`  | reviewed, not checked                                      |
-| `rule.slice-one-change`           | `docs/parts/agent-workflow.md`  | reviewed, not checked                                       |
-| `rule.ticket-without-behavior` | `docs/parts/agent-workflow.md`  | reviewed, not checked                                    |
-| `inv.ticket-has-ids`           | `tools/ont-check/ont-check.mjs` |                                                          |
-| `inv.ticket-checks-related`    | `tools/ont-check/ont-check.mjs` |                                                          |
-| `action.cut-slice`             | `docs/parts/agent-workflow.md`  | a procedure; `--gap` lists what to cut from              |
+| ID | Implemented in | Note |
+| --- | --- | --- |
+| `ent.ticket` | `tools/ont-check/ont-check.mjs` | |
+| `field.ticket.why-now` | `docs/parts/agent-workflow.md` | written by people; the tool does not read it |
+| `field.ticket.out-of-scope` | `docs/parts/agent-workflow.md` | written by people; the tool does not read it |
+| `field.ticket.pre-authorized` | `docs/parts/agent-workflow.md` | written by people; the tool does not read it |
+| `edge.ticket.concepts` | `tools/ont-check/ont-check.mjs` | |
+| `edge.ticket.checks` | `tools/ont-check/ont-check.mjs` | |
+| `edge.ticket.depends-on` | `docs/parts/agent-workflow.md` | written by people; the tool does not read it |
+| `derived.gap` | `tools/ont-check/ont-check.mjs` | |
+| `derived.slice-done` | `tools/ont-check/ont-check.mjs` | |
+| `derived.readiness` | `tools/ont-check/ont-check.mjs` | |
+| `derived.next-slice` | `tools/ont-check/ont-check.mjs` | |
+| `rule.take-ready` | `docs/parts/agent-workflow.md` | reviewed; `--gap` and `--next` show what is ready |
+| `rule.cut-when-started` | `docs/parts/agent-workflow.md` | reviewed, not checked |
+| `rule.ticket-closed-on-done` | `docs/parts/agent-workflow.md` | reviewed, not checked |
+| `rule.coordinator-cuts` | `docs/parts/agent-workflow.md` | reviewed, not checked |
+| `rule.slice-one-change` | `docs/parts/agent-workflow.md` | reviewed, not checked |
+| `rule.ticket-without-behavior` | `docs/parts/agent-workflow.md` | reviewed, not checked |
+| `inv.ticket-has-ids` | `tools/ont-check/ont-check.mjs` | |
+| `inv.ticket-checks-related` | `tools/ont-check/ont-check.mjs` | |
+| `action.cut-slice` | `docs/parts/agent-workflow.md` | a procedure; `--gap` lists what to cut from |
 
 ### Agent rules
 
-| ID                                  | Implemented in                                                | Note                                                                     |
-| ----------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `ent.agent-rules`                   | `docs/parts/agent-rules.md`                                   |                                                                          |
-| `rule.agent-rules-short`            | `docs/parts/agent-rules.md`                                   |                                                                          |
-| `rule.agent-rules-point-at-files`   | `docs/parts/agent-rules.md`                                   |                                                                          |
-| `rule.start-from-ids`               | `docs/parts/agent-rules.md`                                   |                                                                          |
-| `rule.findings-mislead`             | `docs/parts/agent-rules.md`                                   | reviewed, not checked                                                    |
-| `rule.commit-finished-work`         | `docs/parts/agent-rules.md`                                   | reviewed, not checked                                                    |
-| `action.critique-change`            | `docs/parts/agent-rules.md`                                   | a procedure, recommended for changes of rules, mechanisms and risky code |
+| ID | Implemented in | Note |
+| --- | --- | --- |
+| `ent.agent-rules` | `docs/parts/agent-rules.md` | |
+| `rule.agent-rules-short` | `docs/parts/agent-rules.md` | |
+| `rule.agent-rules-point-at-files` | `docs/parts/agent-rules.md` | |
+| `rule.start-from-ids` | `docs/parts/agent-rules.md` | |
+| `rule.findings-mislead` | `docs/parts/agent-rules.md` | reviewed, not checked |
+| `rule.commit-finished-work` | `docs/parts/agent-rules.md` | reviewed, not checked |
+| `action.critique-change` | `docs/parts/agent-rules.md` | a procedure, recommended for changes of rules, mechanisms and risky code |
 | `ent.review-round`, `field.review-round.task`, `field.review-round.step`, `field.review-round.narrow`, `field.review-round.number`, `field.review-round.time`, `field.review-round.commits`, `field.review-round.by`, `field.review-round.tokens-new`, `field.review-round.tokens-cached`, `field.review-round.tokens-out`, `field.review-round.checks-listed`, `field.review-round.checks-given`, `field.review-round.checks-carried`, `field.review-round.findings`, `edge.review-round.runs`, `derived.next-round`, `derived.step-payoff`, `rule.findings-filed`, `rule.rounds-converge`, `rule.ready-after-clean-round`, `inv.review-rounds-well-formed` | `tools/ont-check/review-rounds.mjs`, `tools/ont-check/ont-check.mjs` | |
 | `rule.whole-class`, `rule.round-recorded` | `skills/change-review/SKILL.md` | the skill asks for them; that they are done is reviewed |
 | `rule.executor-triage` | `docs/parts/agent-rules.md`, `skills/change-review/SKILL.md`, `tools/ont-check/review-rounds.mjs` | the tool reads the weight and the filing the executor writes; whether a mark is right is reviewed |
@@ -1212,68 +1216,68 @@ Where each concept is realised. Tool files enforce or generate; pages of `docs/`
 | `rule.value-checked-against-source` | `skills/change-review/SKILL.md`, `docs/profiles.md` | the skill sets the verdict; that each changed value was read against its source is reviewed |
 | `rule.code-reviewed-for-errors` | `skills/change-review/SKILL.md`, `docs/profiles.md`, `tools/ont-check/review.mjs` | `--review` lists its check for every change of code; the verdict is the reviewer's |
 | `inv.review-paths-known`, `inv.review-path-checked` | `tools/ont-check/ont-check.mjs`, `tools/ont-check/lib.mjs`, `tools/ont-check/review.mjs` | |
-| `field.agent-rules.files`           | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`    |                                                                          |
+| `field.agent-rules.files` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
 | `edge.agent-rules.sources` | `tools/ont-check/ont-check.mjs` | |
-| `concept.approach-ids`              | `tools/ont-check/gen-approach.mjs`, `tools/ont-check/lib.mjs` |                                                                          |
-| `rule.agent-rule-source`            | `docs/parts/agent-rules.md`                                   | reviewed; the check resolves what the rules name                         |
-| `rule.departure-by-entry`           | `docs/parts/agent-rules.md`                                   | reviewed; the check confirms the process entries                         |
-| `rule.strongest-step`                | `docs/parts/agent-rules.md`, `templates/agents-section.md`    | reviewed, not checked                                                     |
-| `inv.agent-rule-references-resolve` | `tools/ont-check/ont-check.mjs`                               |                                                                          |
-| `inv.approach-ids-current`          | `tools/ont-check/ont-check.mjs`                               |                                                                          |
+| `concept.approach-ids` | `tools/ont-check/gen-approach.mjs`, `tools/ont-check/lib.mjs` | |
+| `rule.agent-rule-source` | `docs/parts/agent-rules.md` | reviewed; the check resolves what the rules name |
+| `rule.departure-by-entry` | `docs/parts/agent-rules.md` | reviewed; the check confirms the process entries |
+| `rule.strongest-step` | `docs/parts/agent-rules.md`, `templates/agents-section.md` | reviewed, not checked |
+| `inv.agent-rule-references-resolve` | `tools/ont-check/ont-check.mjs` | |
+| `inv.approach-ids-current` | `tools/ont-check/ont-check.mjs` | |
 | `derived.step-end` | `tools/ont-check/tasks.mjs`, `tools/ont-check/review-rounds.mjs` | `stepEnds` is the one function; `stepNext`, `fixesRange`, `roundWindow` and `countedRounds`, the rounds the ceiling is counted over, which `stepNext` and `approve.mjs` read, read it; `stepCount` in `review-rounds.mjs` is the one count of the ceiling |
 | `rule.round-verdicts` | `tools/ont-check/round.mjs`, `tools/ont-check/merge-gate.mjs`, `tools/ont-check/tasks.mjs`, `tools/ont-check/review.mjs`, `tools/ont-check/briefs.mjs` | the brief names them on `Round-checks:`, the writer of the round refuses without them, the guard reads them in the window |
 
 ### Contract
 
-| ID                     | Implemented in                                                       | Note |
-| ---------------------- | -------------------------------------------------------------------- | ---- |
-| `ent.contract`         | `tools/ont-check/contracts.mjs`, `tools/ont-check/gen-contracts.mjs` |      |
+| ID | Implemented in | Note |
+| --- | --- | --- |
+| `ent.contract` | `tools/ont-check/contracts.mjs`, `tools/ont-check/gen-contracts.mjs` | |
 | `edge.contract.entity` | `tools/ont-check/contracts.mjs` | |
-| `inv.typed-fields`     | `tools/ont-check/contracts.mjs`, `tools/ont-check/gen-contracts.mjs` |      |
-| `inv.contract-current` | `tools/ont-check/contracts.mjs`, `tools/ont-check/gen-contracts.mjs` |      |
+| `inv.typed-fields` | `tools/ont-check/contracts.mjs`, `tools/ont-check/gen-contracts.mjs` | |
+| `inv.contract-current` | `tools/ont-check/contracts.mjs`, `tools/ont-check/gen-contracts.mjs` | |
 
 ### Doc section
 
-| ID                          | Implemented in                                                                                | Note                  |
-| --------------------------- | --------------------------------------------------------------------------------------------- | --------------------- |
-| `ent.doc-section`           | `tools/ont-check/docs.mjs`, `tools/ont-check/ont-check.mjs`, `tools/ont-check/stamp-docs.mjs` |                       |
-| `field.doc-section.stamp`   | `tools/ont-check/docs.mjs`, `tools/ont-check/ont-check.mjs`, `tools/ont-check/stamp-docs.mjs` |                       |
-| `edge.doc-section.explains` | `tools/ont-check/docs.mjs`, `tools/ont-check/ont-check.mjs`, `tools/ont-check/stamp-docs.mjs` |                       |
-| `edge.doc-section.set`      | `tools/ont-check/docs.mjs`, `tools/ont-check/ont-check.mjs`, `tools/ont-check/stamp-docs.mjs` |                       |
-| `derived.to-reread`         | `tools/ont-check/docs.mjs`, `tools/ont-check/ont-check.mjs`, `tools/ont-check/stamp-docs.mjs` |                       |
-| `rule.anchor-every-section` | `docs/parts/documentation.md`                                                                 | reviewed, not checked |
-| `rule.reread-then-stamp`    | `docs/parts/documentation.md`                                                                 | reviewed, not checked |
-| `rule.readers-words`        | `docs/parts/documentation.md`                                                                 | reviewed, not checked |
-| `rule.guide-runs-check`     | `docs/parts/checks-and-tests.md`                                                              | reviewed, not checked |
-| `inv.anchors-resolve`       | `tools/ont-check/docs.mjs`, `tools/ont-check/ont-check.mjs`, `tools/ont-check/stamp-docs.mjs` |                       |
+| ID | Implemented in | Note |
+| --- | --- | --- |
+| `ent.doc-section` | `tools/ont-check/docs.mjs`, `tools/ont-check/ont-check.mjs`, `tools/ont-check/stamp-docs.mjs` | |
+| `field.doc-section.stamp` | `tools/ont-check/docs.mjs`, `tools/ont-check/ont-check.mjs`, `tools/ont-check/stamp-docs.mjs` | |
+| `edge.doc-section.explains` | `tools/ont-check/docs.mjs`, `tools/ont-check/ont-check.mjs`, `tools/ont-check/stamp-docs.mjs` | |
+| `edge.doc-section.set` | `tools/ont-check/docs.mjs`, `tools/ont-check/ont-check.mjs`, `tools/ont-check/stamp-docs.mjs` | |
+| `derived.to-reread` | `tools/ont-check/docs.mjs`, `tools/ont-check/ont-check.mjs`, `tools/ont-check/stamp-docs.mjs` | |
+| `rule.anchor-every-section` | `docs/parts/documentation.md` | reviewed, not checked |
+| `rule.reread-then-stamp` | `docs/parts/documentation.md` | reviewed, not checked |
+| `rule.readers-words` | `docs/parts/documentation.md` | reviewed, not checked |
+| `rule.guide-runs-check` | `docs/parts/checks-and-tests.md` | reviewed, not checked |
+| `inv.anchors-resolve` | `tools/ont-check/docs.mjs`, `tools/ont-check/ont-check.mjs`, `tools/ont-check/stamp-docs.mjs` | |
 | `inv.section-declared` | `tools/ont-check/docs.mjs`, `tools/ont-check/ont-check.mjs` | |
 
 ### Doc set
 
-| ID                         | Implemented in                                             | Note |
-| -------------------------- | ---------------------------------------------------------- | ---- |
-| `ent.doc-set`              | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |      |
-| `field.doc-set.name`       | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |      |
-| `field.doc-set.cover`      | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |      |
-| `field.doc-set.scope`      | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |      |
-| `field.doc-set.checks`     | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |      |
-| `inv.doc-set-covers`       | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |      |
-| `inv.doc-set-names-unique` | `tools/ont-check/ont-check.mjs`                            |      |
+| ID | Implemented in | Note |
+| --- | --- | --- |
+| `ent.doc-set` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `field.doc-set.name` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `field.doc-set.cover` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `field.doc-set.scope` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `field.doc-set.checks` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `inv.doc-set-covers` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `inv.doc-set-names-unique` | `tools/ont-check/ont-check.mjs` | |
 | `field.doc-set.files` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`, `tools/ont-check/review.mjs`, `tools/ont-check/stamp-docs.mjs` | |
 | `inv.tool-options-documented` | `tools/ont-check/README.md`, `tools/ont-check/test/options-documented.test.mjs` | the test reads the scripts and the README |
 
 ### Reference page
 
-| ID                      | Implemented in                                                  | Note |
-| ----------------------- | --------------------------------------------------------------- | ---- |
-| `ent.reference-page`    | `tools/ont-check/docs.mjs`, `tools/ont-check/gen-reference.mjs` |      |
+| ID | Implemented in | Note |
+| --- | --- | --- |
+| `ent.reference-page` | `tools/ont-check/docs.mjs`, `tools/ont-check/gen-reference.mjs` | |
 | `edge.reference-page.concepts` | `tools/ont-check/docs.mjs` | |
-| `inv.reference-current` | `tools/ont-check/docs.mjs`, `tools/ont-check/gen-reference.mjs` |      |
+| `inv.reference-current` | `tools/ont-check/docs.mjs`, `tools/ont-check/gen-reference.mjs` | |
 
 ### Ontology tree
 
 | ID | Implemented in | Note |
-| -- | -------------- | ---- |
+| --- | --- | --- |
 | `ent.ontology-tree` | `tools/ont-check/gen-tree.mjs` | |
 | `field.ontology-tree.place` | `tools/ont-check/gen-tree.mjs`, `.githooks/post-merge` | |
 | `field.ontology-tree.built-from` | `tools/ont-check/gen-tree.mjs` | |
@@ -1286,16 +1290,16 @@ Where each concept is realised. Tool files enforce or generate; pages of `docs/`
 
 ### Profile
 
-| ID                                | Implemented in     | Note                  |
-| --------------------------------- | ------------------ | --------------------- |
-| `ent.profile`                     | `docs/profiles.md` |                       |
+| ID | Implemented in | Note |
+| --- | --- | --- |
+| `ent.profile` | `docs/profiles.md` | |
 | `edge.profile.section` | `docs/profiles.md` | |
 | `rule.profile-requires-checkable` | `docs/profiles.md` | reviewed, not checked |
 
 ### Tool copy
 
 | ID | Implemented in | Note |
-| -- | -------------- | ---- |
+| --- | --- | --- |
 | `ent.tool-copy` | `tools/ont-check/pin.mjs`, `docs/lifecycle.md` | |
 | `inv.error-fails-run` | `tools/ont-check/ont-check.mjs` | |
 | `rule.tool-before-files` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`, `docs/lifecycle.md` | |
@@ -1309,15 +1313,22 @@ Where each concept is realised. Tool files enforce or generate; pages of `docs/`
 ### Protocol release
 
 | ID | Implemented in | Note |
-| -- | -------------- | ---- |
+| --- | --- | --- |
 | `ent.protocol-release`, `field.protocol-release.version`, `field.protocol-release.verified`, `field.protocol-release.date`, `edge.protocol-release.changes`, `inv.release-tagged` | `tools/ont-check/releases.mjs`, `tools/ont-check/ont-check.mjs` | |
 | `action.release-protocol` | `tools/ont-check/release.mjs`, `docs/lifecycle.md` | |
+| `derived.release-pending` | `tools/ont-check/releases.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `ent.release-run`, `edge.release-run.release`, `rule.release-run-proven`, `field.product-release.seal` | `tools/ont-check/releases.mjs`, `tools/ont-check/release.mjs`, `tools/ont-check/merge-gate.mjs`, `tools/ont-check/tasks.mjs` | the guard and the publication read the record and its seal; the full check reads a product's record by its integrity alone |
+| `rule.walk-before-release` | `tools/ont-check/review.mjs`, `tools/ont-check/merge-gate.mjs` | how well the walk was done is the reviewer's |
+| `field.manual-run.screen` | `tools/ont-check/judge.mjs`, `tools/ont-check/manual-runs.mjs` | |
+| `field.gate-proof.within` | `tools/ont-check/gate-record.mjs`, `tools/ont-check/tasks.mjs`, `tools/ont-check/lib.mjs` | |
+| `derived.release-evidence`, `rule.release-needs-evidence`, `field.product-release.evidence` | `tools/ont-check/releases.mjs`, `tools/ont-check/release.mjs`, `tools/ont-check/judge.mjs`, `tools/ont-check/manual-runs.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `action.publish-release`, `action.start-publication` | `tools/ont-check/release.mjs` | the tag pushed with the deploy key is read only on GitHub, after the merge |
 | `derived.newer-releases`, `field.tool-copy.approach-clone` | `tools/ont-check/releases.mjs`, `tools/ont-check/ont-check.mjs` | |
 
 ### Product release
 
 | ID | Implemented in | Note |
-| -- | -------------- | ---- |
+| --- | --- | --- |
 | `ent.product-release`, `field.product-release.version`, `field.product-release.commit`, `field.product-release.checks`, `field.product-release.tool`, `field.product-release.date`, `edge.product-release.pin`, `inv.product-release-intact` | `tools/ont-check/releases.mjs`, `tools/ont-check/ont-check.mjs` | |
 | `action.release-product`, `action.verify-release` | `tools/ont-check/release.mjs`, `tools/ont-check/releases.mjs` | |
 | `rule.intact-is-not-run` | `tools/ont-check/releases.mjs`, `tools/ont-check/release.mjs`, `docs/lifecycle.md` | that the check never claims a run is held by the code; that a reviewer of a release verified it is reviewed |
@@ -1325,13 +1336,13 @@ Where each concept is realised. Tool files enforce or generate; pages of `docs/`
 ### Deployment
 
 | ID | Implemented in | Note |
-| -- | -------------- | ---- |
+| --- | --- | --- |
 | `ent.deployment`, `field.deployment.environment`, `field.deployment.time`, `edge.deployment.release`, `derived.running-now`, `inv.deployment-of-release` | `tools/ont-check/releases.mjs`, `tools/ont-check/ont-check.mjs` | |
 
 ### Formal form
 
 | ID | Implemented in | Note |
-| -- | -------------- | ---- |
+| --- | --- | --- |
 | `ent.formal-form`, `edge.formal-form.concept`, `concept.oracle` | `tools/ont-check/oracle.mjs`, `tools/ont-check/expr.mjs` | |
 | `rule.form-follows-rows`, `inv.form-per-row`, `inv.form-names-defined`, `inv.forms-end`, `inv.writes-in-type` | `tools/ont-check/oracle.mjs`, `tools/ont-check/ont-check.mjs` | |
 | `rule.oracle-not-the-product` | `docs/parts/oracle.md` | reviewed, not checked |
@@ -1342,7 +1353,7 @@ Where each concept is realised. Tool files enforce or generate; pages of `docs/`
 ### Trace
 
 | ID | Implemented in | Note |
-| -- | -------------- | ---- |
+| --- | --- | --- |
 | `ent.trace`, `edge.trace.check`, `inv.trace-per-check`, `inv.traces-pass` | `tools/ont-check/oracle.mjs`, `tools/ont-check/ont-check.mjs` | |
 
 ### Known divergences between code and ontology
@@ -1353,9 +1364,9 @@ Where each concept is realised. Tool files enforce or generate; pages of `docs/`
 
 IDs that had to change. The decision log keeps using them; everywhere else the check requires the new ID.
 
-| Retired ID               | Replaced by           | Decision |
-| ------------------------ | --------------------- | -------- |
-| `rule.target-not-tuning` | `rule.number-by-role` | D-40     |
+| Retired ID | Replaced by | Decision |
+| --- | --- | --- |
+| `rule.target-not-tuning` | `rule.number-by-role` | D-40 |
 | `field.map-row.does-not-do` | — | D-74 |
 | `rule.round-ceilings` | `rule.rounds-converge` | D-152 |
 | `field.task-statement.ceilings` | `rule.rounds-converge` | D-152 |

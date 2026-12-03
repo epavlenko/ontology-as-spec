@@ -1,4 +1,4 @@
-// The merge by the state of the task (D-185): which changes need a task, how a pull request is tied to its
+// The merge by the state of the task (D-260): which changes need a task, how a pull request is tied to its
 // task by the records it adds, what the guard reads of the statement and of the owner's permission, the
 // owner's answer to a gate that approves no version, the gate paths of an approval, and the comparison of
 // the rules of main on GitHub with the rule file. Each attack of item 6 of the statement of task
@@ -59,10 +59,13 @@ function ghStub(answers) {
 // GitHub's answers that are the rule file's, every field; edit changes them.
 function githubAnswers(edit = () => {}) {
   const ruleset = structuredClone({ id: 1, ...RULES.ruleset });
+  // The tag ruleset of the rule file, as GitHub gives it (D-260).
+  const tags = structuredClone({ id: 2, ...RULES.tagRuleset });
   const actions = structuredClone(RULES.actions);
   const a = {
-    "repos/o/r/rulesets": [{ id: 1, name: ruleset.name, enforcement: ruleset.enforcement }],
+    "repos/o/r/rulesets": [{ id: 1, name: ruleset.name, enforcement: ruleset.enforcement }, { id: 2, name: tags.name, enforcement: tags.enforcement }],
     "repos/o/r/rulesets/1": ruleset,
+    "repos/o/r/rulesets/2": tags,
     "repos/o/r/actions/permissions": actions.permissions,
     "repos/o/r/actions/permissions/workflow": actions.workflow,
     "repos/o/r/actions/policies": { policies: actions.policies.map((p, i) => ({ id: 5 + i, name: p.name })) },
@@ -762,7 +765,8 @@ test("[check.task-statement.gate-paths-carried] the statement's lines Gate-paths
 
 test("[check.merge-gate.rules-compared] the fields the token reads: a required check missing, the rule switched off and another target drift; an answer without a field and a failed call are not read; every field with an extra actor that bypasses drifts", () => {
   const cmp = (edit, fields = "token") => compareRules({ rules: RULES, repo: "o/r", fields, api: apiOf(githubAnswers(edit)) });
-  assert.deepEqual(cmp(() => {}), { drift: [], unread: [], notRead: [], read: cmp(() => {}).read });
+  // The token's reading says that it did not read the bypass actors of the tag ruleset, and refuses nothing for it (D-260).
+  assert.deepEqual(cmp(() => {}), { drift: [], unread: [], notRead: ["tagRuleset.bypass_actors of the tag ruleset release tags: a read-only token is not given them; the readback of switch-on and the check before the publication read them"], read: cmp(() => {}).read, pending: [] });
   assert.ok(cmp(() => {}).read.includes("required_status_checks.required_status_checks"));
   const checks = (a) => a["repos/o/r/rulesets/1"].rules.find((r) => r.type === "required_status_checks").parameters;
   assert.match(cmp((a) => (checks(a).required_status_checks = checks(a).required_status_checks.slice(0, 1))).drift.join("\n"), /required_status_checks\.required_status_checks/);
@@ -828,7 +832,7 @@ test("[check.merge-gate.rules-compared] merge-gate.mjs rules exits 0 on the rule
   const t = p.tool("ont-check.mjs", ["--task", "t", "--statement", st.file], { ONT_GH_CMD: bypass });
   assert.match(t.out, /^NEXT t: the rules of main on GitHub differ from the rule file: a question to the owner/m, t.out);
   const same = p.tool("ont-check.mjs", ["--task", "t", "--statement", st.file], { ONT_GH_CMD: ghStub(githubAnswers()) });
-  assert.match(same.out, /^RULES t: the rules of main on o\/r are the rule file's/m, same.out);
+  assert.match(same.out, /^RULES t: the rules of main on o\/r are main's rule file's/m, same.out);
   assert.match(same.out, /^NEXT t: the executor works under version/m, same.out);
   const cannot = p.tool("ont-check.mjs", ["--task", "t", "--statement", st.file], { ONT_GH_CMD: "false" });
   assert.match(cannot.out, /^RULES t: rules not compared: /m, cannot.out);

@@ -2552,7 +2552,7 @@ The approach applied to itself: decisions about how the approach is described an
 
 - Date: 2026-12-03 · Status: tentative
 - Why tentative: the executor's choice under the approved statement of task enforcement-config-release, version 19 (579e8324d289), item 1 (d), a correction of the writers the earlier branch of the task found; the thread accepts or changes it at the review of the result.
-- Course: adds to D-167, D-185 and D-187.
+- Course: adds to D-167, D-187 and D-260.
   - The commit of the work (`field.task-result.commit`) is HEAD or, while HEAD is no commit of the work, the one under it that is: a commit whose own changes are records of the process alone, against its one parent or, for a merge, against each parent the branch did not get from main, is none. So a merge of main that brings only records, such as the records of the rounds of other tasks, leaves the commit of the work where it was; the brief, the writer of verdicts and the guard name the same commit.
 - Why: on the earlier branch of the task, a merge of main that brought only records of other tasks became the commit of the work, and the writer of verdicts named another commit than the brief (the reviewer's finding "Verdict writer selects a different commit from the brief", gpt-6.2-sol, OpenAI Codex, not the owner's words).
 - Rejected (the executor's choice): naming the commit by hand on each writer (they would drift apart); every merge commit a commit of the work (a merge of records alone changes nothing a verdict judges).
