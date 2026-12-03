@@ -108,13 +108,13 @@ const fail = (message, code = null) => {
   errors.push(message);
 };
 
-// --run-suites DIR (D-202): runs each file of each suite the report covers alone, given --base REF by the suites the
+// --run-suites DIR [--base REF] (D-202): runs each file of each suite the report covers alone, given --base REF by the suites the
 // configuration at the base leaves out too (leftOut, D-232), and each file of
 // systemTests, with the built-in reporters of node --test, the spec one for people and the TAP one into
 // DIR/<suite>/<path of the file in its suite>.tap, or DIR/systemTests/<path of the file in the
 // configuration>.tap, so that a test is of the file and the suite whose report holds it; the runs go side
 // by side, as many as the machine has cores. Exits 1 when a run failed, and runs no check.
-//   node tools/ont-check/ont-check.mjs --config ont.config.json --run-suites test-report/root
+//   node tools/ont-check/ont-check.mjs --config ont.config.json --run-suites test-report/root --base REF
 // ont: action.run-suites
 if (process.argv.includes("--run-suites")) {
   const out = process.argv[process.argv.indexOf("--run-suites") + 1];
@@ -158,9 +158,12 @@ if (process.argv.includes("--run-suites")) {
 // another, with the spec reporter of node --test for people and the TAP one into a temporary directory, and reads
 // each report by the one reader of lib.mjs; exits 1 when the suite has no file, a run ended with a code that is
 // not 0 or gave no TAP report, or a check the suite names did not pass in those reports (derived.report-proven):
-// skipped, todo, failed or not found. A suite the report covers, or a name of no suite, is refused with 2. It
-// runs no check. test:audit runs the approach's suite audit so (field.test-suite.audit-command, D-230).
-//   node tools/ont-check/ont-check.mjs --config ont.config.json --run-apart audit
+// skipped, todo, failed or not found. A suite the report covers, or a name of no suite, is refused with 2. Given
+// --base REF, a suite the configuration at the base does not leave out, as leftOut says with that base for
+// --run-suites and --report too, is not run apart: --run-suites with that base runs it, so this runs nothing and
+// exits 0, and a run of CI that gives both the base runs the suite once (D-232). It runs no check. test:audit runs
+// the approach's suite audit so (field.test-suite.audit-command, D-230), and CI gives it the base.
+//   node tools/ont-check/ont-check.mjs --config ont.config.json --run-apart audit [--base REF]
 // ont: action.run-apart, field.test-report.exclude
 if (process.argv.includes("--run-apart")) {
   const name = process.argv[process.argv.indexOf("--run-apart") + 1];
@@ -168,6 +171,11 @@ if (process.argv.includes("--run-apart")) {
   const t = cfg.testSuites.find((s) => s.name === name);
   if (!t) fail(`--run-apart: no suite ${name} in ${relative(process.cwd(), cfg.file) || cfg.file}`, 2);
   if (!(cfg.testReport?.exclude ?? []).includes(name)) fail(`--run-apart: the ${name} suite is covered by the report, which --run-suites runs; only a suite testReport.exclude leaves out runs apart`, 2);
+  const baseFlag = process.argv.indexOf("--base");
+  if (baseFlag >= 0 && !leftOut(cfg, baseAt(process.argv[baseFlag + 1]).raw).has(name)) {
+    console.log(`RUN_APART ${name}: not run apart: the configuration at the base ${process.argv[baseFlag + 1]} does not leave it out of the report, so --run-suites with that base runs it with the covered suites (D-232)`);
+    process.exit(0);
+  }
   const files = listFiles(t.dir, t.match);
   if (!files.length) fail(`the ${name} suite has no file in ${relative(process.cwd(), t.dir) || "."}`, 1);
   const dir = mkdtempSync(join(tmpdir(), "ont-run-apart-"));

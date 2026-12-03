@@ -442,8 +442,9 @@ export function loadConfig(configPath, text) {
     adapter: at(raw.adapter),
     systemTests: (raw.systemTests ?? []).map(at),
     // The report of a run of the tests (D-202): where it is set, at the base of a pull request or here,
-    // ont-check --report reads the TAP report of node --test of the run of each file of each suite, alone, of
-    // every suite but those it leaves out by name, and of each file of systemTests.
+    // ont-check --report DIR [--base REF] reads the TAP report of node --test of the run of each file of each suite,
+    // alone, of every suite but those it leaves out by name, given the base only those the base leaves out too
+    // (leftOut, D-232), and of each file of systemTests.
     // ont: ent.test-report, field.test-report.exclude
     testReport: raw.testReport && { exclude: [...(raw.testReport.exclude ?? [])] },
     // The baseline of survivors of --mutate (D-202), "<concept> · <from> → <to>" each.
