@@ -1335,6 +1335,18 @@ function narrowedTask(tests, files = {}) {
   const issue = git("rev-parse", "HEAD");
   commit("the issue of verdicts");
   const fx = tool("round.mjs", ["fixes", "t", "--round", narrowFile, "--issue", issue, "--from", fileOf(tests)]);
+  // Since D-210 the narrow round with a finding left is first the question of its outcomes, and done.mjs
+  // refuses under it; the owner's answer to its gate lifts the question and leaves the range of fixes as it
+  // is, so done.mjs runs the tests of its fixes as below.
+  const refused = tool("done.mjs", ["t", "--statement", st]);
+  assert.notEqual(refused.code, 0, refused.out);
+  assert.match(refused.out, /no round and no fixes follow \(D-210\)/);
+  const reg = temp("ont-done-registry-");
+  writeFileSync(join(reg, "entries.json"), JSON.stringify({ 90: { question: `Task t: the gate of ${narrowFile}`, options: [{ key: "a", meaning: "answer" }], answer: { by: "owner", date: "2026-12-02", option: "a" } } }));
+  writeFileSync(join(reg, "registry.mjs"), `import { readFileSync } from "node:fs";\nconst e = JSON.parse(readFileSync(${JSON.stringify(join(reg, "entries.json"))}, "utf8"))[process.argv[2]];\nif (!e) process.exit(1);\nconsole.log(JSON.stringify(e));\n`);
+  const a = tool("approve.mjs", ["t", "--statement", st, "--english", fileOf("yes"), "--question", "90", "--kind", "gate", "--round", narrowFile], { ONT_REGISTRY_CMD: `${process.execPath} ${join(reg, "registry.mjs")}` });
+  assert.equal(a.code, 0, a.out);
+  commit("the owner's answer to the gate of the narrow round");
   return { dir, st, tool, fx };
 }
 

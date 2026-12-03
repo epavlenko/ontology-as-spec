@@ -2,7 +2,7 @@
 
 How each kind of change moves through the artifacts. The [agent rules](parts/agent-rules.md) table is the short form of this page.
 
-<!-- ont: ent.merge-gate@572acd, rule.main-through-gate@65a8ba, rule.ci-from-main@e2531a, inv.gate-change-approved@e3880c, ent.gate-change@f99bb2, rule.merge-what-was-checked@4ce98e -->
+<!-- ont: ent.merge-gate@572acd, rule.main-through-gate@65a8ba, rule.ci-from-main@e2531a, inv.gate-change-approved@e3880c, ent.gate-change@f99bb2, rule.merge-what-was-checked@1c05b7 -->
 ## Merging into main
 
 Main is changed only through a pull request that GitHub merges, by a merge commit, once two checks passed on its head and its branch contains main (D-165). The ruleset of main requires both by name and by the GitHub Actions app that reports them, and lets no one bypass it; its settings and the permissions of Actions are kept in `.github/merge-gate.json`, from which an agent creates the ruleset through the GitHub API (`node tools/ont-check/merge-gate.mjs ruleset` prints it).

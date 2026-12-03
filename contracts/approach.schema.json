@@ -549,13 +549,8 @@
           "x-ont": "field.review-round.condition",
           "type": "string"
         },
-        "overspend": {
-          "description": "On the round that ends the task, what it spent past its budget with reserve, new input and output each, exactly as --task prints it, new input N of L, output N of L: the spend and the limit the tool computes, by the limits derived.task-budget gives, each number written one way, a whole number or a decimal with a point, such as 151.5; required past the limit and absent within it, by --task and the check alike. A round written with a snapshot of spend, Spend-record:, is compared with that snapshot's sums and limits, by --task and the check alike, so that CI, with no logs, and a later spend leave it as it was written (D-169). For a task of a goal past the goal's reserve, the goal's part follows, ; goal <goal>: new input N of L, output N of L; a goal itself, its own unit, is one sum against one set of limits and has the task's part alone, by the state of spend from the logs and by its snapshot alike (D-179).",
-          "x-ont": "field.review-round.overspend",
-          "type": "string"
-        },
         "briefTime": {
-          "description": "When round.mjs brief gave the round's brief, copied from it by round.mjs record; the start of the unit of budget is the earliest of them.",
+          "description": "When round.mjs brief gave the round's brief, copied from it by round.mjs record; the start of the unit of spend is the earliest of them.",
           "x-ont": "field.review-round.brief-time",
           "type": "string",
           "format": "date-time"
@@ -566,7 +561,7 @@
           "type": "string"
         },
         "spendRecord": {
-          "description": "The snapshot of spend round.mjs record wrote with the round, by its file name; the round's tokens are its sums of the round, and its Overspend: is compared with it.",
+          "description": "The snapshot of spend round.mjs record wrote with the round, by its file name; the round's tokens are its sums of the round. A line Overspend: of an older round is history, read and compared with nothing (rule.spend-reported).",
           "x-ont": "field.review-round.spend-record",
           "type": "string"
         },
@@ -611,7 +606,7 @@
     },
     "task-statement": {
       "title": "Task statement",
-      "description": "What a task is to do, written before work on it starts: a file with the owner's sources for it, what to do and what not to do, its condition of done as commands and its budget. Its version is the SHA-256 of the file.",
+      "description": "What a task is to do, written before work on it starts: a file with the owner's sources for it, what to do and what not to do, its condition of done as commands. Its version is the SHA-256 of the file. The lines of a budget an older statement gives, Budget-new-input:, Budget-output: and Budget-reserve:, are history: read whatever they hold, never refused and deciding nothing (rule.spend-reported).",
       "x-ont": "ent.task-statement",
       "type": "object",
       "properties": {
@@ -640,13 +635,8 @@
           "x-ont": "field.task-statement.done-when",
           "type": "string"
         },
-        "budget": {
-          "description": "The task's own limits of new input and output tokens, on the lines Budget-new-input: and Budget-output:, and its reserve, the multiplier of the limits at which it stops, on the line Budget-reserve:, a number of 1 or more written as a whole number or a decimal with a point, such as 1.5, each in place of the project's default; a line given that cannot be read is named by --task.",
-          "x-ont": "field.task-statement.budget",
-          "type": "string"
-        },
         "goal": {
-          "description": "The goal the task is part of, on a line Goal: <goal>: its unit of budget where spend is counted from the logs. The unit of a task is the goal only when its statement names it so; a statement with no line is its own unit, with its own limits, and no error (D-179). The line is read from the statement file given, its line or its absence; with no file given, as in CI and round.mjs record, from the records of the version that applies (derived.task-budget) that copy the statement's lines of the budget, the task's kept brief of that version, or else its latest record of done of it, or else its latest snapshot of spend of it, whose Unit: is the goal where it is not the task, by the record's line or its absence, so that a version with no line is its own unit whatever an older version named; only where no record of that version copies those lines, as for a version whose only record is the owner's approval, from the latest of the task's records of another version that carries a line; with no line there the task is its own unit (D-179). The configuration lists each goal's tasks under goals, its composition: a line that names a goal the configuration does not list, or a goal whose list does not hold the task, is an error of --task, round.mjs and done.mjs, and a record of done or a kept brief whose line is so is an error of the check; a task listed under two goals is an error. The commands of a goal, --task <goal>, the goal's record of done and the brief of its acceptance, count it whole by that composition, its tasks whose statements have no line included.",
+          "description": "The goal the task is part of, on a line Goal: <goal>: the unit whose spend the line of spend sums where spend is counted from the logs (derived.spend-line). The unit of a task is the goal only when its statement names it so; a statement with no line is its own unit, and no error (D-179). The line is read from the statement file given, its line or its absence; with no file given, as in CI and round.mjs record, from the records of the version that applies (derived.spend-line), chosen by the version they name, the task's kept brief of that version, or else its latest record of done of it, or else its latest snapshot of spend of it, whose Unit: is the goal where it is not the task, by the record's line or its absence, so that a version with no line is its own unit whatever an older version named; only where no record of that version is there but the owner's approval, as for a version whose only record is the owner's approval, from the latest of the task's records of another version that carries a line; with no line there the task is its own unit (D-179). The configuration lists each goal's tasks under goals, its composition: a line that names a goal the configuration does not list, or a goal whose list does not hold the task, is an error of --task, round.mjs and done.mjs, and a record of done or a kept brief whose line is so is an error of the check; a task listed under two goals is an error. The commands of a goal, --task <goal>, the goal's record of done and the brief of its acceptance, count it whole by that composition, its tasks whose statements have no line included.",
           "x-ont": "field.task-statement.goal",
           "type": "string"
         },
@@ -692,7 +682,7 @@
           "format": "date-time"
         },
         "kind": {
-          "description": "approval, the owner's approval of the version, or gate, his answer to the gate of the round it names, which closes that gate alone, the other gates staying open, and approves no version (derived.approval); publish is the owner's permission to publish (ent.publish-permission), no approval of a version either; a record without the line is an approval (D-185).",
+          "description": "approval, the owner's approval of the version, or gate, his answer to the gate of the round it names, with the outcome merge as is where the option he chose carries it (field.owner-approval.outcome), which closes that gate alone, the other gates staying open, and approves no version (derived.approval); publish is the owner's permission to publish (ent.publish-permission), no approval of a version either; a record without the line is an approval (D-185).",
           "x-ont": "field.owner-approval.kind",
           "enum": [
             "approval",
@@ -710,10 +700,12 @@
           "x-ont": "field.owner-approval.round",
           "type": "string"
         },
-        "budget": {
-          "description": "The limits and the reserve of the version the record names, as approve.mjs copies them from the lines Budget-new-input:, Budget-output: and Budget-reserve: of its statement, as done.mjs does, each a number or none, so that a record of the approval is a record of that version for derived.task-budget; a record written before these lines carries none and reads as before (D-179).",
-          "x-ont": "field.owner-approval.budget",
-          "type": "string"
+        "outcome": {
+          "description": "On an answer to the gate of a round, Outcome: merge as is when the option the owner chose is tagged [accept], its meaning accept in the registry: it ends the step of the review of the result at the round it names, and every finding left of that round, on merging and of acceptance, not filed, goes to a ticket later under issues/ that holds its class word for word, after which the change is merged (derived.next-round); an answer without it closes the gate and gives one more round. approve.mjs writes it only within the owner's answer 1324: for a task the configuration lists under the goal enforcement, while it lists it there, the end of the goal being the end of that list, and at the gate of a round of the review of the result at which the ceiling of rule.rounds-converge is spent, never at a round before it, after a confirmed condition either (D-213); the outcomes --task names offer the option only there; it refuses the option elsewhere, and on --kind approval and --kind publish; a record with the line that is no answer to a gate, or with another value, cannot be read. Of several answers to the gate of one round, the latest by time decides (D-211).",
+          "x-ont": "field.owner-approval.outcome",
+          "enum": [
+            "merge as is"
+          ]
         },
         "gatePaths": {
           "description": "On an approval, the gate paths of the version it approves, Gate-paths: apart by , , as approve.mjs copies them from the statement's lines (field.task-statement.gate-paths); none where the statement has none (D-185).",
@@ -799,9 +791,9 @@
           "x-ont": "field.task-result.commit",
           "type": "string"
         },
-        "budget": {
-          "description": "The statement's own limits and reserve, as done.mjs copies them from its lines Budget-new-input:, Budget-output: and Budget-reserve:, each a number or none; a reader given no file of that version reads its limits from them by derived.task-budget, and --task refuses the latest record of done of its statement's file's version whose limits or reserve are not the file's; a record of done of another version is not compared with the file. With them, the statement's goal, Goal:, where it names one, from which a reader given no file reads the scope of the budget, held to the configuration's goals (field.task-statement.goal, D-179). A record made before these lines carries none, and one made before the line of the reserve carries no reserve.",
-          "x-ont": "field.task-result.budget",
+        "goal": {
+          "description": "The statement's goal, Goal:, where it names one, from which a reader given no file reads the scope of the line of spend, held to the configuration's goals (field.task-statement.goal, D-179); a record made before the line names none. The lines Budget-new-input:, Budget-output: and Budget-reserve: an older record carries are history (rule.spend-reported), and done.mjs writes none.",
+          "x-ont": "field.task-result.goal",
           "type": "string"
         },
         "checks": {
@@ -870,7 +862,7 @@
           "minimum": 0
         },
         "tokensCached": {
-          "description": "The input tokens it read from a cache, which no budget counts.",
+          "description": "The input tokens it read from a cache, which no sum of spend counts.",
           "x-ont": "field.task-spend.tokens-cached",
           "type": "integer",
           "minimum": 0
@@ -1143,7 +1135,7 @@
       "type": "object",
       "properties": {
         "lines": {
-          "description": "Task:, Step:, Narrow:, Number:, Statement-hash:, Goal: where the statement names one, from which a reader given no file reads the scope of the budget, held to the configuration's goals (field.task-statement.goal, D-179), Budget-new-input:, Budget-output: and Budget-reserve:, the statement's limits and reserve, each a number or none, the limits of the brief's version, which round.mjs record reads by derived.task-budget for that version, whatever version is approved in force, for a round of the review of a statement that has them, Gate-paths:, its gate paths, which round.mjs record copies into the round (field.review-round.gate-paths, D-185), Commits:, for a round of the result Done:, the record of done it reviews, whose commit Commits: gives, on a round briefed after stagnation Cause:, the SHA-256 of the analysis of the cause given with --cause (field.review-round.cause), and Brief-time:, when the brief was given, a second later than every record of the process kept that is not dated after the clock, so that no verdict given before the brief reads as given for its round (D-194).",
+          "description": "Task:, Step:, Narrow:, Number:, Statement-hash:, Goal: where the statement names one, from which a reader given no file reads the scope of the line of spend, held to the configuration's goals (field.task-statement.goal, D-179), Gate-paths:, its gate paths, which round.mjs record copies into the round (field.review-round.gate-paths, D-185), Commits:, for a round of the result Done:, the record of done it reviews, whose commit Commits: gives, on a round briefed after stagnation Cause:, the SHA-256 of the analysis of the cause given with --cause (field.review-round.cause), and Brief-time:, when the brief was given, a second later than every record of the process kept that is not dated after the clock, so that no verdict given before the brief reads as given for its round (D-194).",
           "x-ont": "field.round-brief.lines",
           "type": "string"
         },
@@ -1196,12 +1188,12 @@
     },
     "spend-snapshot": {
       "title": "Spend snapshot",
-      "description": "The spend of a unit of budget at the time a writer ran: Record: spend-snapshot, one file <time>-<task>-spend-snapshot.md in the directory the configuration names under taskRecords, which round.mjs record writes with its round.",
+      "description": "The spend of a unit at the time a writer ran: Record: spend-snapshot, one file <time>-<task>-spend-snapshot.md in the directory the configuration names under taskRecords, which round.mjs record writes with its round.",
       "x-ont": "ent.spend-snapshot",
       "type": "object",
       "properties": {
         "unit": {
-          "description": "The unit of budget, Unit:: the goal the statement names on Goal:, or the task; and Unit-start:, when the unit began.",
+          "description": "The unit of spend, Unit:: the goal the statement names on Goal:, or the task; and Unit-start:, when the unit began.",
           "x-ont": "field.spend-snapshot.unit",
           "type": "string"
         },
@@ -1210,9 +1202,9 @@
           "x-ont": "field.spend-snapshot.sums",
           "type": "string"
         },
-        "limits": {
-          "description": "The limits and the reserve the sums were compared with, of the unit and of the task, with the versions of the statements they are of, the goal's approved version and, for the task, the version that applies to the writer, a round's brief's (derived.task-budget): Unit-limit-new:, Unit-limit-out:, Unit-reserve:, Unit-statement-hash:, the same with Task-, each a number or none.",
-          "x-ont": "field.spend-snapshot.limits",
+        "version": {
+          "description": "The version of the task's statement that applies to the writer, a round's brief's (derived.spend-line), on Task-statement-hash:, a SHA-256 or none: a reader with no logs takes only the latest snapshot of that version, never one of another, and from it the line Goal: of that version or its absence (field.task-statement.goal). The limits, reserves and Unit-statement-hash: an older snapshot carries are history (rule.spend-reported).",
+          "x-ont": "field.spend-snapshot.version",
           "type": "string"
         },
         "round": {
@@ -1231,7 +1223,7 @@
       "required": [
         "unit",
         "sums",
-        "limits",
+        "version",
         "round",
         "task"
       ]

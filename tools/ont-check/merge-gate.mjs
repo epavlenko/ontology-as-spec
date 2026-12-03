@@ -50,7 +50,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { OUTSIDE_EXIT, OUTSIDE_LINE, gitEnv, loadConfig, outsideOf } from "./lib.mjs";
 import { CLASS_SEP, CODE_CHECK, NEVER_CARRIED, parseRuns, reasonOf } from "./manual-runs.mjs";
-import { LATER_DIR, LIMITATIONS_FILE, parseRounds } from "./review-rounds.mjs";
+import { LATER_DIR, LIMITATIONS_FILE, parseRounds, ticketOf } from "./review-rounds.mjs";
 import { recordTime, sealState, sealsStart } from "./seal.mjs";
 import { CAUSE_ROUND_CHECK, approvalEvents, causeFailures, approvalInForce, approvedHash, fixesRange, parseTaskRecords, readTaskInputs, reviewedCommit, roundWindow, taskNext } from "./tasks.mjs";
 
@@ -138,12 +138,15 @@ export function pastByRecords(top, { commit, head, base = null }) {
   return { conflicts, differ: conflicts.length ? [] : outside(changedBetween(top, m.tree, head)) };
 }
 
-// records-only: whether the head is past the reviewed commit by records alone, merged with the base.
-export function recordsOnly({ top, reviewed, head, base = null }) {
+// records-only: whether the head is past the reviewed commit by records alone, merged with the base. allow: the
+// files of the tickets later the owner's answer with the outcome merge as is takes after that commit, the
+// same the guard takes (D-211, D-213).
+export function recordsOnly({ top, reviewed, head, base = null, allow = new Set() }) {
   try {
     if (!isAncestor(top, reviewed, head)) return { errors: [`the reviewed commit ${reviewed} is not in the head ${head}: the head is not past what was reviewed`] };
     if (base && !isAncestor(top, base, head)) return { errors: [`the head ${full(top, head)} does not contain the base ${full(top, base)}: update the branch with main and confirm again`] };
-    const p = pastByRecords(top, { commit: reviewed, head, base });
+    const past = pastByRecords(top, { commit: reviewed, head, base });
+    const p = { ...past, differ: past.differ.filter((x) => !allow.has(x)) };
     if (p.conflicts.length) return { errors: [`the reviewed commit and the base conflict outside ${RECORDS_DIR}: ${p.conflicts.join(", ")}; their resolution is a change no reviewer read, so it needs a review of its own`] };
     if (p.differ.length) {
       const commits = must(top, "rev-list", head, `^${reviewed}`, ...(base ? [`^${base}`] : []), "--", ...p.differ).split("\n").filter(Boolean);
@@ -183,7 +186,9 @@ function filesAt(top, commit, dir, into) {
 // alone, each path the record lists changes between the main it was based on and it, the record is
 // added by a commit whose one parent it is, and outside reviews/ the head is that commit merged with the
 // main the head contains.
-function unbound(top, { g, file, b, h, mb, children }) {
+// ticketsAfter: the tickets for later the owner's answer with the outcome merge as is takes after the commit
+// its round reviewed (D-211); a later commit that changes only them is no work after the gate change.
+function unbound(top, { g, file, b, h, mb, children, ticketsAfter = new Set() }) {
   const short = g.commit.slice(0, 12);
   if (!isCommit(top, g.commit) || !isAncestor(top, g.commit, h)) return [`commit ${short} is not in the head`];
   if (isAncestor(top, g.commit, b)) return [`commit ${short} is already in the base, not a commit of the pull request`];
@@ -198,12 +203,13 @@ function unbound(top, { g, file, b, h, mb, children }) {
   const laterOutside = must(top, "rev-list", "--no-merges", h, `^${commit}`, `^${b}`)
     .split("\n")
     .filter(Boolean)
-    .filter((c) => outside(changedBetween(top, `${c}^`, c)).length);
+    .filter((c) => outside(changedBetween(top, `${c}^`, c)).some((p) => !ticketsAfter.has(p)));
   if (laterOutside.length) why.push(`commit ${short} is not the last commit of the pull request outside ${RECORDS_DIR}: ${laterOutside.map((c) => c.slice(0, 12)).join(", ")} after it change paths outside ${RECORDS_DIR}`);
   if (holds(top, commit, file) || !(children.get(commit) ?? []).some((c) => holds(top, c, file))) why.push(`the record is not added by the commit right after commit ${short}, whose one parent it is`);
   const after = pastByRecords(top, { commit, head: h, base: mb });
   if (after.conflicts.length) why.push(`commit ${short} and main conflict outside ${RECORDS_DIR}: ${after.conflicts.join(", ")}`);
-  if (after.differ.length) why.push(`outside ${RECORDS_DIR} the head is not commit ${short} merged with main: ${after.differ.join(", ")}`);
+  const differ = after.differ.filter((p) => !ticketsAfter.has(p));
+  if (differ.length) why.push(`outside ${RECORDS_DIR} the head is not commit ${short} merged with main: ${differ.join(", ")}`);
   return why;
 }
 
@@ -225,9 +231,11 @@ function recordsAt({ cfg, top, head, tmp }) {
 
 // What records-only compares the head with (rule.fixes-held-by-tests, D-165): after the narrow round whose
 // commit is the reviewed one, whose verdict of acceptance holds, the commit of the record of done that ends
-// its range of fixes, read from the records at the head; otherwise the reviewed commit itself.
+// its range of fixes, read from the records at the head; otherwise the reviewed commit itself. allow: the
+// tickets later of a task whose next action at the head is the merge by the owner's answer with the outcome
+// merge as is, at the round that reviewed that commit, as the guard reads them (D-211, D-213).
 export function comparedWith({ cfg, top, reviewed, head }) {
-  if (!cfg.reviewRounds || !cfg.taskRecords) return { commit: reviewed, range: null };
+  if (!cfg.reviewRounds || !cfg.taskRecords) return { commit: reviewed, range: null, allow: new Set() };
   const tmp = mkdtempSync(join(tmpdir(), "ont-records-only-"));
   try {
     const at = recordsAt({ cfg, top, head, tmp });
@@ -237,11 +245,19 @@ export function comparedWith({ cfg, top, reviewed, head }) {
     const range = tasks
       .map((task) => fixesRange({ rounds: at.rounds, done: at.records.done ?? [], approvals: at.records.approvals ?? [], task, head }))
       .find((x) => x?.done && x.acceptance === "held" && x.from && full(top, x.from) === r);
-    if (!range) return { commit: reviewed, range: null };
+    const inputs = at.inputs();
+    const allow = new Set(
+      tasks.flatMap((task) => {
+        const next = taskNext({ rounds: inputs.rounds, spend: inputs.records.spend, done: inputs.records.done, approvals: inputs.records.approvals, task, statement: null, malformed: inputs.malformed, needFile: false, gatesFrom: cfg.reviewRounds.gatesFrom ?? null, head, tickets: inputs.records.tickets, acceptTasks: inputs.records.acceptTasks });
+        const c = next.branch === "done" && next.result?.accepted ? reviewedCommit(next.view.results.at(-1)) : null;
+        return c && full(top, c) === r ? next.result.tickets : [];
+      }),
+    );
+    if (!range) return { commit: reviewed, range: null, allow };
     const end = full(top, range.done.commit);
     if (!end) return { errors: [`the record of done ${range.done.file} names commit ${range.done.commit}, which is not a commit of this clone`] };
     if (!isAncestor(top, r, end)) return { errors: [`the record of done ${range.done.file} is of commit ${end}, which does not contain the reviewed commit ${r}`] };
-    return { commit: end, range };
+    return { commit: end, range, allow: new Set() };
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
@@ -430,7 +446,8 @@ function taskStateProblems({ cfg, top, b, h, mb, changed, at, baseCfg, tmp, out 
   const inputs = at.inputs();
   const { rounds, records, malformed } = inputs;
   const gatesFrom = baseCfg.reviewRounds?.gatesFrom ?? cfg.reviewRounds?.gatesFrom ?? null;
-  const next = taskNext({ rounds, spend: records.spend, done: records.done, approvals: records.approvals, task, defaults: baseCfg.budget ?? cfg.budget, statement: null, malformed, needFile: false, gatesFrom, head: h, spendNow: null, pending: [], snapshots: records.snapshots });
+  // Spend stops nothing here (rule.spend-reported, D-209).
+  const next = taskNext({ rounds, spend: records.spend, done: records.done, approvals: records.approvals, task, statement: null, malformed, needFile: false, gatesFrom, head: h, tickets: records.tickets, acceptTasks: records.acceptTasks });
   if (next.branch !== "done") problems.push({ code: "TASK_NOT_DONE", why: `the next action of ${task} at the head is not the merge: NEXT ${task}: ${next.say}` });
   else {
     // The head is what was checked: outside the records, the commit the end of the step names, the one the
@@ -443,7 +460,9 @@ function taskStateProblems({ cfg, top, b, h, mb, changed, at, baseCfg, tmp, out 
     else {
       const p = pastByRecords(top, { commit: c, head: h, base: mb });
       if (p.conflicts.length) problems.push({ code: "TASK_HEAD_UNREVIEWED", why: `the commit that ended ${task}, ${c.slice(0, 12)}, and main conflict outside ${RECORDS_DIR}: ${p.conflicts.join(", ")}` });
-      else if (p.differ.length) problems.push({ code: "TASK_HEAD_UNREVIEWED", why: `outside ${RECORDS_DIR} the head is not ${c.slice(0, 12)}, the commit that ended ${task}, merged with main: ${p.differ.join(", ")}` });
+      // After the owner's answer with the outcome merge as is, only the files of its tickets for later may
+      // follow the commit the round reviewed (D-211).
+      else if (p.differ.some((x) => !(next.result?.accepted && next.result.tickets.includes(x)))) problems.push({ code: "TASK_HEAD_UNREVIEWED", why: `outside ${RECORDS_DIR} the head is not ${c.slice(0, 12)}, the commit that ended ${task}, merged with main: ${p.differ.join(", ")}` });
       // The checked commit, for the gate of verdicts (D-187).
       else Object.assign(out, { task, next, end: c });
     }
@@ -586,8 +605,9 @@ const filedHolds = (x, cls, root) => {
   if (outsideOf(root)(path)) return false;
   return existsSync(path) && readFileSync(path, "utf8").includes(cls);
 };
-function classDecision(cls, { rounds, fixes, passed, root = null }) {
+function classDecision(cls, { rounds, fixes, passed, root = null, ticketed = () => false }) {
   const found = (r) => [...r.findings, ...(r.acceptance?.findings ?? [])];
+  if (ticketed(cls)) return "filed";
   if (rounds.some((r) => found(r).some((x) => x.cls === cls && x.filed))) return "filed";
   if (fixes.some((f) => (f.filed ?? []).some((x) => x.cls === cls && filedHolds(x, cls, root)))) return "filed";
   const tests = fixes.flatMap((f) => f.tests).filter((t) => t.cls === cls);
@@ -641,7 +661,13 @@ function verdictProblems({ cfg, top, b, h, at, task, next, end, tmp }) {
   // fixes (D-187, D-188).
   const w = roundWindow({ rounds: inputs.rounds, done: inputs.records.done, approvals: inputs.records.approvals, task });
   const closing = w.end?.kind === "round" ? w.end.round : (w.end?.narrow ?? null);
-  const ctxOf = (commit, stamp, ofIssue = false) => ({ commit, stamp, rounds: closing && !ofIssue ? [closing] : [], fixes, passed, root: at.root, runs });
+  // After the owner's answer with the outcome merge as is, a fail of a class left is decided by its ticket
+  // for later (D-211).
+  const accepted = next.result?.accepted ? new Set(next.result.classes) : null;
+  // Only a class the answer put off, a finding left of the round it names, is decided by a ticket; a fail of
+  // any other class stays a fail, whatever ticket holds its words (D-213).
+  const ticketed = (cls) => Boolean(accepted?.has(cls)) && Boolean(ticketOf(inputs.records.tickets ?? [], cls));
+  const ctxOf = (commit, stamp, ofIssue = false) => ({ commit, stamp, rounds: closing && !ofIssue ? [closing] : [], fixes, passed, root: at.root, runs, ticketed });
   const problems = [];
   // A check held on a commit; on the issue, a missing record is an incomplete issue and a class not
   // decided a finding with no decision.
@@ -806,7 +832,7 @@ export function guard({ cfg, base, head }) {
       const why = [];
       const approved = approvedHash(rounds, g.task, null, atHead.approvals);
       if (approved !== g.statementHash) why.push(`version ${g.statementHash.slice(0, 12)} of the statement of ${g.task} is not approved in force${approved ? ` (${approved.slice(0, 12)} is)` : ""}`);
-      why.push(...unbound(top, { g, file, b, h, mb, children }));
+      why.push(...unbound(top, { g, file, b, h, mb, children, ticketsAfter: g.task === ended.task && ended.next?.result?.accepted ? new Set(ended.next.result.tickets) : new Set() }));
       if (why.length) notes.push(`${g.file}: approves nothing: ${why.join("; ")}`);
       else valid.push(g);
     }
@@ -1124,7 +1150,7 @@ function main(argv) {
     }
     if (against.errors) return say(against.errors.map((e) => `ERROR · ${e}`)), 1;
     const what = against.range ? `the commit of the record of done ${against.range.done.file}, which ends the range of fixes after the narrow round ${against.range.narrow.file} (rule.fixes-held-by-tests)` : "the reviewed commit";
-    const r = recordsOnly({ top, reviewed: against.commit, head, base: base ?? null });
+    const r = recordsOnly({ top, reviewed: against.commit, head, base: base ?? null, allow: against.allow });
     if (r.errors.length) return say([`ERROR · ${r.errors[0].replace("the head is not the reviewed commit", `the head is not ${what}`)}`, ...r.errors.slice(1)]), 1;
     return say([`RECORDS_ONLY: outside ${RECORDS_DIR} the head is ${what}${base ? " merged with the base" : ""}; it is past it by records alone`]), 0;
   }

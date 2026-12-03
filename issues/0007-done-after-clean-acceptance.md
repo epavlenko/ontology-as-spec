@@ -6,7 +6,7 @@ A fault of the tool that round 16 of the review of task round-rules found and th
 
 IDs: `derived.task-next`, `inv.acceptance-after-done`.
 
-Checks: `check.task-statement.budget-one-action`, `check.task-result.latest-done`.
+Checks: `check.task-result.latest-done`.
 
 Why now: below the budget's cap, `--task` and `--rounds` give a task whose result was accepted clean as done, but `done.mjs` asks for new work, where the branch of done does not apply, and takes "the step ended clean" for work. So running `done.mjs` again on the same commit writes a newer record of done; the acceptance no longer holds for the latest record, and the task asks for another round of review. No acceptance is taken for one it is not, but a round is spent for nothing.
 

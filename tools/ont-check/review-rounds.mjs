@@ -1,7 +1,7 @@
 // Records of review rounds (D-99, D-152): one file per round of review of a task, in the directory the
 // configuration names under reviewRounds, with what the round cost and found. From them the tool says
 // what follows the last round of each step, and, once a step has ten applications, what it paid off.
-// ont: ent.review-round, field.review-round.task, field.review-round.step, field.review-round.narrow, field.review-round.number, field.review-round.time, field.review-round.commits, field.review-round.by, field.review-round.tokens-new, field.review-round.tokens-cached, field.review-round.tokens-out, field.review-round.checks-listed, field.review-round.checks-given, field.review-round.checks-carried, field.review-round.findings, field.review-round.start, field.review-round.contribution, field.review-round.acceptance, field.review-round.condition, field.review-round.overspend, field.review-round.gate-paths, field.review-round.cause, edge.review-round.runs, edge.review-round.statement, derived.next-round, derived.step-payoff, rule.rounds-converge, rule.findings-filed, rule.executor-triage, rule.ready-after-clean-round, inv.review-rounds-well-formed, rule.records-english-in-repo, rule.fixes-held-by-tests
+// ont: ent.review-round, field.review-round.task, field.review-round.step, field.review-round.narrow, field.review-round.number, field.review-round.time, field.review-round.commits, field.review-round.by, field.review-round.tokens-new, field.review-round.tokens-cached, field.review-round.tokens-out, field.review-round.checks-listed, field.review-round.checks-given, field.review-round.checks-carried, field.review-round.findings, field.review-round.start, field.review-round.contribution, field.review-round.acceptance, field.review-round.condition, rule.spend-reported, field.review-round.gate-paths, field.review-round.cause, edge.review-round.runs, edge.review-round.statement, derived.next-round, derived.step-payoff, rule.rounds-converge, rule.findings-filed, rule.executor-triage, rule.ready-after-clean-round, inv.review-rounds-well-formed, rule.records-english-in-repo, rule.fixes-held-by-tests
 import { realpathSync } from "node:fs";
 import { basename, isAbsolute, join, normalize, relative, sep } from "node:path";
 import { isFile, listFiles, read } from "./lib.mjs";
@@ -264,10 +264,8 @@ const important = (r) => new Set(ofChange(r).filter((x) => x.weight === "importa
 // order. A next round takes the next free number of its kind over every round of the step; the rounds
 // compared are those after the last end of the step, its last clean round or the owner's last record of
 // approval, whose time is since: rounds before the approval are not read by the branches at all.
-export const BUDGET_QUESTION = "the budget is exhausted: a question to the owner";
 // A step of the review of a result ends clean only with a clean verdict of acceptance in its last round
-// (D-119); without one, what follows is the round that gives it, or the question when the budget is
-// exhausted.
+// (D-119); without one, what follows is the round that gives it.
 export const NO_ACCEPTANCE = "the last round is clean on merging and gives no verdict of acceptance yet: a round that gives it follows, after done.mjs records done";
 // Whether a round ended its step, the one definition of it (D-152): a clean round of the statement, or a
 // clean round of the result whose verdict of acceptance held. held(round) judges an acceptance by the
@@ -344,7 +342,64 @@ export const GATE = "a question to the owner: a finding cannot be fixed without 
 // read by versions is another question, never decided by the time (tasks.mjs byVersion).
 export const isLegacy = (record, gatesFrom) => Boolean(gatesFrom) && record.time < gatesFrom;
 
-export const BRANCHES = ["open gate", "no round", "condition confirmed", "no acceptance", "acceptance refused", "clean", "stagnation", "next round"];
+export const BRANCHES = ["open gate", "merge as is", "no round", "condition confirmed", "no acceptance", "acceptance refused", "clean", "ceiling", "stagnation", "next round"];
+
+// The ceiling of the review of a result (rule.rounds-converge, D-210): two full rounds and one narrow, counted
+// over the rounds of the step since its last end, whatever version each read. The one function every
+// reader counts it by: spent once two full rounds and one narrow, or more than three rounds, were given;
+// fullLeft and narrowLeft say which kind may still follow.
+// ont: rule.rounds-converge
+export const CEILING = { full: 2, narrow: 1 };
+// The goal within which the owner allowed the outcome merge as is (D-211, his answer 1324): a task the
+// configuration lists under it, while it lists it there; the writer of the answer and the outcomes offered
+// read it alike (D-213).
+export const ACCEPT_GOAL = "enforcement";
+export const acceptTasksOf = (cfg) => (Array.isArray(cfg?.goals?.[ACCEPT_GOAL]) ? cfg.goals[ACCEPT_GOAL] : null);
+export function ceilingOf(rounds) {
+  const full = rounds.filter((r) => !r.narrow).length;
+  const narrow = rounds.length - full;
+  const fullLeft = full < CEILING.full;
+  const narrowLeft = narrow < CEILING.narrow;
+  return { full, narrow, fullLeft, narrowLeft, spent: (!fullLeft && !narrowLeft) || rounds.length > CEILING.full + CEILING.narrow };
+}
+// Whether the outcomes are due after the last round counted (D-210, D-213): the ceiling is spent, or the last
+// round is a narrow one, any narrow round of the step, the one after a confirmed condition among them.
+export const outcomesDue = (cap, last) => Boolean(cap) && (cap.spent || Boolean(last?.narrow));
+// The one count of the rounds of the review of a result (rule.rounds-converge, D-215), which every reader of
+// the next round reads, derived.next-round and the first round of a new version alike: over the rounds
+// counted, every round of the step after its last end whatever version each read (tasks.mjs countedRounds),
+// the ceiling at round at; whether its outcomes are due there, unless the owner lifts them for one round, lift:
+// "answer", his answer to its gate, which gives the round of the kind wanted, with no ceiling for it (D-210),
+// or "approval", the first round of a version after it, which his approval of that version, or his answer
+// with it, gives of the kind the ceiling allows (D-213, D-214); and the
+// kind of round it allows, narrow(wanted): the kind wanted while the ceiling leaves it, a full round only while
+// fewer than two were given, a narrow one otherwise.
+// ont: rule.rounds-converge, derived.next-round
+export function stepCount(counted, at, lift = null) {
+  const i = counted.indexOf(at);
+  const cap = ceilingOf(i < 0 ? counted : counted.slice(0, i + 1));
+  const allows = (wanted) => (wanted ? cap.narrowLeft || !cap.fullLeft : !cap.fullLeft);
+  return { cap, lift, due: !lift && outcomesDue(cap, at), narrow: (wanted) => (lift === "answer" ? wanted : allows(wanted)) };
+}
+// Why the outcomes are due at a round, as every reader names it.
+export const dueWhy = (cap, r) => (cap.spent ? `the ceiling of the review of the result is spent at ${r.file} (${cap.full} full, ${cap.narrow} narrow)` : `${r.file} is a narrow round of the review of the result and does not end the step (${cap.full} full, ${cap.narrow} narrow)`);
+// The question of the outcomes after a round at the ceiling, or after a narrow round, that does not end the
+// step (D-210, D-213): no round and no fixes follow; each finding left takes its outcome, a finding of the
+// usual path the question to the owner at the gate of approval of work. accept: the option merge as is is
+// offered, only for a task of the goal enforcement at a round at which the ceiling is spent (D-211, D-213).
+export const OUTCOME_QUESTION = "a question to the owner at the gate of approval of work";
+export function outcomesOf(r, why, accept = false) {
+  const left = found(r).filter((x) => x.ofChange);
+  const each = left.map((x) => (x.filed ? `${x.cls}: ${x.filed === "later" ? "a ticket later" : "a limitation"}, ${x.file}` : x.fixable ? `${x.cls}: usual path, ${OUTCOME_QUESTION}` : `${x.cls}: not fixable, the open gate`));
+  return {
+    next: "question",
+    ceiling: true,
+    left: left.filter((x) => !x.filed).map((x) => x.cls),
+    say: `${why}: no round and no fixes follow (D-210); the outcome of each finding left of ${r.file}: ${each.join("; ")}; the owner's answer to the gate of ${r.file}, recorded with approve.mjs --kind gate --round, drops the item by a new version he approves${accept ? ", gives one more round, or, by an option tagged [accept], merges as is with the findings left in tickets later (D-211)" : " or gives one more round"}`,
+  };
+}
+// The tickets of the outcome merge as is (D-211): a file under issues/ that holds the class word for word.
+export const ticketOf = (tickets, cls) => tickets.find((t) => t.text.includes(cls))?.file ?? null;
 
 // refused(round) says why the clean verdict of acceptance of the last round does not end the task now, or
 // null (inv.acceptance-after-done): such a round does not end its step either (D-123). held(round) says
@@ -357,9 +412,11 @@ export const BRANCHES = ["open gate", "no round", "condition confirmed", "no acc
 // answered: the files of the rounds whose gate the owner's answer closed, which hold no gate, the last round
 // either (D-185).
 // numbered: every round of the step, over which a next round takes the next free number of its kind.
+// approved: the files of the rounds after which the owner approved a version, for a caller with rounds alone;
+// stepNext reads none, as the window of the new version holds no round before that approval (D-215).
 // windowFrom: the time of the end of the step before the last round, by tasks.mjs stepEnds (derived.step-end,
 // D-187), from which the rounds are compared; without it, the last round that ended the step.
-export function nextRound(stepRounds, { refused = () => null, held = () => true, since = null, gateSince = since, gate = [], answered = new Set(), fixes = null, gatesFrom = null, numbered = stepRounds, windowFrom } = {}) {
+export function nextRound(stepRounds, { refused = () => null, held = () => true, since = null, gateSince = since, gate = [], answered = new Set(), fixes = null, gatesFrom = null, numbered = stepRounds, windowFrom, ceiling, accepted = new Map(), tickets = [], acceptable = false, approved = new Set() } = {}) {
   const every = byTime(stepRounds);
   const nextOf = (narrow) => Math.max(0, ...numbered.filter((r) => r.narrow === narrow).map((r) => r.number)) + 1;
   const [nextFull, nextNarrow] = [nextOf(false), nextOf(true)];
@@ -375,18 +432,61 @@ export function nextRound(stepRounds, { refused = () => null, held = () => true,
   // The last round ends the step by the one end of a step (D-153): held for the latest record of done.
   const ends = last && endsStep(last, (r) => !refused(r));
   const cond = last && last.step === "result-review" && !ends ? conditionIn(window) : null;
+  // The ceiling of the review of a result (D-210), over the rounds the caller counts it by, or the window, by
+  // the one count (D-215); the owner's answer to the gate of the last round, with no outcome, or his approval
+  // of a version after it, lifts its outcomes for one round.
+  const result = last && last.step === "result-review";
+  const lift = !last ? null : approved.has(last.file) ? "approval" : answered.has(last.file) ? "answer" : null;
+  const lifted = Boolean(lift);
+  const count = result ? stepCount(ceiling ?? window, last, lift) : null;
+  const cap = count?.cap ?? null;
+  const due = Boolean(count?.due);
+  // The option merge as is is offered only at a round at which the ceiling is spent, for a task of the goal
+  // enforcement (D-211, D-213).
+  const accept = Boolean(acceptable) && Boolean(cap?.spent);
+  // The kind of a next round the ceiling allows.
+  const kindOf = (narrow) => (count ? count.narrow(narrow) : narrow);
+  // The outcomes of the last round, where they are due (D-210, D-213).
+  const outcomes = (why = dueWhy(cap, last)) => outcomesOf(last, why, accept);
+  const answer = last ? accepted.get(last.file) : null;
   const branch = {
-    "open gate": () => gates.length && { next: "question", gates, say: gateSay(gates) },
+    // Where the outcomes of the last round are due and it has findings left, the gate names with it the
+    // outcome of every finding left of that round, the finding not fixable as the open gate (D-215).
+    "open gate": () => {
+      if (!gates.length) return null;
+      const each = due && !ends && !clean ? outcomes().say : null;
+      return { next: "question", gates, ...(each ? { outcomes: each } : {}), say: each ? `${gateSay(gates)}; ${each}` : gateSay(gates) };
+    },
+    // The owner's answer with the outcome merge as is (D-211): the findings left go to tickets later, then
+    // the merge; the step ends at that round.
+    "merge as is": () => {
+      if (!answer || !result || ends) return null;
+      const left = [...new Set(found(last).filter((x) => x.ofChange && !x.filed).map((x) => x.cls))];
+      const missing = left.filter((c) => !ticketOf(tickets, c));
+      const on = `the owner's answer ${answer.file} merges ${last.file} as is (D-211)`;
+      if (missing.length) return { next: "tickets", missing, say: `${on}: file each finding left as a ticket later under issues/ that holds its class word for word, ${missing.map((c) => `"${c}"`).join(", ")}; then merge` };
+      // The classes the answer put off: every finding of the change of that round, a filed one too, whose
+      // fail in the verdicts its ticket decides, and no other (D-213).
+      const classes = [...new Set(found(last).filter((x) => x.ofChange).map((x) => x.cls))];
+      return { next: "clean", accepted: true, classes, tickets: [...new Set(left.map((c) => ticketOf(tickets, c)))], say: `${on}: the findings left are in their tickets later, ${[...new Set(left.map((c) => ticketOf(tickets, c)))].join(", ") || "none"}: merge` };
+    },
     "no round": () => !last && (every.length ? { next: "first round", number: nextFull, say: `the owner approved a later version: work goes on under it, then full round ${nextFull}` } : { next: "first round" }),
     // After C one narrow round alone; when it does not end the step, its fixes held by tests, never a
     // question nor a round (D-182). The range is the one tasks.mjs fixesRange reads from the records; a
     // caller with rounds alone, and no records of done, gets it from the rounds.
     "condition confirmed": () => {
       if (!cond) return null;
-      if (cond.after > 0)
-        return afterNarrow(
-          fixes?.narrow === last ? fixes : { c: cond.c, narrow: last, from: (last.commits ?? "").split("..").at(-1).trim() || null, acceptance: !last.acceptance ? "missing" : held(last) ? "held" : "refused", why: "refused by the records", done: null },
-        );
+      if (cond.after > 0) {
+        const f = fixes?.narrow === last ? fixes : { c: cond.c, narrow: last, from: (last.commits ?? "").split("..").at(-1).trim() || null, acceptance: !last.acceptance ? "missing" : held(last) ? "held" : "refused", why: "refused by the records", done: null };
+        // Its verdict of acceptance first, on the same result; a range of fixes recorded before D-210, which
+        // a record of done ended and no answer of the owner names, reads as it did.
+        if (cond.after === 1 && (f.acceptance !== "held" || (f.done && !lifted))) return afterNarrow(f);
+        // The owner's answer to its gate gives one round, below; with none, the outcomes (D-210).
+        if (lifted) return null;
+        return outcomes(`${last.file} ${cond.after === 1 ? "is the one round after the confirmed condition" : "follows the one round after the confirmed condition"} in ${cond.c.file} and does not end the step`);
+      }
+      // C itself at a spent ceiling, or C a narrow round: the outcomes, never another round (D-215).
+      if (due) return outcomes();
       const s = stagnates(last, window.slice(0, -1));
       const on = `the reviewer confirmed the goal's condition in ${last.file}`;
       return s
@@ -396,12 +496,20 @@ export function nextRound(stepRounds, { refused = () => null, held = () => true,
     "no acceptance": () => clean && last.step === "result-review" && !last.acceptance && { next: "acceptance", say: NO_ACCEPTANCE },
     "acceptance refused": () => why && { next: "refused", say: `the verdict of acceptance of ${last.file} is refused: ${why}; the result needs a verdict of acceptance that holds` },
     clean: () => clean && { next: "clean", say: "the step ended clean" },
+    // The ceiling of the review of a result is spent, or the last round is a narrow one, and it did not end the
+    // step (D-210, D-213): never another round without the owner's answer.
+    ceiling: () => due && outcomes(),
     stagnation: () => {
       const s = stagnates(last, window.slice(0, -1));
-      return s && { next: CAUSE, narrow: false, number: nextFull, classes: s.repeated, say: causeSay(s, `full round ${nextFull}`) };
+      if (!s) return null;
+      const narrow = kindOf(false);
+      return { next: CAUSE, narrow, number: narrow ? nextNarrow : nextFull, classes: s.repeated, say: causeSay(s, narrow ? `narrow round ${nextNarrow}, the ceiling allowing no third full round` : `full round ${nextFull}`) };
     },
-    "next round": () =>
-      allTested(last) ? { next: "narrow", number: nextNarrow, say: `narrow round ${nextNarrow}, on the fixes of the last round` } : { next: "full", number: nextFull, say: `full round ${nextFull}: a finding of the last round has no test that holds its fix` },
+    "next round": () => {
+      const narrow = kindOf(allTested(last));
+      if (narrow) return { next: "narrow", number: nextNarrow, say: `narrow round ${nextNarrow}, ${allTested(last) ? "on the fixes of the last round" : "the ceiling allowing no third full round"}` };
+      return { next: "full", number: nextFull, say: `full round ${nextFull}: ${allTested(last) ? "the ceiling allows no second narrow round" : "a finding of the last round has no test that holds its fix"}` };
+    },
   };
   for (const name of BRANCHES) {
     const out = branch[name]();

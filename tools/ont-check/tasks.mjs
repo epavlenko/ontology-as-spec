@@ -1,17 +1,17 @@
-// A task's statement, its approval, its record of done and its budget (D-152, D-108). The
+// A task's statement, its approval, its record of done and its spend (D-152, D-209). The
 // statement is a file, often outside the repository, named by its SHA-256; the records of done and of
 // the executor's spend are files in the directory the configuration names under taskRecords.
-// ont: ent.owner-approval, inv.owner-approval-sourced, field.owner-approval.task, field.owner-approval.by, field.owner-approval.source, field.owner-approval.time, edge.owner-approval.statement, ent.task-statement, field.task-statement.file, field.task-statement.done-when, field.task-statement.budget, derived.approval, derived.statement-state, derived.task-budget, derived.budget-report, derived.task-next, rule.work-under-approval, rule.budget-before-next, rule.no-default-budget, ent.task-result, field.task-result.task, field.task-result.commit, field.task-result.budget, field.task-result.checks, field.task-result.time, edge.task-result.statement, inv.acceptance-after-done, rule.acceptance-against-approved, ent.task-spend, field.task-spend.contribution, field.task-spend.start, field.task-spend.end, field.task-spend.tokens-new, field.task-spend.tokens-cached, field.task-spend.tokens-out, edge.task-spend.task, inv.contributions-apart, inv.named-commits-resolve
+// ont: ent.owner-approval, inv.owner-approval-sourced, field.owner-approval.task, field.owner-approval.by, field.owner-approval.source, field.owner-approval.time, edge.owner-approval.statement, ent.task-statement, field.task-statement.file, field.task-statement.done-when, rule.spend-reported, derived.approval, derived.statement-state, derived.spend-line, derived.task-next, rule.work-under-approval, ent.task-result, field.task-result.task, field.task-result.commit, field.task-result.goal, field.task-result.checks, field.task-result.time, edge.task-result.statement, inv.acceptance-after-done, rule.acceptance-against-approved, ent.task-spend, field.task-spend.contribution, field.task-spend.start, field.task-spend.end, field.task-spend.tokens-new, field.task-spend.tokens-cached, field.task-spend.tokens-out, edge.task-spend.task, inv.contributions-apart, inv.named-commits-resolve
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, relative } from "node:path";
 import { commitResolves, gitEnv, listFiles, read, unresolvedCommits } from "./lib.mjs";
 import { CAUSE_CHECK, outsideRecord } from "./manual-runs.mjs";
 import { pendingBriefs } from "./briefs.mjs";
-import { logSpend, overspendOf, snapshotSpend, spendLines, spendMarks } from "./spend.mjs";
-import { BUDGET_QUESTION, SHA256, TASK_NAME, blockAt, blockLines, blockedSay, byTime, endsStep, gateSay, isClean, isLegacy, nextRound, notFixableIn, parseContribution, parseRounds, realTime } from "./review-rounds.mjs";
+import { logSpend, snapshotSpend, spendLines } from "./spend.mjs";
+import { LATER_DIR, SHA256, TASK_NAME, acceptTasksOf, blockAt, blockLines, blockedSay, byTime, dueWhy, endsStep, gateSay, isClean, isLegacy, nextRound, notFixableIn, outcomesOf, stepCount, parseContribution, parseRounds, realTime } from "./review-rounds.mjs";
 
 export const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
@@ -34,21 +34,15 @@ export function readStatement(file) {
   const text = readFileSync(file);
   const lines = text.toString("utf8").split("\n");
   const value = (name) => lines.map((l) => l.match(new RegExp(`^${name}:\\s*(.*?)\\s*$`))).filter(Boolean).map((m) => m[1]);
-  const number = (name) => {
-    const v = value(name)[0];
-    return v !== undefined && /^\d+$/.test(v.replaceAll("_", "")) ? Number(v.replaceAll("_", "")) : null;
-  };
-  const budget = { newInput: number("Budget-new-input"), output: number("Budget-output"), reserve: reserveOf(value("Budget-reserve")[0]) };
-  // A line of the budget the statement gives that the tool cannot read: --task names it, rather than
-  // stopping by the configuration's number in its place (D-150).
-  const wrong = BUDGET_ALL.filter(([k, name]) => value(name)[0] !== undefined && budget[k] === null).map(([, name]) => `${name}: ${value(name)[0]} is not ${name === RESERVE_LINE ? "a number of 1 or more, a whole number or a decimal with a point" : "a whole number"}`);
-  // The goal the task is part of, its unit of budget where spend is counted from the logs (D-169).
+  // The lines Budget- of an older statement are history: read by no reader and refused by none (D-209).
+  const wrong = [];
+  // The goal the task is part of, its unit of spend where spend is counted from the logs (D-169).
   const goal = value("Goal")[0] ?? null;
   if (goal !== null && !TASK_NAME.test(goal)) wrong.push(`Goal: ${goal} is not lower-case letters, digits and hyphens`);
   // The gate paths the task may change (field.task-statement.gate-paths, D-185): the lines Gate-paths:, each
   // one or more paths in the syntax of mergeGate.paths, apart by commas or spaces; none without the line.
   const gatePaths = gatePathsOf(value("Gate-paths").join(" "));
-  return { file, hash: sha256(text), doneWhen: value("Done-when").filter(Boolean), budget, wrong, goal, gatePaths, text: text.toString("utf8") };
+  return { file, hash: sha256(text), doneWhen: value("Done-when").filter(Boolean), wrong, goal, gatePaths, text: text.toString("utf8") };
 }
 
 // The gate paths of a line, apart by commas or spaces, as a statement, a brief, a round and an approval
@@ -59,54 +53,35 @@ export const gatePathsLine = (paths) => (paths?.length ? [`Gate-paths: ${paths.j
 // The state of spend of a task from the session logs (D-169), by spend.mjs logSpend, with the records the
 // check reads; null where the configuration does not set spend.fromLogs. Where the environment gives no
 // logs, as in CI, the latest snapshot of spend of the task whose Task-statement-hash: is the version that
-// applies, with the inputs that are missing: a reader with no logs compares what the writer saw; with no
-// snapshot of that version, none, and the limits are the version's own as versionLimits gives them, the
-// configuration's where no record of it holds them, never a snapshot of another version (D-175).
-// version is the version of the statement whose limits apply (D-174): round.mjs record gives its brief's;
-// given none, the version in force, as --task, round.mjs brief, --rounds and done.mjs read it (versionInForce,
-// D-175). The unit is the goal the task's line Goal: names, by goalLineOf, from the statement given or else
-// from the task's records of that version, or of another only where none of that version copies the budget,
-// or else the task itself (D-179).
-// ont: derived.task-budget, derived.log-spend
+// applies, with the inputs that are missing: a reader with no logs compares what the writer saw, never a
+// snapshot of another version (field.spend-snapshot.version, D-175, D-209). version is the version of the
+// statement that applies (D-174): round.mjs record gives its brief's; given none, the version in force
+// (versionInForce, D-175). The unit is the goal the task's line Goal: names, by goalLineOf, or else the task
+// itself (D-179). No limit and no statement of a goal is read (D-209).
+// ont: derived.spend-line, derived.log-spend, field.spend-snapshot.version
 export function spendOf({ cfg, task, statement = null, version, inputs = null, env = process.env }) {
   if (cfg.spend?.fromLogs !== true) return null;
   const { rounds, records } = inputs ?? readTaskInputs(cfg);
   const pending = pendingBriefs(cfg.base);
   const v = version !== undefined ? version : versionInForce({ rounds, approvals: records.approvals, task, statement, pending });
-  const l = versionLimits({ task, version: v, statement, pending, done: records.done, approvals: records.approvals, snapshots: records.snapshots, defaults: cfg.budget });
-  const limits = { newInput: l.newInput, output: l.output, reserve: l.reserve, hash: l.version };
   const goalLine = goalLineOf({ task, statement, version: v, pending, done: records.done, snapshots: records.snapshots });
-  const sp = logSpend({ cfg, task, goalLine, rounds, pending, limits, approvedOf: (t) => approvedHash(rounds, t, null, records.approvals), readStatementFile: readStatement, env });
+  const sp = logSpend({ cfg, task, goalLine, rounds, pending, version: v ?? null, env });
   if (sp?.missing?.length && !sp.errors?.length) {
-    const snap = (records.snapshots ?? []).filter((x) => x.task === task && v && x.limits?.task?.hash === v).sort(byTimeFile).at(-1);
+    const snap = (records.snapshots ?? []).filter((x) => x.task === task && v && x.version === v).sort(byTimeFile).at(-1);
     if (snap) return { ...snapshotSpend(snap), missing: sp.missing };
   }
   return sp;
 }
 
-// What is wrong with the line Overspend: of a round written with a snapshot of spend (D-169): it is the
-// text the snapshot it names gives, by its sums and limits, and absent when the snapshot is within them;
-// CI, which has no logs, compares it so, and a later spend does not change it.
-export function snapshotOverspendProblems(end, snapshots = []) {
-  const name = `${end.file}: the record of acceptance`;
-  const snap = snapshots.find((x) => x.file === end.spendRecord);
-  if (!snap) return [`${name} names the snapshot of spend ${end.spendRecord}, which is not a record of the task records`];
-  const want = overspendOf(snapshotSpend(snap));
-  if (want && !end.overspend) return [`${name} does not name the overspend its snapshot gives (${want})`];
-  if (want && end.overspend !== want) return [`${name} names the overspend as "${end.overspend}", not as its snapshot gives it, "${want}"`];
-  if (!want && end.overspend) return [`${name} names an overspend, "${end.overspend}", where its snapshot gives none`];
-  return [];
-}
-
-// The task's line Goal:, { line, of }, from which goalOf of spend.mjs gives the unit of its budget
+// The task's line Goal:, { line, of }, from which goalOf of spend.mjs gives the unit of its spend
 // (field.task-statement.goal, D-179): the statement's where a file is given, its line or none. With no file,
-// as CI and round.mjs record read, that of the records of version, the version that applies, that copy the
-// statement's lines of the budget: its kept brief of the version, or else its latest record of done of it,
-// or else its latest snapshot of spend of it, whose Unit: is the goal where it is not the task; the record's
-// line decides, and so does its absence, the task's own unit, whatever an older version named. Only where no
-// record of the version copies those lines, as for a version whose only record is the owner's approval, the
-// latest by time of the task's records of another version that carries a line; line null where none does,
-// and the task is its own unit.
+// as CI and round.mjs record read, that of the records of version, the version that applies, chosen by the
+// version they name, never by their lines Budget- (D-209): its kept brief of the version, or else its latest
+// record of done of it, or else its latest snapshot of spend of it, whose Unit: is the goal where it is not
+// the task; the record's line decides, and so does its absence, the task's own unit, whatever an older
+// version named. Only where no record of the version is there, as for a version whose only record is the
+// owner's approval, the latest by time of the task's records of another version that carries a line; line
+// null where none does, and the task is its own unit.
 export function goalLineOf({ task, statement = null, version = null, pending = [], done = [], snapshots = [] }) {
   if (statement) return { line: statement.goal ?? null, of: "the statement" };
   const briefOf = (b) => ({ line: b.brief.Goal ?? null, time: b.briefTime ?? "", of: `the kept brief of ${task}, ${b.step}` });
@@ -117,17 +92,17 @@ export function goalLineOf({ task, statement = null, version = null, pending = [
   const snaps = snapshots.filter((x) => x.task === task).sort(byTimeFile);
   if (version) {
     const own =
-      briefs.filter((b) => b.brief["Statement-hash"] === version && b.brief["Budget-new-input"] !== undefined).map(briefOf).at(-1) ??
-      dones.filter((d) => d.statementHash === version && d.budget).map(doneOf).at(-1) ??
-      snaps.filter((x) => x.limits?.task?.hash === version).map(snapOf).at(-1);
+      briefs.filter((b) => b.brief["Statement-hash"] === version).map(briefOf).at(-1) ??
+      dones.filter((d) => d.statementHash === version).map(doneOf).at(-1) ??
+      snaps.filter((x) => x.version === version).map(snapOf).at(-1);
     if (own) return { line: own.line, of: own.of };
   }
   const last = [...briefs.map(briefOf), ...dones.map(doneOf), ...snaps.map(snapOf)].filter((x) => x.line).sort((a, b) => a.time.localeCompare(b.time)).at(-1);
   return last ? { line: last.line, of: last.of } : { line: null, of: "no record" };
 }
 
-// The version of a task's statement whose limits apply where the reader reads the task as it stands
-// (derived.task-budget, D-174): the version of the approval in force; with none, the file given, the
+// The version of a task's statement that applies where the reader reads the task as it stands
+// (derived.spend-line, D-174): the version of the approval in force; with none, the file given, the
 // version under review; with neither, the version of the task's kept brief, the round under way, or else
 // the version its latest round names. null for a task whose records name no version.
 export function versionInForce({ rounds = [], approvals = [], task, statement = null, pending = [] }) {
@@ -139,51 +114,7 @@ export function versionInForce({ rounds = [], approvals = [], task, statement = 
   return rounds.filter((r) => r.task === task && r.statementHash).sort((a, b) => a.time.localeCompare(b.time)).at(-1)?.statementHash ?? null;
 }
 
-// The limits and the reserve of one version of a task's statement (derived.task-budget, D-174, D-176): the
-// one function every reader asks, given the version that applies to what it reads. They are that version's
-// own lines, from the file of that version where it is given, or else as a record of that version copies
-// them: the task's kept brief that names the version, with its lines Budget-, its latest record of done of
-// the version that carries them, or its latest record of the owner's approval of the version that carries
-// them; or else, where none holds the lines, the limits of the task's latest snapshot of spend whose
-// Task-statement-hash: is the version, which its writer compared with. A record of another version gives
-// nothing. Each limit and the reserve the configuration's where none of these holds it, or the version
-// holds none. from says where they came from: statement, brief, done, approval, snapshot or configuration;
-// file the record's file. The goal is no part of a version: goalLineOf reads it (D-179).
 const byTimeFile = (a, b) => a.time.localeCompare(b.time) || a.file.localeCompare(b.file);
-const briefNumber = (v) => (v === undefined || v === "none" || !/^\d+$/.test(v) ? null : Number(v));
-export function versionLimits({ task, version, statement = null, pending = [], done = [], approvals = [], snapshots = [], defaults }) {
-  const of = (() => {
-    if (!version) return null;
-    if (statement?.hash === version) return { budget: statement.budget, from: "statement" };
-    const b = pending.find((x) => x.task === task && x.brief?.["Statement-hash"] === version && x.brief["Budget-new-input"] !== undefined)?.brief;
-    if (b) return { budget: { newInput: briefNumber(b["Budget-new-input"]), output: briefNumber(b["Budget-output"]), reserve: reserveOf(b["Budget-reserve"]) }, from: "brief" };
-    const d = done.filter((x) => x.task === task && x.statementHash === version && x.budget).sort(byTimeFile).at(-1);
-    if (d) return { budget: d.budget, from: "done", file: d.file };
-    const a = approvals.filter((x) => x.task === task && x.statementHash === version && x.budget).sort(byTimeFile).at(-1);
-    if (a) return { budget: a.budget, from: "approval", file: a.file };
-    const s = snapshots.filter((x) => x.task === task && x.limits?.task?.hash === version).sort(byTimeFile).at(-1);
-    if (s) return { budget: s.limits.task, from: "snapshot", file: s.file };
-    return null;
-  })();
-  const own = of?.budget ?? {};
-  return { newInput: own.newInput ?? defaults?.newInput ?? null, output: own.output ?? defaults?.output ?? null, reserve: own.reserve ?? defaults?.reserve ?? null, version: version ?? null, from: of?.from ?? "configuration", ...(of?.file ? { file: of.file } : {}) };
-}
-
-// The reserve of a statement or of a record of done (field.task-statement.budget, D-150): the multiplier
-// of the limits at which the task stops, a number of 1 or more written as a whole number or a decimal
-// with a point, such as 1.5; null when the line is not given or cannot be read.
-export const RESERVE_LINE = "Budget-reserve";
-// At most two decimal digits, as 1.5 or 1.25: the cap is then exact in whole numbers by construction, and
-// a reserve such as 1.9300000000000002 is not a reserve but a line the tool cannot read (D-150).
-export const reserveOf = (v) => (v !== undefined && v !== null && /^\d+(\.\d{1,2})?$/.test(String(v)) && Number(v) >= 1 ? Number(v) : null);
-
-// The limits of a statement as a record of done carries them (field.task-result.budget, D-147): each a
-// whole number or none. done.mjs writes these lines from the statement it read, and the check and
-// --rounds, which are given no statement, read the limits from them.
-export const BUDGET_LINES = [["newInput", "Budget-new-input"], ["output", "Budget-output"]];
-// With the reserve, a line of its own a record of done made before D-150 lacks (D-150).
-export const BUDGET_ALL = [...BUDGET_LINES, ["reserve", RESERVE_LINE]];
-export const budgetLines = (budget) => BUDGET_ALL.map(([k, name]) => `${name}: ${budget?.[k] ?? "none"}`);
 
 // Every record a task's next action reads, as the check, --task, --rounds and done.mjs all read them, by
 // this one function (D-152): the records of rounds by readRoundRecords, the records of done, of spend and
@@ -205,7 +136,18 @@ export function readTaskInputs(cfg, at = null) {
   // (derived.step-end, D-187); one made before it is read as before.
   const from = verdictsStart(top, cfg);
   const done = resolved.done.map((d) => ({ ...d, sinceVerdicts: from !== null && d.time >= from }));
-  return { rounds: resolved.rounds, malformed, top, resolved, records: { ...parsed, done, malformed: [...parsed.malformed, ...resolved.malformed] } };
+  return { rounds: resolved.rounds, malformed, top, resolved, records: { ...parsed, done, tickets: readTickets(at?.root ?? (top || null)), acceptTasks: acceptTasksOf(cfg), malformed: [...parsed.malformed, ...resolved.malformed] } };
+}
+
+// The tickets for later of a repository (rule.findings-filed): the files under issues/ at its root, each with
+// its text, which the outcome merge as is reads a class in (D-211). The guard reads them at the head.
+export function readTickets(root) {
+  const dir = root ? join(root, LATER_DIR) : null;
+  if (!dir || !existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((f) => f.endsWith(".md"))
+    .sort()
+    .map((f) => ({ file: `${LATER_DIR}${f}`, text: readFileSync(join(dir, f), "utf8") }));
 }
 
 // The start of the gate of verdicts (D-187), as the start of seals (D-181): the time of the oldest commit
@@ -252,25 +194,6 @@ export function lateRecords({ rounds, done = [], approvals = [], gatesFrom = nul
     if (!w || record.statementHash === w.hash || record.time <= w.from) return [];
     return [{ record, text: `${record.file}: a late record: it names ${v(record.statementHash)}, after version ${w.hash.slice(0, 12)} was approved at ${w.from}; move it out of the records or remove it` }];
   });
-}
-
-// The limits and the reserve a record of done or of the owner's approval carries (field.task-result.budget,
-// field.owner-approval.budget), with what is wrong with its lines: a record made before the lines existed
-// carries no limits, budget null (D-147, D-176); one made before the line of the reserve carries none, as one
-// whose statement gives none (D-150).
-// ont: field.task-result.budget, field.owner-approval.budget
-function recordLimits(field) {
-  const limits = BUDGET_LINES.map(([k, name]) => [k, name, field(name)]);
-  const given = limits.filter(([, , v]) => v !== null);
-  const reserveLine = field(RESERVE_LINE);
-  const wrong = [
-    given.length === 1 && `${given[0][1]} is given without ${limits.find(([, , v]) => v === null)[1]}`,
-    ...given.filter(([, , v]) => v !== "none" && !/^\d+$/.test(v)).map(([, name, v]) => `${name.toLowerCase()} ${v} is not a whole number or none`),
-    reserveLine !== null && !given.length && `${RESERVE_LINE} is given without the limits`,
-    reserveLine !== null && reserveLine !== "none" && reserveOf(reserveLine) === null && `${RESERVE_LINE.toLowerCase()} ${reserveLine} is not a number of 1 or more, or none`,
-  ].filter(Boolean);
-  const budget = given.length ? { ...Object.fromEntries(limits.map(([k, , v]) => [k, v === "none" ? null : Number(v)])), reserve: reserveOf(reserveLine) } : null;
-  return { budget, wrong };
 }
 
 // Records of done, of spend, of the owner's approval, of a gate change and of a gate proof, with what is
@@ -331,9 +254,8 @@ export function parseTaskRecords(dir, { latinOnly = false } = {}) {
         const parts = l.replace(/^-\s*/, "").split(" · ").map((x) => x.trim());
         return { file: parts[0], test: parts.slice(1, -1).join(" · "), result: parts.at(-1) };
       });
-      const lim = recordLimits(field);
+      // Its lines Budget-, of a record written before D-209, are history: read and refused by none.
       const wrong = [
-        ...lim.wrong,
         ...fixTests.filter((t) => !t.file || !t.test || t.result !== "passed").map((t) => `the test of a fix "${[t.file, t.test].filter(Boolean).join(" · ")}" is not "file · name · passed"`),
         !task && "no task",
         task && !TASK_NAME.test(task) && `task ${task} is not lower-case letters, digits and hyphens`,
@@ -348,12 +270,11 @@ export function parseTaskRecords(dir, { latinOnly = false } = {}) {
       ].filter(Boolean);
       if (wrong.length) malformed.push(`${name}: ${wrong.join("; ")}`);
       else {
-        const budget = lim.budget;
-        // The goal the statement names on Goal:, from which a reader given no file reads the scope of the
-        // budget, held to the configuration's goals (goalLineOf, D-179); a record made before the line names none.
+        // The goal the statement names on Goal:, from which a reader given no file reads the unit of its
+        // spend, held to the configuration's goals (goalLineOf, D-179); a record made before the line names none.
         const goal = field("Goal");
         if (goal !== null && !TASK_NAME.test(goal)) malformed.push(`${name}: goal ${goal} is not lower-case letters, digits and hyphens`);
-        else done.push({ file: name, task, commit, statementHash: hash, time, checks, budget, evidence, goal, fixTests });
+        else done.push({ file: name, task, commit, statementHash: hash, time, checks, evidence, goal, fixTests });
       }
     } else if (kind === "approval" && field("Kind") === "publish") {
       // The owner's permission to publish the work of a goal or of a task (D-185): no version, a scope.
@@ -364,11 +285,13 @@ export function parseTaskRecords(dir, { latinOnly = false } = {}) {
       // The owner's approval of a version of a statement (D-121): valid only by the owner and with the
       // owner's words it rests on.
       const [hash, by, source, time] = [field("Statement-hash"), field("By"), field("Source"), field("Time")];
-      // The limits and the reserve of the version it approves, as approve.mjs copies them (D-176); a record
-      // written before the lines carries none and reads as before.
-      const lim = recordLimits(field);
+      // Its lines Budget-, of a record written before D-209, are history: read and refused by none. The
+      // outcome of an answer to a gate, Outcome: merge as is, only on an answer to a gate (D-211).
+      // ont: field.owner-approval.outcome
+      const outcome = field("Outcome");
       const wrong = [
-        ...lim.wrong,
+        outcome !== null && outcome !== "merge as is" && `outcome ${outcome} is not merge as is`,
+        outcome !== null && field("Kind") !== "gate" && "an outcome on a record that is no answer to a gate",
         !task && "no task",
         task && !TASK_NAME.test(task) && `task ${task} is not lower-case letters, digits and hyphens`,
         !SHA256.test(hash ?? "") && `statement hash ${hash ?? "(none)"} is not a SHA-256`,
@@ -378,7 +301,7 @@ export function parseTaskRecords(dir, { latinOnly = false } = {}) {
       ].filter(Boolean);
       if (wrong.length) malformed.push(`${name}: ${wrong.join("; ")}`);
       // The gate paths the version allows its task to change, as approve.mjs copies them (D-185).
-      else approvals.push({ file: name, task, statementHash: hash, by, source, time, kind: field("Kind") ?? "approval", question: field("Question"), round: field("Round"), budget: lim.budget, gatePaths: field("Gate-paths") === null ? null : gatePathsOf(field("Gate-paths")) });
+      else approvals.push({ file: name, task, statementHash: hash, by, source, time, kind: field("Kind") ?? "approval", question: field("Question"), round: field("Round"), outcome, gatePaths: field("Gate-paths") === null ? null : gatePathsOf(field("Gate-paths")) });
     } else if (kind === "spend-snapshot") {
       const g = snapshotOf(text, name);
       if (g.wrong.length) malformed.push(`${name}: ${g.wrong.join("; ")}`);
@@ -419,21 +342,19 @@ export function publicationOf(field) {
   return { wrong, record: { kind: "publish", scope, by, question, source, time } };
 }
 
-// A snapshot of spend (D-169): the three sums of a unit of budget, of its task and of one round, from the
-// session logs at the time a writer ran, with the limits and the reserve they were compared with and the
-// versions of the approved statements those came from; round.mjs record writes it with the round, which
+// A snapshot of spend (D-169): the three sums of a unit of spend, of its task and of one round, from the
+// session logs at the time a writer ran, with the version of the statement that applied to its writer,
+// Task-statement-hash: (field.spend-snapshot.version, D-209); the lines of limits and reserves of a snapshot
+// written before D-209 are history, read and refused by none; round.mjs record writes it with the round, which
 // names it on Spend-record:. The file is <time>-<task>-spend-snapshot.md.
-// ont: ent.spend-snapshot, field.spend-snapshot.unit, field.spend-snapshot.sums, field.spend-snapshot.limits, field.spend-snapshot.round, edge.spend-snapshot.task, edge.spend-snapshot.round
+// ont: ent.spend-snapshot, field.spend-snapshot.unit, field.spend-snapshot.sums, field.spend-snapshot.version, field.spend-snapshot.round, edge.spend-snapshot.task, edge.spend-snapshot.round
 export const SNAPSHOT_SUMS = ["Unit", "Task", "Round"];
 export const SNAPSHOT_COUNTS = ["new", "cached", "out"];
-export const SNAPSHOT_LIMITS = ["Unit", "Task"];
 export function snapshotOf(text, name) {
   const f = (k) => lineOf(text, k);
   const [task, unit, round, time, start] = ["Task", "Unit", "Round", "Time", "Unit-start"].map(f);
   const sums = Object.fromEntries(SNAPSHOT_SUMS.map((s) => [s.toLowerCase(), Object.fromEntries(SNAPSHOT_COUNTS.map((c) => [c, f(`${s}-${c}`)]))]));
-  const limits = Object.fromEntries(
-    SNAPSHOT_LIMITS.map((s) => [s.toLowerCase(), { newInput: f(`${s}-limit-new`), output: f(`${s}-limit-out`), reserve: f(`${s}-reserve`), hash: f(`${s}-statement-hash`) }]),
-  );
+  const version = f("Task-statement-hash");
   const wrong = [
     !task && "no task",
     task && !TASK_NAME.test(task) && `task ${task} is not lower-case letters, digits and hyphens`,
@@ -443,20 +364,15 @@ export function snapshotOf(text, name) {
     start !== null && start !== "none" && !realTime(start) && `unit start ${start} is not a UTC time to the second or none`,
     ...Object.entries(sums).flatMap(([s, c]) => Object.entries(c).filter(([, v]) => v !== null && !/^\d+$/.test(v)).map(([k, v]) => `${s} ${k} ${v} is not a whole number`)),
     ...Object.values(sums.unit).some((v) => v === null) ? ["the sums of the unit are not all given"] : [],
-    ...Object.entries(limits).flatMap(([s, l]) => [
-      ...["newInput", "output"].filter((k) => l[k] !== null && l[k] !== "none" && !/^\d+$/.test(l[k])).map((k) => `${s} limit ${l[k]} is not a whole number or none`),
-      l.reserve !== null && l.reserve !== "none" && reserveOf(l.reserve) === null && `${s} reserve ${l.reserve} is not a number of 1 or more, or none`,
-      l.hash !== null && l.hash !== "none" && !SHA256.test(l.hash) && `${s} statement hash ${l.hash} is not a SHA-256 or none`,
-    ]),
+    version !== null && version !== "none" && !SHA256.test(version) && `the task's statement hash ${version} is not a SHA-256 or none`,
   ].filter(Boolean);
   const n = (v) => (v === null ? null : Number(v));
-  const lim = (l) => ({ newInput: l.newInput === null || l.newInput === "none" ? null : Number(l.newInput), output: l.output === null || l.output === "none" ? null : Number(l.output), reserve: reserveOf(l.reserve), hash: l.hash === "none" ? null : l.hash });
   return {
     wrong,
     record: {
       file: name, task, unit, round: round === "none" ? null : round, time, start: start === "none" ? null : start,
       sums: Object.fromEntries(Object.entries(sums).map(([s, c]) => [s, c.new === null ? null : { new: n(c.new), cached: n(c.cached), out: n(c.out) }])),
-      limits: { unit: lim(limits.unit), task: lim(limits.task) },
+      version: version === null || version === "none" ? null : version,
     },
   };
 }
@@ -678,7 +594,7 @@ export function endingWhy(r, { rounds, done = [], approvals = [], statement = nu
 // Two records of one contribution whose intervals overlap, even in part, or that begin in the same
 // second, as two equal intervals do, even of no length (inv.contributions-apart, D-118), of one task or
 // of two, with the tasks each names. A record that begins after it ends is malformed and never reaches
-// here. The check and every task's budget read these same pairs (D-124).
+// here. The check and every task's line of spend read these same pairs (D-124).
 export function overlapPairs(rounds, spend) {
   const runs = [
     ...rounds.filter((r) => r.contribution && r.start).map((r) => ({ file: r.file, task: r.task, key: r.contribution.key, start: r.start, end: r.time })),
@@ -705,6 +621,25 @@ const ofTask = (rounds, task, step) => byTime(rounds.filter((r) => r.task === ta
 // version (D-185). A record with no line Kind: is an approval.
 export const ownerApprovals = (approvals, task) => approvals.filter((a) => a.task === task && a.kind !== "gate");
 export const answeredRounds = (approvals, task) => new Set(approvals.filter((a) => a.task === task && a.kind === "gate" && a.round).map((a) => a.round));
+// The owner's latest answer to the gate of each round of a task, by time: of several answers to one gate the
+// latest decides (D-211); and the rounds whose latest answer carries the outcome merge as is.
+// ont: field.owner-approval.outcome
+export function gateAnswers(approvals, task) {
+  const latest = new Map();
+  for (const a of approvals.filter((x) => x.task === task && x.kind === "gate" && x.round).sort(byTimeFile)) latest.set(a.round, a);
+  return latest;
+}
+export const acceptedRounds = (approvals, task) => new Map([...gateAnswers(approvals, task)].filter(([, a]) => a.outcome === "merge as is"));
+// The rounds of the review of a task's result over which its ceiling is counted (rule.rounds-converge,
+// D-210): every round of the step, whatever version each read, after its last end before the last round, a
+// round that ended it or a record of done that ended a range of fixes; the owner's approvals restart nothing.
+export function ceilingRounds({ rounds, task, ends = [], held = () => true }) {
+  const every = ofTask(rounds, task, "result-review");
+  const last = every.at(-1);
+  const times = [...ends.map((e) => e.time), ...every.filter((r) => r !== last && endsStep(r, held)).map((r) => r.time)].filter((t) => !last || t < last.time).sort();
+  const from = times.at(-1) ?? null;
+  return every.filter((r) => from === null || r.time > from);
+}
 
 // The events that give or withdraw an approval of a task's statement, by time: each round of the review
 // of the statement, and each record of the owner's approval, never his answer to a gate (D-121, D-185). At
@@ -735,13 +670,13 @@ export function approvalInForce(rounds, task, before = null, approvals = []) {
 
 // The task view (D-152): the one place every reader of a task takes its records of the result from, the
 // branches of its next action, the acceptance, the round that ends it and the commits it
-// is held to, the lines of --task, the overspend the check compares, and done.mjs through taskNext; none
+// is held to, the lines of --task and done.mjs through taskNext; none
 // reads the task's rounds of the result or records of done whole. Its current version is the version of
 // the approval in force, or, while a later round withdraws it, the version last approved; its window starts at the first of the events at the end of the history that
 // approve that version, a clean round of the statement or a record of the owner's approval. A record is
 // the view's by its own Statement-hash and its time both (inWindow), never by time alone: every other
 // round of the result and record of done of the task is in others, of another version or of an earlier
-// window, which --task lists as not read and which count only for the numbers of rounds and the budget.
+// window, which --task lists as not read and which count only for the numbers of rounds and the spend.
 // A record of another version after the start is late (lateRecords) and never reaches here, so the
 // others are records of earlier windows. With no version ever approved, as for a task recorded before
 // D-106, every record is read and window is null.
@@ -784,11 +719,11 @@ export const reviewedCommit = (r) => {
 // by the records as they were when it was given (inv.acceptance-after-done). null off the path.
 // ont: rule.fixes-held-by-tests
 export function fixesRange({ rounds, done = [], approvals = [], task, head = null, statement = null }) {
-  const { all, held, view } = resultWindow({ rounds, done, approvals, task });
+  const { all, held, view, answered } = resultWindow({ rounds, done, approvals, task });
   const last = all.at(-1);
   if (!last) return null;
   // The window of the last round: the rounds after the end of the step before it (derived.step-end).
-  const before = stepEnds({ all, done: view.done, held }).filter((e) => e.time < last.time).at(-1);
+  const before = stepEnds({ all, done: view.done, held, answered }).filter((e) => e.time < last.time).at(-1);
   const window = all.filter((r) => !before || r.time > before.time);
   const at = window.findIndex((r) => r.condition);
   if (at < 0 || at === window.length - 1) return null;
@@ -805,9 +740,11 @@ export function fixesRange({ rounds, done = [], approvals = [], task, head = nul
 // window, or the end before, the step ends at the first of: a round that ended it, held by the records as
 // they were when it was given (endsStep); or, after a round C with Condition: holds and the narrow round
 // right after it that did not end it, the first record of done after that narrow round on another commit,
-// every check of it passed, which ends the range of fixes. The step's end is the last of them.
+// every check of it passed, which ends the range of fixes, when no answer of the owner to the gate of that
+// narrow round names it, answered: the record of done of the one round his answer gives ends nothing, so that
+// round counts in the ceiling (D-212, D-215). The step's end is the last of them.
 // ont: derived.step-end
-export function stepEnds({ all, done = [], held = () => true }) {
+export function stepEnds({ all, done = [], held = () => true, answered = new Set() }) {
   const ends = [];
   let from = null;
   for (;;) {
@@ -818,7 +755,7 @@ export function stepEnds({ all, done = [], held = () => true }) {
     let end = i >= 0 ? { kind: "round", time: win[i].time, commit: reviewedCommit(win[i]), file: win[i].file, round: win[i] } : null;
     if (c >= 0 && c + 1 < win.length && (i < 0 || i > c + 1)) {
       const n = win[c + 1];
-      const f = reviewedCommit(n);
+      const f = answered.has(n.file) ? null : reviewedCommit(n);
       const d = f ? done.filter((x) => x.time > n.time && !x.commit.startsWith(f) && x.checks.every((k) => k.result === "pass")).sort((a, b) => a.time.localeCompare(b.time) || a.file.localeCompare(b.file))[0] : null;
       if (d && (!end || d.time < end.time)) end = { kind: "done", time: d.time, commit: d.commit, file: d.file, done: d, narrow: n };
     }
@@ -833,8 +770,8 @@ const sameCommit = (a, b) => Boolean(a && b) && (a.startsWith(b) || b.startsWith
 // The end of the step of a task's result and the window that is open after it, or that the last end closed
 // (derived.step-end, rule.round-verdicts): the rounds after the end before the last one, up to that last end.
 export function roundWindow({ rounds, done = [], approvals = [], task }) {
-  const { all, held, view } = resultWindow({ rounds, done, approvals, task });
-  const ends = stepEnds({ all, done: view.done, held });
+  const { all, held, view, answered } = resultWindow({ rounds, done, approvals, task });
+  const ends = stepEnds({ all, done: view.done, held, answered });
   return { all, ends, end: ends.at(-1) ?? null, view };
 }
 
@@ -911,7 +848,17 @@ function resultWindow({ rounds, done = [], approvals = [], task }) {
   const view = taskView({ rounds, done, approvals, task });
   const since = view.window ? [ownerSince, view.window.from].filter(Boolean).sort().at(-1) : ownerSince;
   const all = byTime(view.results).filter((r) => since === null || r.time > since);
-  return { all, held: (r) => !acceptanceWhy(r, rounds, done, null, { approvals }), view };
+  return { all, held: (r) => !acceptanceWhy(r, rounds, done, null, { approvals }), view, answered: answeredRounds(approvals, task) };
+}
+// The rounds the ceiling of the review of a task's result is counted over (rule.rounds-converge, D-215): the
+// one range stepNext, and through it --task, --rounds, round.mjs brief and done.mjs, and approve.mjs read,
+// every round of the step after its last end by stepEnds, whatever version each read; with upTo, as the
+// records stood at that time.
+export function countedRounds({ rounds, done = [], approvals = [], task, upTo = null }) {
+  const at = (x) => upTo === null || x.time <= upTo;
+  const [r, d, a] = [rounds.filter(at), done.filter(at), approvals.filter(at)];
+  const { all, held, view, answered } = resultWindow({ rounds: r, done: d, approvals: a, task });
+  return ceilingRounds({ rounds: r, task, ends: stepEnds({ all, done: view.done, held, answered }), held });
 }
 // Whether a verdict record given on commit is held by a range of fixes (rule.fixes-held-by-tests, D-165):
 // its commit, with no "+working-tree", comes after the commit the narrow round reviewed and is in the
@@ -982,95 +929,37 @@ export function acceptanceProblems(rounds, done, approvals = []) {
 // The latest record of done of a task, whatever follows it.
 export const latestDone = (done, task) => done.filter((d) => d.task === task).sort((a, b) => a.time.localeCompare(b.time)).at(-1) ?? null;
 
-// A task's spend against its limits (derived.task-budget); null when no limit is set.
-// The limits are those of version, the version that applies to what the reader reads, or, given none, of
-// the version in force (versionInForce), by versionLimits (D-174); the reserve is read the same way, from
-// the same place, as the limits, or 1 where neither the version nor the configuration sets one (D-150).
-export function taskBudget({ rounds, spend, done = [], approvals = [], task, defaults, statement, version, pending = [], snapshots = [] }) {
-  const v = version !== undefined ? version : versionInForce({ rounds, approvals, task, statement, pending });
-  const { newInput, output, reserve: given } = versionLimits({ task, version: v, statement, pending, done, approvals, snapshots, defaults });
-  const limits = { newInput, output };
-  if (limits.newInput === null && limits.output === null) return null;
-  const reserve = given ?? 1;
-  // The reserve as a fraction of whole numbers, num / den, from its decimal digits, so that the cap and
-  // the comparison with it are exact: 3000000 × 1.1 is 3300000, never 3300000.0000000005 (D-150).
-  const digits = String(reserve).split(".")[1] ?? "";
-  const den = 10 ** digits.length;
-  const num = Math.round(reserve * den);
-  const cap = (k) => (limits[k] === null ? null : (limits[k] * num) / den);
+// A task's spend from its records of rounds and of spend (derived.spend-line, D-209): the new input and the
+// output summed, cached tokens not summed, with how many contributions give them; no limit. Records of one
+// contribution that overlap would count it twice: the spend is not summed at all, and conflict names each
+// pair of every task's records that involves this task (D-118, D-124); the check fails on them.
+export function taskSpend({ rounds, spend, task }) {
   const parts = [...rounds.filter((r) => r.task === task), ...spend.filter((s) => s.task === task)];
-  // Records of one contribution that overlap would count it twice: the spend is not summed at all, and
-  // the stop holds until they are corrected (D-118); the pairs are those of every task's records, as the
-  // check finds them, that involve this task (D-124).
   const conflict = overlapPairs(rounds, spend)
     .filter((p) => p.tasks.includes(task))
     .map((p) => p.text);
-  if (conflict.length)
-    return {
-      limits,
-      reserve,
-      noReserve: given === null,
-      used: null,
-      conflict,
-      known: 0,
-      parts: parts.length,
-      cap: { newInput: cap("newInput"), output: cap("output") },
-      exhausted: true,
-      over: false,
-    };
+  if (conflict.length) return { used: null, conflict, known: 0, parts: parts.length };
   const sum = (k) => parts.reduce((a, p) => a + (p.tokens[k] ?? 0), 0);
-  const used = { newInput: sum("new"), output: sum("out") };
   const known = parts.filter((p) => p.tokens.new !== null && p.tokens.out !== null).length;
-  // Compared in whole numbers: used × den against limit × num.
-  const reached = (k, strict) => {
-    if (limits[k] === null) return false;
-    const [a, b] = [BigInt(used[k]) * BigInt(den), BigInt(limits[k]) * BigInt(num)];
-    return strict ? a > b : a >= b;
-  };
-  return {
-    limits,
-    reserve,
-    noReserve: given === null,
-    used,
-    conflict: [],
-    known,
-    parts: parts.length,
-    cap: { newInput: cap("newInput"), output: cap("output") },
-    exhausted: reached("newInput", false) || reached("output", false),
-    over: reached("newInput", true) || reached("output", true),
-  };
+  return { used: { newInput: sum("new"), output: sum("out") }, conflict: [], known, parts: parts.length };
 }
-
-const LABEL = { newInput: "new input", output: "output" };
-// Numbers are written one way wherever the tool writes or compares them (D-147): as JavaScript writes
-// them, a whole number or a decimal with a point, such as 151.5 for a limit of 101 with a reserve of 1.5.
+// Numbers are written one way wherever the tool writes or compares them (D-144).
 export const num = (n) => String(n);
-export const overspendText = (b) =>
-  ["newInput", "output"]
-    .filter((k) => b.cap[k] !== null)
-    .map((k) => `${LABEL[k]} ${num(b.used[k])} of ${num(b.cap[k])}`)
-    .join(", ");
-
-// What is wrong with the line Overspend: of the round that ends a task (field.review-round.overspend,
-// D-128, D-147): it is exactly overspendText of the task's budget when the spend is past the limit, and
-// absent otherwise. --task and the check compare it alike, the budget's limits given by versionLimits.
-export function overspendProblems(end, b) {
-  const line = end.overspend;
-  const name = `${end.file}: the record of acceptance`;
-  if (b?.conflict?.length) return [];
-  if (b?.over && !line) return [`${name} does not name the overspend (${overspendText(b)})`];
-  if (b?.over && line !== overspendText(b)) return [`${name} names the overspend as "${line}", not as the tool computes it, "${overspendText(b)}"`];
-  if (!b?.over && line) return [`${name} names an overspend, "${line}", where the tool finds none`];
-  return [];
-}
+// The line of spend from the records (derived.spend-line, D-209).
+export const recordSpendLine = (task, b) =>
+  b.conflict.length
+    ? `SPEND ${task}: the spend cannot be summed, ${b.conflict.length} pair${b.conflict.length > 1 ? "s" : ""} of records of one contribution overlap: ${b.conflict.join("; ")}`
+    : `SPEND ${task}: from the records: new input ${num(b.used.newInput)}, output ${num(b.used.output)}; known for ${b.known} of ${b.parts} contributions`;
 
 // The next round of one step of a task, as --task and --rounds both give it (D-123): derived.next-round,
-// with the task's budget and with a clean verdict of acceptance that does not hold read as refused.
+// with a clean verdict of acceptance that does not hold read as refused.
 // A record of the owner's approval after the last round of the review of the statement ends that step
 // (D-121); a verdict of acceptance holds only for the latest record of done (D-128).
 // The owner's last record of approval for the task ends both steps (D-152): the rounds before it are not
 // read by the branches of derived.next-round, so a question it answered is lifted.
-export function stepNext({ rounds, done = [], approvals = [], task, step, statement = null, gatesFrom = null, head = null }) {
+// acceptTasks: the tasks the configuration lists under the goal enforcement, or null, within which alone the
+// outcomes offer the option merge as is (D-211, D-213).
+export function stepNext({ rounds, done = [], approvals = [], task, step, statement = null, gatesFrom = null, head = null, tickets = [], acceptTasks = null }) {
   const all = ofTask(rounds, task, step);
   // The owner's last approval closes gates and starts the comparison of the statement's rounds; the
   // review of the result starts at its version window, which that approval may have opened (D-152).
@@ -1093,10 +982,15 @@ export function stepNext({ rounds, done = [], approvals = [], task, step, statem
   // it, and a record of done of the window made after the last end on another commit is a new result,
   // whose next action is one narrow round on it.
   const seen = step === "result-review" ? byTime(of).filter((r) => since === null || r.time > since) : [];
-  const ends = step === "result-review" ? stepEnds({ all: seen, done: view.done, held }) : [];
+  const ends = step === "result-review" ? stepEnds({ all: seen, done: view.done, held, answered }) : [];
   const lastRound = seen.at(-1);
   const windowFrom = step !== "result-review" ? undefined : lastRound ? (ends.filter((e) => e.time < lastRound.time).at(-1)?.time ?? null) : null;
-  const go = () => nextRound(of, { numbered: all, since, gateSince: ownerSince, held, gate: gates.notFixable, answered, fixes, gatesFrom, windowFrom, refused: (r) => endingWhy(r, { rounds, done, approvals, statement }) });
+  // The ceiling of the review of the result, counted over every version since the last end (D-210), and the
+  // owner's answers with the outcome merge as is, with the tickets for later they read (D-211).
+  const ceiling = step === "result-review" ? countedRounds({ rounds, done, approvals, task }) : undefined;
+  const accepted = step === "result-review" ? acceptedRounds(approvals, task) : new Map();
+  const acceptable = (acceptTasks ?? []).includes(task);
+  const go = () => nextRound(of, { numbered: all, since, gateSince: ownerSince, held, gate: gates.notFixable, answered, fixes, gatesFrom, windowFrom, ceiling, accepted, tickets, acceptable, refused: (r) => endingWhy(r, { rounds, done, approvals, statement }) });
   if (gates.notFixable.length) return go();
   if (step === "statement-review") {
     const last = approvalEvents(rounds, task, approvals).at(-1);
@@ -1110,6 +1004,26 @@ export function stepNext({ rounds, done = [], approvals = [], task, step, statem
   // the version the round read: no statement is given to it, so --task, with a file of a later version,
   // and --rounds, with none, find the same end of the step (D-152). Only the last round, which would end
   // the task now, is held to the file --task is given (D-123).
+  // The first round of the result of a version whose window no round has read yet (D-210, D-213): the ceiling
+  // is counted over the rounds of the step before it, whatever version each read, so an approval restarts no
+  // count. While the outcomes of the last of them are due, the question stands, unless the owner's answer to
+  // its gate or his approval of a version after it gives one round; the round is full only while the ceiling
+  // leaves a full round.
+  if (step === "result-review" && view.window && !view.results.length && ceiling.length) {
+    const prior = ceiling.at(-1);
+    if (!endsStep(prior, held)) {
+      // The one count (D-215): the owner's answer to the gate of the prior round, or his approval of a version
+      // after it, at the same second too, as a round comes before an approval that answers it (approvalEvents),
+      // lifts its outcomes for one round, of the kind the ceiling allows (D-213).
+      const count = stepCount(ceiling, prior, answered.has(prior.file) || ownerApprovals(approvals, task).some((a) => a.time >= prior.time) ? "approval" : null);
+      const cap = count.cap;
+      const v = view.window.hash.slice(0, 12);
+      if (count.due) return { ...outcomesOf(prior, `${dueWhy(cap, prior)}, and the approval of version ${v} gives no round`, acceptable && cap.spent), branch: "ceiling" };
+      const narrow = count.narrow(false);
+      const number = Math.max(0, ...all.filter((r) => r.narrow === narrow).map((r) => r.number)) + 1;
+      return { next: narrow ? "narrow" : "full", number, firstOfVersion: true, say: `${narrow ? "narrow" : "full"} round ${number} of the review of the result, the first of version ${v}, counted in the ceiling with the rounds before it (${cap.full} full, ${cap.narrow} narrow)` };
+    }
+  }
   const end = ends.at(-1);
   const fresh = end && !seen.some((r) => r.time > end.time) ? view.done.filter((d) => d.sinceVerdicts && d.time > end.time && !sameCommit(d.commit, end.commit)).sort((a, b) => a.time.localeCompare(b.time)).at(-1) : null;
   if (fresh && !gates.notFixable.length) {
@@ -1156,9 +1070,9 @@ export const NO_APPROVAL = "work is not allowed: no approval in force for the st
 // branches, in this order, which ontology.md and docs/parts/agent-rules.md list by the same names and
 // numbers. --task, --rounds, done.mjs and the check all ask it; every other line of --task and --rounds
 // says a state only.
-export const TASK_BRANCHES = ["unreadable record", "rules drift", "done", "budget question", "open gate", "no review", "under review", "no version", "changed", "step"];
+export const TASK_BRANCHES = ["unreadable record", "rules drift", "done", "no command of done", "open gate", "no review", "under review", "no version", "changed", "step"];
 // The kind of the action of each branch but the step, whose kind its result gives (taskNext).
-export const TASK_KINDS = { "unreadable record": "correct", "rules drift": "question", done: "done", "budget question": "question", "open gate": "question", "no review": "review", "under review": "review", "no version": "correct", changed: "review" };
+export const TASK_KINDS = { "unreadable record": "correct", "rules drift": "question", done: "done", "no command of done": "question", "open gate": "question", "no review": "review", "under review": "review", "no version": "correct", changed: "review" };
 export const NO_FILE = "give --statement <file> to compare the version it names with the file";
 // The rules of main on GitHub differ from the rule file, as --task compares them before each step with the
 // executor's gh (inv.rules-match-file, D-185): only the owner changes them (his answer 1036 a).
@@ -1168,42 +1082,21 @@ export const RULES_QUESTION = "the rules of main on GitHub differ from the rule 
 // needFile: the caller, --task or done.mjs, compares the version with a statement's file; --rounds and the
 // check do not. gatesFrom: the configuration's reviewRounds.gatesFrom.
 // forWork: done.mjs, which asks for new work on the result, so the branch done does not stand for it: a
-// new record of done after the task is done meets the budget and every other branch (D-152).
+// new record of done after the task is done meets every other branch (D-152).
 // The next action after a clean last round whose acceptance holds, a clean narrow round after the confirmed
 // condition included: the change is merged at once, with no fixes, no issue of verdicts and no new record
 // of done (rule.ready-after-clean-round, D-164).
 // ont: derived.task-next, rule.ready-after-clean-round
 const CLEAN_DONE = "done: the last round and its acceptance are clean: merge (rule.ready-after-clean-round)";
-// The action of the branch done: the merge, and past the budget its overspend reported with it, never in
-// its place (derived.task-next, rule.ready-after-clean-round). over is the text of the overspend, or null.
-const doneSay = (result, over) => {
-  const merge = result.fixes ? result.say : CLEAN_DONE.replace(/^done: /, "");
-  return over ? `done, with an overspend: ${over}; report it to the owner, and ${merge}` : `done: ${merge}`;
-};
-// The overspend the branch done reports, by the state of spend the budget question reads (D-169): where
-// spend is counted from the logs, spendNow, the sums of the goal and of the task; with none given, the
-// snapshot of spend the round that ends the task names, which its writer and the check compare its line
-// Overspend: with; or else the task's budget summed from the records (derived.task-next).
-export function doneOverspend({ b, spendNow = null, end = null, snapshots = [] }) {
-  if (spendNow?.used) return overspendOf(spendNow);
-  const snap = end?.spendRecord ? snapshots.find((x) => x.file === end.spendRecord) : null;
-  if (snap) return overspendOf(snapshotSpend(snap));
-  return b?.over ? overspendText(b) : null;
-}
-// spendNow: the state of spend from the logs, or from a snapshot, where the configuration counts spend from
-// the logs (D-169); budgetActions: false for --rounds, which shows the sums and names no action by the
-// budget, neither the question nor the overspend to report on the branch done; only --task, run before
-// each step, does.
-// version, pending and snapshots: the version whose limits apply, as a round's writer gives its brief's,
-// and the kept briefs and snapshots of spend versionLimits reads them from (D-174).
+// The action of the branch done: the merge (derived.task-next, rule.ready-after-clean-round); spend is no
+// part of it (rule.spend-reported, D-209).
+const doneSay = (result) => `done: ${result.fixes || result.accepted ? result.say : CLEAN_DONE.replace(/^done: /, "")}`;
 // rules: what --task found comparing the rules of main on GitHub with the rule file, { drift: [...] }, or null
-// where they were not compared (D-185).
-export function taskNext({ rounds, spend = [], done = [], approvals = [], task, defaults, statement = null, malformed = [], needFile = false, gatesFrom = null, forWork = false, head = null, spendNow = null, budgetActions = true, version, pending = [], snapshots = [], rules = null }) {
-  const b = taskBudget({ rounds, spend, done, approvals, task, defaults, statement, version, pending, snapshots });
-  const spent = spendNow?.used ? spendNow.exhausted : b?.exhausted;
-  const unreadable = (statement?.wrong ?? []).length > 0;
+// where they were not compared (D-185). tickets: the tickets for later of the repository, which the outcome
+// merge as is reads (D-211).
+export function taskNext({ rounds, spend = [], done = [], approvals = [], task, statement = null, malformed = [], needFile = false, gatesFrom = null, forWork = false, head = null, rules = null, tickets = [], acceptTasks = null }) {
   // The approved version of the file gives no command of done: no result can be recorded or accepted
-  // under it, a question to the owner, as an unreadable line of its budget is (D-152).
+  // under it, a question to the owner, the branch no command of done (D-209). Spend is no branch.
   const noDone = Boolean(statement) && !(statement.doneWhen ?? []).length && statement.hash === approvedHash(rounds, task, null, approvals);
   const events = approvalEvents(rounds, task, approvals);
   const last = events.at(-1);
@@ -1212,7 +1105,7 @@ export function taskNext({ rounds, spend = [], done = [], approvals = [], task, 
   const rr = ofTask(rounds, task, "result-review");
   // A task none of whose records names a version has no statement branches: its rounds read as they did.
   const versioned = byVersion({ rounds, done, approvals, task });
-  const step = (name) => stepNext({ rounds, done, approvals, task, step: name, statement, gatesFrom, head });
+  const step = (name) => stepNext({ rounds, done, approvals, task, step: name, statement, gatesFrom, head, tickets, acceptTasks });
   const fileOk = !statement || statement.hash === approvedNow;
   const result = approvedNow ? step("result-review") : !versioned ? step(rr.length || !st.length ? "result-review" : "statement-review") : null;
   const gatesBy = openGatesBy({ rounds, done, approvals, task, gatesFrom });
@@ -1226,30 +1119,30 @@ export function taskNext({ rounds, spend = [], done = [], approvals = [], task, 
   const branch = {
     "unreadable record": () => malformed.length && blockedSay(malformed),
     "rules drift": () => rules?.drift?.length && `${RULES_QUESTION} (${rules.drift.join("; ")})`,
-    "open gate": () => gates.length && gateSay(gates),
+    // Where the outcomes of the last round of the result are due, the gate names the outcome of every finding
+    // left of it too (D-215).
+    "open gate": () => gates.length && (result?.outcomes ? `${gateSay(gates)}; ${result.outcomes}` : gateSay(gates)),
     done: () =>
       !forWork &&
       (window ? view.results.length && (!needFile || statement?.hash === window.hash) : rr.length) &&
-      result?.next === "clean" && doneSay(result, budgetActions ? doneOverspend({ b, spendNow, end: view.results.at(-1), snapshots }) : null),
-    "budget question": () =>
-      unreadable
-        ? `a line of the statement's budget cannot be read: a question to the owner, with no next round (${statement.wrong.join("; ")})`
-        : noDone
-          ? "the approved statement has no line Done-when: with a command of done: a question to the owner, with no next round"
-          : b?.conflict?.length
-          ? `the spend cannot be summed while records of one contribution overlap: ${BUDGET_QUESTION}, until the records are corrected`
-          : budgetActions && spent && (spendNow?.used && spendNow.which?.length ? `${BUDGET_QUESTION} (the reserve of ${spendNow.which.join(" and ")} is spent)` : BUDGET_QUESTION),
+      result?.next === "clean" && doneSay(result),
+    "no command of done": () => noDone && "the approved statement has no line Done-when: with a command of done: a question to the owner, with no next round",
     "no review": () => versioned && !last && "it needs a review of the statement",
     "under review": () => versioned && last?.kind === "round" && !isClean(last.round) && step("statement-review").say,
     "no version": () => versioned && needFile && !statement && NO_FILE,
     changed: () => versioned && statement && last && approvedNow !== statement.hash && `the statement changed after its approval: next is full round ${nextFull} of the new version`,
     step: () => {
       if (!result) return NO_APPROVAL;
-      // No round of the result has read the version in force yet: the work under it, then its first round.
-      if (window && !view.results.length)
+      // No round of the result has read the version in force yet: the work under it, then its first round, of
+      // the kind the ceiling counted over the rounds before it allows, or the question of their outcomes
+      // (D-210, D-213).
+      if (window && !view.results.length) {
+        if (result.next === "question") return result.say;
+        const round = result.firstOfVersion ? `${result.next} round ${result.number}` : `full round ${nextResult}`;
         return view.done.length
-          ? `the record of done ${view.done.at(-1).file} of version ${window.hash.slice(0, 12)} has no round of review yet: full round ${nextResult} of the review of the result`
+          ? `the record of done ${view.done.at(-1).file} of version ${window.hash.slice(0, 12)} has no round of review yet: ${round} of the review of the result`
           : `the executor works under version ${window.hash.slice(0, 12)}, then records done with done.mjs`;
+      }
       if (result.next === "first round" && !result.say) return "the executor works, then records done with done.mjs";
       return result.say;
     },
@@ -1262,20 +1155,19 @@ export function taskNext({ rounds, spend = [], done = [], approvals = [], task, 
     name === "step" ? (!result || result.next === "no-approval" ? "review" : result.next === "question" ? "question" : "work") : TASK_KINDS[name];
   for (const name of TASK_BRANCHES) {
     const say = branch[name]();
-    if (say) return { branch: name, kind: kind(name), say, budget: b, approved: Boolean(approvedNow) && fileOk && Boolean(statement || !needFile), result, unreadable, view };
+    if (say) return { branch: name, kind: kind(name), say, approved: Boolean(approvedNow) && fileOk && Boolean(statement || !needFile), result, view };
   }
 }
 
-// What a task is, its statement, its result, its record of done and its budget, as lines of state, and
+// What a task is, its statement, its result, its record of done and its spend, as lines of state, and
 // its one next action on a line of its own, NEXT; and the errors of its records that only --task can
-// see (derived.statement-state, rule.budget-before-next, derived.task-next). --rounds prints the same
+// see (derived.statement-state, rule.spend-reported, derived.task-next). --rounds prints the same
 // lines, given no file and needFile false (D-152).
-export function taskState({ rounds, spend, done = [], approvals = [], task, defaults, statement, malformed = [], gatesFrom = null, needFile = true, head = null, spendNow = null, budgetActions = true, snapshots = [], pending = [], rules = null }) {
-  const next = taskNext({ rounds, spend, done, approvals, task, defaults, statement, malformed, needFile, gatesFrom, head, spendNow, budgetActions, pending, snapshots, rules });
-  const b = next.budget;
+export function taskState({ rounds, spend, done = [], approvals = [], task, statement, malformed = [], gatesFrom = null, needFile = true, head = null, spendNow = null, rules = null, tickets = [], acceptTasks = null }) {
+  const next = taskNext({ rounds, spend, done, approvals, task, statement, malformed, needFile, gatesFrom, head, rules, tickets, acceptTasks });
   const say = (part, text) => `TASK ${task} · ${part}: ${text}`;
   const { view } = next;
-  if (next.branch === "unreadable record") return { lines: [`NEXT ${task}: ${next.say}`], errors: [], approved: false, budget: b, next };
+  if (next.branch === "unreadable record") return { lines: [`NEXT ${task}: ${next.say}`], errors: [], approved: false, next };
   const errors = [];
   const last = approvalEvents(rounds, task, approvals).at(-1);
   const approvedNow = approvedHash(rounds, task, null, approvals);
@@ -1313,21 +1205,12 @@ export function taskState({ rounds, spend, done = [], approvals = [], task, defa
     : next.branch === "done"
       ? next.result?.fixes ? `done: ${next.result.say}` : "done: the last round and its acceptance are clean"
       : `the last round of its review, ${end.file}, ${isClean(end) ? "is clean on merging" : "found findings of the change"}${acceptanceLabel(end)}`;
-  // After the narrow round no round ends the task: its record of done does, and no record carries the line
-  // Overspend: then (docs/limitations.md).
-  if (next.branch === "done" && !next.result?.fixes) errors.push(...(end.spendRecord ? snapshotOverspendProblems(end, snapshots) : overspendProblems(end, b)));
   // A goal a statement names that the configuration does not list, or a task it does not list in it, is an
   // error of --task (D-169).
   if (spendNow?.errors?.length) errors.push(...spendNow.errors);
   const lines = [say("statement", statementLine), say("result", resultLine)];
   errors.push(...(statement?.wrong ?? []).map((w) => `the statement's line ${w}`));
   const latest = view.done.at(-1) ?? null;
-  // The limits a record of done carries are those of its own version of the statement, which the check
-  // reads from it (D-147): the latest record of done of the file's version is compared with the file; a
-  // record of an older version is not, since its limits were that version's.
-  const ofFile = statement ? latestDone(done.filter((d) => d.statementHash === statement.hash), task) : null;
-  if (ofFile?.budget && BUDGET_ALL.some(([k]) => ofFile.budget[k] !== (statement.budget?.[k] ?? null)))
-    errors.push(`${ofFile.file}: the record of done carries the limits ${budgetLines(ofFile.budget).join(", ")}, not the statement's, ${budgetLines(statement.budget).join(", ")}`);
   if (latest)
     lines.push(
       say(
@@ -1337,37 +1220,12 @@ export function taskState({ rounds, spend, done = [], approvals = [], task, defa
       ),
     );
   if (view.others.length) lines.push(say("not read", `${view.others.map((x) => `${x.file}, of version ${v(x.statementHash)}`).join("; ")}: of an earlier approval than version ${v(view.window.hash)}`));
-  if (b?.conflict.length) lines.push(`BUDGET ${task}: the spend cannot be summed, ${b.conflict.length} pair${b.conflict.length > 1 ? "s" : ""} of records of one contribution overlap: ${b.conflict.join("; ")}`);
-  else if (b) {
-    const limit = (k) => (b.limits[k] === null ? `${LABEL[k]} ${num(b.used[k])}, no limit` : `${LABEL[k]} ${num(b.used[k])} of ${num(b.limits[k])} × ${num(b.reserve)} = ${num(b.cap[k])}`);
-    lines.push(
-      `BUDGET ${task}: ${limit("newInput")}, ${limit("output")}; known for ${b.known} of ${b.parts} contributions` +
-        (b.noReserve ? "; neither Budget-reserve: of the statement nor budget.reserve is set, so the reserve is 1" : "") +
-        (b.over ? `; overspend: ${overspendText(b)}` : b.exhausted ? "; exhausted" : ""),
-    );
-    // No mark where no spend is measured: a line of the budget the tool cannot read (D-150). Where spend is
-    // counted from the logs, the marks are of its sums (D-169).
-    const marks = next.unreadable || spendNow?.used ? [] : budgetMarks(b);
-    if (marks.length) lines.push(`REPORT ${task}: ${marks.map((m) => `${LABEL[m.kind]} ${num(b.used[m.kind])} of ${num(b.limits[m.kind])}: ${m.marks.join(", ")}`).join(" · ")}`);
-  }
-  if (spendNow) {
-    lines.push(...spendLines(task, spendNow));
-    const marks = next.unreadable ? [] : spendMarks(spendNow);
-    if (marks.length) lines.push(`REPORT ${task}: ${marks.join(" · ")}`);
-  }
+  // The line of spend, before each step and at any spend, never a stop (derived.spend-line, D-209): from
+  // the logs, or a snapshot, where the configuration counts spend so, from the records otherwise.
+  // ont: derived.spend-line, rule.spend-reported
+  lines.push(...(spendNow ? spendLines(task, spendNow) : [recordSpendLine(task, taskSpend({ rounds, spend, task }))]));
   lines.push(`NEXT ${task}: ${next.say}`);
-  return { lines, errors, approved: next.approved, budget: b, next };
-}
-
-// The marks of the budget a task's spend has passed (derived.budget-report, D-152): for new input and for
-// output apart, each with a limit, "half" at half the limit or more and "limit" at the limit or more, the
-// limit before the reserve, compared in whole numbers; none when the spend cannot be summed.
-export function budgetMarks(b) {
-  if (!b || b.conflict?.length || !b.used) return [];
-  return ["newInput", "output"]
-    .filter((k) => b.limits[k] !== null)
-    .map((k) => ({ kind: k, marks: [BigInt(b.used[k]) * 2n >= BigInt(b.limits[k]) && "half", b.used[k] >= b.limits[k] && "limit"].filter(Boolean) }))
-    .filter((m) => m.marks.length);
+  return { lines, errors, approved: next.approved, next };
 }
 
 // The environment of a command run on a commit: without the variable a running test runner sets, which
