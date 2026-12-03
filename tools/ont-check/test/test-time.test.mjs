@@ -453,3 +453,148 @@ test("[check.test-suite.audit-command] AGENTS.md, the page of checks and tests a
   assert.equal(lim.length, 1, "one entry of the limitations names test:audit");
   assert.match(lim[0], /caught only by the next (audit )?pass/);
 });
+
+// Result round 2 of the review of the result: the audit pass runs once in a run of CI, whatever its base. A repository
+// with the tool, the templates as the configurations of the root, the example and the templates, the approach's own
+// scripts test:ci and test:audit as they are, and the steps of its workflow that start the pass, run the tests and wait
+// for the pass, as they are; the configuration of the root has a suite audit the report leaves out, whose one test logs
+// each run, and the gate path app/. Its base brings no suite audit, as the base of the pull request that brings the
+// pass, or leaves it out already, as the base of every later one.
+const ONCE = "check.item.audit-once";
+const ONCE_FILE = `import assert from "node:assert/strict";\nimport { appendFileSync, existsSync } from "node:fs";\nimport { test } from "node:test";\ntest("[${ONCE}] the pass", () => { appendFileSync(process.env.STEPS_LOG, "audit\\n"); assert.ok(!existsSync("audit-fail")); });\n`;
+function onceRepo(baseHasPass) {
+  const dir = temp("ont-test-time-once-");
+  cpSync(TOOLS, join(dir, "tools/ont-check"), { recursive: true, filter: (src) => !src.includes(join("tools", "ont-check", "test")) });
+  for (const at of [".", "example", "templates"]) cpSync(join(TOP, "templates"), join(dir, at), { recursive: true, filter: (src) => !src.includes(join("templates", ".github")) });
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ private: true, scripts: { "test:ci": PKG.scripts["test:ci"], "test:audit": PKG.scripts["test:audit"] } }));
+  const cfgPath = join(dir, "ont.config.json");
+  const plain = JSON.parse(readFileSync(cfgPath, "utf8"));
+  plain.mergeGate = { paths: ["app/"] };
+  const withPass = structuredClone(plain);
+  withPass.testSuites.push({ name: "audit", dir: "sweep", match: "\\.audit\\.mjs$", cover: [], checks: [ONCE] });
+  withPass.testReport.exclude.push("audit");
+  const put = (p, t) => {
+    mkdirSync(dirname(join(dir, p)), { recursive: true });
+    writeFileSync(join(dir, p), t);
+  };
+  const git = (...a) => {
+    const r = spawnSync("git", ["-C", dir, ...a], { encoding: "utf8", env: GIT_ENV });
+    assert.equal(r.status, 0, `git ${a.join(" ")}: ${r.stderr}`);
+    return r.stdout.trim();
+  };
+  const commit = (msg) => (git("add", "-A"), git("commit", "-q", "--allow-empty", "-m", msg), git("rev-parse", "HEAD"));
+  put("app/a.mjs", "export const a = 1;\n");
+  put("notes/plain.txt", "a note\n");
+  put("ont.config.json", `${JSON.stringify(baseHasPass ? withPass : plain, null, 2)}\n`);
+  if (baseHasPass) put("sweep/pass.audit.mjs", ONCE_FILE);
+  git("init", "-q", "-b", "main");
+  const base = commit("base");
+  git("checkout", "-q", "-b", "pr");
+  if (!baseHasPass) {
+    put("ont.config.json", `${JSON.stringify(withPass, null, 2)}\n`);
+    put("sweep/pass.audit.mjs", ONCE_FILE);
+  }
+  return { dir, base, put, commit };
+}
+const runsOf = (file) => (existsSync(file) ? readFileSync(file, "utf8").split("\n").filter((l) => l === "audit").length : 0);
+const ONCE_CASES = [
+  ["the pull request that brings the pass, touching a gate path", false, { "app/a.mjs": "export const a = 2;\n" }, 1],
+  ["the pull request that brings the pass, touching no gate path", false, { "notes/plain.txt": "another note\n" }, 1],
+  ["a later pull request, its base leaving the pass out, touching a gate path", true, { "app/a.mjs": "export const a = 3;\n" }, 1],
+  ["a later pull request, its base leaving the pass out, touching no gate path", true, { "notes/plain.txt": "another note\n" }, 0],
+];
+test("[check.merge-gate.audit-on-gate-paths] a run of CI runs the audit pass once on the pull request that brings it, once on a later one that touches a gate path and not on one that touches none, by the approach's own scripts and steps; with no base test:ci does not run it and test:audit does", () => {
+  for (const [what, baseHasPass, files, times] of ONCE_CASES) {
+    const r = onceRepo(baseHasPass);
+    for (const [p, t] of Object.entries(files)) r.put(p, t);
+    r.commit(what);
+    const logFile = join(temp("ont-test-time-once-log-"), "steps.log");
+    const res = runSteps([START, TESTS, WAIT], { cwd: r.dir, base: r.base, runnerTemp: temp("ont-test-time-once-runner-"), env: { STEPS_LOG: logFile } });
+    assert.deepEqual(res.outcomes, [`${START}: success`, `${TESTS}: success`, `${WAIT}: success`], `${what}: ${res.out}`);
+    assert.equal(runsOf(logFile), times, `${what}: the pass ran ${runsOf(logFile)} times, not ${times}: ${res.out}`);
+  }
+  // The pull request that brings the pass, the pass failing: the job fails, the pass still run once.
+  const f = onceRepo(false);
+  f.put("app/a.mjs", "export const a = 4;\n");
+  f.put("audit-fail", "");
+  f.commit("the pass failing");
+  const failLog = join(temp("ont-test-time-once-log-"), "steps.log");
+  const failed = runSteps([START, TESTS, WAIT], { cwd: f.dir, base: f.base, runnerTemp: temp("ont-test-time-once-runner-"), env: { STEPS_LOG: failLog } });
+  assert.ok(failed.outcomes.some((o) => o.endsWith(": failure")), failed.outcomes.join("\n"));
+  assert.equal(runsOf(failLog), 1, failed.out);
+  // With no base, as npm test runs test:ci, it does not run the pass, and test:audit does, once.
+  const n = onceRepo(false);
+  n.commit("the pass brought");
+  const noBase = join(temp("ont-test-time-once-log-"), "steps.log");
+  const npm = (script) => spawnSync("npm", ["run", "--silent", script], { cwd: n.dir, encoding: "utf8", env: { ...GIT_ENV, STEPS_LOG: noBase }, maxBuffer: 1 << 26 });
+  const ci = npm("test:ci");
+  assert.equal(ci.status, 0, `${ci.stdout}${ci.stderr}`);
+  assert.equal(runsOf(noBase), 0, "test:ci with no base does not run the pass");
+  const audit = npm("test:audit");
+  assert.equal(audit.status, 0, `${audit.stdout}${audit.stderr}`);
+  assert.equal(runsOf(noBase), 1, "test:audit with no base runs the pass once");
+});
+
+// Result round 2: the base reaches the runner of the suites as it reaches the reader of their report, in every recipe
+// and command of the approach, its templates, its example and its documents that runs the suites or reads their report.
+// The decision log keeps its history, the catalogue describes runs of its tests, the tests build their commands, and the
+// reference is generated from the ontology and the catalogue, which the check keeps it in step with.
+const RECIPE = /ont-check(?:\.mjs)?(?=\s+--)[^`"\n|#]*?--(?:run-suites|report)\b[^`"\n|#]*/g;
+const textFiles = (d, match) =>
+  readdirSync(join(TOP, d), { recursive: true })
+    .map((f) => String(f).split("\\").join("/"))
+    .filter((f) => match.test(f))
+    .sort()
+    .map((f) => `${d}/${f}`);
+const RECIPE_FILES = () => [
+  "AGENTS.md",
+  "ontology.md",
+  "package.json",
+  ".github/workflows/ont-check.yml",
+  "tools/ont-check/README.md",
+  ...textFiles("tools/ont-check", /^[^/]+\.mjs$/),
+  ...textFiles("docs", /\.md$/).filter((f) => f !== "docs/reference.md"),
+  ...textFiles("templates", /\.(md|json|ya?ml|mjs)$/),
+  ...textFiles("example", /^(?!.*node_modules).*\.(md|json|ya?ml)$/),
+];
+test("[check.test-report.apart-checks] every recipe that runs the suites or reads their report passes the base as the reader of the report is given it, and the templates' test command, run as written with the base, gives the reader of their workflow the reports of a suite the base does not leave out", () => {
+  const without = RECIPE_FILES().flatMap((f) => [...read(f).matchAll(RECIPE)].filter((m) => !m[0].includes("--base")).map((m) => `${f}: ${m[0].trim()}`));
+  assert.deepEqual(without, [], "a recipe of the runner or the reader without the base");
+  // The test command of the templates, as their README and their workflow give it, run with the base of a pull request
+  // that brings a suite left out, and the reader of the report of the templates' workflow, given the same base.
+  const tpl = read("templates/.github/workflows/ont-check.yml");
+  const fromReadme = read("templates/README.md").match(/`(node <tool>\/ont-check\.mjs [^`]*--run-suites [^`]*)`/)?.[1];
+  const fromWorkflow = tpl.match(/as the script test of package\.json:\n#\s+(.*)\n/)?.[1];
+  const reader = tpl.match(/- name: The tests by the report of their run\n(?: {8}.*\n)*? {8}run: (.*)/)?.[1];
+  assert.ok(fromReadme && fromWorkflow && reader, `the recipes are found: ${fromReadme} · ${fromWorkflow} · ${reader}`);
+  const p = example();
+  const git = (...a) => {
+    const r = spawnSync("git", ["-C", p.dir, ...a], { encoding: "utf8", env: GIT_ENV });
+    assert.equal(r.status, 0, `git ${a.join(" ")}: ${r.stderr}`);
+    return r.stdout.trim();
+  };
+  const cfgPath = join(p.dir, "example/ont.config.json");
+  const head = readFileSync(cfgPath, "utf8");
+  const atBase = JSON.parse(head);
+  atBase.testSuites = atBase.testSuites.filter((t) => t.name !== "audit");
+  atBase.testReport.exclude = atBase.testReport.exclude.filter((x) => x !== "audit");
+  writeFileSync(cfgPath, `${JSON.stringify(atBase, null, 2)}\n`);
+  git("init", "-q", "-b", "main");
+  git("add", "-A");
+  git("commit", "-q", "-m", "the base, with no suite left out but the judged");
+  const base = git("rev-parse", "HEAD");
+  writeFileSync(cfgPath, head);
+  git("add", "-A");
+  git("commit", "-q", "-m", "a suite audit the report leaves out");
+  const env = { ...GIT_ENV, BASE: base, ONT_TOOL: "tools/ont-check", ONT_CONFIG: "example/ont.config.json", ONT_REPORT: "test-report" };
+  for (const [where, recipe] of [["README", fromReadme], ["workflow", fromWorkflow]]) {
+    const cmd = recipe.replace("<tool>", "tools/ont-check").replace("tools/ontology-as-spec/", "tools/ont-check/").replace("--config ont.config.json", "--config example/ont.config.json").replace("<dir>", "test-report");
+    rmSync(join(p.dir, "test-report"), { recursive: true, force: true });
+    const runs = spawnSync("bash", ["-c", cmd], { cwd: p.dir, encoding: "utf8", env, maxBuffer: 1 << 26 });
+    assert.equal(runs.status, 0, `${where}: ${cmd}: ${runs.stdout}${runs.stderr}`);
+    const r = spawnSync("bash", ["-c", reader], { cwd: p.dir, encoding: "utf8", env, maxBuffer: 1 << 26 });
+    const out = `${r.stdout}${r.stderr}`;
+    assert.doesNotMatch(out, /^ERROR · REPORT_MISSING /m, `${where}: ${cmd}: ${out}`);
+    assert.match(out, /^ONT_OK$/m, `${where}: ${out}`);
+  }
+});
