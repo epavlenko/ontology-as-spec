@@ -70,8 +70,12 @@ test("[check.merge-gate.full-check-steps] the full check runs on pull requests w
     ["example/ont.config.json", "test-report/example"],
     ["templates/ont.config.json", "test-report/templates"],
   ]);
-  assert.equal(commands.at(-1), "npm run --silent test:report");
+  // The last command of the tests is test:report; after it only the step that waits for the audit pass, which starts
+  // before test:ci on a pull request that touches a gate path of its base (D-231).
+  assert.equal(commands.filter((c) => c !== "|").at(-1), "npm run --silent test:report");
   assert.ok(commands.indexOf("npm run --silent test:ci") < commands.indexOf("npm run --silent test:report"));
+  assert.match(stepBlock(FULL, "The audit pass, started beside the tests"), /merge-gate\.mjs gate-touched --base "\$BASE" --head HEAD[\s\S]*npm run --silent test:audit/);
+  assert.match(FULL.slice(FULL.lastIndexOf("\n      - name: ")), /^\n {6}- name: The audit pass, waited for when it started\n/);
   const reportStep = stepBlock(FULL, "The tests by the report of their run");
   assert.match(reportStep, /^ {8}if: \$\{\{ !cancelled\(\) \}\}$/m);
   assert.match(reportStep, /BASE: \$\{\{ github\.event\.pull_request\.base\.sha \}\}/);

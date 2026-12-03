@@ -924,8 +924,8 @@ window.ONT = ${JSON.stringify(ONT, null, 1)};
 // checks.require is not set, and its single-suite key tests, for the base and this one alike, the set of what
 // it obliges, each by a key and the words that name it: a check of each class under checks.require; each class
 // a suite the report covers covers; the proof of the automatic checks by the report, where it has checks and a
-// suite; the gate of the report, where it sets testReport; and each check a judged suite, one
-// testReport.exclude leaves out, names. A key the edit took away, an element, its section, the last suite or
+// suite; the gate of the report, where it sets testReport; and each check a suite run apart, one
+// testReport.exclude leaves out, names, such as the judged suite or the suite of the audit pass (D-231). A key the edit took away, an element, its section, the last suite or
 // the whole key, is simply not in the set.
 // ont: derived.config-obligations
 export function configObligations(cfg) {
@@ -938,7 +938,7 @@ export function configObligations(cfg) {
   for (const t of suites.filter((t) => !left.has(t.name))) for (const x of t.cover) if (!out.has(`cover ${x}`)) out.set(`cover ${x}`, { kind: "cover", item: x, suite: name(t), text: `${x}, covered by the ${name(t)} suite` });
   if (cfg.checks && suites.length) out.set("auto", { kind: "auto", text: "the proof of the automatic checks by the report of the run of the tests" });
   if (cfg.testReport) out.set("report", { kind: "report", text: "the gate of the report, testReport" });
-  for (const t of suites.filter((t) => left.has(t.name))) for (const x of t.checks) out.set(`judged ${x}`, { kind: "judged", text: `${x}, named by the judged ${name(t)} suite` });
+  for (const t of suites.filter((t) => left.has(t.name))) for (const x of t.checks) out.set(`judged ${x}`, { kind: "judged", check: x, text: `${x}, named by the ${name(t)} suite, run apart` });
   return out;
 }
 
