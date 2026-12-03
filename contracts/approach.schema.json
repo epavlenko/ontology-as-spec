@@ -1315,7 +1315,7 @@
       "type": "object",
       "properties": {
         "exclude": {
-          "description": "The suites, by name, that the report does not cover, such as the judged suite and the suite of the audit pass, run apart: they are neither read in it nor empty. It covers every other suite and, apart from them, the files of systemTests. The checks a suite left out names (edge.test-suite.checks) are run apart: the gate of the report does not need them proven in its report, and the command of their suite does (action.run-apart). Only the configuration makes a check one run apart, never an ID in the code of the tool; with a base (--base), only a check the configuration at the base runs apart too.",
+          "description": "The suites, by name, that the report does not cover, such as the judged suite and the suite of the audit pass, run apart: they are neither read in it nor empty. It covers every other suite and, apart from them, the files of systemTests. The checks a suite left out names (edge.test-suite.checks) are run apart: the gate of the report does not need them proven in its report, and the command of their suite does (action.run-apart). Only the configuration makes a check one run apart, never an ID in the code of the tool; with a base (--base), only a check the configuration at the base runs apart too, and, where that configuration sets testReport, only a suite it leaves out too is left out: a suite the base does not leave out, or does not have, is covered by the report, run by --run-suites with that base and its checks proven by its own run, so that a pull request that brings a suite left out cannot take its checks out of the report it is judged by.",
           "x-ont": "field.test-report.exclude",
           "type": "string"
         },

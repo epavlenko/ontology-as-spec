@@ -7,6 +7,9 @@
 #   node tools/ontology-as-spec/ont-check.mjs --config ont.config.json --run-suites test-report
 # with
 #   ONT_REPORT: test-report
+# The step of the tests has the base of the pull request in BASE: given it, as --run-suites test-report
+# ${BASE:+--base "$BASE"}, the runner also runs a suite left out of the report that the configuration at the base does
+# not leave out, which the report, given the base, reads as a covered one (D-232).
 # Until an action or a view is implemented no report is needed; after that, an empty ONT_REPORT, a directory
 # that is not there, a suite whose run wrote no reports, or no report where a tagged end-to-end test ran and
 # passed fails the check.
@@ -53,6 +56,8 @@ jobs:
         run: node "$ONT_TOOL/guard-decisions.mjs" --config "$ONT_CONFIG" --base "$BASE"
       - name: The project's tests
         if: ${{ !cancelled() }}
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
         run: $ONT_TEST
       - name: The tests by the report of their run
         if: ${{ !cancelled() }}

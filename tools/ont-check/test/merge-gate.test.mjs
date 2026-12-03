@@ -64,8 +64,10 @@ test("[check.merge-gate.full-check-steps] the full check runs on pull requests w
   // test:ci runs, by the tool's runner, each file of each suite but the judged alone, and each file of
   // systemTests, for each of the three configurations, into the directory of its reports, and the step after
   // it reads them for the approach and the example, with the mutations of the example, against the base,
-  // whatever the tests ended with (D-202).
-  assert.deepEqual([...PKG.scripts["test:ci"].matchAll(/node tools\/ont-check\/ont-check\.mjs --config (\S+) --run-suites (\S+) \|\| s=1;/g)].map((m) => [m[1], m[2]]), [
+  // whatever the tests ended with (D-202); each run given the base of the pull request when BASE is set, which the
+  // step of the tests sets, so that a suite the base does not leave out runs too (D-232).
+  assert.match(stepBlock(FULL, "Tests of every suite but the judged"), /^ {10}BASE: \$\{\{ github\.event\.pull_request\.base\.sha \}\}$/m);
+  assert.deepEqual([...PKG.scripts["test:ci"].matchAll(/node tools\/ont-check\/ont-check\.mjs --config (\S+) --run-suites (\S+) \$\{BASE:\+--base "\$BASE"\} \|\| s=1;/g)].map((m) => [m[1], m[2]]), [
     ["ont.config.json", "test-report/root"],
     ["example/ont.config.json", "test-report/example"],
     ["templates/ont.config.json", "test-report/templates"],

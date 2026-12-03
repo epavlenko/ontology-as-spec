@@ -50,6 +50,7 @@ import {
   fixTestState,
   reportTests,
   configObligations,
+  leftOut,
   reportGiven,
   docSetFiles,
   isFile,
@@ -107,7 +108,8 @@ const fail = (message, code = null) => {
   errors.push(message);
 };
 
-// --run-suites DIR (D-202): runs each file of each suite the report covers alone, and each file of
+// --run-suites DIR (D-202): runs each file of each suite the report covers alone, given --base REF by the suites the
+// configuration at the base leaves out too (leftOut, D-232), and each file of
 // systemTests, with the built-in reporters of node --test, the spec one for people and the TAP one into
 // DIR/<suite>/<path of the file in its suite>.tap, or DIR/systemTests/<path of the file in the
 // configuration>.tap, so that a test is of the file and the suite whose report holds it; the runs go side
@@ -118,7 +120,8 @@ if (process.argv.includes("--run-suites")) {
   const out = process.argv[process.argv.indexOf("--run-suites") + 1];
   if (!out || out.startsWith("--")) fail("--run-suites needs the directory of the reports", 2);
   const dir = resolve(process.cwd(), out);
-  const left = new Set(cfg.testReport?.exclude ?? []);
+  const at = process.argv.indexOf("--base");
+  const left = leftOut(cfg, at < 0 ? null : baseAt(process.argv[at + 1]).raw);
   const slash = (x) => x.split("\\").join("/");
   const runs = [
     ...cfg.testSuites.filter((t) => !left.has(t.name)).flatMap((t) => {
@@ -1886,15 +1889,15 @@ const systemByFile = new Map();
 const CODE_TRACES = resolve(dirname(fileURLToPath(import.meta.url)), "code-traces.mjs");
 // The base of a pull request, --base REF, whose configuration says which rules of the report and of the
 // baseline of survivors are in force (D-202); null without --base.
-const baseOf = (() => {
-  if (flag("--base") < 0) return null;
-  const ref = process.argv[flag("--base") + 1];
+const baseOf = flag("--base") < 0 ? null : baseAt(process.argv[flag("--base") + 1]);
+// The configuration at a base, as its text there, {} where it has none; refused with 2 when the base is no commit.
+function baseAt(ref) {
   if (!ref || ref.startsWith("--")) fail("--base needs a commit, the base of the pull request", 2);
   const top = spawnSync("git", ["-C", cfg.base, "rev-parse", "--show-toplevel"], { encoding: "utf8", env: gitEnv() }).stdout?.trim();
   if (!top) fail("--base needs a Git repository", 2);
   if (spawnSync("git", ["-C", top, "cat-file", "-e", `${ref}^{commit}`], { env: gitEnv() }).status !== 0) fail(`--base: no commit ${ref}`, 2);
   return { ref, raw: configAt(top, ref, relative(top, cfg.file).split("\\").join("/")) ?? {} };
-})();
+}
 // The oracle (D-93): with "oracle" in the configuration, every derived, rule, invariant, hook and
 // action row has a formal form in its section's folded behavior block, every name of a form is
 // defined, and every check has a trace or a line that says why not; --run runs the traces.
@@ -2112,7 +2115,10 @@ if (flag("--report") > 0) {
   const given = process.argv[flag("--report") + 1];
   const dir = given && !given.startsWith("--") ? resolve(process.cwd(), given) : "";
   const inForce = baseOf ? Boolean(baseOf.raw.testReport) : Boolean(cfg.testReport);
-  const left = new Set(cfg.testReport?.exclude ?? []);
+  // The suites left out, given the base only those it leaves out too (leftOut, D-232): a suite the base does not leave
+  // out is covered, its files read here as --run-suites with that base writes them, and the checks it names proven
+  // only by its own reports.
+  const left = leftOut(cfg, baseOf?.raw);
   const covered = cfg.testSuites.filter((t) => !left.has(t.name));
   const gate = (code, label, items) => (inForce ? report(`${code} · ${label}`, items) : report(`not yet in force, the configuration at the base sets no testReport: ${label}`, items, false));
   // The checks run apart (field.test-report.exclude, D-231): those a suite the report leaves out names, by the configuration

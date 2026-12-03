@@ -919,6 +919,19 @@ export const renderGlossary = (ONT, sourceName) =>
 window.ONT = ${JSON.stringify(ONT, null, 1)};
 `;
 
+// The suites the report leaves out (field.test-report.exclude, D-232): those testReport.exclude of the configuration
+// names, and given the configuration at the base of a pull request, as its text there, where it sets testReport, only
+// those it leaves out too: a suite the base does not leave out, or does not have, is covered, so that --run-suites
+// with that base runs it and the report reads it, and a pull request that brings a suite left out cannot take its
+// checks out of the report it is judged by.
+// ont: field.test-report.exclude, action.run-suites
+export function leftOut(cfg, baseRaw = null) {
+  const now = cfg.testReport?.exclude ?? [];
+  if (!baseRaw?.testReport) return new Set(now);
+  const then = new Set(baseRaw.testReport.exclude ?? []);
+  return new Set(now.filter((x) => then.has(x)));
+}
+
 // The obligations of a configuration (derived.config-obligations, D-202, D-203): from the configuration as
 // loadConfig gives it to the check, after its defaults, such as the requirement of inv and rule where
 // checks.require is not set, and its single-suite key tests, for the base and this one alike, the set of what
