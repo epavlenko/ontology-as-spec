@@ -49,7 +49,7 @@ function approachRepo() {
   writeFileSync(join(repo, "ont.config.json"), JSON.stringify({ ...cfg, protocolReleases: { file: "releases.md" }, taskRecords: { dir: "reviews/tasks" } }, null, 2));
   mkdirSync(join(repo, "reviews/tasks"), { recursive: true });
   writeFileSync(join(repo, "reviews/tasks/.keep"), "");
-  writeFileSync(join(repo, "package.json"), JSON.stringify({ private: true, scripts: { test: "node t.js" } }));
+  writeFileSync(join(repo, "package.json"), JSON.stringify({ private: true, scripts: { test: "node t.js", "test:audit": "node -e 0" } }));
   writeFileSync(join(repo, "t.js"), 'process.exit(require("fs").existsSync("fail") ? 1 : 0);\n');
   git(repo, "init", "-q", "-b", "main");
   const first = commitAll(repo, "first");
@@ -63,6 +63,14 @@ const permitRelease = (repo, scope) => {
   const time = `2026-11-30T10:${String(10 + (permits % 50)).padStart(2, "0")}:${String(permits++ % 60).padStart(2, "0")}Z`;
   writeFileSync(join(repo, "reviews/tasks", `${time.replace(/[-:]/g, "")}-${scope}-publish.md`), sealed(`Record: approval\nKind: publish\nScope: ${scope}\nBy: owner\nQuestion: 70\nSource: question 70, answered 2026-11-30, option a, publish: "yes" (translated from Russian)\nTime: ${time}\n`));
   return commitAll(repo, `the permission of ${scope}`);
+};
+// The sealed record of the run of a release's checks on its verified commit, as release.mjs <version> writes it
+// after the release commit, committed (ent.release-run, D-261).
+let runs = 0;
+const ranOn = (repo, version, verified) => {
+  const time = `2026-12-01T10:${String(10 + (runs % 50)).padStart(2, "0")}:${String(runs++ % 60).padStart(2, "0")}Z`;
+  writeFileSync(join(repo, "reviews/tasks", `${time.replace(/[-:]/g, "")}-release-run.md`), sealed(`Record: release-run\nRelease: v${version}\nCommit: ${verified}\nChecks:\n- npm test · pass\n- test:audit · pass\n- ont-check · pass\nTime: ${time}\n`));
+  return commitAll(repo, `the record of the run of v${version}`);
 };
 // A release by its whole path (D-260): release.mjs prepares the branch of its pull request, the branch merges
 // into main by a merge commit, the owner's permission of the release is recorded, and --publish tags it.
@@ -102,8 +110,9 @@ test("[check.protocol-release.released-on-green] on green the branch release/v<v
   const verified = addEntry(repo, "D-02");
   const r = release(repo, "0.2.0");
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /^PREPARED v0\.2\.0: the release commit [0-9a-f]{7}, a child of the verified [0-9a-f]{7}, on the branch release\/v0\.2\.0/m);
-  const commit = git(repo, "rev-parse", "release/v0.2.0");
+  assert.match(r.stdout, /^PREPARED v0\.2\.0: the release commit [0-9a-f]{7}, a child of the verified [0-9a-f]{7}, [^\n]*on the branch release\/v0\.2\.0/m);
+  // The branch ends with the record of the run of the release's checks, a child of the release commit (D-261).
+  const commit = git(repo, "rev-parse", "release/v0.2.0^");
   assert.equal(git(repo, "rev-parse", "HEAD"), verified);
   assert.equal(git(repo, "rev-parse", "main"), verified);
   assert.equal(git(repo, "rev-parse", `${commit}^`), verified);
@@ -163,6 +172,8 @@ test("[check.protocol-release.resume-reruns] --publish runs the tests again on t
   const verified = commitAll(repo, "a verified commit whose test fails");
   releaseCommitWithoutTag(repo, "0.2.0", verified);
   rmSync(join(repo, "fail"), { force: true });
+  // A sealed record of a run that passed there: the publication runs the tests again all the same.
+  ranOn(repo, "0.2.0", verified);
   permitRelease(repo, "release-0-2-0");
   const r = release(repo, "--publish");
   assert.equal(r.status, 1);
@@ -174,6 +185,7 @@ test("[check.protocol-release.resume-reruns] --publish runs the tests again on t
   writeFileSync(join(other, "releases.md"), `# Releases\n\n## v0.2.0 · 2026-11-20\n\n- Verified: ${v}\n`);
   writeFileSync(join(other, "extra.txt"), "x");
   commitAll(other, "Release v0.2.0 and more");
+  ranOn(other, "0.2.0", v);
   permitRelease(other, "release-0-2-0");
   assert.match(release(other, "--publish").stdout, /v0\.2\.0: no commit of main's history is its release commit[^\n]*; no tag/);
   assert.equal(tagged(other, "v0.2.0"), false);
@@ -224,7 +236,7 @@ test("[check.protocol-release.commit-returned] the branch of the release is on t
   git(repo, "config", "core.hooksPath", "hooks");
   const r = release(repo, "0.2.0");
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  const commit = git(repo, "rev-parse", "release/v0.2.0");
+  const commit = git(repo, "rev-parse", "release/v0.2.0^");
   assert.equal(git(repo, "rev-parse", `${commit}^`), verifiedNow);
   assert.equal(git(repo, "diff", "--name-only", verifiedNow, commit), "releases.md");
   assert.equal(git(repo, "rev-parse", "HEAD"), verifiedNow);
@@ -342,7 +354,9 @@ test("[check.product-release.released-intact] a release written by the action on
   const r = product(repo, "--product", "1.0.0");
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const text = readFileSync(join(repo, "releases", "1.0.0.md"), "utf8");
-  assert.match(text, new RegExp(`^Version: 1\\.0\\.0\\nCommit: ${first}\\nPin: ${sha256(readFileSync(join(repo, "tools", "ont-check", "upstream.json")))}\\nTool: ${"c".repeat(40)}\\nDate: \\d{4}-\\d{2}-\\d{2}\\nChecks:\\n- ont-check · pass\\n- suite unit · pass\\n$`));
+  // The action seals the record on its first line once the checks passed (D-261); the fields follow it.
+  assert.match(text, /^Seal: v1 [0-9a-f]{64}\n/);
+  assert.match(text.split("\n").slice(1).join("\n"), new RegExp(`^Version: 1\\.0\\.0\\nCommit: ${first}\\nPin: ${sha256(readFileSync(join(repo, "tools", "ont-check", "upstream.json")))}\\nTool: ${"c".repeat(40)}\\nDate: \\d{4}-\\d{2}-\\d{2}\\nChecks:\\n- ont-check · pass\\n- suite unit · pass\\n$`));
   commitAll(repo, "the release 1.0.0");
   assert.deepEqual(problems(repo), []);
   assert.equal(checkProduct(repo).status, 0, checkProduct(repo).stdout);

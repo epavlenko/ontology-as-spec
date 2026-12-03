@@ -172,13 +172,15 @@ export function proofWrong({ kind, check, run, log, others, response, gateCodes,
       const foreign = found.filter((c) => !gateCodes.includes(c));
       if (foreign.length) return `the output of ${check} holds ${foreign.join(", ")}, a code of another rule: the refusal is not of this gate alone`;
     }
-    // Another required check may be red only by gates already proved (answer 1091 a, D-202), or by this gate's own
-    // codes, the same refusal seen by another check (D-260): with at least one code in its output, each a code of
-    // this gate or of a gate that a gate proof of a refusal on main proves.
+    // Another required check may be red only by gates already proved (answer 1091 a, D-202), or, for a proof that
+    // names its gate within the task, by that gate's own codes, the same refusal seen by another check (D-260): with
+    // at least one code in its output, each a code of that gate or of a gate that a gate proof of a refusal on main
+    // proves. A proof without --within names the whole task, whose codes are no one gate's, so it keeps the rule of
+    // gates proved alone.
     for (const o of others.filter((x) => x.conclusion !== "success")) {
       const codes = diagnosticCodes(otherLogs[o.name], allCodes);
       if (!codes.length) return `the other required checks are not all green on the head: ${o.name} ${o.conclusion ?? "missing"}, with no code of a gate in its output`;
-      const unproven = codes.filter((c) => !provenCodes.has(c) && !gateCodes.includes(c));
+      const unproven = codes.filter((c) => !provenCodes.has(c) && !(within && gateCodes.includes(c)));
       if (unproven.length) return `the other required checks are not all green on the head: ${o.name} ${o.conclusion ?? "missing"} holds ${unproven.join(", ")}, a code of a gate whose refusal no gate proof on main proves`;
     }
     if (!response?.message || response.merged === true) return "GitHub's answer does not refuse the merge";

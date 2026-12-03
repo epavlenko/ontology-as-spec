@@ -29,8 +29,7 @@
 // rule of evidence holds the record.
 // ont: ent.release-run, edge.release-run.release, rule.release-run-proven, field.product-release.seal, rule.screens-kept
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "./lib.mjs";
@@ -93,19 +92,23 @@ const treeWith = (top, commit, name, blob) => {
   return r.status === 0 ? r.stdout.trim() : null;
 };
 
-// The tree of a commit with one file added at a path, by a temporary index, which leaves the clone's own as it was.
+// The tree of a commit with one file added at a path, built by mktree from the commit's own trees, which leaves
+// the clone's index as it was.
 const treeAdding = (top, commit, path, blob) => {
-  const index = join(mkdtempSync(join(tmpdir(), "ont-release-index-")), "index");
-  const env = { ...gitEnv(), GIT_INDEX_FILE: index };
-  const steps = [["read-tree", commit], ["update-index", "--add", "--cacheinfo", `100644,${blob},${path}`], ["write-tree"]];
-  let out = null;
-  for (const s of steps) {
-    const r = spawnSync("git", ["-C", top, ...s], { encoding: "utf8", env });
-    if (r.status !== 0) return null;
-    out = r.stdout.trim();
-  }
-  rmSync(dirname(index), { recursive: true, force: true });
-  return out;
+  const add = (tree, [head, ...rest]) => {
+    const entries = tree ? git(top, "ls-tree", "-z", tree).out.split("\0").filter(Boolean) : [];
+    const named = (l) => l.split("\t")[1] === head;
+    let entry = `100644 blob ${blob}\t${head}`;
+    if (rest.length) {
+      const sub = entries.find((l) => named(l) && l.split(" ")[1] === "tree");
+      const subTree = add(sub ? sub.split("\t")[0].split(" ")[2] : null, rest);
+      if (!subTree) return null;
+      entry = `040000 tree ${subTree}\t${head}`;
+    }
+    const r = spawnSync("git", ["-C", top, "mktree", "-z"], { input: [...entries.filter((l) => !named(l)), entry].map((l) => `${l}\0`).join(""), encoding: "utf8", env: gitEnv() });
+    return r.status === 0 ? r.stdout.trim() : null;
+  };
+  return add(`${commit}^{tree}`, path.split("/"));
 };
 
 // The refusal of a release by its evidence (rule.release-needs-evidence, D-261), with the code of each.
