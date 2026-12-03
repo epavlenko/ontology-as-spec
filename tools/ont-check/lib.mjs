@@ -957,19 +957,19 @@ export function configObligations(cfg) {
 
 // The narrowings of a configuration (derived.config-narrowing, D-262): what an edit takes away from the
 // configuration at the base of a pull request to this one, each with the name an entry gives it on its line
-// Narrows: and what it is. The obligations come from the loaded configurations, as configObligations gives
-// them; the keys that turn a check on, the classes, the gate paths, the gate keys and the keys of the log
-// from the JSON of each, as it is written.
+// Narrows: and what it is, from the JSON of each, as it is written. The obligations of derived.config-obligations
+// are not among them: inv.required-classes-kept holds each lost one, and no entry waives it.
 // ont: derived.config-narrowing
 const dirOf = (d) => posix.normalize(String(d ?? ".").split("\\").join("/")).replace(/\/+$/, "") || ".";
 // What each key the loader reads bounds of the cover of the check (derived.config-narrowing, D-262), by its class:
-// on, a key whose presence turns a check on, narrowed when it is removed; gate, a key true that turns a rule on,
-// narrowed when it is not true; value, a path, a pattern or a name that says what is read, narrowed by any change,
+// on, a key whose presence turns a check on, narrowed when it is removed; gate, a flag the loader reads as true
+// that turns a check or a rule on, narrowed when it is not true; path, a file the check reads or writes where it is
+// given, narrowed when it is changed or removed, given anew a widening; value, a path, a pattern or a name that says what is read, narrowed by any change,
 // since what another one reads cannot be told; list, a list whose elements each the check covers, narrowed by each
 // element of the base not kept, an element kept when the head has one of its name, out or ontology whose lists hold
 // the base's, whose flags that widen the cover stay on, whose flags that narrow it stay off, and whose other values
 // are the same, prose aside, or by the whole list removed; grow, a list of what is left out, narrowed by an element
-// added; obligation, held by derived.config-obligations; classes, held apart below; none, which bounds no cover,
+// added; obligation, held by derived.config-obligations and never listed here, since no entry waives one; classes, held apart below; none, which bounds no cover,
 // with why. Every key of CONFIG_KEYS has its class, found by its path, the list it is an item of, or the nearest key
 // above it, and a test holds that, so that a key added later is classed or named.
 // ont: derived.config-narrowing
@@ -978,12 +978,12 @@ export const CONFIG_COVER = {
   scoped: { kind: "list" },
   ontology: { kind: "value" },
   root: { kind: "value" },
-  agentInstructions: { kind: "on" },
-  glossaryOut: { kind: "on" },
-  mockup: { kind: "on" },
+  agentInstructions: { kind: "list" },
+  glossaryOut: { kind: "path" },
+  mockup: { kind: "list" },
   notYetShown: { kind: "grow" },
   oracle: { kind: "on" },
-  adapter: { kind: "on" },
+  adapter: { kind: "path" },
   systemTests: { kind: "list" },
   "headings.implementation": { kind: "value" },
   "headings.retired": { kind: "value" },
@@ -1003,9 +1003,9 @@ export const CONFIG_COVER = {
   code: { kind: "list" },
   reviewPaths: { kind: "list" },
   "manualRuns.dir": { kind: "value" },
-  "manualRuns.require": { kind: "list" },
+  "manualRuns.require": { kind: "gate" },
   "verdicts.dir": { kind: "value" },
-  "verdicts.require": { kind: "list" },
+  "verdicts.require": { kind: "gate" },
   "records.latinOnly": { kind: "gate" },
   "records.sealsFrom": { kind: "gate" },
   spend: { kind: "none", why: "how the spend of a task is read, no check of the product" },
@@ -1022,7 +1022,7 @@ export const CONFIG_COVER = {
   "mergeGate.releases": { kind: "gate" },
   "mergeGate.products": { kind: "list" },
   narrowing: { kind: "gate" },
-  "ci.workflow": { kind: "on" },
+  "ci.workflow": { kind: "path" },
   budget: { kind: "none", why: "the limits of the spend of a task, no check of the product" },
   "protocolReleases.file": { kind: "value" },
   "protocolReleases.evidence": { kind: "list" },
@@ -1030,9 +1030,9 @@ export const CONFIG_COVER = {
   "releases.pin": { kind: "value" },
   "releases.tool": { kind: "value" },
   "releases.evidence": { kind: "gate" },
-  "codeNames.require": { kind: "on" },
-  "codeNames.owner": { kind: "on" },
-  "approachIds.out": { kind: "on" },
+  "codeNames.require": { kind: "gate" },
+  "codeNames.owner": { kind: "gate" },
+  "approachIds.out": { kind: "path" },
   contracts: { kind: "on" },
   "contracts.out": { kind: "value" },
   "contracts.classes": { kind: "list", default: ["field", "edge"] },
@@ -1106,12 +1106,11 @@ export function configNarrowings({ baseCfg, nowCfg, baseRaw, nowRaw }) {
   const out = [];
   const at = (raw, key) => key.split(".").reduce((o, k) => (o && typeof o === "object" ? o[k] : undefined), raw);
   const set = (v) => v !== undefined && v !== null && v !== false && !(Array.isArray(v) && !v.length) && !(typeof v === "object" && !Array.isArray(v) && !Object.keys(v).length);
-  const now = configObligations(nowCfg);
-  for (const [k, o] of configObligations(baseCfg)) if (!now.has(k)) out.push({ key: k, text: `${o.text}: obliged at the base, no longer` });
   for (const [k, c] of Object.entries(CONFIG_COVER)) {
     const [u, v] = [at(baseRaw, k), at(nowRaw, k)];
     if (c.kind === "on" && set(u) && !set(v)) out.push({ key: k, text: `${k}: set at the base, turning its check on, and not now` });
     if (c.kind === "gate" && u === true && v !== true) out.push({ key: k, text: `${k}: true at the base, and not now` });
+    if (c.kind === "path" && set(u) && !sameJSON(u, v)) out.push({ key: k, text: `${k}: ${JSON.stringify(u)} at the base, ${JSON.stringify(v ?? null)} now, and what another one reads cannot be told` });
     // A value narrows where it was in force at the base, given or by default under a parent given there.
     const up = k.split(".").slice(0, -1).join(".");
     const inForce = up ? at(baseRaw, up) !== undefined : true;

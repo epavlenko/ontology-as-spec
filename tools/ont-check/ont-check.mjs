@@ -2096,7 +2096,8 @@ const obligationsAtBase = (() => {
 // The narrowings of the configuration (derived.config-narrowing, rule.narrowing-by-entry, D-262): where the
 // configuration at the base sets narrowing, each narrowing from the base is CONFIG_NARROWED unless an entry
 // added since the base to the log the base's configuration names, read by its patterns, is accepted, has a
-// source and names it on its line Narrows:; the obligations it allows are then lost by the owner's leave.
+// source and names it on its line Narrows:. An obligation lost stays the error of inv.required-classes-kept below,
+// whatever entry names it: no entry waives one.
 // ont: derived.config-narrowing, rule.narrowing-by-entry, field.decision.narrows
 const narrowed = (() => {
   if (!baseOf || baseOf.raw.narrowing !== true) return null;
@@ -2132,7 +2133,7 @@ const narrowed = (() => {
   return { cfgRel, list, allowed, refused: list.filter((n) => !allowed.has(n.key)) };
 })();
 if (narrowed) report(`CONFIG_NARROWED · narrowings of the configuration ${narrowed.cfgRel} from the base ${baseOf.ref} that no accepted entry with a source, added since the base, names on its line Narrows: as \`${narrowed.cfgRel}#<narrowing>\` (rule.narrowing-by-entry)`, narrowed.refused.map((n) => `${narrowed.cfgRel}#${n.key}: ${n.text}`));
-const obligationsLost = [...obligationsAtBase].filter(([k]) => !obligationsNow.has(k) && !narrowed?.allowed.has(k)).map(([, o]) => o);
+const obligationsLost = [...obligationsAtBase].filter(([k]) => !obligationsNow.has(k)).map(([, o]) => o);
 if (baseOf) report(`obligations the configuration at the base ${baseOf.ref} gives, and this one no longer does, however the edit took them away (inv.required-classes-kept)`, obligationsLost.filter((o) => o.kind !== "cover").map((o) => o.text));
 // Judged checks named apart (inv.judged-named-apart, D-202): where the configuration sets testReport, a judged
 // check is named only by a suite the report leaves out by name, the judged suite that runs apart.

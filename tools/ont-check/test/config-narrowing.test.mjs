@@ -172,13 +172,15 @@ test("[check.check.narrowed] with narrowing at the base, a removed scoped, a cla
   unsourced.config((c) => delete c.scoped);
   withEntry(unsourced, entryOf({ source: false, narrows: "`ont.config.json#scoped`" }));
   assert.ok(narrowedBy(unsourced).codes.includes("CONFIG_NARROWED"));
-  // A class taken from checks.require, with an entry that names another narrowing.
+  // A class taken from checks.require, with an entry that names another narrowing: the obligation lost is the
+  // error of inv.required-classes-kept, never a narrowing an entry could allow.
   const required = templatesRepo();
   required.config((c) => (c.checks.require = c.checks.require.filter((x) => x !== "hook")));
   withEntry(required, entryOf({ narrows: "`ont.config.json#scoped`" }));
   r = narrowedBy(required);
-  assert.ok(r.codes.includes("CONFIG_NARROWED"), r.out);
-  assert.match(r.out, /ont\.config\.json#require hook: a check of every hook/);
+  assert.notEqual(r.code, 0, r.out);
+  assert.match(r.out, /obligations the configuration at the base main gives, and this one no longer does/);
+  assert.match(r.out, /a check of every hook, under checks\.require/);
   // decisions.file pointed at a copy of the log, whose accepted entry is then edited.
   const log = templatesRepo();
   log.put("decisions-copy.md", log.read("decisions.md").replace("what was chosen, precisely enough to implement", "something else"));
@@ -203,7 +205,7 @@ test("[check.check.narrowed] a widening passes with no entry, and the pull reque
   assert.ok(!r.codes.includes("CONFIG_NARROWED"), r.out);
 });
 
-test("[check.check.narrowed] the list of narrowings: a judged check named by a suite that is not judged, classes given as a list, a gate path removed, a gate key turned off, the evidence of a release taken away and decisions.accepted changed are each one", () => {
+test("[check.check.narrowed] the list of narrowings: a judged check named by a suite that is not judged is a lost obligation and no narrowing; classes given as a list, a gate path removed, a gate key turned off, the evidence of a release taken away and decisions.accepted changed are each one", () => {
   const raw = JSON.parse(readFileSync(join(TOP, "example/ont.config.json"), "utf8"));
   const at = join(TOP, "example/ont.config.json");
   const load = (x) => loadConfig(at, JSON.stringify(x));
@@ -213,7 +215,9 @@ test("[check.check.narrowed] the list of narrowings: a judged check named by a s
   const j = judged.testSuites.find((s) => s.name === "judged");
   unit.checks = [...(unit.checks ?? []), j.checks[0]];
   j.checks = j.checks.slice(1);
-  assert.ok(keys(judged).includes(`judged ${raw.testSuites.find((s) => s.name === "judged").checks[0]}`), keys(judged).join(", "));
+  const judgedKey = `judged ${raw.testSuites.find((s) => s.name === "judged").checks[0]}`;
+  assert.ok(!keys(judged).includes(judgedKey), keys(judged).join(", "));
+  assert.ok(lib.configObligations(load(raw)).has(judgedKey) && !lib.configObligations(load(judged)).has(judgedKey));
   const listed = structuredClone(raw);
   listed.classes = Object.keys(raw.classes);
   assert.ok(keys(listed).includes("classes"));
