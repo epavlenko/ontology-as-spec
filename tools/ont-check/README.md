@@ -6,7 +6,7 @@ The drift check, the decision guard, and the generators of tooltips, contracts, 
 node tools/ont-check/gen-glossary.mjs --config path/to/ont.config.json   # glossary → generated tooltips
 node tools/ont-check/ont-check.mjs    --config path/to/ont.config.json   # ONT_OK, or the drift and exit code 1; every ERROR it prints, of a flag or of the configuration a flag needs too, fails the run with no ONT_OK (D-129)
 node tools/ont-check/ont-check.mjs    --config path/to/ont.config.json --coverage   # also: what proves each implemented concept
-node tools/ont-check/ont-check.mjs    --config path/to/ont.config.json --gap [ticket.md]   # also: the work left and what each target waits for, or one ticket's slice (exit 1 until done)
+node tools/ont-check/ont-check.mjs    --config path/to/ont.config.json --gap [ticket.md]   # also: the work left and what each target waits for, or one ticket's slice, its control test run and the slices it depends on (exit 1 until done)
 node tools/ont-check/ont-check.mjs    --config path/to/ont.config.json --next   # also: the next slice of what is ready, as IDs: and Checks: lines for a ticket
 node tools/ont-check/ont-check.mjs    --config path/to/ont.config.json --decisions   # also: every decision entry, in force, tentative or superseded, and the later entries that name it
 node tools/ont-check/ont-check.mjs    --config path/to/ont.config.json --gates   # also, as information: each key of the audit with no record of stages and gates, each with two or more, and the waits by task

@@ -58,6 +58,7 @@ import {
   tagIds,
   readTestReport,
   fixTestState,
+  controlTestState,
   reportTests,
   configObligations,
   leftOut,
@@ -898,7 +899,7 @@ if (cfg.checks)
 // elsewhere in the ticket, such as under out of scope, must exist but is not part of the slice.
 // Older tickets may still carry tagged one-line scenarios under "## Scenarios"; those are validated
 // as before.
-// ont: ent.ticket, edge.ticket.concepts, edge.ticket.checks, inv.ticket-has-ids, inv.ticket-checks-related
+// ont: ent.ticket, edge.ticket.concepts, edge.ticket.checks, inv.ticket-has-ids, inv.ticket-checks-related, field.ticket.control-test, edge.ticket.depends-on
 let ticketIds = new Set();
 const tickets = [];
 if (cfg.tickets) {
@@ -919,7 +920,11 @@ if (cfg.tickets) {
     for (const c of checkIds(text)) if (!checkById.has(c)) unknownChecks.push(`${name(f)}: ${c}`);
     for (const c of listed)
       if (checkById.has(c) && !checkById.get(c).concepts.some((x) => own.has(x))) unrelated.push(`${name(f)}: ${c}`);
-    tickets.push({ file: f, own, checks: listed });
+    // The control test and what the ticket depends on, which --gap reads (D-251): the `Control test:` lines, and
+    // the text of the section `## Depends on`, null when the ticket has none.
+    const control = [...text.matchAll(/^Control test:(.*)$/gm)].map((m) => m[1].trim());
+    const depends = /^## Depends on[ \t]*$/m.test(text) ? section(text.slice(text.search(/^## Depends on[ \t]*$/m)), "## Depends on").slice("## Depends on".length).trim() : null;
+    tickets.push({ file: f, own, checks: listed, number: text.match(/^# #(\d+)\b/m)?.[1] ?? null, control, depends });
     const bullets = /^## Scenarios$/m.test(text)
       ? section(text, "## Scenarios").split("\n").filter((l) => /^- /.test(l))
       : [];
@@ -1449,65 +1454,156 @@ if (flag("--gap") > 0) {
   if (next && !next.startsWith("--") && !ticket) {
     fail(`--gap: ${next} is not a ticket the config knows`);
   }
-  const inScope = (x) => !ticket || ticket.own.has(x);
-  const checkInScope = (c) => !ticket || ticket.checks.includes(c.id) || c.concepts.some((x) => ticket.own.has(x));
   const automatic = (c) => c.proof === "auto" || c.proof === "judged";
   const untested = (c) => automatic(c) && fullyImplemented(c) && !checksTested.has(c.id);
-  // An automatic check the ticket lists cannot be tested while it needs a concept outside the slice
-  // that is not built; it waits for it. Shown once the slice's own concepts of the check are built,
-  // since until then they are listed as target with the check.
-  const waitsFor = (c) =>
-    ticket?.checks.includes(c.id) && automatic(c) && c.concepts.every((x) => !inScope(x) || implemented.has(x))
-      ? c.concepts.filter((x) => !implemented.has(x))
-      : [];
-  // Each check is listed once, under the first ontology section its key names. A check whose key names
-  // none is listed apart rather than left out, so that it still counts.
   const sections = groupBy(rows, (r) => r.heading);
   const sectionOf = new Map();
   for (const heading of sections.keys())
     for (const c of checks) if (!sectionOf.has(c.id) && c.section === sectionKey(heading)) sectionOf.set(c.id, heading);
-  const checkLines = (cs) =>
-    cs.flatMap((c) => {
-      const missing = waitsFor(c);
-      const line =
-        untested(c) && checkInScope(c)
-          ? `  ${c.id}  no test yet`
-          : missing.length
-            ? `  ${c.id}  waits for ${missing.join(", ")}`
-            : null;
-      if (!line) return [];
-      sliceOpen += 1;
-      return [line];
-    });
-  const out = [];
-  for (const [heading, rs] of sections) {
-    const lines = [];
-    for (const r of rs.filter((r) => inScope(r.id))) {
-      const cs = checks.filter((c) => c.concepts.includes(r.id) && checkInScope(c));
-      if (!implemented.has(r.id)) {
-        const status = ticket ? "" : `, ${readiness.get(r.id).text}`;
-        lines.push(`  ${r.id}  target${status}${cs.length ? ` · checks: ${cs.map((c) => c.id).join(", ")}` : ""}`);
-        sliceOpen += 1;
+  // The gap of one ticket's slice, or of the whole when there is none: its lines and how many of them keep the
+  // slice open. A ticket it depends on is weighed by the same function (D-251).
+  const gapOf = (ticket) => {
+    let open = 0;
+    const inScope = (x) => !ticket || ticket.own.has(x);
+    const checkInScope = (c) => !ticket || ticket.checks.includes(c.id) || c.concepts.some((x) => ticket.own.has(x));
+    // An automatic check the ticket lists cannot be tested while it needs a concept outside the slice
+    // that is not built; it waits for it. Shown once the slice's own concepts of the check are built,
+    // since until then they are listed as target with the check.
+    const waitsFor = (c) =>
+      ticket?.checks.includes(c.id) && automatic(c) && c.concepts.every((x) => !inScope(x) || implemented.has(x))
+        ? c.concepts.filter((x) => !implemented.has(x))
+        : [];
+    // Each check is listed once, under the first ontology section its key names. A check whose key names
+    // none is listed apart rather than left out, so that it still counts.
+    const checkLines = (cs) =>
+      cs.flatMap((c) => {
+        const missing = waitsFor(c);
+        const line =
+          untested(c) && checkInScope(c)
+            ? `  ${c.id}  no test yet`
+            : missing.length
+              ? `  ${c.id}  waits for ${missing.join(", ")}`
+              : null;
+        if (!line) return [];
+        open += 1;
+        return [line];
+      });
+    const out = [];
+    for (const [heading, rs] of sections) {
+      const lines = [];
+      for (const r of rs.filter((r) => inScope(r.id))) {
+        const cs = checks.filter((c) => c.concepts.includes(r.id) && checkInScope(c));
+        if (!implemented.has(r.id)) {
+          const status = ticket ? "" : `, ${readiness.get(r.id).text}`;
+          lines.push(`  ${r.id}  target${status}${cs.length ? ` · checks: ${cs.map((c) => c.id).join(", ")}` : ""}`);
+          open += 1;
+        }
       }
+      lines.push(...checkLines(checks.filter((c) => sectionOf.get(c.id) === heading)));
+      if (lines.length) out.push(`GAP · ${heading}`, ...lines);
     }
-    lines.push(...checkLines(checks.filter((c) => sectionOf.get(c.id) === heading)));
-    if (lines.length) out.push(`GAP · ${heading}`, ...lines);
+    const loose = checkLines(checks.filter((c) => !sectionOf.has(c.id)));
+    if (loose.length) out.push("GAP · checks under no ontology section", ...loose);
+    // With a ticket, a divergence that names only concepts of the slice is the slice's own work and keeps
+    // it open until the line is removed. One that also names concepts outside the slice is shown apart:
+    // it is closed by a slice that covers all of its concepts.
+    const divergences = divergenceLines.filter((l) => !ticket || ids(l).some(inScope));
+    const ownLines = divergences.filter((l) => ids(l).every(inScope));
+    const sharedLines = divergences.filter((l) => !ownLines.includes(l));
+    if (ticket) open += ownLines.length;
+    if (ownLines.length) out.push("GAP · known divergences", ...ownLines.map((l) => `  ${l}`));
+    if (sharedLines.length)
+      out.push("GAP · known divergences partly outside the slice (not counted)", ...sharedLines.map((l) => `  ${l}`));
+    // Without a ticket, the deferrals that name no target concept are shown too.
+    if (!ticket && deferredApart.length)
+      out.push("GAP · deferred, with no concept yet", ...deferredApart.map((e) => `  ${e.id}: ${e.body.match(cfg.decisions.returnWhen)[1]}`));
+    return { out, open };
+  };
+  // The control test of a ticket (field.ticket.control-test, D-251): its file run alone with the TAP reporter in
+  // the directory of the configuration, read by the one reader of a report, reportTests, and the one test the
+  // part of a name selects; why it did not pass, or null when it passed. A file runs once for every ticket.
+  const runs = new Map();
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const controlOf = (t) => {
+    if (!t.control.length) return "names no control test";
+    if (t.control.length > 1) return `names ${t.control.length} control tests, not one`;
+    const named = t.control[0].match(/^`([^`·]+?) · ([^`]+)`$/);
+    if (!named) return `${t.control[0]}: no \`<file> · <part of a name>\``;
+    const [, file, part] = named;
+    const shown = `${file} · ${part}`;
+    const path = resolve(cfg.base, file);
+    if (!existsSync(path) || !statSync(path).isFile()) return `${shown}: its file is not there`;
+    if (!runs.has(path)) {
+      const r = spawnSync(process.execPath, ["--test", "--test-reporter=tap", file], { cwd: cfg.base, encoding: "utf8", env, maxBuffer: 1 << 28 });
+      runs.set(path, reportTests(r.stdout ?? "", file, cfg.base));
+    }
+    const { state, count } = controlTestState(runs.get(path), part);
+    if (state === "pass") return null;
+    if (state === "many") return `${shown}: ${count} tests hold that part of a name`;
+    if (state === "absent") return `${shown}: not found in the run of its file`;
+    return `${shown}: ${{ fail: "failed", skip: "skipped", todo: "marked todo" }[state] ?? state}`;
+  };
+  // What a ticket depends on (edge.ticket.depends-on, D-251): the tickets its section `## Depends on` names by
+  // the number of their heading, #<n>, or by their file name; a section that starts with "Nothing", or none, names
+  // none. A reference to no ticket, or a section that names none at all, is a ticket that is not there.
+  const dependsOf = (t) => {
+    if (t.depends === null || t.depends === "" || /^Nothing\b/i.test(t.depends)) return { tickets: [], missing: [] };
+    const found = [];
+    const missing = [];
+    for (const m of t.depends.matchAll(/(?<![\w-])#(\d+)\b/g)) {
+      const of = tickets.filter((x) => x.number !== null && Number(x.number) === Number(m[1]));
+      if (of.length === 1) found.push(of[0]);
+      else missing.push(of.length ? ` #${m[1]}, which ${of.length} tickets carry` : ` #${m[1]}`);
+    }
+    for (const x of tickets) {
+      const base = x.file.split(/[\\/]/).at(-1);
+      if (t.depends.includes(base)) found.push(x);
+    }
+    const unique = [...new Set(found)];
+    if (!unique.length && !missing.length) missing.push(`: ${t.depends.split("\n")[0]}`);
+    return { tickets: unique, missing };
+  };
+  // Whether a ticket is a slice done by the whole of derived.slice-done: its gap, its control test and each ticket
+  // it depends on, through the chain (D-251). A ticket met again on the chain is a ring and is not done.
+  const named = (t) => `${t.number ? `#${t.number}` : relative(cfg.base, t.file)} (${relative(cfg.base, t.file)})`;
+  const doneOf = (t, chain = []) => {
+    if (chain.includes(t)) return { done: false, why: "ring" };
+    if (gapOf(t).open) return { done: false, why: "slice" };
+    if (controlOf(t) !== null) return { done: false, why: "control" };
+    const deps = dependsOf(t);
+    if (deps.missing.length) return { done: false, why: "deps" };
+    for (const d of deps.tickets) {
+      const r = doneOf(d, [...chain, t]);
+      if (!r.done) return { done: false, why: r.why === "ring" ? "ring" : "deps" };
+    }
+    return { done: true };
+  };
+  const { out, open } = gapOf(ticket);
+  sliceOpen += open;
+  if (ticket) {
+    // The gate of the control test, at --gap <ticket>, the condition of the end of a slice (D-251).
+    const control = controlOf(ticket);
+    if (control !== null) {
+      out.push("GAP · control test · SLICE_CONTROL_TEST", `  ${control}`);
+      sliceOpen += 1;
+    }
+    // The gate of the order: each ticket it depends on a slice done. At the start, the same lines show the wait.
+    const deps = dependsOf(ticket);
+    const waits = deps.missing.map((m) => `  names no ticket${m}`);
+    for (const d of deps.tickets) {
+      const r = doneOf(d, [ticket]);
+      if (r.done) continue;
+      if (r.why === "control") waits.push(`  waits for the control test of ${named(d)}`);
+      else if (r.why === "ring") waits.push(`  waits for ${named(d)}, on a ring of Depends on`);
+      else if (r.why === "deps") waits.push(`  waits for ${named(d)}, which waits for what it depends on`);
+      else waits.push(`  waits for ${named(d)}`);
+    }
+    if (waits.length) {
+      out.push("GAP · depends on · SLICE_ORDER", ...waits);
+      sliceOpen += waits.length;
+    }
   }
-  const loose = checkLines(checks.filter((c) => !sectionOf.has(c.id)));
-  if (loose.length) out.push("GAP · checks under no ontology section", ...loose);
-  // With a ticket, a divergence that names only concepts of the slice is the slice's own work and keeps
-  // it open until the line is removed. One that also names concepts outside the slice is shown apart:
-  // it is closed by a slice that covers all of its concepts.
-  const divergences = divergenceLines.filter((l) => !ticket || ids(l).some(inScope));
-  const ownLines = divergences.filter((l) => ids(l).every(inScope));
-  const sharedLines = divergences.filter((l) => !ownLines.includes(l));
-  if (ticket) sliceOpen += ownLines.length;
-  if (ownLines.length) out.push("GAP · known divergences", ...ownLines.map((l) => `  ${l}`));
-  if (sharedLines.length)
-    out.push("GAP · known divergences partly outside the slice (not counted)", ...sharedLines.map((l) => `  ${l}`));
-  // Without a ticket, the deferrals that name no target concept are shown too.
-  if (!ticket && deferredApart.length)
-    out.push("GAP · deferred, with no concept yet", ...deferredApart.map((e) => `  ${e.id}: ${e.body.match(cfg.decisions.returnWhen)[1]}`));
   console.log(out.length ? out.join("\n") : "GAP · nothing open");
   if (ticket) console.log(sliceOpen ? `SLICE_OPEN: ${sliceOpen}` : "SLICE_DONE");
 }

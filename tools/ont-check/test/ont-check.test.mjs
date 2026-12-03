@@ -214,8 +214,12 @@ test("[check.check.section-key-unmatched] --gap still counts a waiting check who
   assert.match(r.out, /SLICE_OPEN: 1/);
 });
 
+// The control test of ticket 0003 is the oracle's, whose file imports the tool by its place in this repository,
+// which a copy does not hold: in a copy the ticket names a test of the copy that passes, so that only its slice is open.
+const ownControl = (p, file = "issues/0003-serve-the-hold-queue.md") => p(file, "`app/oracle.test.mjs · the code agrees with the oracle`", "`app/library.test.mjs · a loan is due 21 days after checkout`");
+
 test("[check.ticket.slice-open] --gap with a ticket reports the open slice and exits 1", () => {
-  const r = run(null, "--gap", "$DIR/issues/0003-serve-the-hold-queue.md");
+  const r = run(ownControl, "--gap", "$DIR/issues/0003-serve-the-hold-queue.md");
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /concept\.reservation {2}target · checks: check\.hold\.reserve-on-return/);
   assert.match(r.out, /GAP · known divergences\n {2}- \*\*Hold\.\*\*/);
@@ -226,6 +230,7 @@ test("[check.ticket.slice-open] --gap with a ticket reports the open slice and e
 test("[check.ticket.slice-open] --gap exits 1 for an open slice whatever the ticket file is called", () => {
   const r = run(
     (p, dir) => {
+      ownControl(p);
       renameSync(join(dir, "issues", "0003-serve-the-hold-queue.md"), join(dir, "issues", "0003-serve-the-hold-queue.txt"));
       p("ont.config.json", '"dir": "issues"', '"dir": "issues", "match": "\\\\.(md|txt)$"');
     },
@@ -306,6 +311,7 @@ test("[check.ticket.checks-line-only] a check named outside the Checks line is n
 test("reads the known divergences under the heading the config names", () => {
   const r = run(
     (p) => {
+      ownControl(p, "issues/0004-suspend-instead-of-fines.md");
       p("ontology.md", "### Known divergences between code and ontology", "### Where the code contradicts the target");
       p("ont.config.json", '"retired": "## Retired IDs"', '"retired": "## Retired IDs",\n    "divergences": "### Where the code contradicts"');
     },

@@ -98,7 +98,8 @@ const ORDER_ROWS = [
   { state: "two tickets, one of them open", tickets: [{ n: 10, depends: "#11, #12." }, { n: 11 }, { n: 12, control: null }], line: "  waits for the control test of #12 (issues/0012-slice-12.md)" },
   { state: "a ticket that is not there", tickets: [{ n: 10, depends: "#99 A slice nobody cut." }], line: "  names no ticket #99" },
   { state: "a section that names no ticket", tickets: [{ n: 10, depends: "Task enforcement-something." }], line: "  names no ticket: Task enforcement-something." },
-  { state: "a ring of two tickets", tickets: [{ n: 10, depends: "#11." }, { n: 11, depends: "#10." }], line: "  waits for #11 (issues/0011-slice-11.md), which depends on #10 again" },
+  { state: "a ticket on a ring of two tickets beyond it", tickets: [{ n: 10, depends: "#11." }, { n: 11, depends: "#12." }, { n: 12, depends: "#11." }], line: "  waits for #11 (issues/0011-slice-11.md), on a ring of Depends on" },
+  { state: "a ring of two tickets", tickets: [{ n: 10, depends: "#11." }, { n: 11, depends: "#10." }], line: "  waits for #11 (issues/0011-slice-11.md), on a ring of Depends on" },
 ];
 for (const row of ORDER_ROWS)
   test(`[check.ticket.order] a built slice with its control test passed that depends on ${row.state}: ${row.line ? "SLICE_OPEN under SLICE_ORDER" : "SLICE_DONE"}`, () => {
@@ -130,7 +131,11 @@ test("[check.ticket.order] a ticket in the approach's form whose Depends on says
 test("[check.ticket.control-test] the example's tickets name their control test, and a slice they do not build still waits for its concepts only", () => {
   for (const f of ["0003-serve-the-hold-queue.md", "0004-suspend-instead-of-fines.md", "0005-only-the-borrower-renews.md"])
     assert.match(readFileSync(join(EXAMPLE, "issues", f), "utf8"), /^Control test: `app\/[a-z.]+\.test\.mjs · [^`]+`$/m, f);
-  const r = gap([], "issues/0004-suspend-instead-of-fines.md");
+  // The example itself, not a copy: its control test imports the tool by its place in this repository. --gap writes nothing.
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const run = spawnSync("node", [join(TOOLS, "ont-check.mjs"), "--config", join(EXAMPLE, "ont.config.json"), "--gap", join(EXAMPLE, "issues", "0004-suspend-instead-of-fines.md")], { encoding: "utf8", env });
+  const r = { code: run.status, out: run.stdout + run.stderr };
   assert.equal(r.code, 1, r.out);
   assert.doesNotMatch(r.out, /SLICE_CONTROL_TEST|SLICE_ORDER/);
   assert.match(r.out, /SLICE_OPEN: 3\n/);

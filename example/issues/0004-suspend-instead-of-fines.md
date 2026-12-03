@@ -8,6 +8,8 @@ IDs: `inv.suspended-cannot-borrow`, `concept.suspension`.
 
 Checks: `check.member.suspended-cannot-borrow`, `check.member.suspended-cannot-hold`.
 
+Control test: `app/oracle.test.mjs · the code agrees with the oracle`
+
 Why now: the code still adds fines that D-03 abolished, and a member with an overdue loan can still borrow. Both contradict the target, so both close in one slice: removing the fines without the suspension would leave nothing that brings overdue items back.
 
 ## Out of scope
