@@ -165,24 +165,47 @@ const markdownParagraphs = (text) => {
   flush();
   return out;
 };
-// The paragraphs of a source or a script: runs of non-blank lines, comment markers dropped, joined.
-const codeParagraphs = (text) => {
+// The words of a source or a script: its comments, a run of comment lines joined, and its strings, the
+// messages it prints among them, those a + joins across lines read as one; in a test file its comments
+// and the titles of its tests, since its other strings are the data it feeds the tool. Each is
+// [the line it starts on, its text].
+const COMMENT = /^\s*(?:\/\/+|\/\*+|\*+\/?|#(?!!))\s?/;
+const STRING = /(["'`])((?:\\.|(?!\1)[^\\])*)\1/g;
+const TITLE = /\b(?:test|it|describe|suite|checkTest|plainTest|customTest|compareTest)\(\s*(["'`])((?:\\.|(?!\1)[^\\])*)\1/g;
+const codeParagraphs = (text, { test = false } = {}) => {
   const out = [];
-  let cur = null;
+  let comment = null;
+  let joined = null;
+  const flush = () => {
+    if (comment) out.push(comment);
+    comment = null;
+  };
   text.split("\n").forEach((line, i) => {
-    const t = line.trim().replace(/^(?:\/\/+|\/\*+|\*+\/?|#+)\s?/, "");
-    if (!line.trim()) {
-      if (cur) out.push(cur);
-      cur = null;
-    } else if (cur) cur[1] += ` ${t}`;
-    else cur = [i + 1, t];
+    if (COMMENT.test(line)) {
+      joined = null;
+      const t = line.replace(COMMENT, "").replace(/\*\/\s*$/, "").trim();
+      if (!t) return flush();
+      if (comment) comment[1] += ` ${t}`;
+      else comment = [i + 1, t];
+      return;
+    }
+    flush();
+    const strings = [...line.matchAll(test ? TITLE : STRING)].map((m) => m[2]);
+    if (!strings.length) {
+      joined = null;
+      return;
+    }
+    // A string ended by + continues on the next line.
+    if (joined && /^\s*["'`]/.test(line)) joined[1] += strings.shift();
+    for (const s of strings) out.push((joined = [i + 1, s]));
+    if (!/\+\s*$/.test(line)) joined = null;
   });
-  if (cur) out.push(cur);
+  flush();
   return out;
 };
 // The paragraphs of a text as [where, paragraph]: a JSON file gives every string value, read as Markdown
 // and placed by its path, since a generator copies it into a page; a page gives its Markdown paragraphs;
-// anything else its code paragraphs.
+// a source its comments and strings, a test file its comments and titles.
 const paragraphsOf = (rel, text) => {
   if (rel.endsWith(".json")) {
     const out = [];
@@ -193,100 +216,361 @@ const paragraphsOf = (rel, text) => {
     walk(JSON.parse(text), "");
     return out;
   }
-  const paragraphs = /\.(md|html|txt)$/.test(rel) ? markdownParagraphs(text) : codeParagraphs(text);
+  const paragraphs = /\.(md|html|txt)$/.test(rel) ? markdownParagraphs(text) : codeParagraphs(text, { test: /\.test\.mjs$/.test(rel) });
   return paragraphs.map(([n, p]) => [`${rel}:${n}`, p]);
 };
+// The sentences of a paragraph: the cells of a table row, and the clauses a full stop, a semicolon, a
+// question or an exclamation ends before the start of the next.
+const sentencesOf = (p) => p.split(/\s*\|\s*|(?<=[.;!?])\s+(?=[A-Z`*(\[>"'])/).map((x) => x.trim()).filter(Boolean);
 
-// The words manual used as a kind of check or of a verdict record. The earlier proof is named as such,
-// "the earlier manual", "still manual", or quoted, `manual`, as a value of the field; what the class
-// catches is the word used as the kind itself, before check, one, run, verdict or record, or after kind.
-const MANUAL_AS_KIND = [
-  /(?<!earlier |still )\bmanual\s+(?:runs?|ones?|checks?|verdicts?|kinds?|records?)\b/gi,
-  /(?<!earlier |still )`manual`\s+(?:runs?|ones?|checks?|verdicts?|records?)\b/gi,
-  /\bkind:?\s+`?manual\b/gi,
+// Class A, the earlier proof manual given to a check or to a verdict record in any wording (D-242).
+// Denied by default: every use of the word, in any form, case or quoting, as manually, in a value of
+// JSON or a cell of a table, is an error, unless it is part of a name the rename kept (D-157), the IDs,
+// keys and files below and a name of code that runs the word into another, or a sentence of the list
+// MANUAL_PLACES with its reason.
+const KEPT_NAMES =
+  /\b(?:ent\.manual-run|(?:field|edge|check)\.manual-run(?:\.[a-z0-9-]+|\.\*)?|inv\.manual-checks-run|inv\.manual-runs-well-formed|inv\.no-manual-tested|rule\.manual-evidence-kept|check\.test\.tags-manual|check\.doc-set\.old-manual-guide|check\.check\.no-manual-left|check\.check\.manual-read-as-before|manual-runs\.(?:test\.)?mjs|manualRuns|manualChecks|manual-run)(?![\w.-]*\w)/g;
+const CODE_NAME = /[\w$]*(?:[a-z0-9_$]Manual|manual[A-Z_$0-9]|MANUAL_|_MANUAL)[\w$]*/g;
+const manualIn = (x) => /manual/i.test(x.replace(KEPT_NAMES, " ").replace(CODE_NAME, " "));
+// A sentence that sets or keeps the value of the proof of a check and names no value of it takes the
+// value by a reference, whatever word or place it refers by: it is selected by the field it sets and a
+// verb of setting, never by the words of a reference, and is an error outside the list.
+const PROOF_OF_CHECK = /(?<!\bgate )\bproofs?\b(?! of\b| by\b)|\b(?:values?|kinds?)\b(?:\s+\S+){0,8}?\s+(?:for|of|on)\s+(?:the\s+|a\s+|such\s+|each\s+|every\s+)?checks?\b/i;
+const SETS = /\b(?:keep|keeps|kept|reuse|reuses|reused|write|writes|written|set|sets|use|uses|used|give|gives|mark|marks|leave|leaves|put|puts|copy|copies|take|takes)\b/i;
+const VALUE_NAMED = /\b(?:review|run|auto|judged)\b/i;
+const byReference = (x) => PROOF_OF_CHECK.test(x) && SETS.test(x) && !VALUE_NAMED.test(x) && !/manual/i.test(x);
+
+// Class B, a check of run said to be carried out somewhere other than on the working product, in the
+// mockup or blind. A sentence that names a check of run, by any of its names, and a place or a way it is
+// carried out names the three, never forbidding one, or is a sentence of RUN_PLACES with its reason.
+const RUN_NAMED = [/\bchecks? of (?:review (?:and|or) (?:of )?)?run\b/i, /`run`/, /\*\*run\*\*/, /\b[\w-]+'s run\b/i, /\brun guides?:/i, /\bproof\b[^.]*\brun\b/i, /\bof run\b/i, /\breview and run\b/i];
+const RUN_PLACE = /\b(?:working )?product\b(?!['’-])|\bmockup\b|\bblind\b|\bscreens?\b|\bcarr(?:y|ies|ied|ying)\b(?:\s+\S+){0,6}?\s+out\b|\bby an? (?:agent|person|reviewer|model)\b/i;
+const FORBIDS = /\b(?:invalid|not valid|not allowed|forbidden|never|must not|may not|no longer)\b/i;
+const runSentence = (x) => RUN_NAMED.some((re) => re.test(x)) && RUN_PLACE.test(x);
+const threeWays = (x) => /\bworking product\b/i.test(x) && /\bmockup\b/i.test(x) && /\bblind\b/i.test(x);
+
+// The closed lists: each place a sentence, by the files it stands in and its text, with its reason. A
+// sentence changed or removed leaves its place, and a place no file holds is an error, so that the diff of
+// this file shows the reviewer each new place.
+const EARLIER = "names the earlier proof as such, read as before until a decision retires it (rule.tool-before-files, D-154)";
+const OLD_TEST = "a test of the reading of the earlier proof, its title or its comment, which names it on purpose";
+const OLD_ROW = "the case of a check of the reading of the earlier proof, which writes it on purpose";
+const OLD_CODE = "the tool reads or names the earlier value, as a value, not as a kind to write";
+const OWN = "this test's own description of the class it refuses";
+const IDS_KEEP = "says why the IDs keep the word of their first meaning (inv.ids-permanent)";
+const OTHER_PROOF = "speaks of another proof than the field of a check's proof, or names the value elsewhere in its paragraph";
+const OWN_CHECK = "names a check of its own and where its guide carries it out, as a section of a guide for its own checks does";
+const NO_WAY = "names a check of run without saying where or how it is carried out";
+const MANUAL_PLACES = [
+  ["ontology.md", "A check has concepts, GIVEN, WHEN, THEN and a proof: `auto`, `judged`, `review` or `run`; the earlier proof `manual`, of a catalogue not yet moved, is read as before and named with what replaces it.", EARLIER],
+  ["ontology.md", "When the configuration sets `verdicts.require`, every check of review or run of implemented concepts, and one whose proof is the earlier `manual`, has a current record, pass or fail.", EARLIER],
+  ["ontology.md", "- The IDs keep the word manual of their first meaning, since what they name, a record of a verdict, did not change (`inv.ids-permanent`); the section's key stays `manual-run`, so that `check.manual-run.*` stays in its section (D-157).", IDS_KEEP],
+  ["ontology.md", "- The stamp of a check writes the proof `review` as the earlier `manual`, so that the rename alone makes no verdict stale; a check of run has its own stamp, and a change between review and run changes it.", EARLIER],
+  ["ontology.md", "No test implements a check of review or run, the project's or the approach's, or one whose proof is the earlier `manual`, and no suite names one; the approach's comparison with the oracle, whose test registers it by its tag, is the one exception (D-103).", EARLIER],
+  ["ontology.md", "The checks of review and of run a change touches, in two lists: the project's checks whose concepts its definition rows, its checks, its code, its doc sections, its tickets or its files under a directory of `reviewPaths` touch, a check of run also when a changed section of its run guide names it, and the approach's checks for the kinds of artifact it changes, with the approach's checks of run whose guide's hash changed when the copy of `approach.json` changes; the approach's checks of a judge and of the screens only when the change touches a judge, a file of code that names it, its verdicts, a judged check, a view or a screen, or when a changed file is nothing the configuration describes; a check whose proof is the earlier `manual` is listed with the checks of review; files under the directories of `verdicts` and `reviewRounds` are the review's own records and touch nothing; while a brief kept in the working copy carries `Cause:`, of a round briefed after stagnation, the check of the analysis of the cause, `check.review-round.redesign-after-stagnation`, is listed whatever the change touches, the project's where its catalogue has it and else the approach's, so that the verdict the review skill asks for is listed and recorded, the verdicts of that round recorded before its record removes the brief; for a changed ontology of a project with a mockup, the check of the one mockup that shows the target, `check.mockup-element.one-plain-mockup`, is listed too; for a changed file under a directory of `reviewPaths`, the check of a value against its source, `check.agent-rules.value-checked-against-source`;", EARLIER],
+  ["ontology.md", "Every concept named under `reviewPaths` has a check of review or run, or one whose proof is the earlier `manual`, in the project's catalogue, which a change of the directory's files hands to the reviewer.", EARLIER],
+  ["ontology.md", "The proofs whose checks the set must name in its anchors, `run` for a run guide; the earlier `manual` asks for the checks of run and those whose proof is still `manual`.", EARLIER],
+  ["ontology.md", "A check may instead have a line that says why it has none only when it sits in a section of views, is of review or run, or of the earlier proof `manual`, or covers the error outcome.", EARLIER],
+  [["checks.md","docs/reference.md"], "a catalogue whose checks keep the earlier proof `manual`", EARLIER],
+  [["checks.md","docs/reference.md"], "the catalogues of the approach, the example and the templates, and the texts of the approach outside its decision logs, its records and its revision history: its pages, the generated ones included, its configuration, the example, the templates, the skills, the contracts and the tool's sources, tests and messages; and an agent's edit of one of them that gives a check or a verdict record the earlier proof `manual` in any wording: the word in any form, quoted, in capitals, as `manually`, wrapped by a line break, a value of JSON or a cell of a table, or a reference to the earlier value by a word or by the step, section or example that shows it", EARLIER],
+  [["checks.md","docs/reference.md"], "no catalogue holds the proof `manual`; each use of manual in the texts, read by paragraphs, the strings of the configuration included, is part of an ID, a key, a file name or a name of code left by the earlier rename, or a place of the test's closed list with its reason, and every other one, the agent's edits included, is refused with its file and line; and every paragraph that says where or how a check of run is carried out names the working product, the mockup and blind, or is a place of the closed list", EARLIER],
+  [["checks.md","docs/reference.md"], "`require` is set, and a check of review, a check of run and a check whose proof is the earlier `manual`, all of implemented concepts, have no record", EARLIER],
+  [["checks.md","docs/reference.md"], "a check whose proof is `manual`, then the same check as `review`, then as `run`; and a check of review and a check of run of the approach in a project", OLD_ROW],
+  [["checks.md","docs/reference.md"], "`review` has the stamp of `manual`, `run` another, and moving between them changes it; the approach's check of review has the stamp of its case and concepts, and its check of run a stamp that changes with its proof and with the hash of its guide's section", OLD_ROW],
+  [["checks.md","docs/reference.md"], "a reviewer records the verdict of a check of run and the pull request is merged, the code listed at the base: through the table of `--review --record`, through `--run-record`, and as a record with its seal the pull request adds; a pass or a fail of a check of run whose way is not named, whose evidence says the code was read or the part was not touched, is empty, is a path of the repository, or names no place by the check and the date; the same of a check of review and of one of the earlier `manual`, read as review; a pass of a check of run on the working product, in the mockup and blind, its evidence named; a carry of a record that shows its run, and of one without a way the base holds; a not-run and a not-applicable with their reason; and a record without a way the base holds, and the records the pull request adds where the base does not list the code", EARLIER],
+  [["checks.md","docs/reference.md"], "tests name a check of review, a check of run, a check whose proof is the earlier `manual` and a check of run of the approach, and a suite names a check of run", EARLIER],
+  [["checks.md","docs/reference.md"], "`reviewPaths` names three concepts, one with only a check of review, one with only a check of run, one with only a check whose proof is the earlier `manual`", EARLIER],
+  [["checks.md","docs/reference.md"], "a doc set lists `checks: [\"manual\"]`, and a check of run and a check whose proof is still `manual`, both of built concepts, are named in none of its anchors", EARLIER],
+  [["checks.md","docs/reference.md"], "outside any section of views, a check of review, a check of run and a check whose proof is the earlier `manual` on a `Not traced:` line, beside an automatic check on one", EARLIER],
+  ["docs/lifecycle.md", "When the approach changes a format, as when the proof `manual` became `review` and `run` and the key `manualRuns` became `verdicts` (D-154, D-165), the new version of the tool reads the earlier format as before, names what to move, and keeps reading it until a decision retires that reading; an older tool does not read the new format.", EARLIER],
+  ["docs/lifecycle.md", "It passes on the earlier files and lists what to move: checks whose proof is `manual`, a doc set that lists `[\"manual\"]`, the key `manualRuns`.", EARLIER],
+  ["docs/lifecycle.md", "A run guide that lists `[\"manual\"]` still asks for a section of every earlier manual check, so the first update loses none.", EARLIER],
+  ["docs/lifecycle.md", "Move the files: each check `manual` becomes `review`, when a reviewer gives the verdict reading the change, or `run`, when an agent carries it out on the working product, in the mockup or blind, with its section in a run guide; the guide's set lists `[\"run\"]`; the key becomes `verdicts`.", EARLIER],
+  ["docs/limitations.md", "Records of runs written before the split of the earlier proof `manual` into `review` and `run` name no performer, and the tool reads every such record as a reviewer's verdict, which a later review may carry (class \"run handoff during the migration\").", EARLIER],
+  ["docs/parts/checks-and-tests.md", "The earlier proof `manual`, which said \"done by a person\" while most such checks are a reviewer's reading, is read as before until a later decision retires it: the tool lists each such check and says to write `review` or `run` (D-154).", EARLIER],
+  ["docs/parts/checks-and-tests.md", "The configuration lists them on the suite, `\"checks\": [\"check.loan.renew-while-held\"]`, and the check fails on a named check of implemented concepts that none of the suite's tests implements, on one the catalogue does not have, and on a check of review or of run, or one whose proof is still the earlier `manual`, which has no test.", EARLIER],
+  ["docs/parts/checks-and-tests.md", "A set that still lists the earlier `[\"manual\"]` asks for the checks of run and for those whose proof is still `manual`, and the tool says to write `[\"run\"]`.", EARLIER],
+  ["docs/parts/checks-and-tests.md", "The IDs of the record keep the word manual of their first name, `ent.manual-run` and its fields, since what they name did not change.", IDS_KEEP],
+  ["docs/parts/checks-and-tests.md", "In the stamp `review` is written as the earlier `manual`, so the rename alone stales no verdict, while `run` is written as itself: a check that became a run needs a new verdict, its way of being checked having changed.", EARLIER],
+  ["docs/parts/checks-and-tests.md", "The tool lists the checks of review and run of implemented concepts that have no current record, and those still `manual`, as information, or as an error when the configuration sets `\"require\": true`.", EARLIER],
+  ["docs/reference.md", "A check has concepts, GIVEN, WHEN, THEN and a proof: auto, judged, review or run; the earlier proof manual, of a catalogue not yet moved, is read as before and named with what replaces it.", EARLIER],
+  ["docs/reference.md", "When the configuration sets verdicts.require, every check of review or run of implemented concepts, and one whose proof is the earlier manual, has a current record, pass or fail.", EARLIER],
+  ["docs/reference.md", "No test implements a check of review or run, the project's or the approach's, or one whose proof is the earlier manual, and no suite names one; the approach's comparison with the oracle, whose test registers it by its tag, is the one exception (D-103).", EARLIER],
+  ["docs/reference.md", "The checks of review and of run a change touches, in two lists: the project's checks whose concepts its definition rows, its checks, its code, its doc sections, its tickets or its files under a directory of reviewPaths touch, a check of run also when a changed section of its run guide names it, and the approach's checks for the kinds of artifact it changes, with the approach's checks of run whose guide's hash changed when the copy of approach.json changes; the approach's checks of a judge and of the screens only when the change touches a judge, a file of code that names it, its verdicts, a judged check, a view or a screen, or when a changed file is nothing the configuration describes; a check whose proof is the earlier manual is listed with the checks of review; files under the directories of verdicts and reviewRounds are the review's own records and touch nothing; while a brief kept in the working copy carries Cause:, of a round briefed after stagnation, the check of the analysis of the cause, check.review-round.redesign-after-stagnation, is listed whatever the change touches, the project's where its catalogue has it and else the approach's, so that the verdict the review skill asks for is listed and recorded, the verdicts of that round recorded before its record removes the brief; for a changed ontology of a project with a mockup, the check of the one mockup that shows the target, check.mockup-element.one-plain-mockup, is listed too; for a changed file under a directory of reviewPaths, the check of a value against its source, check.agent-rules.value-checked-against-source; --review <base> lists them, each check of run of the approach with the path and the anchor of its guide's section and a link to it at the commit the copy came from.", EARLIER],
+  ["docs/reference.md", "Every concept named under reviewPaths has a check of review or run, or one whose proof is the earlier manual, in the project's catalogue, which a change of the directory's files hands to the reviewer.", EARLIER],
+  [["docs/reference.md","contracts/approach.schema.json"], "The proofs whose checks the set must name in its anchors, run for a run guide; the earlier manual asks for the checks of run and those whose proof is still manual.", EARLIER],
+  ["docs/reference.md", "A check may instead have a line that says why it has none only when it sits in a section of views, is of review or run, or of the earlier proof manual, or covers the error outcome.", EARLIER],
+  ["skills/change-review/SKILL.md", "- **the project's checks of review** whose concepts the change touches, through a changed definition row, a changed check, a changed file that names the concept in `ont:` or is in its implementation row, a changed doc section anchored to it, or a changed ticket that lists it; a check whose proof is still the earlier `manual` is among them;", EARLIER],
+  ["tools/ont-check/README.md", "directories of data, such as cases with their sources, and the concepts a change of their files touches for `--review`: `[{\"dir\": \"cases\", \"concepts\": [\"edge.case.sources\"]}]`; each concept must have a check of review or run, or one still `manual` (D-80, D-165)", EARLIER],
+  ["tools/ont-check/README.md", "a list of documentation sets, each `{ \"name\", \"dir\", \"match\", \"files\", \"cover\", \"checks\", \"scope\" }`: a directory and a regex for its pages, or `files`, the pages named one by one, where a README is read too (D-96); the classes the set must explain, the proofs whose checks it must name (`[\"run\"]` for a run guide; the earlier `[\"manual\"]` asks for the checks of run and those still `manual`, D-156), `implemented` (default) or `all` of their concepts and checks", EARLIER],
+  ["tools/ont-check/docs.mjs", "The proof review is written as the earlier manual, so that the rename alone stales nothing; run is written as itself, so a move between review and run changes the stamp (D-157). ont: field.manual-run.stamp", EARLIER],
+  [["tools/ont-check/docs.mjs","tools/ont-check/lib.mjs","tools/ont-check/oracle.mjs"], "manual", OLD_CODE],
+  ["tools/ont-check/lib.mjs", "The earlier proof manual is read as before, with the checks of review, until a decision retires it. ont: field.check.proof, rule.tool-before-files", EARLIER],
+  ["tools/ont-check/lib.mjs", "The checks of review and of run of the approach, with their proof (D-155); an approach.json written before them, whose manualChecks have no proof, reads them as manual. ont: concept.approach-ids", OLD_CODE],
+  ["tools/ont-check/lib.mjs", "Proofs whose checks the set must name, [\"run\"] for a run guide (D-156); the earlier [\"manual\"] asks for the checks of run and for those still manual, and the check says to write run.", EARLIER],
+  ["tools/ont-check/ont-check.mjs", "The earlier proof manual is read as before, until a decision retires it (D-154). ont: rule.tool-before-files", EARLIER],
+  ["tools/ont-check/ont-check.mjs", "checks whose proof is the earlier manual, read as before (write review when a reviewer gives the verdict reading the change, run when an agent carries it out on the working product, in the mockup or blind)", EARLIER],
+  ["tools/ont-check/ont-check.mjs", "The earlier [\"manual\"] asks for the checks of run and those still manual.", EARLIER],
+  ["tools/ont-check/ont-check.mjs", "${label} list the checks of the earlier proof manual, read as run and manual (write [\"run\"])", EARLIER],
+  ["tools/ont-check/ont-check.mjs", "\"earlier manual\" : p)).join(\" and \")} checks the ${label} do not explain how to run", EARLIER],
+  ["tools/ont-check/ont-check.mjs", "Review paths (D-80): every concept they name is defined and has a check of review or run of the project, or one still manual, so a change of their files always hands the reviewer a check to give a verdict, before the catalogue is moved and after (D-155). ont: inv.review-paths-known, inv.review-path-checked", EARLIER],
+  ["tools/ont-check/ont-check.mjs", "Verdict records (D-157): a check of review or run of implemented concepts, or one still manual, has a current record, a pass or a fail whose stamp is the check's stamp now.", EARLIER],
+  ["tools/ont-check/oracle.mjs", "ont: inv.trace-per-check A check may go without a trace only when the oracle cannot run it: it sits in a section of views (a section of the ontology whose rows are all views), its proof is review or run (or the earlier manual), or it covers the error outcome (an error of the implementation, such as an unreadable file).", EARLIER],
+  ["tools/ont-check/review.mjs", "A check still manual is listed with the checks of review.", EARLIER],
+  ["tools/ont-check/review.mjs", "A run guide is a set whose proofs include run, the earlier manual included (D-156).", EARLIER],
+  ["tools/ont-check/review.mjs", "Two lists (D-155): the checks of review, a check still manual among them, and the checks of run, each with the place of its guide's section that guide(c, ofApproach) gives.", EARLIER],
+  ["tools/ont-check/review.mjs", "${c.id} [${c.concepts.join(\", \")}] stamp ${stamp(c)}${c.proof === \"manual\" ?", OLD_CODE],
+  ["tools/ont-check/review.mjs", "\" (proof manual, read as review)\" : \"\"}\\n    GIVEN ${c.given} · WHEN ${c.when} · THEN ${c.then}", OLD_CODE],
+  ["tools/ont-check/test/review-run.test.mjs", "The proofs review and run (D-154 to D-157): how the tool reads them, how it reads the files of the earlier proof manual, the verdict records with their performer, the stamps, the approach's checks of run with their guides, and the order of an update.", OLD_TEST],
+  ["tools/ont-check/test/review-run.test.mjs", "[check.check.manual-read-as-before] a catalogue that keeps the proof manual passes, says what to write, and --review lists it with the checks of review", OLD_TEST],
+  ["tools/ont-check/test/review-run.test.mjs", "[check.check.no-manual-left] no catalogue of the approach, the example or the templates holds the proof manual", OLD_TEST],
+  ["tools/ont-check/test/review-run.test.mjs", "Class A, the earlier proof manual given to a check or to a verdict record in any wording (D-242).", OWN],
+  ["tools/ont-check/test/review-run.test.mjs", "Denied by default: every use of the word, in any form, case or quoting, as manually, in a value of JSON or a cell of a table, is an error, unless it is part of a name the rename kept (D-157), the IDs, keys and files below and a name of code that runs the word into another, or a sentence of the list MANUAL_PLACES with its reason.", OWN],
+  ["tools/ont-check/test/review-run.test.mjs", "[check.check.no-manual-left] no text of the approach names manual as a kind of check or of a verdict record outside its history, in any wording, read by paragraphs", OWN],
+  ["tools/ont-check/test/review-run.test.mjs", "Class A in any wording: the word in any form, and the value taken by a reference with no word manual, by a word of the earlier value or by the step that shows it (D-242).", OWN],
+  ["tools/ont-check/test/review-run.test.mjs", "[check.check.no-manual-left] each variant of the earlier proof manual given to a check or a record, by the word or by a reference, in a page, a string, a comment, a message and wrapped, is refused with its place", OWN],
+  ["tools/ont-check/test/review-run.test.mjs", "[check.test.tags-manual] tests that name a check of review, of run, of the earlier manual or of run of the approach, and a suite that names a check of run, fail", OLD_TEST],
+  ["tools/ont-check/test/review-run.test.mjs", "[check.trace.untraced-kinds] checks of review, run and the earlier manual may go untraced; an automatic one may not", OLD_TEST],
+  ["tools/ont-check/test/review-run.test.mjs", "[check.manual-run.due-kinds] with require, a check of review, one of run and one still manual without a record all fail", OLD_TEST],
+  ["tools/ont-check/test/review-run.test.mjs", "[check.manual-run.stamp-kinds] review keeps the stamp of manual, run has its own; an approach's check of run stamps its proof and its guide", OLD_TEST],
+  ["tools/ont-check/test/review-run.test.mjs", "[check.agent-rules.review-path-kinds] reviewPaths pass with a check of review, of run or still manual, and --review lists each", OLD_TEST],
+  ["tools/ont-check/test/review-run.test.mjs", "[check.doc-set.old-manual-guide] a doc set that lists checks manual asks for the checks of run and those still manual, and says to write run", OLD_TEST],
 ];
-const manualAsKind = (texts) => {
-  const found = [];
+const REFERENCE_PLACES = [
+  [["checks.md","docs/reference.md"], "it refuses the first three and the last, and writes the fourth with its seal and its fields from the pull request and its runs, reading the codes of a log only on its lines of diagnostics, and the proofs of main and the task's record of done from main's own tree: a proof merged on main counts in a checkout that lacks it, and one only on a branch does not", OTHER_PROOF],
+  ["docs/lifecycle.md", "That is integrity, not proof: a record can be written by hand.", OTHER_PROOF],
+  ["docs/limitations.md", "A fixture string that looks like a tag or a name counts as one: an invalid one fails the check, a valid one claims a proof or a name the code does not give.", OTHER_PROOF],
+  ["docs/limitations.md", "The industry uses more kinds of checks than these, and the approach has no concept, no gate and no record for the following ones yet.", OTHER_PROOF],
+  ["docs/parts/checks-and-tests.md", "A class that a covered suite of the base's configuration covers, an obligation of the base, and no covered suite covers now, is `SUITE_MISSING`, so that taking the end-to-end suite out of the configuration does not take its classes out of the proof.", OTHER_PROOF],
+  ["tools/ont-check/README.md", "directory of a task's records, one file each, each written by a writer of the tool with its seal (D-167): done (`Record: done`, `done.mjs`), the owner's approval of a version and his answer to a gate (`Record: approval`, `Kind: approval` or `gate`, `approve.mjs` from the registry, D-170), a snapshot of spend (`Record: spend-snapshot`, `round.mjs record`, D-169), the tests of the fixes of a round (`Record: fixes`, `round.mjs fixes`, D-183), a gate change (`Record: gate-change`, `gate-record.mjs change`, named `<time>-<task>-gate-change-<item>.md`) and a gate proof (`Record: gate-proof`, `gate-record.mjs proof`); the records of the executor's spend written before the logs (`Record: spend`) and the records without a seal written before seals start read as before; where `records.latinOnly` is set, a record of a gate change or of a gate proof is held to English and to paths of the repository, while a record of spend, of done or of approval is read as before (D-162); the check refuses a verdict of acceptance with no record of done behind it and a contribution recorded twice over intervals that overlap (D-107, D-108)", OTHER_PROOF],
+  ["tools/ont-check/gate-record.mjs", "After any commit outside reviews/, --refresh writes the records again on the new HEAD with the same items, one record for each, and leaves the old ones, which a record never overwrites; the guard reads the latest of each item. proof writes a record of a gate proof of a pull request, its fields from the pull request and its runs by gh api (the command ONT_GH_CMD names, gh by default): a refusal counts only when the check given is red on the head, its output holds a code of this gate's (mergeGate.codes) and no code of another gate, every other required check is green on that head or red with at least one code, each a code of a gate whose refusal a gate proof on main proves (the owner's answer 1091 a, D-202), and GitHub's answer, --response, refuses the merge; a code counts only on a line of diagnostics of a log, never in a test's name (D-202); a pass, when the pull request was merged and the check was green.", OTHER_PROOF],
+  ["tools/ont-check/gate-record.mjs", "The base is the one the checks ran on, never the base read back after the merge (field.gate-proof.base, D-180): of a pass, the first parent of the merge commit, refused when the merge's second parent is not the head or that parent is not an ancestor of the head; of a refusal, the commit --base gives, read before main moves on, or else the base of the open pull request.", OTHER_PROOF],
+  ["tools/ont-check/test/merge-gate.test.mjs", "[check.gate-proof.read] a refusal for being behind keeps the base read before main moved on and the tip of main after, as two commits, and one without the earlier base is refused", OTHER_PROOF],
+  ["tools/ont-check/test/review-run.test.mjs", "A sentence that sets or keeps the value of the proof of a check and names no value of it takes the value by a reference, whatever word or place it refers by: it is selected by the field it sets and a verb of setting, never by the words of a reference, and is an error outside the list.", OWN],
+  ["tools/ont-check/test/task-state.test.mjs", "[check.merge-gate.task-state-usual-path] the first pull request of records alone after the merge, a gate proof written by gate-record.mjs proof, with the permission to publish on the base, passes the guard and the full check", OTHER_PROOF],
+  ["tools/ont-check/test/tool-records.test.mjs", "[check.gate-proof.writer] a refusal whose check passed, holds another gate's code or has another required check red, and a task not merged, are refused; a refusal of this gate's code alone is written", OTHER_PROOF],
+  ["tools/ont-check/test/tool-records.test.mjs", "[check.gate-proof.writer] a refusal with another required check red only with the codes of a gate proved on main is written; red with no code or with a code of a gate not proved is refused", OTHER_PROOF],
+];
+const RUN_PLACES = [
+  ["AGENTS.md", "- **Review before merge.** Before a change is merged, an agent of another provider that did not write it gives a verdict to the checks of review and of run `node tools/ont-check/ont-check.mjs --config ont.config.json --review main` lists, with `skills/change-review/SKILL.md`: a check of review by reading the change, a check of run by carrying it out with its section of `docs/run-guide.md` (`rule.reviewed-before-merge`, D-165).", NO_WAY],
+  ["ontology.md", "`review` and `run` have no test, and a record of a verdict says who carried each out.", NO_WAY],
+  [["ontology.md","docs/reference.md"], "A check of review or run that could not be carried out is reported as not run, never verified through another path.", NO_WAY],
+  ["ontology.md", "A pass or a fail of a check of run names on `Way:` how it was carried out, and its evidence names where the evidence of the run is kept outside the repository, by a URL of the web or by words that hold the check's ID and the date of the run; evidence that speaks of reading the code, the diff or the repository, or of a part not touched, is no run (`rule.unreachable-reported`, `rule.manual-evidence-kept`).", NO_WAY],
+  ["ontology.md", "The checks of review and of run a change touches, in two lists: the project's checks whose concepts its definition rows, its checks, its code, its doc sections, its tickets or its files under a directory of `reviewPaths` touch, a check of run also when a changed section of its run guide names it, and the approach's checks for the kinds of artifact it changes, with the approach's checks of run whose guide's hash changed when the copy of `approach.json` changes; the approach's checks of a judge and of the screens only when the change touches a judge, a file of code that names it, its verdicts, a judged check, a view or a screen, or when a changed file is nothing the configuration describes; a check whose proof is the earlier `manual` is listed with the checks of review; files under the directories of `verdicts` and `reviewRounds` are the review's own records and touch nothing; while a brief kept in the working copy carries `Cause:`, of a round briefed after stagnation, the check of the analysis of the cause, `check.review-round.redesign-after-stagnation`, is listed whatever the change touches, the project's where its catalogue has it and else the approach's, so that the verdict the review skill asks for is listed and recorded, the verdicts of that round recorded before its record removes the brief; for a changed ontology of a project with a mockup, the check of the one mockup that shows the target, `check.mockup-element.one-plain-mockup`, is listed too; for a changed file under a directory of `reviewPaths`, the check of a value against its source, `check.agent-rules.value-checked-against-source`;", OWN_CHECK],
+  [["ontology.md","docs/reference.md"], "Before a change is merged, an agent of another provider that did not write it gives each of its checks to review and of run a verdict: pass, fail, not run with the reason, or not applicable with the reason; a check of run it carries out by its guide, or has carried out, or gives not run with the reason.", NO_WAY],
+  [["checks.md","docs/reference.md","tools/ont-check/approach.json"], "an agent uses it in the mockup, by the approach's run guide", OWN_CHECK],
+  [["checks.md","docs/reference.md","tools/ont-check/approach.json"], "a check of review or run that could not be carried out", NO_WAY],
+  [["checks.md","docs/reference.md"], "a run of a check of run started on a committed state and recorded with nothing changed; then the mockup changed; a run recorded with an edit not committed since its start; one recorded after a commit of a fix since its start; and a run of the example recorded and committed in its own directory of verdicts", NO_WAY],
+  [["checks.md","docs/reference.md"], "it lists the approach's checks of review of the Check section, `check.check.product-terms` among them, and its check of run `check.check.blind-derivation` apart", NO_WAY],
+  [["checks.md","docs/reference.md"], "the first lists `check.loan.overdue-in-real-time` among the project's checks of run, the second does not; the third lists the approach's checks of run `check.mockup-element.label-is-true` and `check.mockup-element.one-plain-mockup` apart from its checks of review, each with the path and anchor of its guide's section", OWN_CHECK],
+  ["docs/parts/agent-rules.md", "Until a later step of the approach, a check of run gets its verdict in the critic's table like any other: the critic carries it out by its guide, or gives not run with the reason.", NO_WAY],
+  ["docs/parts/agent-workflow.md", "The reviewer reads the new tests next to their checks, gives the slice's checks of review a verdict, and carries out its checks of run by their guide or reports them as not run.", NO_WAY],
+  ["docs/parts/checks-and-tests.md", "`review` and `run` have no test, and the record of each verdict says who carried the check out.", NO_WAY],
+  ["docs/parts/checks-and-tests.md", "The earlier proof `manual`, which said \"done by a person\" while most such checks are a reviewer's reading, is read as before until a later decision retires it: the tool lists each such check and says to write `review` or `run` (D-154).", NO_WAY],
+  ["docs/parts/checks-and-tests.md", "A check of review or run that could not be carried out is reported as not run, and the evidence of those that were is kept outside the repository, named by check and date.", NO_WAY],
+  ["docs/parts/checks-and-tests.md", "## Carrying out checks of run", NO_WAY],
+  ["docs/parts/checks-and-tests.md", "A doc set that lists `\"checks\": [\"run\"]` must name every check of run of implemented concepts, so a check of run without a way to carry it out fails the check at the moment an automatic check without a test would.", NO_WAY],
+  ["docs/parts/checks-and-tests.md", "A pass or a fail of a check of run says how the check was carried out and where its evidence is.", NO_WAY],
+  ["docs/parts/checks-and-tests.md", "A check of run the reviewer did not carry out again is carried, where a valid carry of an earlier record exists, given `not-applicable` with its reason where its section of the run guide says the check does not apply, or `not-run` with its reason; never a fresh pass whose evidence is a reading of the code or the diff, or the words that the part was not touched.", NO_WAY],
+  ["docs/parts/documentation.md", "A set may also list the proofs whose checks it must name, `\"checks\": [\"run\"]`: that makes it a run guide for the agents, or the people a project chooses, who carry out its checks of run ([part 6](checks-and-tests.md#carrying-out-checks-of-run)).", NO_WAY],
+  ["docs/parts/mockup-as-ui-spec.md", "Whether an element labelled `action.renew` renews anything is a check of run, `check.mockup-element.label-is-true`: an agent uses the element in the mockup by its section of the [run guide](../run-guide.md#an-element-does-what-its-label-says) and compares what it did with the action's definition.", OWN_CHECK],
+  ["docs/parts/mockup-as-ui-spec.md", "Behavior over time a mockup cannot show at all: it needs tests against code or traces on the oracle, and the real calendar passing by itself a check of run on the live product; see [limitations](../limitations.md#the-mockup-cannot-show-time).", NO_WAY],
+  ["docs/parts/oracle.md", "A check that the oracle cannot run is listed on a `- Not traced:` line with the reason; the check allows that only for a check of a section of views (the screens), a check of review or run, which has no test, or one that covers the error outcome, so that a trace cannot be dropped by writing a reason.", NO_WAY],
+  ["docs/reference.md", "A pass or a fail of a check of run names on Way: how it was carried out, and its evidence names where the evidence of the run is kept outside the repository, by a URL of the web or by words that hold the check's ID and the date of the run; evidence that speaks of reading the code, the diff or the repository, or of a part not touched, is no run (rule.unreachable-reported, rule.manual-evidence-kept). --review --record and --run-record refuse such a record, a carry by the record it carries; where the configuration at the base lists VERDICT_RUN_UNSHOWN under mergeGate.codes, the guard refuses with it each such record the pull request adds that holds a check of the change, and a record the base holds is read as before; that the run named took place is the reviewer's to judge (D-240).", NO_WAY],
+  ["docs/reference.md", "The checks of review and of run a change touches, in two lists: the project's checks whose concepts its definition rows, its checks, its code, its doc sections, its tickets or its files under a directory of reviewPaths touch, a check of run also when a changed section of its run guide names it, and the approach's checks for the kinds of artifact it changes, with the approach's checks of run whose guide's hash changed when the copy of approach.json changes; the approach's checks of a judge and of the screens only when the change touches a judge, a file of code that names it, its verdicts, a judged check, a view or a screen, or when a changed file is nothing the configuration describes; a check whose proof is the earlier manual is listed with the checks of review; files under the directories of verdicts and reviewRounds are the review's own records and touch nothing; while a brief kept in the working copy carries Cause:, of a round briefed after stagnation, the check of the analysis of the cause, check.review-round.redesign-after-stagnation, is listed whatever the change touches, the project's where its catalogue has it and else the approach's, so that the verdict the review skill asks for is listed and recorded, the verdicts of that round recorded before its record removes the brief; for a changed ontology of a project with a mockup, the check of the one mockup that shows the target, check.mockup-element.one-plain-mockup, is listed too; for a changed file under a directory of reviewPaths, the check of a value against its source, check.agent-rules.value-checked-against-source; --review <base> lists them, each check of run of the approach with the path and the anchor of its guide's section and a link to it at the commit the copy came from.", OWN_CHECK],
+  ["docs/run-guide.md", "The reviewer of a change gives each check of run it lists a verdict in its table, as for a check of review: it carries the check out by its section, or has it carried out, or gives `not-run` with the reason.", NO_WAY],
+  ["example/README.md", "run guides: how an agent carries out the checks of run of what is built", NO_WAY],
+  ["templates/README.md", "a run guide: how an agent carries out a check of run, with the step of the fresh reader (parts 6 and 9)", NO_WAY],
+  ["skills/change-review/SKILL.md", "The tool lists the project's checks whose concepts the diff touches and the approach's checks for the kinds of artifact it changes, the checks of review to judge by reading the change and the checks of run to carry out by their guide; the reviewer gives each a verdict with evidence.", NO_WAY],
+  ["skills/change-review/SKILL.md", "- **the approach's checks of run** for those kinds, such as the checks of the mockup for a changed mockup, and, when the change updates the copy of the tool, those whose guide changed.", OWN_CHECK],
+  ["skills/change-review/SKILL.md", "A check of run you cannot carry out, for want of the product, the time it needs or a person, is `not run` with the reason; a failed one holds the merge (D-165, D-156).", NO_WAY],
+  ["skills/change-review/SKILL.md", "On a pass or a fail the tool writes `Performer: agent`, who carried the check out; when the project gave a check of run to a person and you pass on the result, add a fourth cell, `", NO_WAY],
+  ["tools/ont-check/ont-check.mjs", "--run-start <check> and --run-record <check>: a run of a check of run outside a review, in two steps (D-171). --run-start keeps HEAD in the Git directory and refuses a working copy that differs from it outside the directories of records; --run-record refuses when anything outside them changed since that HEAD, in a commit or in the working copy, and writes the verdict record of the run, Origin: run, on that commit, with its seal, the check's stamp now, who carried it out and who gave the verdict. ont: action.start-run, action.record-run, field.manual-run.origin, derived.current-run", NO_WAY],
+  ["tools/ont-check/ont-check.mjs", "${id} is not a check of run (its proof is ${c.proof}): a check of review is given its verdict by a reviewer", NO_WAY],
+  ["tools/ont-check/review.mjs", "Checks of run of the project that the change touches, to carry out by their guide (${pr.length}):", NO_WAY],
+  ["tools/ont-check/review.mjs", "Checks of run of the approach for these kinds of artifact, to carry out by their guide (${ar.length}):", NO_WAY],
+  ["tools/ont-check/review.mjs", "A check of run is carried out by its guide, or given not run with the reason.", NO_WAY],
+  ["tools/ont-check/test/review-run.test.mjs", "A sentence that names a check of run, by any of its names, and a place or a way it is carried out names the three, never forbidding one, or is a sentence of RUN_PLACES with its reason.", OWN],
+  ["tools/ont-check/test/review-run.test.mjs", "Class B in any wording: a check of run said to be carried out somewhere other than on the working product, in the mockup or blind, or the three named with one forbidden.", OWN],
+  ["tools/ont-check/test/review-run.test.mjs", "[check.check.run-ways-named] each variant of a check of run carried out without the working product, the mockup and blind, or with one of them forbidden, in a page, a string, a comment, a message and wrapped, is refused with its place", OWN],
+  ["tools/ont-check/test/review-run.test.mjs", "[check.agent-rules.review-run-listed] a changed guide section lists its check of run, a changed help section anchored to it does not; a changed mockup lists the approach's checks of run of the mockup apart, with their guide", NO_WAY],
+];
+const placesOf = (list) => list.map(([files, text, why]) => ({ files: [files].flat(), text, why }));
+const listed = (places, rel, x) => places.some((p) => p.files.includes(rel) && p.text === x);
+
+// What the class finds in the texts: each sentence outside the lists, with its file and line, and each
+// place of the lists no text holds.
+const wordingFound = (texts, { manual = placesOf(MANUAL_PLACES), reference = placesOf(REFERENCE_PLACES), run = placesOf(RUN_PLACES) } = {}) => {
+  const found = { manual: [], reference: [], run: [], unplaced: [] };
+  const seen = new Set();
   for (const [rel, text] of texts) {
     for (const [at, p] of paragraphsOf(rel, text)) {
-      for (const re of MANUAL_AS_KIND) for (const m of p.matchAll(re)) found.push(`${at}: ${m[0]}`);
-    }
-  }
-  return found;
-};
-// A definition of the proof run starts at one of these phrases and runs to the end of its clause; it
-// names the working product, the mockup and blind.
-const RUN_DEFINITION = [
-  /`run`(?: (?:that|when|means)\b|, when\b| is carried out\b)/g,
-  /\bof run, which (?:an agent|it) carr/g,
-  /\bcheck of run is carried out (?:on|by an agent)\b/g,
-  /\brun when an agent\b/g,
-  /\bof \*\*run\*\*/g,
-  /\bthe checks an agent carries out\b/g,
-];
-const shortRunDefinitions = (texts) => {
-  const short = [];
-  let seen = 0;
-  for (const [rel, text] of texts) {
-    for (const [at, p] of paragraphsOf(rel, text)) {
-      for (const re of RUN_DEFINITION) {
-        for (const m of p.matchAll(re)) {
-          seen++;
-          const rest = p.slice(m.index);
-          const end = rest.slice(m[0].length).search(/[;:(|]|\.(?:\s|$)/);
-          const clause = end < 0 ? rest : rest.slice(0, m[0].length + end);
-          if (!(/working product/i.test(clause) && /mockup/i.test(clause) && /\bblind\b/i.test(clause))) short.push(`${at}: ${clause}`);
-        }
+      const sentences = sentencesOf(p);
+      // In a paragraph about a check of run, a sentence that forbids one of the three ways.
+      const aboutRun = sentences.some(runSentence);
+      for (const x of sentences) {
+        const keep = (list, places, why) => {
+          if (listed(places, rel, x)) seen.add(`${rel}\u0000${x}`);
+          else list.push(`${at}: ${why}: ${x}`);
+        };
+        if (manualIn(x)) keep(found.manual, manual, "the earlier proof manual");
+        if (byReference(x)) keep(found.reference, reference, "a value of the proof taken by a reference");
+        if (runSentence(x) && !threeWays(x)) keep(found.run, run, "a check of run without the working product, the mockup and blind");
+        else if (aboutRun && FORBIDS.test(x) && /\b(?:working product|mockup|blind)\b/i.test(x)) keep(found.run, run, "a check of run that forbids one of the three");
       }
     }
   }
-  return { seen, short };
+  const rels = new Set(texts.map(([rel]) => rel));
+  for (const p of [...manual, ...reference, ...run]) for (const f of p.files) if (rels.has(f) && !seen.has(`${f}\u0000${p.text}`)) found.unplaced.push(`${f}: ${p.text}`);
+  return found;
 };
 
-test("[check.check.no-manual-left] the class reads the strings of ont.config.json and whole paragraphs, so a wrapped phrase is found", () => {
+// A sentence in each place a text of the approach holds words: a paragraph of a page, a string of the
+// configuration, a comment of a source and a message of the tool, each also wrapped by a line break
+// after its first half.
+const halves = (s) => {
+  const words = s.split(" ");
+  const at = Math.max(1, Math.floor(words.length / 2));
+  return [words.slice(0, at).join(" "), words.slice(at).join(" ")];
+};
+const PAGE_BEFORE = "## Update the format\n\n1. The earlier catalogue writes `manual` in the proof column.\n\n";
+const placesFor = (sentence, { page = "" } = {}) => {
+  const [a, b] = halves(sentence);
+  return [
+    ["page", [["docs/page.md", `${page}${sentence}\n`]]],
+    ["page, wrapped", [["docs/page.md", `${page}${a}\n${b}\n`]]],
+    ["string of the configuration", [["ont.config.json", JSON.stringify({ references: [{ intro: `Intro.\n\n${sentence}` }] })]]],
+    ["string of the configuration, wrapped", [["ont.config.json", JSON.stringify({ references: [{ intro: `${a}\n${b}` }] })]]],
+    ["comment", [["tools/ont-check/tool.mjs", `// ${sentence}\nconst x = 1;\n`]]],
+    ["comment, wrapped", [["tools/ont-check/tool.mjs", `// ${a}\n// ${b}\nconst x = 1;\n`]]],
+    ["message", [["tools/ont-check/tool.mjs", `fail(${JSON.stringify(sentence)});\n`]]],
+    ["message, wrapped", [["tools/ont-check/tool.mjs", `fail(${JSON.stringify(`${a} `)} +\n  ${JSON.stringify(b)});\n`]]],
+    ["title of a test", [["tools/ont-check/test/x.test.mjs", `test(${JSON.stringify(sentence)}, () => {});\n`]]],
+  ];
+};
+const NO_LISTS = { manual: [], reference: [], run: [] };
+const found = (texts, kind, lists = NO_LISTS) => wordingFound(texts, lists)[kind];
+
+test("[check.check.no-manual-left] the class reads every root, the strings of ont.config.json and whole paragraphs, so a wrapped phrase is found", () => {
   const texts = approachTexts();
   const rels = texts.map(([rel]) => rel);
-  for (const rel of ["ont.config.json", "example/ont.config.json", "templates/ont.config.json", "docs/reference.md", "checks.md", "templates/checks.md", "skills/change-review/SKILL.md", "tools/ont-check/ont-check.mjs", "tools/ont-check/tasks.mjs"]) {
+  for (const root of TEXT_ROOTS) assert.ok(rels.some((r) => r === root || r.startsWith(`${root}/`)), `${root} is not read`);
+  for (const rel of ["ont.config.json", "example/ont.config.json", "templates/ont.config.json", "docs/reference.md", "checks.md", "templates/checks.md", "skills/change-review/SKILL.md", "tools/ont-check/ont-check.mjs", "tools/ont-check/tasks.mjs", "tools/ont-check/test/review-run.test.mjs"]) {
     assert.ok(rels.includes(rel), `${rel} is not read`);
   }
+  for (const rel of ["decisions.md", "example/decisions.md", "templates/decisions.md", "tools/ont-check/test/audit-selection.json"]) assert.ok(!rels.includes(rel), `${rel} keeps history and is read`);
+  assert.ok(!rels.some((r) => r.startsWith("reviews/") || r.startsWith("issues/")));
   // The intro of the generated reference page is a string of the configuration, and is read from it.
   const config = texts.find(([rel]) => rel === "ont.config.json")[1];
   const intro = JSON.parse(config).references[0].intro;
   assert.ok(paragraphsOf("ont.config.json", config).some(([at, p]) => at === "ont.config.json#references.0.intro" && p === intro));
-  const withConfig = (from, to) => {
-    assert.ok(config.includes(from), `not in ont.config.json: ${from}`);
-    return [["ont.config.json", config.replace(from, to)]];
-  };
-  // As it stands the configuration passes; a definition of run in the intro that names the working
-  // product alone is refused, at the intro.
-  assert.deepEqual(manualAsKind([["ont.config.json", config]]), []);
-  assert.deepEqual(shortRunDefinitions([["ont.config.json", config]]).short, []);
-  const { short } = shortRunDefinitions(withConfig("on the working product, in the mockup or blind", "on the working product"));
-  assert.deepEqual(short.map((s) => s.split(":")[0]), ["ont.config.json#references.0.intro"]);
-  // So is manual as a kind there.
-  const kind = ["a manual", "check"].join(" ");
-  assert.deepEqual(manualAsKind(withConfig("a check of review", kind)), [`ont.config.json#references.0.intro: ${kind.slice(2)}`]);
-  // A phrase a line break splits, in a paragraph or a list item of a page, in a comment of a source, or in
-  // a string of a configuration, is found whole; a blank line or a new list item ends the paragraph.
-  const wrap = ["manual", "check"].join("\n");
-  assert.equal(manualAsKind([["page.md", `Intro.\n\nThis is a ${wrap} that a reader carries out.\n`]]).length, 1);
-  assert.equal(manualAsKind([["page.md", `- one item names a ${["manual", "  record"].join("\n")} in its second line\n`]]).length, 1);
-  assert.equal(manualAsKind([["tool.mjs", `// the ${["manual", "// check"].join("\n")} of a tool\n`]]).length, 1);
-  assert.equal(manualAsKind([["c.json", JSON.stringify({ intro: `a ${wrap}` })]]).length, 1);
-  assert.deepEqual(manualAsKind([["page.md", `- the last word manual\n- check is another item\n\nmanual\n\ncheck\n`]]), []);
-  assert.deepEqual(manualAsKind([["page.md", `## Revision history\n\nThe ${wrap} became review.\n`]]), []);
-  const runWrap = ["a check of run is carried", "out on the working product."].join("\n");
-  assert.deepEqual(shortRunDefinitions([["page.md", `${runWrap}\n`]]), { seen: 1, short: [`page.md:1: ${runWrap.replace("\n", " ").slice(2, -1)}`] });
+  // A revision history is history; a blank line or a new list item ends a paragraph.
+  assert.deepEqual(found([["page.md", "## Revision history\n\n- The manual check became review.\n"]], "manual"), []);
+  assert.deepEqual(found([["page.md", "- the last word is in a list\n- check of run is carried out on the product, in the next item\n"]], "run").length, 1);
+  // A test file gives its titles and comments, not the data it feeds the tool.
+  assert.deepEqual(found([["tools/ont-check/test/x.test.mjs", 'test("a title", () => patch(dir, "| run |", "| manual |"));\n']], "manual"), []);
 });
 
-test("[check.check.no-manual-left] no text of the approach names manual as a kind of check or of a verdict record outside its history, by the phrases this test knows, read by paragraphs; the whole class is task enforcement-review-run-wording", () => {
-  assert.deepEqual(manualAsKind(approachTexts()), []);
+test("[check.check.no-manual-left] no text of the approach names manual as a kind of check or of a verdict record outside its history, in any wording, read by paragraphs", () => {
+  const f = wordingFound(approachTexts());
+  assert.deepEqual(f.manual, []);
+  assert.deepEqual(f.reference, []);
 });
 
-test("[check.check.no-manual-left] every text that says what a check of run is names the working product, the mockup and blind, by the phrases this test knows, read by paragraphs; the whole class is task enforcement-review-run-wording", () => {
-  const { seen, short } = shortRunDefinitions(approachTexts());
-  assert.ok(seen >= 8, `only ${seen} definitions of run found; the markers no longer find them`);
-  assert.deepEqual(short, []);
+test("[check.check.no-manual-left] every text that says what a check of run is names the working product, the mockup and blind, in any wording, read by paragraphs", () => {
+  const texts = approachTexts();
+  // The selection still finds the definitions of run: a selection that found none would refuse nothing.
+  const named = texts.flatMap(([rel, text]) => paragraphsOf(rel, text).flatMap(([, p]) => sentencesOf(p))).filter((x) => runSentence(x) && threeWays(x));
+  assert.ok(named.length >= 12, `only ${named.length} sentences name a check of run with its three ways; the selection no longer finds them`);
+  assert.deepEqual(wordingFound(texts).run, []);
+});
+
+test("[check.check.no-manual-left] a place of the closed lists that no text holds is an error, and a changed sentence leaves its place", () => {
+  assert.deepEqual(wordingFound(approachTexts()).unplaced, []);
+  const lists = { manual: [{ files: ["docs/page.md"], text: "A check still manual is read as review.", why: EARLIER }], reference: [], run: [] };
+  assert.deepEqual(wordingFound([["docs/page.md", "Intro.\n\nA check still manual is read as review.\n"]], lists).manual, []);
+  const changed = wordingFound([["docs/page.md", "Intro.\n\nA check still manual is read as a review.\n"]], lists);
+  assert.equal(changed.manual.length, 1);
+  assert.deepEqual(changed.unplaced, ["docs/page.md: A check still manual is read as review."]);
+});
+
+// Class A in any wording: the word in any form, and the value taken by a reference with no word manual,
+// by a word of the earlier value or by the step that shows it (D-242).
+const MANUAL_VARIANTS = [
+  "Keep the old proof value for checks whose verdict comes from reading the diff.",
+  "Reuse the value shown in step 2 for checks verified from the diff.",
+  "A check of review is a manual one.",
+  "The verdict record of a manual run is kept in the repository.",
+  "For a verdict from reading the diff, the proof is `manual`.",
+  "Mark such a check manual.",
+  "Its proof: manual.",
+  "Write `manual` in the proof column for checks a reviewer reads.",
+  "The manually performed checks get a verdict.",
+  'The example configuration writes "proof": "manual" for its checks.',
+  "| `check.loan.renewed` | `action.renew` | ana's loan | she renews | it renews | manual |",
+  "A check MANUAL in the catalogue is given a verdict.",
+];
+test("[check.check.no-manual-left] each variant of the earlier proof manual given to a check or a record, by the word or by a reference, in a page, a string, a comment, a message and wrapped, is refused with its place", () => {
+  for (const v of MANUAL_VARIANTS) {
+    for (const [where, texts] of placesFor(v, { page: PAGE_BEFORE })) {
+      const f = wordingFound(texts, NO_LISTS);
+      const refused = [...f.manual, ...f.reference].filter((x) => !x.includes("The earlier catalogue writes"));
+      assert.ok(refused.length >= 1, `not refused, ${where}: ${v}`);
+      assert.match(refused[0], /^(?:docs\/page\.md:\d+|ont\.config\.json#references\.0\.intro(?::\d+)?|tools\/ont-check\/(?:test\/x\.test\.mjs|tool\.mjs):\d+): /, refused[0]);
+    }
+  }
+  // What passes: the names the rename kept, a name of code, a value named, and the places of the list.
+  const pass = [
+    "`ent.manual-run`, `field.manual-run.performer`, `check.manual-run.*`, `inv.manual-checks-run`, `inv.manual-runs-well-formed`, `inv.no-manual-tested`, `rule.manual-evidence-kept`.",
+    "`check.test.tags-manual`, `check.doc-set.old-manual-guide`, `check.check.no-manual-left` and `check.check.manual-read-as-before` hold it.",
+    "The keys `manualRuns` and `manualChecks`, the files `manual-runs.mjs` and `manual-runs.test.mjs`, and the section `manual-run`.",
+    "const isManualProof = readsManualRuns(cfg);",
+    "Write `review` in the proof column for checks a reviewer reads.",
+    "Keep the proof `run` for checks an agent carries out on the working product, in the mockup or blind.",
+  ];
+  for (const v of pass) for (const [where, texts] of placesFor(v)) assert.deepEqual([...found(texts, "manual"), ...found(texts, "reference")], [], `${where}: ${v}`);
+  // A value of JSON and a list of them, as a configuration writes them.
+  assert.equal(found([["ont.config.json", JSON.stringify({ checks: [{ proof: "manual" }] })]], "manual").length, 1);
+  assert.equal(found([["ont.config.json", JSON.stringify({ docSets: [{ checks: ["manual"] }] })]], "manual").length, 1);
+  const place = "A check still manual is read as review.";
+  const lists = { manual: [{ files: ["docs/page.md"], text: place, why: EARLIER }], reference: [], run: [] };
+  assert.deepEqual(wordingFound([["docs/page.md", `${place}\n`]], lists).manual, []);
+});
+
+// Class B in any wording: a check of run said to be carried out somewhere other than on the working
+// product, in the mockup or blind, or the three named with one forbidden.
+const RUN_VARIANTS = [
+  "A check of run is carried out on the working product.",
+  "A check of run is carried out on the product.",
+  "An agent carries a check of run out on the working product or the mockup.",
+  "A check of run is carried out in the mockup or blind.",
+  "A check of the approach is proven by a test or by an agent's run on the product.",
+  "It is a check of run, carried out on the product by an agent or a person each time.",
+  "A run guide: how an agent carries out a check of run of the catalogue on the desk's screen of the mockup.",
+  "A check of **run** is carried out on the working product.",
+  "Its proof is `run`, carried out on the working product.",
+  "A check of run is carried out on the working product, in the mockup or blind. Use the working product. A mockup or a blind run is invalid.",
+  "A check of run is carried out on the working product, in the mockup or blind; the mockup is never allowed.",
+];
+test("[check.check.run-ways-named] each variant of a check of run carried out without the working product, the mockup and blind, or with one of them forbidden, in a page, a string, a comment, a message and wrapped, is refused with its place", () => {
+  for (const v of RUN_VARIANTS) {
+    for (const [where, texts] of placesFor(v)) {
+      const f = found(texts, "run");
+      assert.ok(f.length >= 1, `not refused, ${where}: ${v}`);
+      assert.match(f[0], /^(?:docs\/page\.md:\d+|ont\.config\.json#references\.0\.intro(?::\d+)?|tools\/ont-check\/(?:test\/x\.test\.mjs|tool\.mjs):\d+): /, f[0]);
+    }
+  }
+  const pass = [
+    "A check of run is carried out on the working product, in the mockup or blind.",
+    "A check of run is carried out blind, in the mockup or on the working product, or by a person where the project chooses so.",
+    "An agent carries a check of run out in the mockup, blind or on the working product.",
+    "A check of run is given its verdict by the reviewer of the change.",
+  ];
+  for (const v of pass) for (const [where, texts] of placesFor(v)) assert.deepEqual(found(texts, "run"), [], `${where}: ${v}`);
+  // A section of a guide that says it is about its own checks passes as a place of the list.
+  const own = "This section is about its own check only: carry out the check of run of the overdue loan on the desk's screen of the mockup.";
+  assert.equal(found([["docs/page.md", `${own}\n`]], "run").length, 1);
+  assert.deepEqual(found([["docs/page.md", `${own}\n`]], "run", { manual: [], reference: [], run: [{ files: ["docs/page.md"], text: own, why: OWN_CHECK }] }), []);
 });
 
 test("[check.check.coverage-kinds] --coverage counts the checks of review and of run of a concept apart", () => {

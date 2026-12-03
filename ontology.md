@@ -967,8 +967,8 @@ Where each concept is realised. Tool files enforce or generate; pages of `docs/`
 | `concept.product-layer`         | `docs/parts/checks-and-tests.md`                              |                                                                                                            |
 | `concept.completeness-axis`     | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`    |                                                                                                            |
 | `rule.check-in-product-terms`   | `docs/parts/checks-and-tests.md`                              | reviewed, not checked                                                                                      |
-| `rule.unreachable-reported`     | `docs/parts/checks-and-tests.md` | reviewed, not checked |
-| `rule.manual-evidence-kept`     | `docs/parts/checks-and-tests.md` | reviewed, not checked |
+| `rule.unreachable-reported`     | `tools/ont-check/manual-runs.mjs`, `tools/ont-check/merge-gate.mjs`                              | the form of the record is checked; that the run took place is reviewed                                                                                      |
+| `rule.manual-evidence-kept`     | `tools/ont-check/manual-runs.mjs`, `tools/ont-check/merge-gate.mjs`                              | the form of the record is checked; that the evidence is kept is reviewed                                                                                      |
 | `rule.chosen-value-checked`     | `docs/parts/checks-and-tests.md`                              | reviewed, not checked                                                                                      |
 | `inv.check-ids-unique`          | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`    |                                                                                                            |
 | `inv.check-in-its-section`      | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`    |                                                                                                            |
@@ -1006,6 +1006,7 @@ Where each concept is realised. Tool files enforce or generate; pages of `docs/`
 | `rule.records-english-in-repo` | `tools/ont-check/manual-runs.mjs`, `tools/ont-check/review-rounds.mjs`, `tools/ont-check/tasks.mjs` | |
 | `rule.run-recorded` | `skills/change-review/SKILL.md`, `docs/parts/checks-and-tests.md` | the skill writes the records; that every verdict was recorded is reviewed |
 | `field.manual-run.class`, `field.manual-run.carried`, `field.manual-run.base` | `tools/ont-check/manual-runs.mjs`, `tools/ont-check/ont-check.mjs` | `--record` writes them and refuses a fail without a class, a not-run or a not-applicable without a reason, the carry of one without its own, and a carry of a check never carried |
+| `field.manual-run.way`, `inv.run-verdict-shows-run` | `tools/ont-check/manual-runs.mjs`, `tools/ont-check/ont-check.mjs`, `tools/ont-check/merge-gate.mjs` | |
 
 ### Task statement
 

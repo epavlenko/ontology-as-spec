@@ -936,6 +936,75 @@ for (const accepted of ["D-216", "D-217", "D-218"])
     if (accepted === "D-216") assert.doesNotMatch(waiting, /D-208 ·/, r.out.slice(-3000));
     else assert.match(waiting, /D-208 ·/, `${accepted} accepted alone supersedes D-208: ${r.out.slice(-3000)}`);
   });
+// Two cases of one full title in a file of systemTests at any depth, of any kind, registered or not (task
+// enforcement-review-run-wording, items 5 and 6; D-241). One copy of the example holds every combination of the
+// kinds of the two cases, a trace, a test with a function of the project's, plainTest and a test of node:test written
+// directly, × the depth, at the top of the file or inside a suite one or two levels deep, × the order of the two;
+// the registration follows from the kinds, a title of plainTest or of node:test alone being one no trace registers.
+// The full check with --run names each of them, by its file and full title, and fails; one case of a title, the
+// same title under two other suites, and a comment or a string that repeats a title name nothing.
+const DUP_KINDS = {
+  trace: (t) => `checkTest(${JSON.stringify(t)});`,
+  custom: (t) => `checkTest(${JSON.stringify(t)}, () => {});`,
+  plain: (t) => `plainTest(${JSON.stringify(t)}, () => {});`,
+  node: (t) => `nodeTest(${JSON.stringify(t)}, () => {});`,
+};
+// A trace runs the trace of its tag; the others may carry any tag, or none.
+const DUP_PAIRS = [["trace", "trace"], ["custom", "trace"], ["custom", "custom"], ["plain", "trace"], ["plain", "plain"], ["node", "trace"], ["node", "node"], ["plain", "node"], ["custom", "node"]];
+const DUP_TAG = "[check.loan.due-in-21-days]";
+test("[check.trace.title-once] two cases of one full title in a file of systemTests, of every pair of kinds, at the top and one or two suites deep, in both orders, registered or not, are named by the full check with --run; one case, the title under two suites and a repeat in a comment or a string are not", () => {
+  const p = copy("example");
+  const file = "example/traces/traces.test.mjs";
+  p.edit(file, "const { codeTests } = globalThis.__ontCheck", "const { codeTests, plainTest } = globalThis.__ontCheck");
+  p.edit(file, 'import { fileURLToPath } from "node:url";', 'import { fileURLToPath } from "node:url";\nimport { describe as nodeSuite, test as nodeTest } from "node:test";');
+  const lines = [];
+  const named = [];
+  let n = 0;
+  const inSuites = (depth, body, at) => {
+    const names = Array.from({ length: depth }, (_, i) => `suite ${at} level ${i + 1}`);
+    let text = body;
+    for (const s of [...names].reverse()) text = `nodeSuite(${JSON.stringify(s)}, () => {\n${text}\n});`;
+    return { text, names };
+  };
+  for (const [a, b] of DUP_PAIRS)
+    for (const depth of [0, 1, 2])
+      for (const order of ["in order", "reversed"]) {
+        n++;
+        const tagged = a === "trace" || b === "trace" || a === "custom" || b === "custom";
+        const title = `${tagged ? `${DUP_TAG} ` : ""}a case held twice, ${a} and ${b}, ${depth} deep, ${order}, ${n}`;
+        const [x, y] = order === "in order" ? [a, b] : [b, a];
+        const { text, names } = inSuites(depth, `${DUP_KINDS[x](title)}\n${DUP_KINDS[y](title)}`, n);
+        lines.push(text);
+        named.push([...names, title].join(" > "));
+      }
+  // What names nothing: one case of each kind at each depth, one title under two suites, and repeats.
+  for (const k of Object.keys(DUP_KINDS))
+    for (const depth of [0, 1, 2]) lines.push(inSuites(depth, DUP_KINDS[k](`${k === "trace" || k === "custom" ? `${DUP_TAG} ` : ""}a single case, ${k}, ${depth} deep`), `single ${k} ${depth}`).text);
+  lines.push('nodeSuite("one suite", () => {\n  nodeTest("a title under two suites", () => {});\n});\nnodeSuite("another suite", () => {\n  nodeTest("a title under two suites", () => {});\n});');
+  lines.push(`// ${DUP_TAG} a single case, trace, 0 deep\nconst REPEATED = ${JSON.stringify(`${DUP_TAG} a single case, trace, 0 deep`)};`);
+  p.edit(file, TRACE_LINE, `${TRACE_LINE}${lines.join("\n")}\n`);
+  const r = p.check(["--run"]);
+  assert.equal(r.code, 1, r.out.slice(-3000));
+  const b = block(r.out, "registered twice under one title");
+  const listed = b.split("\n").slice(1).map((l) => l.trim().replace(/^traces\/traces\.test\.mjs: /, ""));
+  assert.deepEqual([...listed].sort(), [...named].sort(), r.out.slice(-3000));
+  assert.doesNotMatch(r.out, /files of systemTests whose run for their cases failed/, r.out.slice(-3000));
+});
+
+// The report gate on a title held in one constant (D-241): the trace fails on the broken code, and a passing
+// plain test, plainTest or a test of node:test written directly, takes its title from the same constant, before the
+// trace or after it: the reader of the report takes neither for the trace, TEST_UNPROVEN.
+for (const [kind, k] of Object.entries(SHARED_TITLE))
+  for (const order of ["in their order", "the other way round"])
+    test(`[check.test-report.custom-not-trace] a failed trace whose title a passing test of ${kind} takes from the same constant, ${order}, in one file of systemTests, is TEST_UNPROVEN`, () => {
+      const p = copy("example");
+      p.edit("example/traces/traces.test.mjs", k.imports[0], k.imports[1]);
+      p.edit("example/traces/traces.test.mjs", TRACE_LINE, TITLE_CONST + (order === "in their order" ? k.first + k.second : k.second + k.first));
+      p.edit("example/app/library.mjs", "loan.due = addDays(loan.due, RENEW_DAYS);", "loan.due = addDays(loan.due, RENEW_DAYS + 1);");
+      const base = p.commit(`a title in one constant, ${kind}, ${order}`);
+      const g = p.check(["--report", p.report(), "--base", base]);
+      assert.match(block(g.out, "TEST_UNPROVEN"), /check\.loan\.renew-twice: no test of systemTests that runs its trace on the code ran and passed/, g.out.slice(-3000));
+    });
 test("[check.test-report.custom-not-trace] a comment that repeats the title of a single trace in a file of systemTests is no second case: the full check with --run names nothing", () => {
   const p = copy("example");
   p.edit("example/traces/traces.test.mjs", TRACE_LINE, `// The trace "[check.loan.renew-twice] its trace on the code" runs on the code.\n${TRACE_LINE}`);
