@@ -253,11 +253,26 @@ const HELD_BY = [
   [/^concepts under reviewPaths without a check of review or run/, ["check.agent-rules.review-path-unchecked"]],
   [/^tests of systemTests registered twice under one title/, ["check.test-report.custom-not-trace"]],
 ];
+// The codes of the gates an error of the full check holds (D-251), each printed on a line of diagnostics
+// "ERROR · <code> · …" after the error, which the writer of gate proofs reads (diagnosticCodes): an action
+// with no check where the configuration requires the class action (action.add-concept), and a row of the
+// catalogue out of form (inv.check-well-formed). The items an error names that are the gate's, or none.
+// ont: action.add-concept, inv.check-well-formed
+const GATE_CODES = [
+  [/^concepts without a check$/, "ACTION_UNCHECKED", "actions without a check, which the configuration requires (action.add-concept)", (items) => items.filter((x) => x.startsWith("action."))],
+  [/^rows of the catalogue that look like a check/, "CHECK_ROW_MALFORMED", "rows of the catalogue out of form (inv.check-well-formed)", (items) => items],
+  [/^malformed checks: /, "CHECK_ROW_MALFORMED", "rows of the catalogue out of form (inv.check-well-formed)", (items) => items],
+];
 const report = (label, items, fatal = true, limit = Infinity) => {
   if (!items.length) return;
   const shown = items.length > limit ? [...items.slice(0, limit), `… ${items.length - limit} more`] : items;
   console.log(`${fatal ? "ERROR" : "info"} · ${label} (${items.length}):\n  ${shown.join("\n  ")}`);
   if (fatal) for (const id of HELD_BY.find(([re]) => re.test(label))?.[1] ?? []) console.log(`CHECK ${id}`);
+  if (fatal)
+    for (const [re, code, what, of] of GATE_CODES) {
+      const held = re.test(label) ? of(items) : [];
+      if (held.length) console.log(`ERROR · ${code} · ${what}: ${held.join(", ")}`);
+    }
   if (fatal) errors.push(label);
 };
 

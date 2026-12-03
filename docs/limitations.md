@@ -322,6 +322,11 @@ The markup of the audit of 2026-11-22 by the rule of need left these keys of the
 - `skills/change-review/SKILL.md:146#1`: optional lines given when known; a skip is no harm, and the check that a contribution needs its start holds their consistency.
 - `skills/ontology-as-spec/SKILL.md:103#1`: a setting of an adopter with formal forms; a skip can only happen to an adopter.
 
+<!-- ont: action.remove-concept -->
+### The guard of a removal compares with the merge base
+
+The guard refuses the removal of a concept's row with no row of the retired IDs and no new entry of the log by comparing the head with the merge base (D-251). When two branches remove the same concept and one is merged first, the merge base of the second may already lack the row, and the second removal is not seen; the first was. An entry of the log written only to name the ID, or a row of the retired IDs that misstates the replacement, passes: forgery is outside what the approach defends against (answer 1036 a). The guard of this repository is a report and not a required check until the end of the goal `enforcement`.
+
 <!-- ont: action.check-gates@78ebba, inv.obligation-record-formed@154f2a -->
 ### Records of stages and gates are information until the goal check
 

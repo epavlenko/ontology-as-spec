@@ -56,7 +56,7 @@ The templates give a project the workflow of its full check, `templates/.github/
 
 1. Add a definition row in the section of the entity it constrains or changes: ID, term, type, a definition that says what it is. A field or a relation names the entity in its ID and has a type. A new entity is joined to the rest in the same change, by a relation of its own or of another entity that refers to it; a view names the entities it shows ([One graph](parts/glossary-and-ids.md#one-graph)). `format-ontology.mjs` puts the row in its kind's group and writes the Kind cell.
 2. If it needs more than one line, add a note under the table. Refer to related concepts by ID; do not restate the definition.
-3. If its class is one the check catalogue requires (invariants and rules by default; also hooks and actions in the example), write its check: a case with data, in the product's terms.
+3. If its class is one the check catalogue requires (invariants and rules by default; also hooks and actions in the example, and actions in the approach's own repository), write its check: a case with data, in the product's terms. The full check of every pull request refuses a concept of a required class with no check, an action with the line `ERROR · ACTION_UNCHECKED`, and a row of the catalogue out of form, its ID without backticks, a pipe missing, indented, a cell empty or a proof outside the list, with the line `ERROR · CHECK_ROW_MALFORMED` (D-251).
    If the project runs the [oracle](parts/oracle.md), a derived value, rule, invariant, hook or action also gets its formal form in the behavior block under its table, and each check gets a trace, or a line that says why it has none; `ont-check.mjs --run` runs the traces.
 4. If the concept exists because of a choice, add a decision entry with the rejected alternatives.
 5. Regenerate the tooltip glossary and, for a field or a relation, the contracts.
@@ -84,7 +84,7 @@ An ID also changes when the concept becomes another thing. A better account of t
 <!-- ont: action.remove-concept@7f8c20 -->
 ## Removing a concept
 
-Remove its definition row, its checks, its map rows, its mockup elements, its implementation row and the anchors that name it in one commit, with a decision entry, and list the ID under "Retired IDs" with a dash for the replacement. Tests that implemented its checks go too, or are retagged. The check fails if any reference remains outside the decision log. Decision entries that mention the concept stay as they are; the retired table is what keeps their IDs resolvable.
+Remove its definition row, its checks, its map rows, its mockup elements, its implementation row and the anchors that name it in one commit, with a decision entry, and list the ID under "Retired IDs" with a dash for the replacement. Tests that implemented its checks go too, or are retagged. The check fails if any reference remains outside the decision log. Decision entries that mention the concept stay as they are; the retired table is what keeps their IDs resolvable. Where the repository runs the guard of its pull requests, the guard compares the ontology of the merge base with the head's: a definition row gone with no row under "Retired IDs" that names its ID, or with no new decision entry that names it, is refused with `CODE CONCEPT_UNRETIRED`; an older entry that mentions the ID does not count, and a row moved to another section is no removal (D-251).
 
 <!-- ont: action.supersede-decision@0d21ae -->
 ## Changing your mind
