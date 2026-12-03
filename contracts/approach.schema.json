@@ -33,6 +33,16 @@
           "x-ont": "field.concept.definition",
           "type": "string"
         },
+        "stage": {
+          "description": "For an obligation, the stage of the process at which it acts, on its record of stages and gates: one of the stages the note below lists.",
+          "x-ont": "field.concept.stage",
+          "type": "string"
+        },
+        "hold": {
+          "description": "For an obligation, what holds it, on its record of stages and gates: a gate, a mark of the closed list or a wait for a task, in the forms the note below gives.",
+          "x-ont": "field.concept.hold",
+          "type": "string"
+        },
         "entity": {
           "description": "The entity a field or relation belongs to, named in its ID.",
           "x-ont": "edge.concept.entity",
@@ -533,7 +543,7 @@
           "minimum": 0
         },
         "findings": {
-          "description": "One line for each finding: its class of problem, named the same in every round of the task; its weight, important or nit; whether it is of this change or was there before; whether it is fixable within the task, not fixable without changing what the owner decided, or filed as a limitation or for later (rule.findings-filed); and the test that holds its fix, once fixed, or the file it is filed in.",
+          "description": "One line for each finding: its class of problem, named the same in every round of the task; its weight, important or nit; whether it is of this change or was there before; whether it is fixable within the task, not fixable without changing what the owner decided, or filed as a limitation or for later (rule.findings-filed); and the test that holds its fix, once fixed, or the file it is filed in. On a round of the review of a statement with Approval-rule: (field.review-round.approval-rule), the fourth field is the reviewer's kind of the finding, as round.mjs record copies it: fixable for a fix, which the executor makes with no new verdict; not fixable for a question, which only the owner answers, never filed, opening the gate of the round as derived.next-round says, except a question of a class that is no class of a finding of the full round before it on the narrow round of a goal's statement, which holds nothing and opens no gate; suggestion for a suggestion, which holds no approval, opens no gate and makes no round unclean; suggestion on a round of the result is an error of the record (D-219).",
           "x-ont": "field.review-round.findings",
           "type": "string"
         },
@@ -575,9 +585,17 @@
           "type": "string"
         },
         "gatePaths": {
-          "description": "On a round of the review of a statement, the statement's gate paths, Gate-paths: apart by , , which round.mjs record copies from the brief, so that a clean round approves them with the version it read (field.task-statement.gate-paths); the line on a round of the result is an error of the record (D-185).",
+          "description": "On a round of the review of a statement, the statement's gate paths, Gate-paths: apart by , , which round.mjs record copies from the brief, so that the event of derived.approval that approves the version carries them, a round, a record of corrections (ent.statement-correction) or the owner's approval (field.task-statement.gate-paths); the line on a round of the result is an error of the record (D-185).",
           "x-ont": "field.review-round.gate-paths",
           "type": "string"
+        },
+        "approvalRule": {
+          "description": "On a round of the review of a statement, which round.mjs record writes on every such round since D-219, Approval-rule: one-review on the statement of a task and Approval-rule: full-and-narrow on the statement of a goal, by the configuration's goals when it writes the round: the round follows the rules of one review, the one review of a task's statement or the full and the narrow round of a goal's, and says the kind of its statement (derived.statement-kind, derived.approval, derived.statement-next), and its findings carry their kind (field.review-round.findings). A round of the statement without the line was written before and reads as it did: a clean round approves the version it read, of any number or kind, and derived.next-round follows it. The line on a round of the result, or with another value, is an error of the record.",
+          "x-ont": "field.review-round.approval-rule",
+          "enum": [
+            "one-review",
+            "full-and-narrow"
+          ]
         },
         "cause": {
           "description": "On a round briefed after stagnation, the SHA-256 of the file of the analysis of the cause the executor gave round.mjs brief with --cause, copied from the brief by round.mjs record; a round without it, as every round before it, reads as it did.",
@@ -650,7 +668,7 @@
           "type": "string"
         },
         "gatePaths": {
-          "description": "The gate paths the task may change, in the syntax of mergeGate.paths, on one or more lines Gate-paths:, apart by commas or spaces. The approval of the version carries them: round.mjs brief of a round of the statement's review and approve.mjs --kind approval copy them into the brief, the round and the record of approval, and the guard, which reads no statement, reads them there (inv.gate-path-in-approval); a version with no line allows no gate path (D-185).",
+          "description": "The gate paths the task may change, in the syntax of mergeGate.paths, on one or more lines Gate-paths:, apart by commas or spaces. The approval of the version carries them: round.mjs brief of a round of the statement's review, round.mjs corrected and approve.mjs --kind approval copy them into the brief, the round, the record of corrections and the record of approval, and the guard, which reads no statement, reads them there (inv.gate-path-in-approval); a version with no line allows no gate path (D-185).",
           "x-ont": "field.task-statement.gate-paths",
           "type": "string"
         }
@@ -732,6 +750,58 @@
         "task",
         "by",
         "source",
+        "time",
+        "statement"
+      ]
+    },
+    "statement-correction": {
+      "title": "Statement correction",
+      "description": "The executor's record that the fixes of a round of the review of a statement are made in a version, which it approves (D-219): Record: corrected, one file <time>-<task>-corrected.md in the directory the configuration names under taskRecords, with its seal, written only by round.mjs corrected (action.record-correction), after the one review of a task's statement or the narrow round of a goal's; it is an event of derived.approval, read by every reader of the approval through it, never the owner's approval: it closes no gate.",
+      "x-ont": "ent.statement-correction",
+      "type": "object",
+      "properties": {
+        "task": {
+          "description": "The task, named as in its rounds of review.",
+          "x-ont": "field.statement-correction.task",
+          "type": "string"
+        },
+        "round": {
+          "description": "The file of the round whose fixes it records, a round of the review of the statement of its task; a record that names no such round, or whose version read is not that round's, cannot be read.",
+          "x-ont": "field.statement-correction.round",
+          "type": "string"
+        },
+        "read": {
+          "description": "Read-hash:, the SHA-256 of the version the round read.",
+          "x-ont": "field.statement-correction.read",
+          "type": "string"
+        },
+        "fixed": {
+          "description": "Under Fixed:, one line - class for each class of a fix of the round that holds its approval, word for word: of a task's round every fix, of a goal's narrow round every fix of a class of the full round before it; none when the round has no such fix.",
+          "x-ont": "field.statement-correction.fixed",
+          "type": "string"
+        },
+        "gatePaths": {
+          "description": "The gate paths of the version it approves, Gate-paths: apart by , , from the statement's lines and within those of the round (field.task-statement.gate-paths); none where the statement has none.",
+          "x-ont": "field.statement-correction.gate-paths",
+          "type": "string"
+        },
+        "time": {
+          "description": "When it was written, in UTC to the second.",
+          "x-ont": "field.statement-correction.time",
+          "type": "string",
+          "format": "date-time"
+        },
+        "statement": {
+          "description": "The version it approves, Statement-hash:.",
+          "x-ont": "edge.statement-correction.statement",
+          "type": "string",
+          "x-ont-ref": "ent.task-statement"
+        }
+      },
+      "required": [
+        "task",
+        "round",
+        "read",
         "time",
         "statement"
       ]
@@ -903,7 +973,7 @@
       "type": "object",
       "properties": {
         "fullCheck": {
-          "description": "The workflow ont-check, run on pull_request with a read-only token: the check of the approach, of the example and of the templates, the guard of decisions against the pull request's base, which fails when that base is not a commit it finds, and every test suite npm test runs but the judged; it runs the pull request's code. Each step after the drift check runs whatever the steps before it ended with, and the report of the example is read when the approach's fails, so that no failure hides the diagnostics of another; test:ci runs each file of each suite apart by ont-check --run-suites DIR --base REF, given the base of the pull request, and writes the report of each run. On a pull request whose diff, from the merge base of its base and its head, touches a gate path of mergeGate.paths of the configuration at the base, by isGatePath, the guard's one function for it, as merge-gate.mjs gate-touched answers, failing closed with 2 and no answer on a base or head that is no commit, no common commit or a configuration at the base it cannot read, and judging a path taken out of mergeGate.paths by the base's paths, a step of the same job starts the audit pass, test:audit given the base (field.test-suite.audit-command), before test:ci, so that the two run side by side, and a step after the report waits for its end and fails when it failed or did not end; on any other pull request the pass does not start apart, and the step that waits says so. Given a base that does not leave the suite of the pass out of the report, as on the pull request that brings it, test:audit runs nothing (action.run-apart) and test:ci runs that suite with the covered ones, a failure of it failing the tests, so that whether the pass runs apart is decided in one place, leftOut with the base, and a run of the job runs the pass at most once (D-232). No filter of paths of the workflow decides it, so that the required check never waits for a run that was skipped.",
+          "description": "The workflow ont-check, run on pull_request with a read-only token: the check of the approach, of the example and of the templates, the guard of decisions against the pull request's base, which fails when that base is not a commit it finds, and every test suite npm test runs but the judged; it runs the pull request's code. Each step after the drift check runs whatever the steps before it ended with, and the report of the example is read when the approach's fails, so that no failure hides the diagnostics of another; test:ci runs each file of each suite apart by ont-check --run-suites DIR --base REF, given the base of the pull request, and writes the report of each run. On a pull request whose diff, from the merge base of its base and its head, touches a gate path of mergeGate.paths of the configuration at the base, by isGatePath, the guard's one function for it, as merge-gate.mjs gate-touched answers, failing closed with 2 and no answer on a base or head that is no commit, no common commit or a configuration at the base it cannot read, and judging a path taken out of mergeGate.paths by the base's paths, a step of the same job starts the audit pass, test:audit given the base (field.test-suite.audit-command), before test:ci, so that the two run side by side, and a step after the report waits for its end and fails when it failed or did not end; on any other pull request the pass does not start apart, and the step that waits says so. Given a base that does not leave the suite of the pass out of the report, as on the pull request that brings it, test:audit runs nothing (action.run-apart) and test:ci runs that suite with the covered ones, a failure of it failing the tests, so that whether the pass runs apart is decided in one place, leftOut with the base, and a run of the job runs the pass at most once (D-232). No filter of paths of the workflow decides it, so that the required check never waits for a run that was skipped. After the report, and before the step that waits for the audit pass, it runs --gates of the approach and of the example, as information (action.check-gates, D-250).",
           "x-ont": "field.merge-gate.full-check",
           "type": "string"
         },
@@ -1419,6 +1489,51 @@
       },
       "required": [
         "files"
+      ]
+    },
+    "audit-key": {
+      "title": "Audit key",
+      "description": "One obligation an audit of the repository read: the ID of a rule, an invariant, a derived concept or an action, or a sentence of the prose named file:line#n, the n-th obligation on that line of the file at the audit's commit, a name the check never compares with the file now. Listed once in the file the configuration names under auditKeys, never derived from the records of stages and gates.",
+      "x-ont": "ent.audit-key",
+      "type": "object",
+      "properties": {
+        "key": {
+          "description": "The ID or the file:line#n of the obligation; an ID the ontology retired since stays a key.",
+          "x-ont": "field.audit-key.key",
+          "type": "string"
+        },
+        "group": {
+          "description": "The table of the audit that read the obligation, G1 to G6.",
+          "x-ont": "field.audit-key.group",
+          "type": "string"
+        },
+        "stage": {
+          "description": "The stage the audit gave the obligation, one of the stages of field.concept.stage.",
+          "x-ont": "field.audit-key.stage",
+          "type": "string"
+        },
+        "decision": {
+          "description": "What the markup of the audit by the rule of need decided: gate, or the kind of a mark, caught by other gates, a rare history in the limitations or not of this project.",
+          "x-ont": "field.audit-key.decision",
+          "type": "string"
+        },
+        "task": {
+          "description": "For the decision gate, the task of the goal that is to write that gate.",
+          "x-ont": "field.audit-key.task",
+          "type": "string"
+        },
+        "obligation": {
+          "description": "For a key that is an ID, the rule, invariant, derived concept or action it names, or its row of the Retired IDs once the ontology retired it.",
+          "x-ont": "edge.audit-key.obligation",
+          "type": "string",
+          "x-ont-ref": "ent.concept"
+        }
+      },
+      "required": [
+        "key",
+        "group",
+        "stage",
+        "decision"
       ]
     },
     "contract": {

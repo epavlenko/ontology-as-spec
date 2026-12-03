@@ -503,7 +503,7 @@ const REFERENCE_PLACES = [
   ["docs/limitations.md", "A fixture string that looks like a tag or a name counts as one: an invalid one fails the check, a valid one claims a proof or a name the code does not give.", OTHER_PROOF],
   ["docs/limitations.md", "The industry uses more kinds of checks than these, and the approach has no concept, no gate and no record for the following ones yet.", OTHER_PROOF],
   ["docs/parts/checks-and-tests.md", "A class that a covered suite of the base's configuration covers, an obligation of the base, and no covered suite covers now, is `SUITE_MISSING`, so that taking the end-to-end suite out of the configuration does not take its classes out of the proof.", OTHER_PROOF],
-  ["tools/ont-check/README.md", "directory of a task's records, one file each, each written by a writer of the tool with its seal (D-167): done (`Record: done`, `done.mjs`), the owner's approval of a version and his answer to a gate (`Record: approval`, `Kind: approval` or `gate`, `approve.mjs` from the registry, D-170), a snapshot of spend (`Record: spend-snapshot`, `round.mjs record`, D-169), the tests of the fixes of a round (`Record: fixes`, `round.mjs fixes`, D-183), a gate change (`Record: gate-change`, `gate-record.mjs change`, named `<time>-<task>-gate-change-<item>.md`) and a gate proof (`Record: gate-proof`, `gate-record.mjs proof`); the records of the executor's spend written before the logs (`Record: spend`) and the records without a seal written before seals start read as before; where `records.latinOnly` is set, a record of a gate change or of a gate proof is held to English and to paths of the repository, while a record of spend, of done or of approval is read as before (D-162); the check refuses a verdict of acceptance with no record of done behind it and a contribution recorded twice over intervals that overlap (D-107, D-108)", OTHER_PROOF],
+  ["tools/ont-check/README.md", "directory of a task's records, one file each, each written by a writer of the tool with its seal (D-167): done (`Record: done`, `done.mjs`), the owner's approval of a version and his answer to a gate (`Record: approval`, `Kind: approval` or `gate`, `approve.mjs` from the registry, D-170), a snapshot of spend (`Record: spend-snapshot`, `round.mjs record`, D-169), the tests of the fixes of a round (`Record: fixes`, `round.mjs fixes`, D-183), the corrections of a round of the review of a statement (`Record: corrected`, `round.mjs corrected`, D-219), a gate change (`Record: gate-change`, `gate-record.mjs change`, named `<time>-<task>-gate-change-<item>.md`) and a gate proof (`Record: gate-proof`, `gate-record.mjs proof`); the records of the executor's spend written before the logs (`Record: spend`) and the records without a seal written before seals start read as before; where `records.latinOnly` is set, a record of a gate change or of a gate proof is held to English and to paths of the repository, while a record of spend, of done or of approval is read as before (D-162); the check refuses a verdict of acceptance with no record of done behind it and a contribution recorded twice over intervals that overlap (D-107, D-108)", OTHER_PROOF],
   ["tools/ont-check/gate-record.mjs", "After any commit outside reviews/, --refresh writes the records again on the new HEAD with the same items, one record for each, and leaves the old ones, which a record never overwrites; the guard reads the latest of each item. proof writes a record of a gate proof of a pull request, its fields from the pull request and its runs by gh api (the command ONT_GH_CMD names, gh by default): a refusal counts only when the check given is red on the head, its output holds a code of this gate's (mergeGate.codes) and no code of another gate, every other required check is green on that head or red with at least one code, each a code of a gate whose refusal a gate proof on main proves (the owner's answer 1091 a, D-202), and GitHub's answer, --response, refuses the merge; a code counts only on a line of diagnostics of a log, never in a test's name (D-202); a pass, when the pull request was merged and the check was green.", OTHER_PROOF],
   ["tools/ont-check/gate-record.mjs", "The base is the one the checks ran on, never the base read back after the merge (field.gate-proof.base, D-180): of a pass, the first parent of the merge commit, refused when the merge's second parent is not the head or that parent is not an ancestor of the head; of a refusal, the commit --base gives, read before main moves on, or else the base of the open pull request.", OTHER_PROOF],
   ["tools/ont-check/test/merge-gate.test.mjs", "[check.gate-proof.read] a refusal for being behind keeps the base read before main moved on and the tip of main after, as two commits, and one without the earlier base is refused", OTHER_PROOF],
@@ -1471,12 +1471,14 @@ function seenSentences() {
       1cfe2a723a
       212f10e750
       25f8457795
+      2c832e16f0
       2e7c2282d0
       31d9430f44
       34c1378bea
       35b1982b18
       37a1a0c7f1
       3bae2f77e3
+      3d6a0e364c
       4621638b8e
       4d0e680f02
       4d508ac828
@@ -1485,6 +1487,7 @@ function seenSentences() {
       56e1d5d2f6
       5c06946dcd
       6085eaad32
+      61fb2e9130
       64091013a0
       6496c786a4
       684d00cc92
@@ -1502,7 +1505,7 @@ function seenSentences() {
       91779fd2e7
       939a4ce395
       9a8d3cae9c
-      9edb1bab2e
+      a4be9accec
       a79e929fff
       a7bc95911c
       aee7afc60b
@@ -1513,6 +1516,7 @@ function seenSentences() {
       b9c86cbf55
       bd24fb4dea
       c641fbc23b
+      c73255ef1d
       cc0232ba31
       ce2798d4e4
       d132b9854e
@@ -1527,6 +1531,7 @@ function seenSentences() {
       f017303a58
       f165aae0a3
       f5c0e2f371
+      f69a041515
       fc8135fd12`,
     ".github/workflows/ont-gate-guard.yml": `
       008f591794
@@ -1607,6 +1612,7 @@ function seenSentences() {
       1ab8b509e0
       2f279e94af
       31633afb87
+      40bce84823
       41e03f8dc5
       43404b8a45
       49687a9aac
@@ -1660,7 +1666,6 @@ function seenSentences() {
       d9bd1f2a74
       e54b30d1de
       e96b306a28
-      e9746012d3
       ecad80677b
       f1b9018473
       f5adc4ffeb
@@ -1930,7 +1935,6 @@ function seenSentences() {
       06b97f0de0
       06bad4ad0f
       06ed4c40ae
-      06f15a836d
       075d798d3a
       07637cb7c1
       0764b24f78
@@ -1950,10 +1954,8 @@ function seenSentences() {
       08886a4a00
       08a4592851
       08b1a1cf96
-      08b3b80cc3
       08d2b125c0
       08ddb9c895
-      0965fd47f1
       09a45eca49
       09be93ad3c
       09d15f350e
@@ -1980,6 +1982,7 @@ function seenSentences() {
       0c34aa5405
       0c5e964077
       0c78cc969e
+      0ca79a90f9
       0cb8dcde57
       0cf86dd5f3
       0d0a8c6df3
@@ -1993,10 +1996,10 @@ function seenSentences() {
       0daf087781
       0db40baa12
       0dcb99b29b
+      0deaca23c3
       0e1c03ae83
       0e1fadfa3e
       0e283453e2
-      0e3069c387
       0e3b782953
       0e9e505754
       0ebb1eebd6
@@ -2007,9 +2010,9 @@ function seenSentences() {
       0f6671c712
       0f6e0c5bc3
       0f82359f64
+      0f8ac47166
       0fd11b16de
       0fd5a5da06
-      0fffd2a074
       1021d53dc1
       1032e6b8de
       104d2d161b
@@ -2022,7 +2025,6 @@ function seenSentences() {
       11964d897c
       1196665fa1
       11d0e0b9cb
-      120f0c0f89
       12225835d9
       1225e7ae92
       124b0e6856
@@ -2105,9 +2107,7 @@ function seenSentences() {
       19848cf604
       198982b886
       198cfbeaae
-      1990922c90
       19d388b111
-      1a0195aad8
       1a07bc4967
       1a5bf517db
       1a60781190
@@ -2116,6 +2116,7 @@ function seenSentences() {
       1abdc5be48
       1abe4988dc
       1af1cf6b55
+      1af3130045
       1b02fb25a6
       1b5f127abb
       1b60cb9f6f
@@ -2124,7 +2125,6 @@ function seenSentences() {
       1ba2ba9627
       1ba7a83bcd
       1baea5b3f6
-      1bb8701897
       1bd82a78e8
       1bf619a240
       1c29027698
@@ -2135,6 +2135,7 @@ function seenSentences() {
       1cf566e489
       1d06b87e02
       1d260bece3
+      1d37208e44
       1d4354a5cc
       1d778b5317
       1d7f9aee76
@@ -2147,7 +2148,6 @@ function seenSentences() {
       1e358d878b
       1e3f61446a
       1e6cc4a83e
-      1e873f7984
       1e8b8dc61b
       1e8f68ecb3
       1e938328bc
@@ -2161,11 +2161,11 @@ function seenSentences() {
       1f6c20d870
       1f73f0040d
       1f8705717b
-      1fc143076f
       201550b92c
       2030a6d648
       2051f22b57
       2062a934bd
+      208be6c178
       208e4a10c7
       2096dacfc7
       20a65939c6
@@ -2231,14 +2231,12 @@ function seenSentences() {
       26f5fbfba6
       27551c7d7c
       27a6a95a02
-      28289f083f
       284e0e938b
       284ffb0dcf
       2865b4c0cc
       286749e306
       2898b55756
       28bfef3ea3
-      28f426bff2
       28fbe7b754
       28fd5f367d
       29503908c9
@@ -2275,7 +2273,6 @@ function seenSentences() {
       2cbb0ea7a0
       2cc5904517
       2cfed3ee19
-      2d0830ef7e
       2d0f5d3e1d
       2d1253ff2c
       2d2fc381ef
@@ -2290,7 +2287,6 @@ function seenSentences() {
       2e66f223ae
       2e6d0a3379
       2e76ba4711
-      2f085eaac3
       2f1c3ae9b5
       2f3a98b561
       2f6d632185
@@ -2310,6 +2306,7 @@ function seenSentences() {
       31b536cebd
       31da6880fb
       31f6ab98a1
+      3209d925c6
       3221009c42
       3249fdc32a
       325049a6d6
@@ -2341,6 +2338,7 @@ function seenSentences() {
       34e3935b10
       34fe255436
       351cdd5da5
+      3551cdd4fb
       35578078f4
       3559efaa02
       3562765253
@@ -2356,14 +2354,18 @@ function seenSentences() {
       366262677f
       36b2dc2c4a
       36d5207f46
+      36e18cc614
       3704f23aa3
       375c3a4987
       37c8436e8a
       37d63bc9eb
       37de96496f
+      37e09e24d9
+      37e3c56464
       37f3752b99
       38245d13bd
       3865af6518
+      38823257a7
       38aa8e2955
       38b15675ac
       38bc609a14
@@ -2382,6 +2384,7 @@ function seenSentences() {
       39d56fc6cd
       3a13fb62f6
       3a25410d72
+      3a2d41dd45
       3ab90dddca
       3ac8803bd5
       3b022e6a48
@@ -2392,8 +2395,10 @@ function seenSentences() {
       3ba3d398bd
       3bd235a2f3
       3bd4cf8200
+      3bebc8219c
       3bf2478afb
       3c04db7238
+      3c48acdc3e
       3cc1709838
       3cda72b1bf
       3cedb8cd38
@@ -2402,11 +2407,11 @@ function seenSentences() {
       3d2690d57c
       3d40d571dc
       3d4de05d8c
-      3d53e64de8
       3d55da8a07
       3d863f3d8c
       3d9dfcd931
       3dbbb0088b
+      3dd8efcd2b
       3de4c6e0a3
       3df223a4a0
       3e01a46614
@@ -2432,7 +2437,6 @@ function seenSentences() {
       3f4c6b5ec9
       3f743a1544
       3f84e0b6d0
-      3fa18fcfae
       3fc2d30646
       3fd2f50777
       3fdd725ee0
@@ -2440,6 +2444,7 @@ function seenSentences() {
       400632630a
       402c8f4526
       402eea7fd0
+      404b7f43e1
       407e437c67
       408252ddaa
       40b9cdb7b7
@@ -2462,7 +2467,6 @@ function seenSentences() {
       43e83d43b5
       44199155db
       44457a37d1
-      44462a6446
       444f873d5f
       4493b97337
       449ba51e7a
@@ -2474,11 +2478,13 @@ function seenSentences() {
       44f15a3b47
       45006e3783
       453ea00296
+      455651f280
       457137aa50
       458e4ecbf9
       45c865ba0b
       45f5eba570
       462d274e6d
+      4634a2fe54
       463d4cc319
       46700ef868
       467d8712ba
@@ -2538,6 +2544,7 @@ function seenSentences() {
       4c01bc118f
       4c0a6faeb5
       4c1510efac
+      4c2861cde0
       4c3e84000b
       4c410c66ce
       4c441a74d3
@@ -2601,6 +2608,7 @@ function seenSentences() {
       52437ddcf1
       527ee230ab
       52856c29bc
+      52a482a5af
       52ad8ff345
       52d997d6b9
       5316a882bd
@@ -2615,12 +2623,10 @@ function seenSentences() {
       540a698acf
       542eeeee2d
       5455546cec
-      5482a49e61
       5494171b18
       549d4cb095
       54c247b2bb
       54cea48252
-      54cee15418
       54dc9b90b9
       5506e6ad3d
       553154e8c9
@@ -2629,6 +2635,7 @@ function seenSentences() {
       5599028c79
       55b5bfc916
       55c75bff5f
+      560adc37b0
       5636257aee
       569849b9c3
       56a20f1d91
@@ -2766,7 +2773,6 @@ function seenSentences() {
       66e40ea315
       66f58d93c4
       66fdb08045
-      6705a335f5
       67069c79d0
       6711b8d64b
       671ed1b033
@@ -2786,6 +2792,7 @@ function seenSentences() {
       686611b8cb
       68714fc44a
       68908b9941
+      68b5cb9fa0
       68fa95b0b9
       690946188f
       690a2ba2be
@@ -2793,6 +2800,7 @@ function seenSentences() {
       693081e807
       69988fb41c
       69ab14502b
+      69c0371bd2
       6a0b56bce3
       6a14611255
       6a49d8dff3
@@ -2839,10 +2847,11 @@ function seenSentences() {
       704032dac9
       704c0cf148
       70962277be
-      7096bd44f0
       70b87934a7
       70c4bb0a39
+      70df4459db
       70e4e01293
+      71a13c9409
       71c6d87814
       7226f29065
       7245060de0
@@ -2856,6 +2865,7 @@ function seenSentences() {
       73271826df
       733fef9b11
       735350dd43
+      73554664c3
       737d39fe43
       739e3a36c9
       73a4d14538
@@ -2932,7 +2942,6 @@ function seenSentences() {
       7cf921cbd4
       7d0b0472d0
       7d0f7a9855
-      7d27d14c18
       7d2c135f9a
       7d4048b62c
       7d4a0b768a
@@ -2966,7 +2975,6 @@ function seenSentences() {
       819ecdbe04
       81a072bc86
       81a2376a01
-      81a3e434d2
       81b9c86eed
       821c883369
       82216d494c
@@ -2997,17 +3005,17 @@ function seenSentences() {
       84eb2c2a1c
       8513d92b37
       8542088d6d
+      85513ecbc6
       8555455449
       85a164b5f1
       85c12e0a7e
       85e496edca
-      85f4ba5de2
       863afd963e
       8644c406ba
       8649b31364
+      86521e63f3
       86592aafed
       8665632c84
-      866bb6052a
       868087d2f7
       8680e87ce4
       868a31a416
@@ -3022,6 +3030,7 @@ function seenSentences() {
       876c4fdd46
       876c798d5c
       879e9f99cb
+      87ad3d4c16
       87e0dc70f6
       87e93d122c
       88083276fb
@@ -3055,6 +3064,7 @@ function seenSentences() {
       8af7e517ac
       8b01d44465
       8b60f4a149
+      8b6199b1d0
       8b72ce9944
       8b832de645
       8b90f79bac
@@ -3090,6 +3100,7 @@ function seenSentences() {
       8e053b745a
       8e05b23d74
       8e0c28fbc4
+      8e260369f0
       8e54e8beb2
       8e6ebd009b
       8e92036233
@@ -3112,6 +3123,7 @@ function seenSentences() {
       902b3a292c
       90318ab40e
       905d7aa190
+      9081474586
       90995857b2
       90ac1908bb
       90aedbbe42
@@ -3137,6 +3149,7 @@ function seenSentences() {
       93793f8442
       938f9312f4
       93ec3c06f6
+      93f3ee8602
       9415dd2c86
       942d233c3c
       945925d2a2
@@ -3234,6 +3247,7 @@ function seenSentences() {
       9ea2e3dffa
       9eb54a9a53
       9f0d79f3c3
+      9f0e2d64d3
       9f182cf4ff
       9f202943e3
       9f216d347c
@@ -3241,7 +3255,6 @@ function seenSentences() {
       9f3d68f1bc
       9f4bae563e
       9f5b7c90a6
-      9f9a50e093
       9fb06ddb1e
       9fb916363d
       9fd906ad16
@@ -3274,13 +3287,11 @@ function seenSentences() {
       a2a3809025
       a2b78a9d2b
       a2d71269e1
-      a2f3ee5d15
       a31827f7b4
       a33443b0da
       a345b7ea3c
       a378b61ace
       a37a23acc5
-      a37ba0bf4e
       a38810a1db
       a38a6db920
       a3ae4f111b
@@ -3292,6 +3303,7 @@ function seenSentences() {
       a411f30e08
       a41b563c2a
       a43c6f5ccc
+      a43f1a19d7
       a44606959e
       a449463b6a
       a459f1aa05
@@ -3320,7 +3332,6 @@ function seenSentences() {
       a6c8bb590c
       a6d0e5a428
       a6e0bbe5c7
-      a6f3963362
       a735181838
       a75a19edad
       a774fd004c
@@ -3348,11 +3359,12 @@ function seenSentences() {
       a94d4ac574
       a977a316ce
       a9975993ac
+      a9a928036c
       a9b027162a
       a9c7d63cb8
-      a9cb32da5e
       aa477b1002
       aa4a50ecc1
+      aab1c802d8
       aab4dabd92
       aab55ac99f
       aace3d9543
@@ -3366,13 +3378,14 @@ function seenSentences() {
       ac1faeffd0
       ac30de33fd
       ac3392cae6
-      ac3b9cc6c9
       ac4c8ee85a
       ac6e2939bd
       ac7e9153b9
       acb0ba2c9c
       acba255121
+      acc56e43e6
       acf3410a6f
+      acf353dc86
       ad3d2506e9
       adbaaf6502
       ae03c1ff20
@@ -3386,6 +3399,7 @@ function seenSentences() {
       af3ea8fd49
       af6467e530
       af9dc57d84
+      afa65efee0
       afb325937d
       afdabf7b21
       afe5efa85d
@@ -3394,11 +3408,11 @@ function seenSentences() {
       b01eb8b7be
       b03bfdd369
       b04be24e8c
+      b077219646
       b08b31180f
       b0ac914fae
       b0e6a2557e
       b0faf16aae
-      b11c72db8a
       b136140d14
       b14abebe17
       b15e037836
@@ -3426,7 +3440,6 @@ function seenSentences() {
       b3a752f338
       b3b4aa3707
       b3cb6d46d8
-      b3d0685bc7
       b3ec7b1516
       b40097918c
       b4161cd233
@@ -3435,6 +3448,7 @@ function seenSentences() {
       b492f4440e
       b4ada4a351
       b4d8a5ac0c
+      b4e95a63ae
       b51d6d7406
       b52beb7073
       b574dd2c04
@@ -3446,12 +3460,11 @@ function seenSentences() {
       b6347174be
       b64e952433
       b67f07ea65
-      b683189ef4
+      b6b8820add
       b6d64ecbfb
       b6eab9695a
       b6eef7f325
       b70f75fc39
-      b731043422
       b731b7e032
       b735dc618f
       b743e4d670
@@ -3476,6 +3489,7 @@ function seenSentences() {
       b8be3120d3
       b8c4bca4a1
       b8cf59a6ca
+      b8d6096457
       b8d80eea02
       b8da2f4cfe
       b8feca6d76
@@ -3498,13 +3512,11 @@ function seenSentences() {
       bc1794c77b
       bc3527374b
       bc3f83bf69
-      bc94719783
       bc9e95695a
       bcbfebcba9
       bcdc4368d4
       bcf7805c83
       bd0f4cbb1b
-      bd582defe9
       bd732847bf
       bd80b8d044
       bd8a859d99
@@ -3517,7 +3529,6 @@ function seenSentences() {
       be7defac3b
       beb9e7432f
       bec0cda0ad
-      bedc7ad2ae
       bee0c2449e
       bef062cd9d
       bef55926a2
@@ -3543,6 +3554,8 @@ function seenSentences() {
       c13003e012
       c134bae9f8
       c144a2d8f4
+      c14a35989c
+      c15339f5be
       c17a4aae21
       c17e238767
       c187743e9a
@@ -3554,7 +3567,6 @@ function seenSentences() {
       c251db7b76
       c27ca9f7ee
       c2885f3c4d
-      c28ff5c50a
       c2e4663e63
       c30ef04dc3
       c32c041581
@@ -3611,7 +3623,6 @@ function seenSentences() {
       c89504e306
       c8a17456a9
       c8fbf53609
-      c93785d78c
       c9456fec5b
       c97901e1ee
       c97ace4c8f
@@ -3619,7 +3630,6 @@ function seenSentences() {
       c9a3b60c8a
       ca37ca5a4f
       ca3861f348
-      ca53b208a6
       ca7c84647b
       caa5f973e5
       cad827bcfb
@@ -3669,10 +3679,10 @@ function seenSentences() {
       ce79ea16d9
       ce88bf64c0
       ce9398a05c
+      cea68e1de1
       ceb7c56182
       cebed344cd
       cecf15a403
-      cf00a0028e
       cf19f2d4ed
       cf2336b466
       cf2e661a04
@@ -3696,6 +3706,7 @@ function seenSentences() {
       d08fd1352b
       d0976c3f91
       d0b4422378
+      d0c47233cd
       d0c48fd686
       d0d06ca2eb
       d0d9c36208
@@ -3710,7 +3721,6 @@ function seenSentences() {
       d19fe62d42
       d1ced88548
       d1e5a0a3cc
-      d2bcaadec1
       d30465b9fa
       d31765f0cc
       d346164eae
@@ -3775,13 +3785,13 @@ function seenSentences() {
       da95ba26d8
       daa0658305
       daa5afe1a3
-      daabb6b927
       dabe1f4094
       dae1a9b344
       daecc62fd6
       db1448b477
       db29044c23
       db4953380b
+      db6b06cae4
       dba32730ba
       dbd5537933
       dbdb6d49cf
@@ -3794,12 +3804,13 @@ function seenSentences() {
       dcbb533481
       dcc937d5af
       dcce8fd0b4
-      dce2bb8ce7
+      dcd44456fc
       dd464e4195
       dd5dcf5754
       dda0247790
       ddc2b75f4e
       dddfcfc929
+      dde0b89c00
       de0e2cf0b7
       de15101d79
       de1d540662
@@ -3818,7 +3829,6 @@ function seenSentences() {
       df5bd3e0fa
       df606cff9f
       df7771b0d7
-      dfa9f2644b
       dfd3494c38
       dfe025c222
       e02ab688a1
@@ -3835,6 +3845,7 @@ function seenSentences() {
       e171793ae6
       e1aafe19a1
       e1ee2cde62
+      e1efe8484b
       e21a794672
       e22077ca12
       e28178e22e
@@ -3882,6 +3893,7 @@ function seenSentences() {
       e8847d85da
       e896aa0875
       e8bd38e79b
+      e8e8808439
       e8ea7bf702
       e8fe0c0102
       e935a1763a
@@ -3916,6 +3928,7 @@ function seenSentences() {
       ed550e0cef
       ed55f4e8c8
       ed66b8488b
+      ed7cb94681
       ed8723b977
       eda1d59ded
       edb3bd897c
@@ -3933,6 +3946,7 @@ function seenSentences() {
       ef15c2ed0e
       ef29844923
       ef2a022455
+      ef2e089f7d
       ef31c61dbb
       ef34d37d9e
       ef395e31f4
@@ -3962,9 +3976,9 @@ function seenSentences() {
       f2d1e41762
       f2e0ebaa99
       f307e7f130
-      f31a4fe3c9
       f3264120a8
       f33f9c9443
+      f34105b71d
       f35a3136b7
       f3877f722a
       f38c4d940f
@@ -3986,12 +4000,12 @@ function seenSentences() {
       f53d804563
       f59f0227f0
       f5af5d3142
+      f5c870df60
       f5da9db34c
       f5ed2d2a9e
       f6199466f0
       f62e650795
       f64d376a06
-      f65fd8f175
       f663618c0d
       f6a50a7f0a
       f6b9c6a341
@@ -4000,8 +4014,8 @@ function seenSentences() {
       f6cf4d9584
       f6fc6eb85e
       f70173aa9f
-      f718270934
       f743f9213a
+      f76364d5ef
       f7c66f4acd
       f7c8fbb317
       f7c99eb7c0
@@ -4039,7 +4053,6 @@ function seenSentences() {
       fba2d2bcce
       fba515db8d
       fba95a1b6f
-      fbad716d77
       fbb055ed14
       fbe4426f2f
       fbf34cab9e
@@ -4050,7 +4063,6 @@ function seenSentences() {
       fc5fa8039d
       fc78a3760a
       fc8c9bc735
-      fc9b4658c7
       fcafcf93c1
       fcb6bde472
       fd023dee40
@@ -4102,7 +4114,9 @@ function seenSentences() {
       0b1e74095d
       0b27c158fe
       0bcd099088
+      0cc2aca1ed
       0ccdd4c0b5
+      0d50636507
       0d6799c652
       0dba40d562
       0de06250aa
@@ -4118,9 +4132,11 @@ function seenSentences() {
       127af484b7
       12886f9d00
       12adb52e7e
+      12da04937d
       12da487f3d
       13658c40a4
       139751e195
+      15b92832b3
       15eaa75240
       160b0f724f
       165800c0e3
@@ -4133,8 +4149,10 @@ function seenSentences() {
       18a238a6be
       18e99f11c7
       19b67d0b2f
+      19d1658b88
       19ed40bf62
       1a24209366
+      1aac2a71c6
       1b3ba29a41
       1b9ec33437
       1c0c7ec992
@@ -4153,6 +4171,7 @@ function seenSentences() {
       20f65c2867
       21af6f1260
       2220e3c51f
+      22548b9a32
       22ce0a73de
       23396d1dfa
       237df1876d
@@ -4165,6 +4184,7 @@ function seenSentences() {
       25d4e0df6d
       261ed6c5e2
       2746fd6131
+      2765bfaa20
       277c9046e7
       2783a54a12
       27939b763e
@@ -4179,6 +4199,8 @@ function seenSentences() {
       2bf93c1611
       2c0732cbd6
       2c63767b62
+      2c70e12b7a
+      2cf691006f
       2d2246013d
       2d8b3277d8
       2dba2454d8
@@ -4191,11 +4213,13 @@ function seenSentences() {
       310b080465
       3165d17b2f
       3180a48ff3
+      3201989c35
       32b8d6dd59
       32df8c0a74
       330fc36b12
       33130c1bfc
       3315ca8b5a
+      3316348dba
       336074805f
       339ea2d0bf
       35818e32bf
@@ -4245,10 +4269,12 @@ function seenSentences() {
       3fc98fa7d3
       40bdee82aa
       40da73e933
+      40f6b7cb20
       4151266b94
       41cf6794ba
       424fb07946
       429a88bebb
+      4307e3cee1
       43765ede20
       439465193d
       43e10fec59
@@ -4256,6 +4282,7 @@ function seenSentences() {
       44f6441467
       4567bcdad2
       45a6201d81
+      45b09d6769
       45be497ae6
       45da0a80d7
       473287f829
@@ -4283,6 +4310,7 @@ function seenSentences() {
       4e5fdd7808
       4ea92ef40d
       4ebb6c7c0a
+      4ed2243ca6
       4ee193ca1d
       4fb3ccfa18
       50117a0bd1
@@ -4298,18 +4326,21 @@ function seenSentences() {
       532eaabd95
       5358fe9bc7
       53cab5e490
+      53e90e10be
       54287be806
       548cccf4d4
       54cf65ea9a
       558ea6f1dd
       55bc8171de
       55c64961c3
+      5603ffb2b5
       563e979033
       567a8b5f8f
       5694d08a2e
       57241cc49e
       574096e55e
       577c644db1
+      58ea106346
       599f662fe8
       599f770354
       5a2ecda564
@@ -4355,11 +4386,13 @@ function seenSentences() {
       64dc74b7ae
       64f46a7526
       6530202a63
+      654d4fb31a
       6683e51b6f
       6842ca7df1
       68459f1f11
       689e1c86be
       68ad929a27
+      68be159a15
       6a26d5ea15
       6a77ec05ac
       6a9bcf892e
@@ -4367,6 +4400,7 @@ function seenSentences() {
       6b19ee19ee
       6c42e8d316
       6d22a29e14
+      6dd03e3d58
       6ee0eb490f
       6f6990637b
       6f8a937b5d
@@ -4378,6 +4412,7 @@ function seenSentences() {
       71e3616443
       72cfba95ba
       73aac1bbed
+      73f06790d5
       7412c2e1f2
       748955c85f
       74a66a9853
@@ -4386,6 +4421,7 @@ function seenSentences() {
       7586ff3083
       75a1bb025d
       76477fc070
+      767a77ccb5
       76aa1a8d1e
       76b3281142
       77000725c0
@@ -4408,6 +4444,7 @@ function seenSentences() {
       7dce737010
       7dd844bf5f
       7e14c3d7dd
+      7e2a2215b2
       7eb0a54065
       7ebc914b76
       7ed61ecefd
@@ -4415,12 +4452,14 @@ function seenSentences() {
       7f4056a494
       803b626dd3
       81ac60a529
+      81f477ec9e
       82a3537ff0
       831611cdac
       83c874d33e
       83e77de0c5
       842916a79e
       843ca32942
+      8459ae3479
       85117666b5
       852be230fa
       85c906db5d
@@ -4460,6 +4499,7 @@ function seenSentences() {
       92c33f12a7
       92ce516029
       9311772502
+      934e817509
       9372c470ee
       938d3aa135
       93f3bca88c
@@ -4471,6 +4511,7 @@ function seenSentences() {
       9535e72861
       95af707ae2
       95c0b6e673
+      95edc129a7
       961f787b0c
       963545144e
       96952783f8
@@ -4479,11 +4520,13 @@ function seenSentences() {
       96e111d67f
       96e9de66cc
       96eff9d3e8
+      972858a4b6
       97565c21ce
       976c040789
       976d6318e6
       97eba105a7
       9870f63561
+      988fb7b10c
       98c1eb4ee9
       9937ba7139
       995613e6a8
@@ -4506,11 +4549,13 @@ function seenSentences() {
       9f4339d873
       9f5ffacd0d
       9f7bc967ad
+      9f7bfba8f8
       9ffbf013e1
       a02d14e832
       a039833415
       a08bf3ce81
       a09d0f6990
+      a0dff21c7e
       a1ac475bca
       a1d3ec7882
       a255fd2d02
@@ -4522,7 +4567,6 @@ function seenSentences() {
       a4d62c9475
       a56145270c
       a592f0d98a
-      a59755c7eb
       a5d47a4311
       a6206a57f7
       a6b9c5a5b8
@@ -4554,10 +4598,12 @@ function seenSentences() {
       ad3296d9ae
       ad61f26776
       ad78e6d6ec
+      ad936fcbed
       ade48b9d21
       aeb2231b2e
       aec2a110ba
       aeeb3a3142
+      af4c7702ab
       af50a7747d
       afa66c9dd4
       aff3da3c62
@@ -4628,6 +4674,7 @@ function seenSentences() {
       c4181eb0c3
       c4441d1c35
       c45cde432d
+      c483751700
       c548878fdb
       c577ca45d2
       c5e7992e1e
@@ -4637,10 +4684,12 @@ function seenSentences() {
       c7663260b1
       c792d02eb2
       c7af6c1b24
+      c7ff6dcd94
       c801ba9c42
       c80396ceec
       c804c1d055
       c81bcd70d3
+      c87d2a6df6
       c8a063991e
       c8a8255fa2
       c8ebefc05a
@@ -4653,6 +4702,7 @@ function seenSentences() {
       cb161248b9
       cb874a7c25
       cbf2726147
+      cc0a8be566
       cc13cde9d8
       cc64f600ab
       cc83f738e8
@@ -4669,15 +4719,17 @@ function seenSentences() {
       d02317e87d
       d035dd6532
       d0b4ba2311
-      d2124a2b03
       d2295ba3e6
       d237d3d2cc
       d409530083
+      d4273cc1e6
       d4f0bc5a29
       d54d512771
       d58b91eae5
+      d5e1d33340
       d61e711edb
       d62bbce981
+      d63325e8d5
       d639fb9f9d
       d63aef6a26
       d63d328f0f
@@ -4686,8 +4738,10 @@ function seenSentences() {
       d74ff0ee8d
       d75d56d346
       d78523ad4a
+      d7a265ac57
       d7fc4c452c
       d85631d2bf
+      d8e4647bbe
       da291662ee
       da5e11efa3
       dad16d5a06
@@ -4709,6 +4763,7 @@ function seenSentences() {
       deb319a659
       df32bbdbbb
       e0afcdbf6a
+      e0cc9c7e3e
       e142c21532
       e1a213ed0d
       e1eeeac88d
@@ -4723,6 +4778,7 @@ function seenSentences() {
       e4c85c6099
       e5321046a4
       e5761a04fd
+      e57775be90
       e5b84c89f6
       e5f2d6aca3
       e5fd39c7c9
@@ -4739,6 +4795,7 @@ function seenSentences() {
       eb725d846d
       ebca7d2811
       ed2ba033c7
+      eda7321f7a
       ee2b0d67dd
       eebe3f26bc
       ef2b9a375d
@@ -4750,6 +4807,7 @@ function seenSentences() {
       f0582fc0d7
       f0f668bf61
       f1266b99ec
+      f17dfc8c97
       f1b00c1719
       f1f74f4629
       f2bc678a78
@@ -4763,12 +4821,14 @@ function seenSentences() {
       f6dc9b7ca2
       f80b12f057
       f8d32939fc
+      f8ddd2840a
       f8ebd43dbe
       f94c29aa9a
       fa9b60ed07
       facd88a292
       fb006be3c6
       fb37662e3d
+      fbacff0170
       fc960d6320
       fcb0b6e9fd
       fd2c6dbf73
@@ -4981,7 +5041,6 @@ function seenSentences() {
       28d7d4a90a
       2922905980
       295e141b90
-      298393a262
       29bf2798df
       2b8cb72edb
       2c1e6c6f3c
@@ -5028,7 +5087,6 @@ function seenSentences() {
       6acfe2622e
       6bc54f13be
       6ce012fd10
-      6e3eda81e9
       6e5cb6cfce
       708a97232f
       710a1a181d
@@ -5050,6 +5108,7 @@ function seenSentences() {
       8bcdf7a858
       8d48e79a66
       8d7655f97a
+      8dac29a2db
       91ee650c75
       948551beac
       9739ec100a
@@ -5073,6 +5132,7 @@ function seenSentences() {
       a792fe1fbf
       a7d8dc9148
       aa62d29623
+      ab606ad948
       ad332335cf
       ad6d52cb23
       af19a2a5d1
@@ -5168,6 +5228,7 @@ function seenSentences() {
       03443264e5
       04c41c0d69
       04f23659c1
+      0518981eef
       05be1d4cef
       073c9d0c1b
       074b6c889c
@@ -5182,17 +5243,20 @@ function seenSentences() {
       0cfb11d979
       0d456a0908
       0ffcff36a3
+      1002c482ee
       1313512bcd
       131da2d751
       141048f217
       163dcb42f1
+      16567f4d42
       16916d83b3
       16a6ff67e1
       16eb747611
+      1767a44d53
       19a0a4ee86
       19fc451464
       1a804264be
-      1b6a69149d
+      1a84e0abde
       1c2110d018
       1c74b606f5
       1d87d37fb5
@@ -5201,7 +5265,9 @@ function seenSentences() {
       20f382c0d7
       20fb289258
       214a9ed774
+      21cdeac6f5
       2202d30529
+      2279339167
       229efe8312
       23145c2e83
       2348cdb895
@@ -5216,7 +5282,6 @@ function seenSentences() {
       281144daa2
       28aec3c9e5
       294a2ac0ac
-      2a006c80ad
       2aa09b6744
       2b27bb9786
       2b4ab358cf
@@ -5224,6 +5289,7 @@ function seenSentences() {
       2c4d6f8e8c
       2c97f025d1
       2c9b34e34d
+      2cf3de58da
       2d08bc9c59
       2fb9e283ac
       3070a05637
@@ -5253,12 +5319,14 @@ function seenSentences() {
       38cc0c63df
       38d9c0b5f8
       3a05cb3116
+      3ae1914673
       3b60faca5a
       3bf5cf8c48
       3d417ba510
       3d4ba22cbb
       3eb11bc046
       3ee99f8a60
+      3fdcac74c7
       41670638ae
       417d0c31dc
       423f9ff9bd
@@ -5268,6 +5336,7 @@ function seenSentences() {
       44d83f09cd
       46730b8ef7
       468be256d3
+      475befcd45
       48515a54a2
       48a3ab0ba1
       490ece8de4
@@ -5277,9 +5346,11 @@ function seenSentences() {
       4b2c082efd
       4bcdb8eeac
       4d1444fea5
+      4d66cae8ea
       4d8d9cc2d2
       4e6202ecbc
       4ea08d37d8
+      4ebdc59744
       4f76145d5e
       51779377fc
       522e712525
@@ -5290,14 +5361,17 @@ function seenSentences() {
       53b69a9342
       53dd3c8632
       5512fc3f03
+      581b3a6bdd
       5821e5426b
       584d8b50b7
       5875951d42
       58b221b0e4
       59c39a54a8
       59e07aaff0
+      5a311ee3ea
       5a79babea9
       5a849364df
+      5ac7ee3076
       5c1d6b9869
       5c33e7f013
       5c9b882038
@@ -5312,18 +5386,22 @@ function seenSentences() {
       6260d3b6aa
       631ded48b4
       633c5af06e
+      63c283764f
       64d2c0bbca
       65d00b2b71
       65d0141eba
       65ea18273d
       67012a9f3e
+      6937e9a0b1
       69fa85f546
       6bf93e317e
       6c9c544169
+      6ccc472e96
       6cfe4b5782
       6d451bd4e2
       6d7940f5aa
       6d807e2b7c
+      6df706e32b
       6dfc08d1e3
       6e20688c95
       6e23f472c2
@@ -5334,16 +5412,20 @@ function seenSentences() {
       725b0e628d
       72e24b59d2
       76305ae037
+      7630bdd049
       793c8a0f94
       797aa15a9d
       79d2da19b1
       79e98475c2
+      7a93d0da55
+      7aa6ab319a
       7b9d8e069c
       7cc1184c1e
       7d15237b38
       7d4847a6a7
       7f1f0a8aa6
       809272bade
+      80c56c7102
       81ca3b4da6
       83eb2d9e7a
       84166b76ee
@@ -5352,6 +5434,7 @@ function seenSentences() {
       852378048e
       85efe50175
       881982e270
+      88b29eac49
       88f7fc888c
       8908569516
       8968996728
@@ -5370,11 +5453,13 @@ function seenSentences() {
       93f0ae8cfc
       950d4a7c57
       9534b2efdf
-      961307b221
+      9665d9ca63
       96694140b2
       967bf74d9f
       968fe97d5b
       96b3f7dca5
+      976708ee82
+      98e25d9080
       99b09d089b
       9a30871815
       9b0ff57111
@@ -5384,10 +5469,11 @@ function seenSentences() {
       9e11d523dc
       9f9db07e52
       a0dc42eda2
+      a1ccb5fb6e
       a26ea2ea46
+      a29f4e8230
       a2a0157176
       a2eb9831b5
-      a3d354c3cf
       a53fd853d8
       a56a7dd339
       a5f8ea8117
@@ -5403,6 +5489,7 @@ function seenSentences() {
       ad48e1306a
       ad49b717c9
       ad50600dc4
+      ad7f557104
       ae592a4eb1
       aedf119867
       af1c8d7231
@@ -5429,16 +5516,18 @@ function seenSentences() {
       c2e42a82c9
       c30c00c22f
       c388ffe838
+      c3af450539
       c466b7c235
       c47227af72
       c477b256d2
+      c5b3f6901e
       c5b738c0e5
       c5f810c8bd
       c6a9f6ea68
       c70b95e893
+      c7492b5ae1
       c7c2acbcec
       c7c5f74481
-      c83a7f0db8
       c91c4c8ddc
       c91e11d285
       c947b98160
@@ -5454,10 +5543,12 @@ function seenSentences() {
       cf8604e0db
       cfec78d285
       d0f0b8e875
+      d1bf2191ce
       d215bad862
       d23f43dc46
       d2d3b2c593
       d36e23c6ba
+      d611458df8
       da5e1baaf6
       da9a238d6f
       dab17e2622
@@ -5467,8 +5558,8 @@ function seenSentences() {
       db750cf16a
       dba7d0cfe3
       dbb07ab367
+      dc7d01430a
       dcba361021
-      dd1884a781
       de115c807c
       e116d8a1c3
       e1b3ad7b2d
@@ -5484,6 +5575,7 @@ function seenSentences() {
       e54dcd7f2e
       e574d63fb5
       e5b5f2f87c
+      e5cb338606
       e5ddf74228
       e62530713c
       e644e2109a
@@ -5494,7 +5586,6 @@ function seenSentences() {
       e8b8b5e6a3
       e8f33533b4
       e9e2f500c0
-      e9f66f5222
       eb5e2f4b9c
       ebf097b7b3
       ed6e27d750
@@ -5513,6 +5604,7 @@ function seenSentences() {
       f25b3237d2
       f2cd9159ab
       f328677ee4
+      f32fdf517a
       f392899608
       f3b9730b6a
       f48c87ccea
@@ -5525,7 +5617,6 @@ function seenSentences() {
       f93dbaf591
       fab9df6cd8
       fafab7aa3d
-      fbcfccb67d
       fc37b27859
       fd0213626a
       fd6c25e45c
@@ -5590,7 +5681,9 @@ function seenSentences() {
       02ce1d9d72
       02d2ccf2bb
       03d7df86f9
+      03dd95c4fa
       059300a24d
+      05f629faba
       06b33ddc7d
       06f08c6650
       072f6b4f62
@@ -5600,6 +5693,7 @@ function seenSentences() {
       0c77c0c2ed
       0d41c87adb
       0ff03b3ced
+      1048061c17
       114a0ef687
       1158c4cf5b
       11fc7a8fe0
@@ -5613,22 +5707,24 @@ function seenSentences() {
       19ecfa85e8
       1a7a79946e
       1b1ea45566
-      1b8c023253
+      1b45e35c32
       1be93db2f9
       1d0be1cab1
       1d3b7e630c
-      1d80ea437a
       1db18e2737
       1e5f03e688
       1ee233ad3e
       2112a08421
       2183bc2aac
+      224b6d01f4
       23a2eba961
       2493f3a908
       24fefbea0f
       2591c2ebd0
       25d23ef267
+      27c619f099
       28a8c985f6
+      28f4375ef5
       28fb374b4f
       293aab05b6
       294bddea36
@@ -5637,19 +5733,17 @@ function seenSentences() {
       2c2f3620de
       2ca19cb205
       2d47d0a472
-      2d7ef7798e
       2dc1a4ad08
       2de337673e
       2e773002e4
-      2e8204a031
       2ee4b6db3c
       2eec26f936
       2f304e416c
       3071e78651
       307c96a4d2
-      31596e0d35
       325e967759
       3305b71679
+      33c4189848
       340f463033
       3592d5ee66
       375578ff95
@@ -5659,6 +5753,7 @@ function seenSentences() {
       3990b824e7
       3a90be6fb6
       3b5cbcc067
+      3c575a2554
       3ccac2224f
       3ec6a314dd
       404cd65690
@@ -5668,7 +5763,6 @@ function seenSentences() {
       41de15d17e
       41f63e1a31
       422a0c52ad
-      43f361a84b
       44af037ec6
       45cb3b1774
       45ccac4e1f
@@ -5681,23 +5775,25 @@ function seenSentences() {
       48b735b844
       4ad8ea14ac
       4b9f02c047
-      4c4595d4e2
       4cd77201c4
       4e2537b2fd
+      4e40f0f9ec
       5348b5944b
       5576b8663e
       56861d0ef6
       57befd5cef
       57e3a1b5bd
+      580a491a76
       58a87328c3
       592d440e8f
       5af3bb99e2
       5bfda519ae
+      5c10ee6ff8
       5c7a7e18bf
       5cd57cbf65
       5d67e040cc
-      5eca997bb1
       5ee7e1011c
+      5fa169f516
       60e366710f
       610aa76bfb
       61e61c8d58
@@ -5707,15 +5803,17 @@ function seenSentences() {
       654f9dc1f9
       65c04c3a8b
       65e4e11b3e
-      68153372e5
+      679fc779cb
       6896c6dc4a
       6912aa5d7e
       6924575eb2
       6b08f60154
       6b915a91b2
+      6bad1a5a02
       6bf151331a
       6c0e40c49e
       6d1fde46b5
+      6d772def34
       6d9a6ccda8
       6d9d7955e1
       6db992839e
@@ -5723,6 +5821,7 @@ function seenSentences() {
       6fee3c0e85
       7111f1936f
       7133e9c296
+      716606f6b9
       71cb64833b
       7314c508af
       741591203a
@@ -5730,6 +5829,7 @@ function seenSentences() {
       743b4e4267
       74739999c2
       7473d28d1c
+      7505802638
       759238c316
       765ff2e0ee
       76a547cb3d
@@ -5741,6 +5841,7 @@ function seenSentences() {
       78da8f9880
       78fd51580c
       79166d96b8
+      7bbfd174df
       7c0779f4ca
       7c1c841257
       7c64d6a211
@@ -5756,28 +5857,30 @@ function seenSentences() {
       84640f2c0b
       85a1f31da6
       86b2cff2f6
+      86b4067757
       86be443f45
+      88238cf2dc
       8843f14299
       886f7125bc
       88d5703860
       891e96852b
       896c7b2a33
       89ecde9354
+      8a167777dd
       8a240e57cb
       8ae5feaaa2
       8c0f165d6d
       8c58fb0c5f
       8cd983c16e
       8d55c508ea
-      8f22586ce1
       8f513f8383
-      8f8ae0daf9
       903cf95019
       906ed74f8e
       90be2b8abe
+      90c6d3e64e
       90df4044d5
       90f7681379
-      923a30da90
+      921b2c8806
       9303dcb15c
       93171d3a7b
       9364bee190
@@ -5804,14 +5907,18 @@ function seenSentences() {
       a06a3d306e
       a09e24410b
       a3289d36c1
+      a34aa3de4d
       a417ad1e1b
       a41eb8c43d
+      a46485b2b6
       a49fd0bcc8
       a5fd961ab5
       a6dfe61235
+      a7fee35f9b
       a81ddd7f2f
       a8201c15c4
       a87e933bc1
+      aaf0475475
       ab4ef0b71c
       abeac41fc7
       ac7da2889a
@@ -5823,56 +5930,59 @@ function seenSentences() {
       b24390d8f7
       b2db07fc7f
       b2e2113f7c
-      b3285f7539
       b475dc51d7
       b5534bbe07
       b5a7fb072f
       b5e5e75c60
       b65dad78bf
+      b6934a5f3c
       b6c1f3524e
       b77902bef9
       b8ea2a01ae
+      bb7e79e3ee
+      bc42bb492e
       bc6dccf0d0
       bc896a1c6a
       bd63fd6fb2
       bd970c8953
       bdc9fe4362
-      be4cee2039
       bf34e7719f
       bf3c7634b8
       bf61a8ad8b
-      c0ecd502e9
       c19b757eb6
       c1cd938e90
+      c1f73b70ee
       c224a0c27d
       c2a5f1d894
       c2e6642256
       c3c905247d
       c45cde432d
       c4a46c7d43
+      c5a748d88f
       c6b5fd12d6
       c7397028d5
       c8540706ae
       c8c901a6a2
-      c957bacdbc
       cbcafb2499
       ccd2440c79
       ccf723a3f7
       cd6a60d26c
       cdc3197350
-      d057d1472e
       d0ca3fea87
       d1eb3bdc32
-      d289a85e0b
+      d20b94feb1
       d3b816d31d
       d4a850290a
+      d4c1846589
       d50146bb45
+      d516380614
       d7d637b6c9
       d810cfaa0c
       d818494653
       d8893239fe
       daa506e4f2
       dd2aa0070e
+      ddbc1f295f
       ddbe2a6d2f
       ded59e0929
       df5b4dd28d
@@ -5898,7 +6008,6 @@ function seenSentences() {
       e910b1ab4f
       e93051bd09
       e9899b824b
-      eaac9d8cdf
       eabee6b9da
       eb04b1b4f0
       eb3a0f8782
@@ -5922,11 +6031,11 @@ function seenSentences() {
       f85d6ff761
       f8a349fa69
       f91afaef0d
+      f96cf6548d
       fa89d644b1
       fab7a58b53
       fabd671f05
       fad4e40555
-      fb167d3c48
       fb702a09be
       fbd96912d6
       fc1520feb2
@@ -6626,6 +6735,7 @@ function seenSentences() {
       fec10ec924
       fef19258d1`,
     "docs/parts/drift-check.md": `
+      0179af8e7d
       04b4ad8b57
       10952b2511
       11b22bbbb6
@@ -6634,21 +6744,29 @@ function seenSentences() {
       1ef89b47a8
       216b9503c7
       255e6be21d
+      2715949be1
       2975fed6cb
       2bc10ed73c
       2d0b74b7b2
+      2f7bc723b5
       3593f0f1cf
       359a8e01f4
+      388321073e
+      3e91621ee8
       3fc2c385e1
       40c2d11955
       439d23a164
+      459793525e
       4aaee83a91
       4c399d68a0
       54bae2f5ed
       59e4f05cbc
       59e6a940bf
       619bd4010f
+      65dbab1467
       668d1f50e9
+      6a1a18fe35
+      6b5e1e42e0
       6bd63e3d8f
       6c939c7221
       6d80c34639
@@ -6657,17 +6775,22 @@ function seenSentences() {
       86be443f45
       88169ccdb6
       897c929068
+      8f1ab1f1d5
       8fe6048e4f
       911b3a5f58
       95fe7d545f
+      9695bb6c57
       96b3f7dca5
+      972a3b06fd
       a17c29d418
       a28f8f7eb9
+      ad66e41da0
       ae51c2ef58
       b4a313791c
       b89e88d064
       b9ef6ebf88
       be6397425e
+      c160cd345b
       ce99fb8154
       d93d44f268
       dc8f9d51fb
@@ -6681,7 +6804,8 @@ function seenSentences() {
       f1f2ffaa64
       f3caa29777
       f3f4f157db
-      fd6a9756ef`,
+      fd6a9756ef
+      ffb5a9c652`,
     "docs/parts/glossary-and-ids.md": `
       056227dc80
       06c6bb3af5
@@ -7346,6 +7470,7 @@ function seenSentences() {
       fcc4d3db46`,
     "docs/reference.md": `
       0009474428
+      001d9c5f87
       0023541a82
       004fe44e9e
       0063897b76
@@ -7406,6 +7531,7 @@ function seenSentences() {
       03da075020
       03fa3992ac
       0408f6d01e
+      041ad075df
       041d34128f
       041ec0a5c4
       041f88f9f1
@@ -7421,7 +7547,9 @@ function seenSentences() {
       04c927888a
       04d48d0e59
       04e4d9dcf1
+      04f6232b82
       0505372b4f
+      050c5e0488
       0523a993c7
       0543a8ac0f
       0547ecf18d
@@ -7452,8 +7580,8 @@ function seenSentences() {
       06bad4ad0f
       06c49252ae
       06ed4c40ae
-      06f15a836d
       071cba6b8e
+      0756011941
       075d798d3a
       07637cb7c1
       0764b24f78
@@ -7481,7 +7609,6 @@ function seenSentences() {
       088cf5a94d
       08a4592851
       08b1a1cf96
-      08b3b80cc3
       08c452ee02
       08d0ac02c8
       08d2b125c0
@@ -7489,9 +7616,7 @@ function seenSentences() {
       08ddb9c895
       0904248934
       0905aa4340
-      0965fd47f1
       098ee3c1db
-      09a2cf200a
       09a45eca49
       09a7ddab88
       09be93ad3c
@@ -7537,7 +7662,11 @@ function seenSentences() {
       0c78cc969e
       0c89b334e4
       0c986b3386
+      0c9f9a52a2
+      0ca79a90f9
+      0cab665d62
       0cb8dcde57
+      0cc2aca1ed
       0cc6836c11
       0cc7680526
       0cf2864b06
@@ -7546,6 +7675,7 @@ function seenSentences() {
       0d0a8c6df3
       0d137f37b7
       0d1a166753
+      0d245a0d9b
       0d36e65884
       0d4f7cbfe8
       0d51934be6
@@ -7561,10 +7691,10 @@ function seenSentences() {
       0dbd267828
       0dcb99b29b
       0de06250aa
+      0deaca23c3
       0e1c03ae83
       0e1fadfa3e
       0e283453e2
-      0e3069c387
       0e35c0259d
       0e3b782953
       0e570ca6fa
@@ -7586,13 +7716,14 @@ function seenSentences() {
       0f6a1f3f1d
       0f6e0c5bc3
       0f82359f64
+      0f8ac47166
       0f97103cd9
       0fa7a1a589
       0fcb70b6f0
+      0fcf1c0ae5
       0fd11b16de
       0fd5a5da06
       0fdba732d7
-      0fffd2a074
       1021d53dc1
       1032e6b8de
       1033d04ca8
@@ -7611,6 +7742,7 @@ function seenSentences() {
       115c974d06
       117b09b387
       1184c6a09d
+      118bb0f16d
       11964d897c
       1196665fa1
       1199f56afd
@@ -7625,7 +7757,6 @@ function seenSentences() {
       11f178bca1
       11f2e3aa6d
       120169badf
-      120f0c0f89
       12225835d9
       1225e7ae92
       124b0e6856
@@ -7640,6 +7771,7 @@ function seenSentences() {
       12cc1fa9d1
       12d0cc8a68
       12d98a7f1e
+      12da04937d
       12da487f3d
       12f4f6e3ef
       1309755be1
@@ -7648,6 +7780,7 @@ function seenSentences() {
       130e15cf21
       1320280586
       1321ae2dd1
+      1334b03f32
       1334f31f4c
       13658c40a4
       1367485dc3
@@ -7753,10 +7886,8 @@ function seenSentences() {
       19848cf604
       198982b886
       198cfbeaae
-      1990922c90
       19d388b111
       19de88bfb7
-      1a0195aad8
       1a07bc4967
       1a1a7cbed4
       1a421415b0
@@ -7766,11 +7897,13 @@ function seenSentences() {
       1a7712e988
       1a84de9c80
       1a9c637052
+      1aac2a71c6
       1abdc5be48
       1abe4988dc
       1ac49c2061
       1ae9bba86e
       1af1cf6b55
+      1af3130045
       1b02fb25a6
       1b3ba29a41
       1b5f127abb
@@ -7782,7 +7915,6 @@ function seenSentences() {
       1ba7a83bcd
       1baea5b3f6
       1bb3ff7309
-      1bb8701897
       1bd82a78e8
       1bf619a240
       1c0c7ec992
@@ -7802,6 +7934,7 @@ function seenSentences() {
       1d2a434c62
       1d2d458a54
       1d36a576f2
+      1d37208e44
       1d3dbac969
       1d4354a5cc
       1d778b5317
@@ -7815,7 +7948,6 @@ function seenSentences() {
       1e358d878b
       1e3f61446a
       1e6cc4a83e
-      1e873f7984
       1e8b8dc61b
       1e8f68ecb3
       1e938328bc
@@ -7832,9 +7964,9 @@ function seenSentences() {
       1f73f0040d
       1f8705717b
       1fa77b64ef
-      1fc143076f
       20016b5aea
       201550b92c
+      2024ad920f
       202df9f4da
       2030a6d648
       203bccacf8
@@ -7844,6 +7976,7 @@ function seenSentences() {
       205e08acea
       2062a934bd
       2076a9cafc
+      208be6c178
       208e4a10c7
       2096dacfc7
       20a65939c6
@@ -7871,6 +8004,7 @@ function seenSentences() {
       2238d86755
       2251ae576b
       2266b7d685
+      226b14a82f
       227b0c0822
       22b3ae8d1d
       22b7244013
@@ -7943,9 +8077,9 @@ function seenSentences() {
       27a3ca171d
       27a6a95a02
       27eee5f11c
+      2807ebab86
       2809dbf9c8
       281b5fa48f
-      28289f083f
       2832bf2ffb
       284e0e938b
       284ffb0dcf
@@ -7956,7 +8090,6 @@ function seenSentences() {
       289aff12b0
       28b370e7e5
       28bfef3ea3
-      28f426bff2
       28fbe7b754
       28fd5f367d
       2910b6d736
@@ -7976,6 +8109,7 @@ function seenSentences() {
       29fbacea15
       2a1dcd3c6b
       2a2936998d
+      2a326133c9
       2a43688d96
       2a49358c53
       2a5badf9e7
@@ -7992,6 +8126,7 @@ function seenSentences() {
       2b18c8ca25
       2b3927757d
       2b4ee6387d
+      2b62d9a8c7
       2b89d1fa8b
       2ba97c8826
       2bae0ad855
@@ -8012,8 +8147,8 @@ function seenSentences() {
       2cbb0ea7a0
       2cc5904517
       2ce822397f
+      2cf691006f
       2cfed3ee19
-      2d0830ef7e
       2d0f5d3e1d
       2d1253ff2c
       2d1e79dc44
@@ -8048,7 +8183,6 @@ function seenSentences() {
       2ece92d711
       2ed3bb60c9
       2eebd9a8ab
-      2f085eaac3
       2f1c3ae9b5
       2f3542714a
       2f3a98b561
@@ -8081,6 +8215,8 @@ function seenSentences() {
       31bc0faef7
       31da6880fb
       31f6ab98a1
+      3201989c35
+      3209d925c6
       3221009c42
       3249fdc32a
       325049a6d6
@@ -8118,6 +8254,7 @@ function seenSentences() {
       349567a0a5
       34b213c12c
       34c95d0e10
+      34ca0e7660
       34ce8cdcce
       34cfdf4012
       34e1dd31da
@@ -8125,6 +8262,7 @@ function seenSentences() {
       34fe255436
       351cdd5da5
       352d823aff
+      3551cdd4fb
       35578078f4
       3559efaa02
       3562765253
@@ -8147,6 +8285,7 @@ function seenSentences() {
       36b2dc2c4a
       36d5207f46
       36dba4a4f0
+      36e18cc614
       36e33c18ba
       36fc0f9472
       3704f23aa3
@@ -8159,6 +8298,8 @@ function seenSentences() {
       37c8436e8a
       37d63bc9eb
       37de96496f
+      37e09e24d9
+      37e3c56464
       37f3752b99
       381908f84d
       38245d13bd
@@ -8168,7 +8309,7 @@ function seenSentences() {
       3843971dcf
       3865af6518
       38709de45a
-      387898d8c1
+      38823257a7
       388d9af289
       389e82a8f9
       38a058785d
@@ -8185,6 +8326,7 @@ function seenSentences() {
       39234dfc85
       39391c79dc
       393b1d6e2e
+      39405f5c35
       3958b3f522
       3966e0e2d3
       397d9eebc0
@@ -8193,6 +8335,7 @@ function seenSentences() {
       399463dc0a
       39a7b6780c
       39b36d38d6
+      39c63c5224
       39d56fc6cd
       39e2df4742
       39e39acae8
@@ -8204,6 +8347,7 @@ function seenSentences() {
       3a2222a64b
       3a25410d72
       3a2860ece5
+      3a2d41dd45
       3a3047c3ea
       3a33430740
       3a5f02ca77
@@ -8223,7 +8367,6 @@ function seenSentences() {
       3b2cf7c3cc
       3b3820c9a8
       3b4c0abf1a
-      3b554ee030
       3b6699948c
       3b73a55fd1
       3b8ff19073
@@ -8232,12 +8375,13 @@ function seenSentences() {
       3bd235a2f3
       3bd4cf8200
       3bd51ab9c1
+      3bebc8219c
       3bf2478afb
       3bf418434a
       3c04db7238
       3c0ad84f80
-      3c2a0a9f71
       3c3e9e054b
+      3c48acdc3e
       3cbf45dbbd
       3cc1709838
       3cd87da66f
@@ -8252,13 +8396,13 @@ function seenSentences() {
       3d2690d57c
       3d40d571dc
       3d4de05d8c
-      3d53e64de8
       3d55da8a07
       3d56cb0de6
       3d863f3d8c
       3d9778c85d
       3d9dfcd931
       3dbbb0088b
+      3dd8efcd2b
       3de4c6e0a3
       3df223a4a0
       3e01a46614
@@ -8296,7 +8440,6 @@ function seenSentences() {
       3f7ba3b88a
       3f84e0b6d0
       3f8d88db58
-      3fa18fcfae
       3facbdae96
       3fb14f6e05
       3fc15dc47e
@@ -8312,14 +8455,19 @@ function seenSentences() {
       40163c067a
       402c8f4526
       402eea7fd0
+      404b7f43e1
       407e437c67
       408252ddaa
+      40905db103
       40976253c9
       40b9cdb7b7
       40bdee82aa
       40da73e933
+      40dc3b384c
       40dfffab52
       40f6b7996f
+      4102c6184b
+      4122d42d3a
       412e8cf409
       4141bff2af
       415090b3cb
@@ -8337,6 +8485,7 @@ function seenSentences() {
       4288b27320
       42935db298
       42f05e5270
+      4307e3cee1
       431ffc0c36
       4325314486
       4336b17992
@@ -8357,15 +8506,14 @@ function seenSentences() {
       44199155db
       4444c4fbfc
       44457a37d1
-      44462a6446
       444f873d5f
       4455f5d8af
       446ad40db6
-      4473e7c7f3
       44846da07d
       4493b97337
       449ba51e7a
       44a20e3e13
+      44a8d97142
       44bff9c1c8
       44ce40a190
       44d3df8779
@@ -8374,7 +8522,9 @@ function seenSentences() {
       44f15a3b47
       45006e3783
       453ea00296
+      454e31614a
       4552cfc533
+      455651f280
       4567bcdad2
       457137aa50
       457efe3601
@@ -8388,6 +8538,7 @@ function seenSentences() {
       45f5eba570
       461619e555
       462d274e6d
+      4634a2fe54
       4639dd771f
       463d4cc319
       46700ef868
@@ -8428,6 +8579,7 @@ function seenSentences() {
       485ef25369
       486055ef0f
       48685bd6b3
+      48a3d38516
       48dc76dfa2
       48e33873cd
       48fb79be99
@@ -8461,6 +8613,7 @@ function seenSentences() {
       4a75715e72
       4a78c94d06
       4a8e88ee42
+      4a9dfb48a0
       4aa51eea43
       4ab3f38bc4
       4abd322bed
@@ -8493,6 +8646,7 @@ function seenSentences() {
       4c01bc118f
       4c0a6faeb5
       4c1510efac
+      4c2861cde0
       4c3e84000b
       4c410c66ce
       4c441a74d3
@@ -8516,6 +8670,7 @@ function seenSentences() {
       4d778bed34
       4d98049f1a
       4d9e2fa7db
+      4d9e615db2
       4dac8cf2a3
       4dd767703f
       4dd78c4172
@@ -8533,6 +8688,7 @@ function seenSentences() {
       4e42d659ba
       4e46f67703
       4e4ab0cc23
+      4e51d7dd09
       4e545960f1
       4e5c89825c
       4e80abb5b1
@@ -8541,6 +8697,7 @@ function seenSentences() {
       4eb3a94680
       4ebb6c7c0a
       4ecdfd8d02
+      4ed2243ca6
       4ee193ca1d
       4ef6715150
       4f001ecebc
@@ -8562,7 +8719,6 @@ function seenSentences() {
       50adee8bd2
       50bf55a0ee
       50c549617d
-      50c7fa0b69
       50d8161cf1
       50ed651189
       50ee1f4c43
@@ -8570,6 +8726,7 @@ function seenSentences() {
       510ef6112d
       51172430c5
       511824cbe4
+      5131e47100
       513a1401f3
       513e696758
       5140f4a38d
@@ -8594,6 +8751,7 @@ function seenSentences() {
       5278da3ae6
       527ee230ab
       52856c29bc
+      52a482a5af
       52ad8ff345
       52d1d62ebe
       52d997d6b9
@@ -8618,19 +8776,16 @@ function seenSentences() {
       542eeeee2d
       5447eb7d36
       5455546cec
-      5482a49e61
       5488d30f6e
       548cccf4d4
       5494171b18
       549d4cb095
       54c247b2bb
       54cea48252
-      54cee15418
       54dc9b90b9
       54e5b76af7
       54f267af98
       54fc6d1124
-      550615e52e
       5506e6ad3d
       553154e8c9
       553b8c6247
@@ -8642,6 +8797,8 @@ function seenSentences() {
       55b5bfc916
       55c75bff5f
       55fb693cc8
+      5603ffb2b5
+      560adc37b0
       5636257aee
       563643f5be
       563c634a0d
@@ -8680,9 +8837,9 @@ function seenSentences() {
       58d5ef91eb
       58df123239
       58e697b491
+      58ea106346
       58f4162a79
       59043e078c
-      5940165b95
       5955d2155e
       5962d659ae
       596c83214d
@@ -8721,6 +8878,7 @@ function seenSentences() {
       5b7d6a3b77
       5b8cc2607d
       5b9458d068
+      5bb0650d61
       5bb8513034
       5bde1acd69
       5be59d365a
@@ -8751,7 +8909,6 @@ function seenSentences() {
       5dcf2d9b07
       5df58cf146
       5e00f07fdd
-      5e13dd02da
       5e5ef54377
       5e6475eeb0
       5e6a62e740
@@ -8772,6 +8929,7 @@ function seenSentences() {
       5f31f9f1e1
       5f3ecce9ed
       5f5443138a
+      5f6244bb24
       5f6f48754b
       5f70b22796
       5f93ef7a77
@@ -8805,7 +8963,6 @@ function seenSentences() {
       6171b2a461
       6191305cdf
       6197a994a8
-      61a13d07c0
       61a19e73ed
       61a2104e82
       61b2b97cb4
@@ -8815,7 +8972,9 @@ function seenSentences() {
       61ff0bda24
       6210d0d255
       621bb49232
+      62253cc647
       62417b7d17
+      624a827c86
       625cb3a8e3
       626aeeefe5
       6278188484
@@ -8872,6 +9031,7 @@ function seenSentences() {
       652bcc3a47
       652e189c82
       65424e2f43
+      654d4fb31a
       654ea5a3a0
       655b9b6d1d
       656463509c
@@ -8900,7 +9060,6 @@ function seenSentences() {
       66e40ea315
       66f58d93c4
       66fdb08045
-      6705a335f5
       67069c79d0
       6711b8d64b
       671ed1b033
@@ -8931,6 +9090,8 @@ function seenSentences() {
       68908b9941
       689879f7d0
       68ad929a27
+      68b5cb9fa0
+      68be159a15
       68d4f50a5f
       68fa95b0b9
       69061d1c8c
@@ -8942,10 +9103,12 @@ function seenSentences() {
       693b5bc6ed
       69988fb41c
       69ab14502b
+      69c0371bd2
       69ce098e7e
       69e46c9d95
       69f18c55c3
       6a0b56bce3
+      6a0b7bfa8f
       6a14611255
       6a26d5ea15
       6a49d8dff3
@@ -8991,6 +9154,8 @@ function seenSentences() {
       6d949a7413
       6d97e25fc3
       6da419ae26
+      6dd03e3d58
+      6dd0a73e4a
       6dea067651
       6df1c31927
       6df93ccdd5
@@ -9030,11 +9195,11 @@ function seenSentences() {
       70624e338e
       7073e67d2c
       70962277be
-      7096bd44f0
       70abfd5181
       70b87934a7
       70c4bb0a39
       70c8dd6a42
+      70df4459db
       70e4e01293
       70f3f7068d
       711e512b2e
@@ -9046,6 +9211,7 @@ function seenSentences() {
       7158460938
       7178b7dc16
       719646a9f4
+      71a13c9409
       71ad18ef0f
       71c6d87814
       71e3616443
@@ -9068,6 +9234,7 @@ function seenSentences() {
       73271826df
       733fef9b11
       735350dd43
+      73554664c3
       737d39fe43
       739e3a36c9
       73a4d14538
@@ -9077,8 +9244,8 @@ function seenSentences() {
       73e8610214
       7412c2e1f2
       742b2b7698
-      742ed783f4
       742f00687f
+      742f7628a0
       744a1e93d2
       7458b66f92
       74875d926a
@@ -9100,7 +9267,6 @@ function seenSentences() {
       75334222c9
       7538a39a64
       755453c4bd
-      7563530568
       7586ff3083
       75891ca94c
       759b41aeb2
@@ -9120,6 +9286,7 @@ function seenSentences() {
       7624795c4a
       76477fc070
       765881be37
+      767a77ccb5
       767b18d50f
       768f3a4a84
       76916b615c
@@ -9164,15 +9331,18 @@ function seenSentences() {
       7922382d8f
       796f84e87e
       798ecacfa2
+      799908d245
       79a4b2dc53
       79a735da52
       79e5cf6a15
       79e97cb989
+      79f47bfaee
       79febca2c2
       7a116cf4e4
       7a1a0955be
       7a1d33d4ab
       7a2d383396
+      7a309dfc7b
       7a4c731de3
       7a7680682b
       7a7ba886f6
@@ -9218,7 +9388,6 @@ function seenSentences() {
       7d0b0472d0
       7d0f7a9855
       7d210d5fdb
-      7d27d14c18
       7d2c135f9a
       7d322e112d
       7d4048b62c
@@ -9266,6 +9435,7 @@ function seenSentences() {
       7fb09d11f9
       7fbb3ccf96
       7fc47997a8
+      7fc5fdc48b
       7fcd9cf34e
       7fdfb54a9d
       7ff9df98e2
@@ -9273,7 +9443,6 @@ function seenSentences() {
       803b626dd3
       806f5b73d6
       809013528a
-      80b4062c08
       80c6eb57e6
       80def4a215
       80ead6b425
@@ -9285,8 +9454,8 @@ function seenSentences() {
       819ecdbe04
       81a072bc86
       81a2376a01
-      81a3e434d2
       81b9c86eed
+      81f477ec9e
       8207e5dbc9
       821c883369
       82216d494c
@@ -9311,6 +9480,7 @@ function seenSentences() {
       831df63a58
       8367e224ec
       839e6a242e
+      83af67d02f
       83b1042c7e
       83b5c3cba5
       83c4ef0b72
@@ -9321,6 +9491,7 @@ function seenSentences() {
       83ef93461d
       844afb1eae
       845161f58b
+      8459ae3479
       845d240682
       846965fc8a
       848f54e896
@@ -9334,6 +9505,7 @@ function seenSentences() {
       8513d92b37
       851ec71de7
       8542088d6d
+      85513ecbc6
       8555455449
       859bc013ec
       859e5b989c
@@ -9341,12 +9513,12 @@ function seenSentences() {
       85a3c27e8e
       85c12e0a7e
       85e496edca
-      85f4ba5de2
       860617ed2b
       8625298edd
       863afd963e
       8644c406ba
       8649b31364
+      86521e63f3
       86592aafed
       8665632c84
       866bb6052a
@@ -9362,6 +9534,7 @@ function seenSentences() {
       86e7151344
       86e7dbbc3b
       870a8ffd98
+      8712f79965
       872621e6d4
       873020712b
       873c5ff71b
@@ -9373,6 +9546,7 @@ function seenSentences() {
       8778378210
       879b32f4d4
       879e9f99cb
+      87ad3d4c16
       87b7e40675
       87bd786502
       87d3a5fa41
@@ -9402,6 +9576,7 @@ function seenSentences() {
       88ea90d066
       890b49209c
       891472f11a
+      892219cf88
       8938c3936b
       8945f4035b
       8957435907
@@ -9429,12 +9604,14 @@ function seenSentences() {
       8b1521e6dc
       8b33f29ac1
       8b60f4a149
+      8b6199b1d0
       8b70ea8f86
       8b72ce9944
       8b793da146
       8b832de645
       8b90f79bac
       8b931efc8a
+      8b9f6873cb
       8bb9794c46
       8bbf6d182d
       8bc5114b53
@@ -9489,6 +9666,7 @@ function seenSentences() {
       8e05b23d74
       8e0c28fbc4
       8e15c43404
+      8e260369f0
       8e54e8beb2
       8e5667bc6c
       8e5ed53853
@@ -9519,7 +9697,6 @@ function seenSentences() {
       8f90788642
       8f93b116f1
       8f97249c0a
-      8fb523708f
       8fc0c412dd
       8fc5db00fb
       8fcb44bcb4
@@ -9529,13 +9706,13 @@ function seenSentences() {
       8ff835e232
       8ffab9633b
       9005a8cb31
-      9013665bf5
       9013afa8fa
       902b3a292c
       90318ab40e
       9046da16ae
       905cf80ec6
       905d7aa190
+      9081474586
       9088e9426e
       90995857b2
       90ac1908bb
@@ -9561,6 +9738,7 @@ function seenSentences() {
       920e413c7d
       92128f22ed
       921dc26743
+      924aed8e73
       92672aefa3
       9285d3097b
       929260ad9b
@@ -9568,10 +9746,12 @@ function seenSentences() {
       92cc4796f4
       92cdf4ba91
       92ce516029
+      92d629a928
       92ef4576e5
       9311a0c732
       931aedb536
       9335f599fc
+      934e817509
       9363b4174a
       9379255f10
       93793f8442
@@ -9581,6 +9761,7 @@ function seenSentences() {
       93e303ea15
       93ec3c06f6
       93f3bca88c
+      93f3ee8602
       94001501b5
       9415dd2c86
       942d233c3c
@@ -9614,6 +9795,7 @@ function seenSentences() {
       95d96169ff
       95da7928b5
       95e23e5ff5
+      95edc129a7
       95f4836a24
       95f83220a0
       9611dc25e5
@@ -9621,10 +9803,10 @@ function seenSentences() {
       963545144e
       964a054300
       965b72d99c
+      9684621f55
       968871cb5b
       968b9f1d02
       96952783f8
-      969ce96727
       96a1ffaa45
       96a7e48daf
       96a9b6c5ae
@@ -9634,9 +9816,11 @@ function seenSentences() {
       96dda3e5a6
       96eff9d3e8
       9705c18f3a
+      972858a4b6
       972fe0b8ef
       9750f17260
       97565c21ce
+      97793c2eed
       97833aead5
       978354db0c
       9789e02aaf
@@ -9649,6 +9833,7 @@ function seenSentences() {
       982397b182
       98285da78e
       982d9e3eb9
+      9841750462
       984b23d3c8
       98557f1bee
       9860593a35
@@ -9669,6 +9854,7 @@ function seenSentences() {
       997c3241a0
       998188961f
       998741a58e
+      99a52df3ff
       99acad20ef
       99b0cdd0b7
       99c40ab405
@@ -9679,6 +9865,7 @@ function seenSentences() {
       99e547941c
       99fa39c7e5
       9a0dd5e2bb
+      9a10834ce5
       9a120d7cdf
       9a14a683ba
       9a170f533e
@@ -9691,6 +9878,7 @@ function seenSentences() {
       9a6862729f
       9ac4101fea
       9aee3a482a
+      9af34aee0b
       9af6c4ab40
       9afb742835
       9afe6c3e39
@@ -9722,12 +9910,14 @@ function seenSentences() {
       9cc1a0550f
       9cd2bbfee2
       9cdcc4db23
+      9d3367b1ab
       9d5bc8aa06
       9d5c179549
       9d5d981c92
       9d5e233fd6
       9d60841e0a
       9d65dab7c7
+      9d66f40e1a
       9d694576f7
       9d6c6ae4b1
       9d89f420fc
@@ -9755,6 +9945,7 @@ function seenSentences() {
       9ea2e3dffa
       9eb54a9a53
       9f0d79f3c3
+      9f0e2d64d3
       9f182cf4ff
       9f202943e3
       9f216d347c
@@ -9767,9 +9958,9 @@ function seenSentences() {
       9f793ae275
       9f7bc967ad
       9f94909b9b
-      9f9a50e093
       9fb06ddb1e
       9fb916363d
+      9fce6b0fce
       9fd906ad16
       a00d3f46da
       a01c35b812
@@ -9786,13 +9977,13 @@ function seenSentences() {
       a0c5e905dc
       a0cecbc1c8
       a0d2f179da
+      a0dff21c7e
       a0e7d330b1
       a0f8925ff7
       a0fc08ab0d
       a106cf8732
       a1216b52fa
       a147233b0b
-      a1549138ec
       a1581662a7
       a15c7c13f1
       a15e7316cf
@@ -9814,6 +10005,7 @@ function seenSentences() {
       a237251c1c
       a23b27842b
       a23c77c307
+      a2490ba6b0
       a252216784
       a255fd2d02
       a291610891
@@ -9823,14 +10015,12 @@ function seenSentences() {
       a2b40ec065
       a2b78a9d2b
       a2d71269e1
-      a2f3ee5d15
       a31827f7b4
       a33443b0da
       a345b7ea3c
       a378b61ace
       a3794d4b9c
       a37a23acc5
-      a37ba0bf4e
       a38810a1db
       a38a6db920
       a3ae4f111b
@@ -9846,6 +10036,7 @@ function seenSentences() {
       a411f30e08
       a41b563c2a
       a43c6f5ccc
+      a43f1a19d7
       a44606959e
       a449463b6a
       a44acf3956
@@ -9862,6 +10053,7 @@ function seenSentences() {
       a4eee14e7d
       a4f2ea4bdd
       a4f5a03e18
+      a50167d09d
       a511884395
       a529345131
       a52a46d8e2
@@ -9871,13 +10063,13 @@ function seenSentences() {
       a5926ebdeb
       a592f0d98a
       a59627c7e6
-      a59755c7eb
       a59ca15263
       a5a4c3d101
       a5aad82025
       a5b1851be2
       a5d250388d
       a5d91ca069
+      a5fb551848
       a5ff478f5f
       a60c8f8d9f
       a61acc3e39
@@ -9894,7 +10086,6 @@ function seenSentences() {
       a6d0e5a428
       a6e0bbe5c7
       a6e8bb7e69
-      a6f3963362
       a6f5b0e592
       a6f62becc5
       a701a5cbc2
@@ -9907,6 +10098,7 @@ function seenSentences() {
       a79945e1aa
       a7a4e692d7
       a7a83506a7
+      a7b3cf3170
       a7cf98e6a7
       a7e38ca6b3
       a7e3b86ca6
@@ -9915,12 +10107,14 @@ function seenSentences() {
       a7f899f134
       a7fc7d6b9d
       a7fe2db711
+      a8106e1953
       a811e88821
       a81256495b
       a8222f18a8
       a830f280b1
       a8448172af
       a845bf0514
+      a84dde4565
       a84f62a232
       a85a384a18
       a8670a8c38
@@ -9941,13 +10135,14 @@ function seenSentences() {
       a94d4ac574
       a9577c26c7
       a977a316ce
+      a989406115
       a9975993ac
       a999ef9833
       a99ebccba5
+      a9a928036c
       a9b027162a
       a9b50ea0c4
       a9c7d63cb8
-      a9cb32da5e
       a9d3177beb
       a9e059983f
       aa22ae1f81
@@ -9955,6 +10150,7 @@ function seenSentences() {
       aa477b1002
       aa4a50ecc1
       aaa18ec533
+      aab1c802d8
       aab4dabd92
       aab55ac99f
       aab5c54320
@@ -9980,7 +10176,6 @@ function seenSentences() {
       ac1faeffd0
       ac30de33fd
       ac3392cae6
-      ac3b9cc6c9
       ac3d702042
       ac4c8ee85a
       ac57c4aee8
@@ -9991,9 +10186,11 @@ function seenSentences() {
       ac9ffcb2bf
       acb0ba2c9c
       acba255121
+      acc56e43e6
       acc78e0915
       accff3fbbd
       acf3410a6f
+      acf353dc86
       ad3d2506e9
       ad61f26776
       adbaaf6502
@@ -10006,6 +10203,7 @@ function seenSentences() {
       aea4a04a80
       aeab77058b
       aeb2231b2e
+      aebb7add93
       aebf4e9de7
       aeeb3a3142
       af3105f9f0
@@ -10013,6 +10211,7 @@ function seenSentences() {
       af3ea8fd49
       af6467e530
       af9dc57d84
+      afa65efee0
       afa66c9dd4
       afb29f6141
       afb325937d
@@ -10028,6 +10227,7 @@ function seenSentences() {
       b04be24e8c
       b05412d452
       b073f6c68e
+      b077219646
       b08b31180f
       b09dffd692
       b0ac914fae
@@ -10036,7 +10236,6 @@ function seenSentences() {
       b0d4a5d27c
       b0e6a2557e
       b0faf16aae
-      b11c72db8a
       b126d369c0
       b12b031ae4
       b136140d14
@@ -10053,6 +10252,7 @@ function seenSentences() {
       b1ddff8961
       b207fa7ec0
       b219a39b59
+      b24375fe99
       b246e67d75
       b26fd76e71
       b273548f5f
@@ -10082,7 +10282,6 @@ function seenSentences() {
       b3b4aa3707
       b3ca66a1cc
       b3cb6d46d8
-      b3d0685bc7
       b3d135c9d7
       b3ec7b1516
       b40097918c
@@ -10100,6 +10299,7 @@ function seenSentences() {
       b4d8a5ac0c
       b4decb8720
       b4e8d584a7
+      b4e95a63ae
       b4f42bf024
       b50b958a5b
       b51d6d7406
@@ -10129,8 +10329,7 @@ function seenSentences() {
       b64e952433
       b657c1b041
       b67f07ea65
-      b683189ef4
-      b69f5287fc
+      b6b8820add
       b6c6bb17a1
       b6d64ecbfb
       b6e4ad3337
@@ -10138,7 +10337,6 @@ function seenSentences() {
       b6eef7f325
       b70f75fc39
       b7109a964f
-      b731043422
       b731b7e032
       b735dc618f
       b743e4d670
@@ -10171,6 +10369,7 @@ function seenSentences() {
       b8be3120d3
       b8c4bca4a1
       b8cf59a6ca
+      b8d6096457
       b8d80eea02
       b8da2f4cfe
       b8fbbf1f3c
@@ -10216,7 +10415,6 @@ function seenSentences() {
       bc3f83bf69
       bc4559a964
       bc84eff0dd
-      bc94719783
       bc9e95695a
       bcbfebcba9
       bcc427a3fa
@@ -10226,7 +10424,6 @@ function seenSentences() {
       bd0f4cbb1b
       bd37d852f6
       bd51823adf
-      bd582defe9
       bd732847bf
       bd80b8d044
       bd82cf1669
@@ -10249,7 +10446,6 @@ function seenSentences() {
       beaf1cde6d
       beb9e7432f
       bec0cda0ad
-      bedc7ad2ae
       bee0c2449e
       beef2e9d28
       bef062cd9d
@@ -10291,6 +10487,8 @@ function seenSentences() {
       c13003e012
       c134bae9f8
       c144a2d8f4
+      c14a35989c
+      c15339f5be
       c15a7cde85
       c163cfeee7
       c170274d38
@@ -10310,7 +10508,6 @@ function seenSentences() {
       c27ca9f7ee
       c2884cca80
       c2885f3c4d
-      c28ff5c50a
       c2d9b7ac42
       c2e4663e63
       c2e4743be4
@@ -10322,6 +10519,7 @@ function seenSentences() {
       c32dc6d8e4
       c33bc24072
       c356d3bf33
+      c36a43f9a2
       c3795db0e2
       c38125d3f8
       c3943ea0e9
@@ -10340,6 +10538,7 @@ function seenSentences() {
       c47250734e
       c47c4d50c5
       c47dfc9b52
+      c483751700
       c49521dca7
       c49e201495
       c4a367b9da
@@ -10369,7 +10568,9 @@ function seenSentences() {
       c5f0c30c7e
       c61c265f9d
       c61c758d42
+      c62d2d36ac
       c62ef7bc43
+      c6320874a9
       c64047fb5c
       c6498277e5
       c64c33137f
@@ -10417,6 +10618,7 @@ function seenSentences() {
       c84dc60c97
       c85467ca1a
       c8701b643c
+      c87d2a6df6
       c88b1b9378
       c89504e306
       c8a063991e
@@ -10426,7 +10628,6 @@ function seenSentences() {
       c8e22d53af
       c8fbf53609
       c9219f171d
-      c93785d78c
       c93e1468a8
       c9456fec5b
       c972e14706
@@ -10442,7 +10643,6 @@ function seenSentences() {
       ca37ca5a4f
       ca3861f348
       ca4ae8ff4c
-      ca53b208a6
       ca642edfec
       ca7637c043
       ca7c84647b
@@ -10499,6 +10699,7 @@ function seenSentences() {
       cd8f13bfad
       cd9558acfc
       cd97d9b44b
+      cda9da9233
       cdb2ec6076
       cdbf6975e8
       cdcb6c0f08
@@ -10515,6 +10716,7 @@ function seenSentences() {
       ce88bf64c0
       ce913b9908
       ce9398a05c
+      cea68e1de1
       ceab63c84c
       ceb7c56182
       ceb9d090b5
@@ -10522,7 +10724,6 @@ function seenSentences() {
       cec738dcff
       cecf15a403
       cef755d9e8
-      cf00a0028e
       cf0f81d668
       cf13a381a6
       cf19f2d4ed
@@ -10530,6 +10731,7 @@ function seenSentences() {
       cf2e661a04
       cf5de71ec8
       cf5fcac54b
+      cf6ed0e4de
       cf78bce15f
       cf7e3c82fa
       cf91e3aefa
@@ -10538,7 +10740,6 @@ function seenSentences() {
       cfb6ab131b
       cfc379c4dd
       cfe147e61e
-      cfed6881b3
       cffb18ed1d
       d003b74ebc
       d00763eccb
@@ -10563,6 +10764,7 @@ function seenSentences() {
       d0976c3f91
       d0b4422378
       d0b604277a
+      d0c47233cd
       d0c48fd686
       d0d06ca2eb
       d0d9c36208
@@ -10582,9 +10784,7 @@ function seenSentences() {
       d1bafaf1f6
       d1ced88548
       d1e5a0a3cc
-      d2124a2b03
       d2426161f2
-      d2bcaadec1
       d2c78402d2
       d2dd4dc366
       d2f170818b
@@ -10605,6 +10805,7 @@ function seenSentences() {
       d3c9edf5f6
       d3da5ba6e2
       d3e1c5f8a6
+      d3fe8605cf
       d416ec49e2
       d420777e93
       d43cbba44b
@@ -10612,6 +10813,7 @@ function seenSentences() {
       d4533fc38b
       d45b82ecff
       d45dde8f43
+      d46552361a
       d481a29ac5
       d482fd5aba
       d4b20174ae
@@ -10642,12 +10844,12 @@ function seenSentences() {
       d606fc7899
       d6114f81fb
       d62bbce981
+      d63325e8d5
       d639fb9f9d
       d63aef6a26
       d65924e81e
       d6666c11e1
       d668597869
-      d670ef11ce
       d67b62fd32
       d696a35bdd
       d698f5fe50
@@ -10674,6 +10876,7 @@ function seenSentences() {
       d860c64624
       d8cf1520be
       d8da2c49df
+      d8e4647bbe
       d8ea2a345f
       d8f1266d93
       d90fe2d1a1
@@ -10684,23 +10887,23 @@ function seenSentences() {
       d95504f5fd
       d962d7e221
       d9652361ce
-      d9b307f6a4
       d9cf39ccf1
       d9f048060f
       da019ecffa
       da0f2d0e29
       da2750f1d5
       da2f311eb2
+      da31e0d5a7
       da3a449b2f
       da5ab97c42
       da6fda0842
       da703208bd
       da7a7a1904
+      da7cd19f67
       da9167a391
       da95ba26d8
       daa0658305
       daa5afe1a3
-      daabb6b927
       dabe1f4094
       dad16d5a06
       dae1a9b344
@@ -10715,11 +10918,11 @@ function seenSentences() {
       db4953380b
       db4e6fc23e
       db5f3de2cb
+      db6b06cae4
       dba32730ba
       dbd5537933
       dbdb6d49cf
       dbe13c6ec9
-      dc28f850f5
       dc4ecf2974
       dc5241585f
       dc60eeae2d
@@ -10733,13 +10936,14 @@ function seenSentences() {
       dcc937d5af
       dcce8fd0b4
       dcd1d5223f
-      dce2bb8ce7
+      dcd44456fc
       dcfe8c8273
       dd0b185e9c
       dd167905de
       dd464e4195
       dd4dcccce7
       dd5362a043
+      dd595a0df1
       dd5dcf5754
       dd8ad5eaa3
       dda0247790
@@ -10749,6 +10953,7 @@ function seenSentences() {
       ddc3d7bccf
       ddd8c47646
       dddfcfc929
+      dde0b89c00
       de07d07209
       de0e2cf0b7
       de15101d79
@@ -10760,6 +10965,7 @@ function seenSentences() {
       de5d8ec7a4
       de6fc6f3b8
       de83753844
+      de838855e4
       dea398749c
       deb0d38696
       deb319a659
@@ -10775,7 +10981,6 @@ function seenSentences() {
       df5e29d859
       df606cff9f
       df7771b0d7
-      dfa9f2644b
       dfd3494c38
       dfe025c222
       dff1ef9d33
@@ -10787,6 +10992,7 @@ function seenSentences() {
       e07851b24a
       e09f1b6562
       e0c45bbe74
+      e0cc9c7e3e
       e0d1b68224
       e0f39f04c7
       e11242e725
@@ -10808,6 +11014,7 @@ function seenSentences() {
       e1cad220dc
       e1ea8a5e41
       e1ee2cde62
+      e1efe8484b
       e21a794672
       e22077ca12
       e2221f1324
@@ -10817,8 +11024,8 @@ function seenSentences() {
       e2935abd34
       e29e22aad3
       e2ae6320c5
-      e2c2de8f90
       e2cb14d708
+      e2e5036cea
       e32866fe02
       e32b5b481c
       e337ea4546
@@ -10856,6 +11063,7 @@ function seenSentences() {
       e54800ed18
       e5524ee28a
       e57114b978
+      e57775be90
       e5844e997e
       e5862d31f2
       e59440cac1
@@ -10906,10 +11114,12 @@ function seenSentences() {
       e8847d85da
       e88c1b1600
       e896aa0875
+      e8b45c10dc
       e8bd38e79b
       e8cb1d22c7
       e8ce7b171b
       e8d3957418
+      e8e8808439
       e8ea7bf702
       e8fe0c0102
       e8ff85037e
@@ -10930,6 +11140,7 @@ function seenSentences() {
       ea1c59b77b
       ea4928a6a1
       ea9031976c
+      eaba4e6046
       eac1b46876
       eacb1d3c4d
       eae92e7269
@@ -10951,6 +11162,7 @@ function seenSentences() {
       ebee2958b9
       ec09d75e35
       ec0ade3b7f
+      ec1586d727
       ec37c303b3
       ec3d58edeb
       ec67d82668
@@ -10971,6 +11183,7 @@ function seenSentences() {
       ed550e0cef
       ed55f4e8c8
       ed66b8488b
+      ed7cb94681
       ed8723b977
       eda1d59ded
       edb3bd897c
@@ -10996,6 +11209,7 @@ function seenSentences() {
       ef29844923
       ef2a022455
       ef2d888e5f
+      ef2e089f7d
       ef31c61dbb
       ef34d37d9e
       ef395e31f4
@@ -11051,9 +11265,9 @@ function seenSentences() {
       f2e0ebaa99
       f2fc5a2271
       f307e7f130
-      f31a4fe3c9
       f3264120a8
       f33f9c9443
+      f34105b71d
       f35a3136b7
       f370ebddbe
       f37bf2833a
@@ -11093,15 +11307,17 @@ function seenSentences() {
       f59f0227f0
       f5af5d3142
       f5b08bfd72
+      f5c870df60
       f5d61ead3e
       f5d7fd4465
       f5da9db34c
       f5ecd36c4b
       f5ed2d2a9e
+      f5f0b063a8
       f6199466f0
       f62e650795
+      f63c9cb19d
       f64d376a06
-      f65fd8f175
       f663618c0d
       f663c185da
       f66c6ec22c
@@ -11115,9 +11331,9 @@ function seenSentences() {
       f6e8eca3ea
       f6fc6eb85e
       f70173aa9f
-      f718270934
       f743f9213a
       f74d2734ce
+      f76364d5ef
       f7c66f4acd
       f7c79249b7
       f7c8fbb317
@@ -11134,6 +11350,7 @@ function seenSentences() {
       f8a4fbdfbd
       f8bed3b710
       f8d32939fc
+      f8d5fa4bbf
       f8ffb6c917
       f9028464e7
       f91357f973
@@ -11142,9 +11359,11 @@ function seenSentences() {
       f92b15db4c
       f967b31ea7
       f96af2efae
+      f9751a3f33
       f98ee17f67
       f99b56a361
       f9b61a50ba
+      f9c4afab5b
       f9c9b49535
       f9cc404cf8
       f9d2ab0ed3
@@ -11173,12 +11392,13 @@ function seenSentences() {
       fb725730d6
       fb940763ed
       fb95e1af00
+      fb99971e02
       fb9cbcbe67
       fba2d2bcce
       fba515db8d
       fba95a1b6f
       fbac1a9fc7
-      fbad716d77
+      fbacff0170
       fbb055ed14
       fbb7e60a19
       fbe4426f2f
@@ -11194,7 +11414,6 @@ function seenSentences() {
       fc80bd7310
       fc8c9bc735
       fc960d6320
-      fc9b4658c7
       fcaa03419e
       fcafcf93c1
       fcb0b6e9fd
@@ -11208,7 +11427,9 @@ function seenSentences() {
       fd224537c5
       fd2868cba9
       fd29824fab
+      fd307a5952
       fd63727ca5
+      fd69036983
       fd82ac1dbf
       fd894b9677
       fd9b6afa49
@@ -13299,6 +13520,7 @@ function seenSentences() {
       02e3fe5aad
       041e85a7c0
       05ab294dc6
+      0a4f267ff8
       0b1a31f8d1
       0fc76c1c68
       10809b749b
@@ -13375,6 +13597,7 @@ function seenSentences() {
       911f4ef136
       93f4fd3a25
       9449be3c8c
+      972a3b06fd
       9894b6f4a9
       9a33ce3ff1
       9a9f039ae4
@@ -13423,6 +13646,8 @@ function seenSentences() {
       f967d6e200
       fb69090f62`,
     "ontology.md": `
+      0035f5f16e
+      004ed42376
       0059f4875f
       009a0c3275
       00aa8a5004
@@ -13434,7 +13659,7 @@ function seenSentences() {
       0111201b20
       01174680dc
       0120e2bb71
-      015a3dd87d
+      014b926898
       0165c57bcb
       016d5375b0
       0174b0cb25
@@ -13443,15 +13668,23 @@ function seenSentences() {
       01a93f513c
       01b78601f8
       01bd42f9c4
+      01be332aee
       01c08490fe
       01c4c37448
+      01ce0d5c42
       01e9539cd1
+      01f9f59014
       01ffb8c254
       021423b805
       02144a8d17
+      024add88f5
       0252c32481
       0267560327
+      0285d5003b
+      02b23c55d5
       02b6498fa4
+      02e0d7ab66
+      02e51bb1cd
       02fbd30a13
       02ff3375ab
       030480cc72
@@ -13459,18 +13692,24 @@ function seenSentences() {
       03462e8084
       034ff5f0ac
       03686d061e
+      036b4d4a20
       0382aadb0a
       03867aea70
+      039c30de32
       039db6b0b9
       03bd8ded68
       03dff51862
       03fa3992ac
+      0401fd3d8c
+      04124e3392
+      04190f42e4
       041d34128f
       04691c3c50
       0473df8a9f
       0499285fd8
       04a9f4be21
       04b7afb740
+      04f6232b82
       04fe8b44dc
       05425989d2
       054e28d226
@@ -13486,15 +13725,22 @@ function seenSentences() {
       05d3b8929f
       05dc16a373
       065a05f74b
+      06819a27ad
       0690230dd6
       06bad4ad0f
+      06d2145f95
       071cba6b8e
+      0756011941
       0797cda19b
       07a5daea6d
       07b96cb995
+      07cb7f353b
+      07d2ce7732
+      07d34ffc5e
       07f37c4599
       08119b5c61
       08272807b7
+      0841abe396
       0845c543b0
       0885e16c7d
       088bcb24f1
@@ -13502,11 +13748,15 @@ function seenSentences() {
       08af4503a5
       08c452ee02
       08d0ac02c8
+      08d479b226
       0905aa4340
+      091d655380
       09564914ec
+      095f4b4fc5
       09639cf753
       09a45eca49
       09a7ddab88
+      09cd9aa905
       09d3e299fb
       09e0424811
       09e1a190c5
@@ -13520,26 +13770,36 @@ function seenSentences() {
       0a59078a16
       0a6dad74ca
       0a72126b5e
+      0aa415405d
+      0ab2c9621b
       0adaa40274
+      0ae0286e6c
       0aea7b2a5c
+      0aebb07969
       0af002d09f
       0af244bed9
       0af85dde6b
+      0af96a8ed6
       0afdff9bdc
+      0b0cd63bab
       0b0fe230bd
+      0b22e63121
       0b28a06c38
       0b3f21d2fa
       0b4115a7d1
       0b61537307
+      0b72d0ed6c
       0ba9f82b34
       0bcc4df0f4
       0bcd099088
       0bd08d7775
       0bd4e4fade
       0bdbd35602
+      0bdc829eab
       0c13eb071c
       0c33448162
       0c3b9b2913
+      0cb236b2e0
       0cc6836c11
       0cc7680526
       0cc8253063
@@ -13548,12 +13808,16 @@ function seenSentences() {
       0d0a8c6df3
       0d137f37b7
       0d1a166753
+      0d245a0d9b
       0d36e65884
       0d51934be6
+      0d55b3b192
       0d64a107db
       0d8f2549dd
+      0daf087781
       0dbb0f6fb7
       0dbd267828
+      0dc9166a63
       0de06250aa
       0dea818da6
       0e1c03ae83
@@ -13567,14 +13831,18 @@ function seenSentences() {
       0edaf58d75
       0eec174ef8
       0eec3c5d6e
+      0eff4c038c
       0f170f9298
+      0f26445019
       0f2fad9687
+      0f40234330
       0f66257849
       0f6a1f3f1d
       0f82359f64
       0f97103cd9
       0fa7a1a589
       0fcb70b6f0
+      0fcf1c0ae5
       0fd5a5da06
       0fdba732d7
       0ff7288328
@@ -13588,10 +13856,12 @@ function seenSentences() {
       10809b749b
       10a1127e8d
       10dc8f1774
+      10dccab2a0
       10e5d59d56
       10f0d866fb
       10f3273bf9
       111351aa6a
+      111a2d5505
       1135d7bc2e
       115332c277
       115c974d06
@@ -13600,6 +13870,7 @@ function seenSentences() {
       11a63d19b6
       11a6767d56
       11a848c8bf
+      11c8449e35
       11ca982c52
       11d925ecde
       11f2e3aa6d
@@ -13609,22 +13880,29 @@ function seenSentences() {
       125466b821
       12685bb872
       126e55b257
+      1274b1572f
       12753a1cfa
       127af484b7
       12896f2962
       1290364eeb
       12a0f42c21
+      12d4ae912d
       12da487f3d
+      12fa2d6b67
       1309755be1
       130c054dd7
+      1334b03f32
       1367485dc3
       136f6213f3
       1370d56a69
       1385ad63af
+      13b6199d5f
       13bc8448fd
       13c3243164
+      1406942915
       1417321748
       1425583321
+      14276f71c6
       143093b92f
       147231c7b8
       147c61471d
@@ -13633,9 +13911,12 @@ function seenSentences() {
       14bd6f48b4
       14cf95f0b5
       14d4636814
+      14dda71796
       14fbd8d1d5
       14fe2f6d9a
       15072420ba
+      1528dcc34d
+      153181a029
       153c7aea62
       158a29154a
       15b404a670
@@ -13644,16 +13925,20 @@ function seenSentences() {
       15ca59f708
       15e658ff45
       1616ad7117
-      1651081f27
       1652cbbbc6
       1660c920e1
+      16c18d824b
       16d86ab518
+      16f35c9ef6
+      16f4e0af19
       16fbd48085
       16fdc12bd3
+      173b131e89
       173e4c0278
       174b6205ad
       175aded0a3
       17654a9de6
+      1772a4132e
       177710495c
       17879bea19
       17a6ff86fd
@@ -13667,6 +13952,7 @@ function seenSentences() {
       18a238a6be
       18a9a3bb02
       18b2ce929c
+      18e693bc3c
       190a3eb2f0
       190b786f6a
       192026f302
@@ -13683,9 +13969,14 @@ function seenSentences() {
       1a421415b0
       1a5b25614e
       1a9c637052
+      1a9e0b1533
+      1aac2a71c6
       1ab296e24c
       1ac49c2061
       1ad0ba9734
+      1afe977c49
+      1b01b4cd97
+      1b04b54b81
       1b1423ed32
       1b2843d899
       1b35b2563e
@@ -13694,31 +13985,44 @@ function seenSentences() {
       1ba7a83bcd
       1baea5b3f6
       1bb3ff7309
+      1bb8701897
+      1bddc3a8f8
       1c0c7ec992
       1c59fbc89c
+      1c7f757a3f
       1c879d3bd3
       1c91fb6167
       1cb1354f5a
+      1cd1c40fb7
       1cd75614bf
       1cf566e489
+      1d197cc0fd
       1d2a434c62
       1d2d458a54
       1d3dbac969
+      1d5bde637f
+      1d7ffa97c2
       1d815fee22
       1dc62a0cfd
       1dee382854
       1e3f61446a
       1e4db69767
-      1e92e415ad
       1e99fa13ca
       1e9e54ba93
+      1ea42056db
+      1f08674c56
       1f47b75b9d
+      1f79913e18
+      1f80c03812
       1f8e40dc15
+      1f951d5eb9
       1f98c4b736
       1fa77b64ef
+      1fcb37eade
       1fd3e68a87
       20016b5aea
       2012583d50
+      2024ad920f
       202df9f4da
       204331b52d
       2043676457
@@ -13727,6 +14031,8 @@ function seenSentences() {
       2076a9cafc
       2096dacfc7
       20ab4e510e
+      20bed92bcd
+      2105147910
       21063d5cc4
       210bb5f1b9
       211fd81838
@@ -13735,11 +14041,16 @@ function seenSentences() {
       21cb6f0c59
       21e4a3a17a
       21ecd3aaf6
+      21f2c48d23
       2238d86755
+      2242e5c839
+      225115a3aa
       225d160ce0
+      226b14a82f
       22aa60e96a
       22b9d6648c
       22fd13aa29
+      230114db2d
       230ae7ea17
       233b6eeb40
       233fef6e63
@@ -13749,7 +14060,10 @@ function seenSentences() {
       23c2fe9963
       23c7a160a1
       23f308678c
+      2419caf57a
+      2439505fb9
       243eb5f03d
+      24538330e9
       246b8c1fa5
       2472fd6b97
       247d25687e
@@ -13758,37 +14072,55 @@ function seenSentences() {
       24a8bd793b
       24a9eac5e1
       24b3b383ad
+      24daf32bad
+      24dcac0c88
       24ee8d0200
       24f9d05c72
       25191a9ec1
+      2521f8d016
       2547ed4757
       256e4f7f9a
       2578b9f117
       258356ad6d
       2593137946
+      25953a7dce
       2597a7a679
+      25b797ed54
       25be88ac0b
+      25ea20d6d2
+      25ef3fd2c9
+      25fba4c554
       261ed6c5e2
+      2629a18c31
       263a98690a
       2645b96472
       2662c2e06e
       266efaafd5
       2671278090
       26761cc381
+      2688a40138
       269650ad38
+      269e293646
       269f282f00
       26b3e07c35
       26bcd102cc
       26fa1ff9d2
+      2741918418
       2750d9857c
+      27516818b9
       2763d133c5
       276d8e4a44
+      276fde7369
+      278901f8fa
       278a3e19a0
       2792846887
       27eee5f11c
       27f96a9896
+      2807ebab86
       281b5fa48f
+      283128acef
       2832bf2ffb
+      283c1b4051
       28587cf71b
       2861ab1450
       286aaee303
@@ -13799,6 +14131,7 @@ function seenSentences() {
       28c79b523e
       2910a1f1f4
       2910b6d736
+      295f96f5d9
       29b0b104fd
       29ee1a85d0
       2a2936998d
@@ -13811,26 +14144,34 @@ function seenSentences() {
       2aa8e1fb34
       2aafaf70e0
       2ab2877939
+      2ad00b0175
       2af7827e2a
       2af98840c0
       2b18c8ca25
+      2b62d9a8c7
       2b89d1fa8b
+      2b8c6d69df
       2b9a44d712
       2ba06e079f
       2bb01eb2e2
       2be45ca76e
       2bf93c1611
+      2c009f8766
       2c03580224
       2c0732cbd6
+      2c0735eaec
       2c10f35ad0
       2c1524d037
+      2c1fcb1eec
       2c259e0894
       2c5f4b4aeb
       2c7c893da3
       2c820c3776
+      2c868b7160
       2cbb36b8ed
       2ccb1ecf15
       2ce822397f
+      2cfa447b27
       2cfaa0588d
       2d02f8a0d3
       2d4a3dcd46
@@ -13840,12 +14181,17 @@ function seenSentences() {
       2d864d6b43
       2d8ec6db63
       2dba2454d8
+      2deff1ce88
       2e27340e90
       2e3da00976
       2e41a3a82a
+      2e46eb98d9
       2e53bdcd07
+      2e5ed0e7ec
       2e63f32d60
+      2e66f223ae
       2e7174d65d
+      2e8f7f62f6
       2e936faf1b
       2ea67774dd
       2ead8f8b85
@@ -13854,15 +14200,25 @@ function seenSentences() {
       2ed28cf507
       2ed3bb60c9
       2eda59f7bb
+      2ee4fcd720
       2eebd9a8ab
       2f3542714a
       2f3a98b561
       2f5c33e430
+      2f61920c7d
       2f6e9daec8
+      2f71b14e27
+      2f90b89583
       2f92cc1541
       2fb8ec233f
+      2fe28e5260
+      301825d22c
+      301d7a42e1
       3028679ec9
       302b82660c
+      30bf570864
+      30d1562f00
+      310a514711
       310b080465
       315857bfa4
       315d418cb8
@@ -13870,13 +14226,16 @@ function seenSentences() {
       3165d17b2f
       31bbc58a49
       31bc0faef7
+      31be43cd40
       31f4cea0c1
       323f5c0da9
       3241943708
+      3242306d24
       325291657f
       32dcc8fc3c
       330fc36b12
       334c9691a7
+      33856ba57a
       338a0cdc70
       338e436a86
       338f6d479c
@@ -13888,15 +14247,19 @@ function seenSentences() {
       34110906d8
       3454e495c5
       345caedbe7
+      345dc7b808
       34732fee8d
       349567a0a5
       349bac9e9d
       34b213c12c
       34c95d0e10
+      34ca0e7660
       34e1dd31da
       352d823aff
       35949f5289
       359665b61d
+      35a1beb3dd
+      3630ec644b
       3632073d8c
       365578f952
       3655bf9338
@@ -13908,33 +14271,42 @@ function seenSentences() {
       36a9b0242b
       36af3537fa
       36c579276d
+      36e6fa1569
       36fc0f9472
       3709a2486c
       370d9b7106
       373ceac030
       37698584b1
+      37d29ad524
+      37f3752b99
       382b35e552
       3834e58283
+      3839bcf0a6
       3843971dcf
       3847d74cba
+      384bd6c737
       386029b342
+      3883f7e6b7
       388d9af289
       389e82a8f9
+      38b6538d9a
       38d6ed3ce7
+      38d7ea0987
       38dd70ee12
       38e015e746
       3914a5d393
       3922bf8784
       3929f868ea
       39391c79dc
+      393b1d6e2e
       3966e0e2d3
       3973e022e9
       3982e333d6
       39838b0df7
       3994516f9d
-      39a7b6780c
       39ac60017c
       39b36d38d6
+      39cc9123dd
       39e1c89026
       39e2df4742
       39e39acae8
@@ -13955,7 +14327,9 @@ function seenSentences() {
       3ab45d3532
       3ab90dddca
       3ac7d7663f
+      3ad1dd0bdc
       3b024909ad
+      3b07305065
       3b16a4c5ae
       3b26a54274
       3b28dded3b
@@ -13965,19 +14339,27 @@ function seenSentences() {
       3b72029666
       3b93fb8bd4
       3ba3d398bd
+      3ba5a7f381
       3bd51ab9c1
       3bd6eb5600
+      3bd8461a27
       3be907b4cf
       3bf418434a
+      3c0976fa23
       3c0ad84f80
       3c793cd552
+      3cb0844610
+      3cb21597fa
       3cbf45dbbd
       3cd87da66f
       3cf1cbca19
       3cf1e9344e
       3cfe6816b5
+      3d02802524
       3d04bbda3a
       3d0c97ff1a
+      3d18e19cc0
+      3d23dd6d8a
       3d4de05d8c
       3d56cb0de6
       3d685bc3a1
@@ -13986,18 +14368,26 @@ function seenSentences() {
       3d9dfcd931
       3da2c4eb04
       3e04b1ed8d
+      3e11d08d0b
+      3e188d6942
+      3e3a9023bf
       3e3d8b19f7
       3e693734e6
+      3e76a83b76
       3e7ad62141
+      3e875b6833
       3e914d7984
       3e9d5662c2
+      3ed3f77fbb
       3eef59ffe4
       3efd7d161d
       3f228b3051
       3f743a1544
       3f7ba3b88a
+      3f8668aaac
       3f8d88db58
       3f9a974e8a
+      3f9f6090ca
       3facbdae96
       3fc15dc47e
       3fc98fa7d3
@@ -14005,22 +14395,29 @@ function seenSentences() {
       3ff8dbe365
       3ffcdff325
       3ffeffdf9f
+      400632630a
       4014b8870c
-      4037218504
+      4021f7c3f8
       40976253c9
       40bdee82aa
       40da73e933
+      40dc3b384c
       40dfffab52
       40f6b7996f
+      4122d42d3a
       412e8cf409
       4151266b94
       4166491f11
       4172303fb2
+      41a8aaffc9
       41b6b9ef5c
       41e8da5650
+      41eac805b5
       41f7e2ef31
+      4262eb6857
       4288b27320
       42935db298
+      42df1d1d0d
       42eb20470a
       430be28330
       4314fe4d78
@@ -14031,6 +14428,7 @@ function seenSentences() {
       4380b480b7
       43893d6aca
       4389aec6e6
+      438e6140ad
       439f0b86d4
       43c809e4e6
       43cc834a7a
@@ -14039,28 +14437,41 @@ function seenSentences() {
       43e4c595d5
       43ebeddab9
       4409fb8e97
+      44113e63a2
       441ae0ff21
       442ffab012
       4444c4fbfc
+      44462a6446
+      4464ab435a
       446ad40db6
+      446d297042
       446d736886
       4473e7c7f3
       44846da07d
       44a20e3e13
+      44a8d97142
       44e25d16c8
+      450985d080
       4552cfc533
       4567bcdad2
       457efe3601
       45be497ae6
       45e0091eb3
       45e0a965a3
+      45fe2d4179
       461619e555
+      461b493347
+      4628a8971e
       4639dd771f
+      464f44f278
       466c263a40
       467407982b
       46746bce51
       468b8e8853
+      46caf2d3e2
+      46ce072504
       46db756fc7
+      470d133c74
       472ec63722
       47332193c7
       475056cb5d
@@ -14068,6 +14479,7 @@ function seenSentences() {
       477229dcb0
       4785b68f4c
       479087471e
+      47cfee60c0
       47dbfb8429
       47f6a191cd
       481726e5db
@@ -14078,6 +14490,7 @@ function seenSentences() {
       485ef25369
       48685bd6b3
       486e242b56
+      48a3d38516
       48dc76dfa2
       4911e0d411
       4923c6a6d2
@@ -14088,11 +14501,14 @@ function seenSentences() {
       49cc1ad8b6
       49ea7eb77f
       49fe229ebd
+      4a08488794
       4a087b9b5f
       4a08ba95bc
+      4a21c54ad8
       4a36f89daf
       4a62b0ff33
       4a78c94d06
+      4ab12b7536
       4ac2d49f26
       4ae941b1aa
       4aeef7fe9b
@@ -14100,6 +14516,7 @@ function seenSentences() {
       4afb072072
       4b28202e69
       4b42b2add5
+      4b6078f694
       4b7f30aefe
       4b8ef9723b
       4b96b86e59
@@ -14113,13 +14530,19 @@ function seenSentences() {
       4c5e8946bb
       4c5fe6b871
       4c639d9f5d
+      4c72cf55d1
       4c7a8d040b
       4c872cf11a
       4c904b0d9c
       4cbe8bc816
       4cc3d44b61
+      4cc7225c7e
       4cc937609e
+      4cd2acd5cb
+      4cfb056778
       4d1e55e30b
+      4d1f7c3eb4
+      4d59aa78f0
       4d778bed34
       4da5f079ac
       4dd78c4172
@@ -14127,7 +14550,9 @@ function seenSentences() {
       4dfbda33f1
       4e0a772927
       4e0bb5d296
+      4e25c80dd1
       4e25e964c3
+      4e2ce1be1a
       4e2e208b22
       4e2f1b6faf
       4e331b7ed2
@@ -14137,27 +14562,33 @@ function seenSentences() {
       4e80abb5b1
       4e9e813a52
       4ebb6c7c0a
+      4ec94a0894
       4ecdfd8d02
       4ee193ca1d
       4f001ecebc
       4f1171287e
-      4f2efb94a9
       4f3a3f2d3d
       4f3a9bd003
       4f72c84f7a
       4f7976d334
+      4f95ed92bb
       4fb3ccfa18
+      4fd60ff8bf
       4ffca4e1c5
       50009ce1da
       50117a0bd1
       503371b280
+      505c529bdd
       5090604001
+      50a72f68cb
+      50a7c085e0
       50b0d7b828
       50c549617d
       50d8161cf1
       50ed651189
       50ee1f4c43
       51088019e5
+      5131e47100
       513e696758
       5140f4a38d
       5145677425
@@ -14170,41 +14601,61 @@ function seenSentences() {
       51dda86d7a
       51f300ed58
       520ee70eda
+      52118b26f3
       5218aa810d
+      522f3227c9
       5231b3126c
       523f0a32ca
       52426f1283
+      5258438f76
       526e0087cc
       5278da3ae6
+      52856c29bc
       52ad8ff345
+      52b32839a1
       52de5ce836
       52edd5ac01
+      531860c3b3
       531eb7bfe8
       532eaabd95
       533757cb12
       534666eb2e
+      535827cccb
+      53d273a37c
       53ecb71b6f
       540bb71d4d
+      5418f69dd7
       54287be806
       5439f927eb
+      544118ac43
       5447eb7d36
+      546ca50dd9
       5488d30f6e
       548cccf4d4
       549d4cb095
+      54cee15418
       54d5e364a9
       54fc6d1124
+      554c69632b
+      5558a1717d
       557aa72f43
       558ea6f1dd
       55a21bcd00
       55a3a170e6
       55fb693cc8
       55fe473ef5
+      5603ffb2b5
       563643f5be
       563c634a0d
       564b737945
       565a8ab4ab
+      5671def045
       567a8b5f8f
+      5680207aa3
+      5694d08a2e
       569849b9c3
+      56f3dadf4a
+      56f3ff1785
       56fc47d4f7
       574564f2cb
       5768b7ba11
@@ -14212,6 +14663,7 @@ function seenSentences() {
       57725f081e
       57c38a5689
       57ea609b76
+      5800c1485e
       582a443091
       582e2ecf38
       5877a2afbd
@@ -14221,9 +14673,16 @@ function seenSentences() {
       58c401b75c
       58cb671b3c
       58d5ef91eb
+      58df067e5d
+      58ea106346
+      58f37b0ed4
+      596add902d
       596c83214d
       59748fe813
       5978143972
+      5978dfcb3f
+      59830ebc3a
+      59941f0ebf
       59d1373631
       59d40d54ab
       59e93c7a46
@@ -14231,22 +14690,28 @@ function seenSentences() {
       59f9e5cf73
       59ff010e0c
       5a022264ab
+      5a0277d88b
       5a5521f50c
       5a79dee8e8
       5a849d146a
       5a85c86f7c
       5a8f891650
+      5a925d1ba4
       5ab270cbc5
       5abb13bb1c
       5ac4d56435
+      5ac650c08c
       5af3d18417
       5af7a361cb
+      5afe6483e6
       5b01db2a0d
       5b04a2ec80
       5b189c3e12
       5b3b90e3f4
+      5b80b91822
       5b9458d068
       5b9769ab0c
+      5bb0650d61
       5bba856981
       5be59d365a
       5c0ca8dba5
@@ -14256,16 +14721,18 @@ function seenSentences() {
       5c7c9c2861
       5c9100f7ce
       5c962a00a4
+      5c96a26045
       5c990a6e9d
       5c9c76cb70
       5cc4420e20
+      5cd18e8212
       5d0774d36f
       5d2eb90a27
       5da174ab82
       5dbc0283ef
       5dc6ec04ee
+      5df4a4032b
       5e00f07fdd
-      5e13dd02da
       5e5e83dcd6
       5e6a62e740
       5e9090d98b
@@ -14274,6 +14741,7 @@ function seenSentences() {
       5ebc1233a2
       5ed9f526de
       5f050b8299
+      5f1705fc0b
       5f19c38c6d
       5f31f9f1e1
       5f5443138a
@@ -14281,6 +14749,7 @@ function seenSentences() {
       5f70b22796
       5f747ff3e1
       5f968ecf0e
+      5faea2d00b
       5fc59ef48e
       5fc8d7f9a1
       600322c8dd
@@ -14291,7 +14760,11 @@ function seenSentences() {
       6068eff15d
       607df31681
       607e8cb478
+      60888ed136
+      60a7c02e93
+      60aad79407
       61131e30a5
+      61359bab3b
       614d9b621b
       615b387daa
       61674dedd9
@@ -14304,6 +14777,8 @@ function seenSentences() {
       61f7d3974d
       61ff0bda24
       621bb49232
+      62253cc647
+      625fbec930
       62630179a2
       6278188484
       62834e223d
@@ -14313,22 +14788,29 @@ function seenSentences() {
       62c8a7efb2
       62cd3bd757
       62f4410cc5
+      62fe3f0536
       6304be7454
       630e8a4fbe
       632e8ad2a8
       635edaba61
       6368e7e378
+      6391003b0a
+      63b56fbf26
+      63b65e847f
       63bf7db579
+      63dbf3192c
       63e64e8655
       63fff2fc9f
+      6408ad46f7
       640ae4baf9
       642a8f7b30
       64476a2c5c
       646e9eb802
       64714bdf76
+      647c55caa8
       64893c69a2
       64ad687d9c
-      64b0e91810
+      64c387d9a3
       64cff1319d
       64d5e92834
       64dc74b7ae
@@ -14337,7 +14819,9 @@ function seenSentences() {
       6511171dfd
       652bcc3a47
       652e189c82
+      653b18098e
       654fc8b051
+      65787bdb93
       65825a8a2c
       659eb8d122
       65b515db55
@@ -14346,11 +14830,17 @@ function seenSentences() {
       65da517974
       65ec2077e5
       663d05040f
+      6659bf8c63
+      666ef46318
+      66a3c66412
       66acef717f
+      66c76306d4
       66d0ab8da3
+      674ec9cf67
       6751f97ee9
       67b3de66e0
       67e34023fe
+      67ee420d9e
       67f342b888
       6829e53009
       6836acb842
@@ -14359,27 +14849,38 @@ function seenSentences() {
       6869c33825
       686ab9a802
       686c6e5c47
+      68714fc44a
       68765d3ac9
       688af1cadf
       689879f7d0
       68d4f50a5f
+      68ee90976d
+      68f5c0a085
       68fa95b0b9
       69061d1c8c
       6954a13f9a
       697a1537d8
+      69a2ef9297
+      69b89b1b80
       69b89ec967
       69ce098e7e
+      69d3696fdf
+      69d5238f79
       69e46c9d95
+      6a0b7bfa8f
       6a14611255
       6a21e144bc
       6a26d5ea15
       6a49d8dff3
       6a5606b313
+      6a62747bff
       6a736d4940
       6a76024c01
       6a77ec05ac
+      6a81faf29f
       6ac2a25c64
       6ac8ec67ef
+      6ad0a67fdd
       6adc097f0f
       6af18ffffa
       6af2f46098
@@ -14387,6 +14888,7 @@ function seenSentences() {
       6b503d56fd
       6b5b9825e8
       6b5f964065
+      6b6be6e292
       6bc6fa76b8
       6bee244dbc
       6bf054f7e7
@@ -14394,21 +14896,27 @@ function seenSentences() {
       6bfe449037
       6c09ca2078
       6c1c977226
+      6c2a494632
       6c42e8d316
+      6c5cd4c378
       6c61b6673d
       6c6d31e891
       6c7706bece
       6c8c14c5a9
       6c8e9b3c97
+      6cad6bee61
       6cc837f330
       6ccf1cc9d6
+      6cfebf3f24
       6d1c81347d
       6d2b56f597
       6d41681bb9
       6d4fc87e56
       6d6c83c741
+      6d6e00ef52
       6d97e25fc3
       6dbeec5dda
+      6dd0a73e4a
       6dea067651
       6df1c31927
       6df93ccdd5
@@ -14430,9 +14938,12 @@ function seenSentences() {
       6f8a937b5d
       6fa1d01782
       6fb0e6f88c
+      6fbefeede3
       6fcac7a715
       701cf0bb46
+      702280fad4
       702dcc9236
+      7037c7581d
       70446eaa30
       70624e338e
       7073e67d2c
@@ -14444,10 +14955,12 @@ function seenSentences() {
       711e512b2e
       7122a09f15
       7126be1b9d
+      7131669835
       7141b19301
       714851e950
       7158460938
       7178b7dc16
+      718e6309cc
       71ad18ef0f
       71d826238c
       71e3616443
@@ -14455,6 +14968,7 @@ function seenSentences() {
       720448f781
       72211902f6
       725f774b08
+      726432bfde
       727abf5b27
       728533712b
       72bbb50fad
@@ -14464,13 +14978,15 @@ function seenSentences() {
       72f9ea9bac
       730776cc8f
       735350dd43
-      7362bf294d
       7367c6ba32
       73a4d14538
       73b342ae46
+      73bab790e3
       73c7c7c776
+      7430b49dd0
       74391f424f
       744a1e93d2
+      745b24aef7
       7463053d63
       746fb35b29
       7487f4d3ba
@@ -14493,12 +15009,14 @@ function seenSentences() {
       75a1bb025d
       75a6b3a623
       75e33a43f0
+      76004662a6
       7624795c4a
       763e9b5517
       76477fc070
       7662cf5297
       767b18d50f
       768f3a4a84
+      76a6c6d0ef
       76ac53048b
       76e295c905
       76ec385812
@@ -14506,7 +15024,6 @@ function seenSentences() {
       774c98aa5a
       774cdccf65
       775201fed9
-      775d1968fd
       77605ccb98
       778477c2e6
       77b3fc9848
@@ -14514,8 +15031,11 @@ function seenSentences() {
       77c6a69c50
       77d51c1ed8
       77dd78b1ea
+      7803326e96
       78116bb192
       78198f004a
+      781d54da9f
+      7823121346
       7830cdfc3c
       783fd81e1a
       785439c580
@@ -14523,31 +15043,53 @@ function seenSentences() {
       785f175244
       786a87c22b
       78746809e3
+      787d1c1629
+      788429184b
+      789c63bf55
+      789f91a975
       789fab4f07
+      78a90718b4
       78a978c854
       78ce2fd26c
       78d0507f3f
+      78dfe4ba52
+      78f3210c72
+      7904e706a6
+      791d347f43
       792cc10c09
+      7933b0a284
       79381ca52f
+      795933eecb
+      798ebec3c4
+      799908d245
       79a5fa638b
       79a735da52
+      79c91b5f77
+      7a309dfc7b
       7a4c731de3
+      7a6fd84b3b
       7a89c4d2e4
       7a911f52c0
       7aa2f00948
+      7ab4ec5949
       7ab5493350
       7ab752ef7f
+      7ade105b5e
       7b057df6c1
       7b1070de1c
       7b1baef29b
+      7b2041035c
       7b31c0c6cb
       7b34a0055e
+      7b414dfb4b
       7b47361aad
       7b485a6a42
+      7b54e7f70d
       7b83910201
       7b960478b9
       7b9c9fbde5
       7ba6317aef
+      7ba6a9a806
       7bb266375a
       7bb4ee709c
       7bbd80546f
@@ -14556,19 +15098,27 @@ function seenSentences() {
       7c19212fb6
       7c2e0bc726
       7c4a42f857
+      7c4c0dd48a
       7c521eab71
       7c791015c9
+      7c997f4a53
       7ce1c9e1b9
+      7d0b0472d0
+      7d0cb95236
+      7d27d14c18
       7d322e112d
       7d47d51cbe
       7d5356684f
       7d6fa24620
       7d9557b4dd
+      7db01e501e
       7dc30f855f
       7dd844bf5f
       7df5b768aa
       7dfa4927bb
       7e14c3d7dd
+      7e2e838708
+      7e4559d5ee
       7e63eb83cb
       7e6a160864
       7e6ba9e601
@@ -14579,26 +15129,36 @@ function seenSentences() {
       7ebc914b76
       7ec2254573
       7ed52a7095
+      7ed8c83de6
       7eeaabb9b4
       7eeea8ff2c
       7f03da8c49
+      7f117d049f
       7f4bd910eb
+      7f524ff01f
       7f5a364ea5
       7f6e1f2662
       7fb09d11f9
       7fbb3ccf96
+      7fd9eed542
       7fe915cf0c
       7ffe5e5c33
+      80243a923d
       806f5b73d6
       80865f7959
       809013528a
       80932d51d2
+      80a25c6917
       8113a985d6
       817eae758c
       81a072bc86
+      81a41a66d7
+      81bd562487
       81f6e6727b
       8207e5dbc9
+      8281b168d6
       82828dc3a4
+      829995fc0c
       829e67141b
       82a9c46ffa
       82da5c03a1
@@ -14607,18 +15167,22 @@ function seenSentences() {
       831df63a58
       834063eeb4
       8341618aa8
+      83af67d02f
       83b5c3cba5
       83d64a3b08
       83e77de0c5
       844afb1eae
+      8459ae3479
       845d240682
       846965fc8a
+      84733603c1
       8477aa0845
       848f54e896
       84a5a85d93
       84b0236939
       84bafa10fe
       84c10e4d77
+      850d616739
       851d1da0dc
       851ec71de7
       85340d212a
@@ -14633,16 +15197,20 @@ function seenSentences() {
       869a89a16d
       869bb189c0
       86b52e0b94
+      86b7bb16d8
       86c5683181
       86d4b351fd
       86deb4fed9
+      86e4eda01b
       86e7151344
       86fc1b72ec
       870a8ffd98
       872621e6d4
       873d965f08
+      8779ad8565
       879b32f4d4
       87bd786502
+      87c3af321c
       87d3a5fa41
       87e313e0ca
       87e947cbfe
@@ -14663,6 +15231,7 @@ function seenSentences() {
       88df05af24
       88f3bd6791
       891472f11a
+      892219cf88
       892b1a6c3f
       8938c3936b
       894b5ff1c9
@@ -14670,23 +15239,28 @@ function seenSentences() {
       898e2fa17e
       8991ac0d0c
       899e99b1b4
-      89d52c6a96
       8a11051fba
       8a1288ae8b
+      8a196790f1
       8a3bd286ae
+      8a7d9cce7d
       8abb3d55a5
+      8af002c0bb
       8af8643cdf
       8b1521e6dc
       8b2fd58b90
       8b33f29ac1
+      8b3e786b9d
       8b70ea8f86
       8b793da146
+      8b9f6873cb
       8bbf6d182d
       8bcddfc233
       8bda3193be
       8be5809068
       8c0ce36754
       8c134fd509
+      8c14a5f367
       8c492825e8
       8c599f99fb
       8c665b4279
@@ -14702,22 +15276,25 @@ function seenSentences() {
       8d1c3e525b
       8d4e38ed81
       8d6fd7affd
+      8d768e440b
       8d7b8bf316
       8d7e5fbee6
       8d92b5ef00
       8dac548f1a
+      8de4f2fb04
       8deb46eafa
       8e5667bc6c
       8e5ed53853
       8e6a6cca7a
-      8e6cb16900
       8e7ddf931c
+      8e9311c262
       8e9736631e
       8e97e76f9a
       8e984d9a19
       8edb5ca9d4
       8ee1603c0f
       8ee93cbce8
+      8ef4a430e2
       8f2291013e
       8f3f3edf27
       8f71d04bbc
@@ -14737,10 +15314,13 @@ function seenSentences() {
       9035dd6847
       9046da16ae
       90479a3b63
+      9050c54466
       905cf80ec6
+      90974f0fca
       909758182d
       90995857b2
       90abe9b5fa
+      90b03f3b8c
       90bc653637
       90bcbc8345
       90ccc5e314
@@ -14748,36 +15328,54 @@ function seenSentences() {
       90f0678df3
       912041eaad
       91bb9510e4
+      91cc8ada6b
       920027eb0e
       920e413c7d
       92128f22ed
+      924aed8e73
       92672aefa3
       92ce516029
       92ef4576e5
       9335f599fc
+      934e817509
+      9358370eb6
       9379255f10
+      938b88ce50
       93a044bbf4
       93a5d343e1
       93d91a4d0a
       93e303ea15
       93e719d302
       93eb787cfe
+      93ed6e2720
+      93f3ee8602
       93feb1d779
       94001501b5
       94385376ce
+      9461695b44
       94718c9af3
       94a8fa36f8
       94cf5a7be7
+      94e2749965
       94ed692ffc
+      94f03e3bd3
       94fb617335
       9501219a44
+      9505cacb7c
       951a03f8b7
+      952736a404
+      9529ae1579
+      953092e9be
       953cb0df5a
+      9551c2fd97
       955731fee2
       959177bf31
       9593166c32
       95a119f702
+      95a240b393
+      95ae3dbd86
       95b657ec24
+      95b7f88ca6
       95cf585709
       95d96169ff
       95da7928b5
@@ -14786,15 +15384,21 @@ function seenSentences() {
       9611dc25e5
       963545144e
       96412e2b32
+      96831bcdb4
+      9684621f55
       968b9f1d02
       96952783f8
       96b0efc2c3
       96c706a8e8
       96dda3e5a6
       96e6639ac6
+      972858a4b6
+      972a3b06fd
       972fe0b8ef
       9730789258
+      97476b7d0c
       97565c21ce
+      97793c2eed
       978354db0c
       97acaf5d3a
       97b2750863
@@ -14803,28 +15407,35 @@ function seenSentences() {
       9808a8b694
       9813fafb09
       982d9e3eb9
+      984a5440de
       984b23d3c8
       9852f5666e
       98557f1bee
+      9868370d29
       9870f63561
       989321165a
       989cfeab64
       98a305bb5d
       98e69e9d09
       98ff4de00a
+      990901ce4e
       991bc3a0cf
       992cc697d6
       995613e6a8
+      996a469822
       997c3241a0
       998188961f
       998741a58e
+      99a52df3ff
       99af56259f
       99b0cdd0b7
       99c40ab405
+      99d562acb7
       99e547941c
       9a120d7cdf
       9a14a683ba
       9a1ed3409c
+      9a3f94d4bf
       9a3fbd6a6f
       9a42468011
       9a5215ff78
@@ -14840,6 +15451,7 @@ function seenSentences() {
       9bc5f0373d
       9bef5b71b1
       9c09a925f3
+      9c2c024e6a
       9c4f55101f
       9c5015472c
       9c6cfe7f8c
@@ -14848,7 +15460,9 @@ function seenSentences() {
       9cab5da962
       9cb06ec281
       9cc1a0550f
+      9d02993a3e
       9d03d75695
+      9d0f90aa5d
       9d1cff5c24
       9d5bc8aa06
       9d5e233fd6
@@ -14856,29 +15470,40 @@ function seenSentences() {
       9d90155457
       9d914b34a9
       9d9320a79d
+      9d9dbac964
+      9dc1159c62
       9dcab03325
       9dea92c338
+      9deb65b878
       9e146cb77d
       9e471951a1
       9e5fc142bf
+      9ebf1d424e
+      9ec68a1edb
       9f0d480b01
       9f3eb7d10f
       9f5d202fe7
       9f7bc967ad
+      9f8cccfa5f
       9f94909b9b
+      9fb04cec66
       9fb916363d
+      9fce6b0fce
       9fd906ad16
       9fe02d6b56
       9ff8787552
       a00d3f46da
       a03a42daa6
+      a03b4b1fee
       a04218fe94
       a04d5a6a7b
       a057ce0a1a
       a0755e8ba9
+      a094e373a7
       a0ae17423d
       a0cecbc1c8
       a0e7d330b1
+      a0f8774ce7
       a0fc08ab0d
       a13f20af19
       a147233b0b
@@ -14886,6 +15511,7 @@ function seenSentences() {
       a15c7c13f1
       a15e7316cf
       a17a20543a
+      a1907f286a
       a1a4fa28bc
       a1ac475bca
       a1d3ec7882
@@ -14894,8 +15520,10 @@ function seenSentences() {
       a22d9594d2
       a22f76747d
       a2309a46c9
+      a2490ba6b0
       a2530647af
       a255fd2d02
+      a260317e35
       a291610891
       a2b40ec065
       a2d71269e1
@@ -14907,31 +15535,45 @@ function seenSentences() {
       a3b18f5d0b
       a3e3b21c1d
       a3fb26e5c7
+      a409cd4ef1
       a409f6a8e9
+      a449463b6a
+      a47100250c
+      a4754564b8
       a47fe215cb
       a49fd0bcc8
       a4af83ecb3
       a4c3f4b12a
       a4c8b891e3
       a4d62c9475
-      a4e90aed36
       a4eee14e7d
       a4f5a03e18
+      a50167d09d
       a511884395
       a52a46d8e2
+      a540f8b4f2
       a5926ebdeb
       a592f0d98a
       a59f93bae1
       a5aad82025
       a5b1851be2
+      a5e247bd4a
+      a5f916323e
+      a5fb551848
       a5fd52a4e8
       a6206a57f7
+      a66894dd50
       a6a679b634
+      a6ad3e43f2
       a6b98280bc
-      a6de21384d
+      a6d04ec354
       a6e8bb7e69
       a6f5b0e592
       a6f62becc5
+      a6f85638d1
+      a75170347e
+      a7517cf651
+      a783698d10
       a79945e1aa
       a7a4e692d7
       a7c27ff3b6
@@ -14939,25 +15581,33 @@ function seenSentences() {
       a7e38ca6b3
       a7f25a1f19
       a7f899f134
+      a7fc7d6b9d
+      a8106e1953
       a811e88821
       a82066abfc
       a8448172af
       a84f62a232
+      a85a07a2ed
       a88f83e145
+      a89aa00a57
       a89e5ae953
       a8ab6ea755
       a8f33634c1
       a8faeeb5b9
       a910adde83
+      a915d6c6dd
       a93d1b9a62
       a9577c26c7
+      a992e0056b
       a999ef9833
       a99ebccba5
+      a9ad7e74b4
       a9b50ea0c4
       a9d3177beb
       a9e059983f
       a9fabec6bf
       aa22ae1f81
+      aa2531f20c
       aa29529f45
       aa2cec692d
       aa477b1002
@@ -14981,11 +15631,16 @@ function seenSentences() {
       ab9eb2e090
       abc6abedda
       abc7e98928
+      abec94e171
       abfd9c5d78
       ac18971211
+      ac31b33292
+      ac32cd1cb1
       ac3d702042
       ac57c4aee8
+      ac6074d7ea
       ac78c0f980
+      ac8560a254
       ac910dd94e
       ac9ffcb2bf
       acc78e0915
@@ -14994,29 +15649,39 @@ function seenSentences() {
       acf60f8b11
       ad00a09e50
       ad04d72947
+      ad1a33056e
       ad36b703b4
       ad3d2506e9
       ad61f26776
+      adab198f05
       adc59e6c63
       addbef4c8b
+      ae88b436ba
       aea4a04a80
       aeb2231b2e
+      aebb7add93
+      aee2751371
       af089b325b
+      af15252e99
       af3105f9f0
       af90a547a7
       afa66c9dd4
       afbd4f9c45
+      afd1ec0402
       afd8ee1208
       b01725f9b6
+      b01a870707
       b02935505d
       b029790ed1
       b05412d452
       b0601deee6
       b073f6c68e
       b0b0511faa
+      b0b3da3cf0
       b0b6c0a994
       b0c98a7e64
       b0faf16aae
+      b111c6e1d3
       b126d369c0
       b143d15722
       b15ef64aad
@@ -15031,6 +15696,7 @@ function seenSentences() {
       b2786c1ff5
       b28427d8db
       b2847ff50f
+      b288993620
       b29c8232a7
       b2a3aa6027
       b2cd82086d
@@ -15038,16 +15704,22 @@ function seenSentences() {
       b2ff5d7104
       b30514204a
       b31e9152f3
+      b339ff7d17
+      b33ab04341
       b3a18911ce
       b3ca66a1cc
       b3d135c9d7
       b3ddc3fb7b
+      b3f9660d86
+      b441ebdca9
       b478620056
       b482e84d60
       b48d8e639f
       b4a14443fd
+      b4c29aba79
       b4decb8720
       b502895eed
+      b50aa52f39
       b5188f1a81
       b51f9751c4
       b523ad96b6
@@ -15064,12 +15736,17 @@ function seenSentences() {
       b5f6120b66
       b610ea3804
       b61b926e38
+      b64ce2dba6
       b6b529c6ee
       b6bc678826
       b6d64ecbfb
       b6e4ad3337
+      b6e969298d
+      b6ee3d39f8
       b708a104bb
       b70f75fc39
+      b731043422
+      b739df974a
       b7e6261468
       b80320f1a9
       b8071060e0
@@ -15077,9 +15754,11 @@ function seenSentences() {
       b8685d08e4
       b88d7aca51
       b89c442f23
+      b8a99ea2d7
       b8b6e56e89
       b8cfb38e07
       b91911595a
+      b92e7469ce
       b960d18330
       b96574c451
       b983c3b4dc
@@ -15093,20 +15772,26 @@ function seenSentences() {
       babeb6c781
       bb02446f87
       bb04a87f8f
+      bb47edfd7f
       bb86f6a1f4
       bb9784ba8e
+      bbb033b0ba
       bbbba04b8e
       bbc30aff3c
       bbd4b6a86b
+      bbf5bbafdf
       bc1794c77b
       bc4559a964
       bcc427a3fa
+      bcfe32253b
       bd0051119b
       bd27cf4414
       bd37d852f6
+      bd43d90c1c
       bd51823adf
       bd5e0b2351
       bd64bb8efa
+      bd6842671c
       bd82cf1669
       bd8a57a832
       bda050585a
@@ -15118,6 +15803,7 @@ function seenSentences() {
       bea809b0da
       becc1f41ac
       bed5e7e48b
+      bedc7ad2ae
       beef2e9d28
       bf080b9b06
       bf0e74d400
@@ -15125,22 +15811,29 @@ function seenSentences() {
       bf546638ee
       bf620def2b
       bf9878cb4a
+      bfb1c7b9af
+      bfb630f4c2
       bfc8914e3d
       c00957139d
       c03242684f
       c038df739c
+      c08b9cb0c8
       c08c479dce
       c0f41ff0c5
       c1100f0431
+      c11466bde6
       c12067567a
       c121cd37e1
       c13003e012
+      c13b11f073
       c163cfeee7
       c170274d38
       c178514baf
       c1823ee6b2
       c18c5f30cc
+      c1af14a950
       c1b9d37177
+      c20728bca5
       c207aa26a3
       c24aa88651
       c25215dd3f
@@ -15155,7 +15848,11 @@ function seenSentences() {
       c320d210c3
       c33bc24072
       c355a8e0c2
+      c363333f72
+      c363710b4d
+      c36a43f9a2
       c38125d3f8
+      c3a3d3326e
       c3af07cdcf
       c40dd8c475
       c4503af98c
@@ -15164,19 +15861,28 @@ function seenSentences() {
       c45d6d1558
       c47250734e
       c480737a2d
+      c4a176c16f
       c4bca1c0cb
       c4cf2439ee
       c4d818fec5
+      c4e1496f14
       c4e5b118d9
+      c4e9fd43fd
       c4efa952fb
+      c502ee7949
       c521b1c4ff
+      c526a9691a
       c577ca45d2
+      c58150e97b
       c58739ce00
       c594b8d642
+      c5b92834d5
       c5d0818a55
       c5d40b8233
       c5de58f50f
       c5f0c30c7e
+      c61c265f9d
+      c6320874a9
       c638af31e2
       c64047fb5c
       c64c33137f
@@ -15188,9 +15894,12 @@ function seenSentences() {
       c6d1d6ca45
       c6d36bd593
       c6d4ec3a5d
+      c6e14cfa4a
+      c6eb5f156c
       c6f3bfd456
       c70ed5a3fa
       c71fdd8410
+      c761bca731
       c7663260b1
       c77b87907e
       c792d02eb2
@@ -15205,9 +15914,12 @@ function seenSentences() {
       c852b01b41
       c85467ca1a
       c871523a2d
+      c89531faee
       c8a063991e
       c8c49c5367
       c8e22d53af
+      c8ebefc05a
+      c8ef33f32c
       c9219f171d
       c93e1468a8
       c97cd26fb4
@@ -15216,8 +15928,10 @@ function seenSentences() {
       c9eca35e5e
       c9fe48223c
       ca048377fc
+      ca17dafb42
       ca37ca5a4f
       ca4ae8ff4c
+      ca52402ae7
       ca642edfec
       cad4fe8acf
       cada526442
@@ -15232,23 +15946,31 @@ function seenSentences() {
       cb9581b3d2
       cb963f8b7d
       cbb9c9691d
+      cbbd20bb50
       cbcc8f061a
+      cbee455923
       cc13cde9d8
       cc148ff1f8
       cc169b2db6
       cc211b22cb
       cc60dbf719
+      cc6abb18a9
+      cc7ff96bb4
       cc813810eb
       ccd3cdb5e1
       cd092e8867
+      cd155bcf72
       cd2b611e71
       cd474e127f
       cd64ec6c33
       cd6eadb99b
       cd8f3d927a
       cd9558acfc
+      cda9da9233
       cdb2ec6076
       cdbf6975e8
+      cdd2ced630
+      cdd7ad2303
       cddce874f9
       cde0132873
       ce06cce453
@@ -15257,7 +15979,9 @@ function seenSentences() {
       ce5452151e
       ce6f25ca09
       ce913b9908
+      cea4c2a7b7
       ceab63c84c
+      ceb6e5a82a
       ceb9d090b5
       cebfbd41ed
       cec738dcff
@@ -15265,7 +15989,9 @@ function seenSentences() {
       cef755d9e8
       cf0f81d668
       cf117613dd
+      cf26c59a54
       cf48e08923
+      cf6ed0e4de
       cfae270318
       cfb3cdfc0a
       cfb6ab131b
@@ -15276,6 +16002,8 @@ function seenSentences() {
       d00d789f9e
       d01c604a01
       d035dd6532
+      d03e0c2821
+      d04e8d8b22
       d05b5dedb2
       d076822454
       d07e1ebecf
@@ -15283,14 +16011,20 @@ function seenSentences() {
       d0861b42fc
       d09648c605
       d0b604277a
+      d0faa5a38e
       d0fc48ffcf
       d10c60cb2d
+      d116e88549
+      d126a832fc
       d12d97ffb2
+      d13a662f00
       d150c7b003
+      d17458508f
       d1bafaf1f6
       d1dc4de924
       d20a2923d3
       d228fbfc0b
+      d259048d6d
       d29d0ac1e2
       d2be1a8545
       d2c5c3ada5
@@ -15298,12 +16032,20 @@ function seenSentences() {
       d2dd4dc366
       d2e3b3e8e9
       d2f170818b
+      d2f3341c6e
+      d30b844e69
       d317f4e504
       d32d8fe0b0
+      d3675347a4
       d37e301da3
+      d38355e724
+      d3aa20486c
       d3ae14a50b
+      d3b411d31b
       d3c1533799
       d3e1c5f8a6
+      d3f1a71737
+      d3fe8605cf
       d400b2362a
       d40cc863f4
       d41b201d2d
@@ -15317,21 +16059,29 @@ function seenSentences() {
       d4f5f4f28c
       d53d98c177
       d58b91eae5
+      d5a6e3acf5
       d5c3637025
       d5c78ea9bd
       d5edd2d17c
       d606fc7899
+      d60c11c4cb
+      d61998f83a
+      d625729c11
       d62bbce981
       d639fb9f9d
       d63aef6a26
       d63e16e537
+      d64a92a784
       d65924e81e
       d6666c11e1
+      d66e185d74
       d67b866760
       d696a35bdd
       d698f5fe50
       d6a4a959c0
       d6c8e7e710
+      d6d0c5d005
+      d6d4a71f32
       d70d559c8d
       d71fe9f8f2
       d74026bb62
@@ -15345,22 +16095,30 @@ function seenSentences() {
       d81f037a0f
       d834655cc3
       d840500ffc
+      d84af8a559
       d85895451a
       d860c64624
       d8da2c49df
+      d8e4647bbe
       d8f1266d93
       d90fe2d1a1
       d9287c9fc2
       d9652361ce
       d99bbfa05e
+      d9bf029c36
       d9e453e557
+      d9e8ada072
       d9e8e1ffe2
       d9f048060f
+      d9f9a6239b
+      da1b62ff45
       da1e00c4a6
       da1f2137c8
       da2f311eb2
       da4c65c38d
+      da6e289702
       daa0658305
+      daa5afe1a3
       dad16d5a06
       dafc6cec15
       db09953a91
@@ -15368,6 +16126,7 @@ function seenSentences() {
       db47cdc7de
       db4e6fc23e
       db5f3de2cb
+      db7bf31a45
       db935e5980
       dbbfb5d713
       dbc96ede14
@@ -15375,9 +16134,9 @@ function seenSentences() {
       dbe13c6ec9
       dbf7534b04
       dc27e9b17b
-      dc28f850f5
       dc6727cadb
       dc741ccdc7
+      dc7566071e
       dc7620ebfc
       dcc230744d
       dcd1d5223f
@@ -15387,6 +16146,9 @@ function seenSentences() {
       dd0591bfa3
       dd0b185e9c
       dd167905de
+      dd25f49574
+      dd31eca368
+      dd4066c419
       dd464e4195
       dd4dcccce7
       dd5362a043
@@ -15397,13 +16159,18 @@ function seenSentences() {
       ddb4c62582
       ddc0cc87da
       ddc3d7bccf
+      ddd0eba662
       ddd8c47646
+      dddfcfc929
       dde4763d8d
       de07d07209
       de2252b6ec
+      de2f9f554d
       de6fc6f3b8
+      de838855e4
       de85e392f6
       dea398749c
+      deb1ec8eb2
       deb319a659
       deb77d56eb
       ded9075c0f
@@ -15411,12 +16178,18 @@ function seenSentences() {
       df27b8a0c3
       df5e29d859
       df75a433ff
+      df7e50d38a
+      dfa4793b07
       dfd3494c38
       dff1ef9d33
       e020e3c67b
+      e0442a9fab
       e0537d4815
+      e0708a6f16
       e07851b24a
       e0bc914a88
+      e0cc9c7e3e
+      e0cf8c23ac
       e0d1b68224
       e114fdd8fd
       e142c21532
@@ -15426,8 +16199,11 @@ function seenSentences() {
       e1c8b46006
       e1ca02b02e
       e1cad220dc
+      e1e128eb78
       e1ea8a5e41
       e1f886e127
+      e217bac77c
+      e22077ca12
       e2221f1324
       e22bfcfbcc
       e22d40e9e6
@@ -15436,26 +16212,36 @@ function seenSentences() {
       e2844d3e3a
       e29e22aad3
       e2a298cd72
+      e2cad6cc30
       e315d185ac
       e32866fe02
+      e343693710
+      e34c5a152f
       e36a9de297
+      e37063f8d6
       e3a49815ce
       e3a9f89008
       e3aa144d60
+      e3b7e4fd9a
+      e3b9401522
       e3f13144db
       e408351ffd
       e4170e3e2c
+      e41738c54a
       e434e8d8a9
       e440c5a7da
       e45e5e3b11
       e46c79d20f
       e46fb47cb5
       e48cf4309a
+      e4a09f7fb8
       e4a3453a14
       e4bb9f1ece
       e4c100fe9a
+      e4d10abebd
       e4de8c21b3
       e4e9b8d30c
+      e50a5ef8b8
       e50b7324c9
       e5321046a4
       e535a543ef
@@ -15464,6 +16250,7 @@ function seenSentences() {
       e5524ee28a
       e59440cac1
       e5a74512a8
+      e5be2a3312
       e5c9d7030b
       e5d6ea007d
       e5f2d6aca3
@@ -15475,33 +16262,46 @@ function seenSentences() {
       e67298f316
       e695c6022c
       e6a39b8441
+      e6a575474b
+      e6ae5da23d
+      e6dc4afab4
+      e6fe7a2679
       e714ae21d3
       e7254c57a4
       e7560f6ecd
       e759ec6ff1
       e78b402168
       e78d20795c
+      e7c5dfee66
       e7f041052c
+      e7f5e79215
+      e7fa4dfd26
+      e81f189d30
       e835e7d82e
       e849aa80b4
       e8681c68be
       e8805d51ee
+      e8b45c10dc
       e8cdba9ec5
       e8ce7b171b
       e8d3957418
       e8ec4793cb
       e8ff85037e
+      e90f3d0a26
       e9190d3370
       e93b4ac03d
       e93e74ba9f
+      e9442872bd
       e9463dccf0
       e96a216f45
-      e975aaef66
+      e984e1b692
       e98c9ff4e3
       e9ade51fcc
+      e9db3a04fc
       e9f7b8d7ac
       ea13e9e3b4
       ea1c59b77b
+      ea570a7a2b
       ea9031976c
       eaa4782f64
       eac1b46876
@@ -15513,8 +16313,10 @@ function seenSentences() {
       eb6c739aec
       eb83b58a03
       eb8673fbd0
+      eba6818fc7
       eba9eca7d1
       ebca7d2811
+      ec63024ed6
       ec67d82668
       ec697bd670
       ec825d4baa
@@ -15528,12 +16330,15 @@ function seenSentences() {
       ed39267aa4
       ed550e0cef
       ed55f4e8c8
+      ed7cb94681
       ed836579ab
+      edb3bd897c
       edb6af46fa
       edc8bbdf97
       edce31a8b3
       edd0e96512
       ede52cca88
+      ede6d2e2f2
       edf36e7a8b
       ee14ec7f3a
       ee2092a4b9
@@ -15542,9 +16347,13 @@ function seenSentences() {
       ee8ce2fd66
       ee93bad02a
       ee9ff8f0a1
+      eea44b9b87
+      eeb6eee8ac
       eede2d364c
       eee812a459
+      eeebc4e414
       eef9eab9d7
+      eefa73f011
       eefe2bb8f2
       ef07f58173
       ef0af28dcb
@@ -15553,9 +16362,11 @@ function seenSentences() {
       ef6ece026f
       ef97c6b5b7
       efa738cd61
+      efebf04bb3
       efef1a9cb3
       f01ac63003
       f0777aa64f
+      f092bc11f3
       f092f10508
       f0cf9ec44b
       f0d9ae021a
@@ -15563,19 +16374,22 @@ function seenSentences() {
       f0e36dcd06
       f0e451f8b1
       f0e8552da5
-      f0f75bded4
       f0f77b1a9a
       f0ffc824ed
+      f105e58f35
       f12f8ba2e9
       f141b0c80e
       f16ca4d65c
+      f16cc2929c
       f190a5cb3a
+      f1a2d22151
       f1af597fe7
       f1bc4692e5
       f1c3b923a3
       f1f534a83e
       f1f74f4629
       f22aac25e8
+      f277a66a90
       f2960166de
       f2d3e59752
       f2d4bfed28
@@ -15584,13 +16398,18 @@ function seenSentences() {
       f2fc5a2271
       f3264120a8
       f334798883
+      f350795789
       f370ebddbe
       f37bf2833a
       f397a2a737
       f3ab0ddca5
       f3c82cf9fa
+      f3da19f2b3
       f40aa59edb
       f40ccbd89f
+      f417ef042f
+      f420b658e9
+      f43c1f33ee
       f4401ba2f3
       f44cfedbf0
       f45fc1dfdc
@@ -15601,15 +16420,19 @@ function seenSentences() {
       f4b163abde
       f4db1e4847
       f4fb1c7eec
-      f50d898127
+      f5065736da
+      f509b807c0
       f5387f9bb6
+      f58d5a37d7
       f5961dfd15
       f5a0ff2dff
       f5b08bfd72
       f5d61ead3e
       f5d7fd4465
       f5ecd36c4b
+      f5f0b063a8
       f6309801de
+      f63c9cb19d
       f64d376a06
       f663c185da
       f66c6ec22c
@@ -15619,21 +16442,28 @@ function seenSentences() {
       f6caa931ed
       f6cd634d2b
       f6e8eca3ea
+      f6f715b27b
+      f701873f29
+      f734518f50
       f74d2734ce
       f75f9e5917
       f76f728c55
       f783b8c75e
       f7b9459ec5
+      f7e01765c4
       f7e531863e
       f7eabaf3f7
       f80139bcad
+      f8037547f9
+      f81ab834de
       f87734d589
       f8b22f470b
+      f8d5fa4bbf
       f91357f973
       f92527b82c
       f92b15db4c
-      f94d8c747d
       f951803566
+      f95ee42111
       f967b31ea7
       f98ee17f67
       f9af93882b
@@ -15642,11 +16472,15 @@ function seenSentences() {
       f9e7c7bd91
       fa12e4b787
       fa1b520c1f
+      fa4af77205
+      fa4cb5a512
       fa62d965dc
       fa69a0a62d
       fa77a5252d
       fa8094d30b
       fa84bfdfc8
+      fa9a458ad9
+      faa672a188
       faceb44edb
       fadebd06c7
       fb10175faf
@@ -15660,6 +16494,7 @@ function seenSentences() {
       fb629a6be1
       fb6f082ccd
       fb6f45dd95
+      fb99971e02
       fb9cbcbe67
       fba2d2bcce
       fba95a1b6f
@@ -15667,10 +16502,12 @@ function seenSentences() {
       fbb7e60a19
       fc0e1c1c3e
       fc180670b7
+      fc1a5b1028
       fc44e55e57
       fc4a7b92e2
       fc80bd7310
       fc960d6320
+      fc96e40eb2
       fcafcf93c1
       fcb0b6e9fd
       fcb4dd842c
@@ -15678,10 +16515,15 @@ function seenSentences() {
       fcfee99a4b
       fd07e6eacd
       fd224537c5
+      fd2f708e16
       fd63727ca5
       fda83edc90
       fde1a0fbf0
       fe019c49ee
+      fe27db0006
+      fe732416f2
+      fe746c2fa3
+      fe7bbef130
       fe7e46c34a
       fefe7e4942
       ff1433fc6b
@@ -15721,10 +16563,8 @@ function seenSentences() {
       00cc973784
       016a5fb183
       021221a3ef
-      02d2c1f659
       033eea4745
       03867aea70
-      04086ab48c
       04872eac53
       0792f1bd20
       0a792a0d0d
@@ -15746,6 +16586,7 @@ function seenSentences() {
       1a9ba29482
       1bfb8cbe82
       1c3f0d037b
+      1d9283d848
       1ed6fa815a
       1f6374e21f
       22059cbdb3
@@ -15753,12 +16594,14 @@ function seenSentences() {
       24ab3e2b29
       274cb149fa
       28acc8b591
+      29f6392bf6
       2a1573ab19
       2da55715e7
       309074dc48
       3176854750
       32323e2d84
       32627c79de
+      3308b54175
       33b5c881ad
       34b83def4f
       350cd2fb9b
@@ -15771,6 +16614,7 @@ function seenSentences() {
       37622c810f
       38a81e87e7
       38b4d45c97
+      391be4e8f2
       394c0fac94
       39abe11f2c
       3aeb8e70fc
@@ -15786,11 +16630,13 @@ function seenSentences() {
       4684836142
       468b01607d
       46a855b454
+      4788620ada
       47f4420eab
       4a36f89daf
       4a57dad3b0
       4b1c4481fa
       4b459b49f5
+      4c07ebc7cd
       4c1d9887dc
       4e1c2d8033
       4e548e1da0
@@ -15806,19 +16652,17 @@ function seenSentences() {
       5447eb7d36
       54cf65ea9a
       571b5c3b11
-      572089d3b9
       590ccb73c8
       59590f8499
       5bfcb1874a
       5c0ca83852
       5d5ba10652
-      602f50c3d1
-      6145b5b2e2
       62fa5a5b0d
+      63ede6ab8f
       6506d38544
       65cc3820b4
+      6864a95c04
       693a9b8cd7
-      6983603fb1
       6a4bc8f75e
       6b448ffffd
       6b9f4ae544
@@ -15833,13 +16677,13 @@ function seenSentences() {
       73be087e93
       7453c1c3ad
       74e348c6f4
-      7569cd9d52
+      74ffec4623
       761e81bc7a
+      768b99808e
       76afd00548
       78488abf17
       7a0c16e633
       7a93ae7e3a
-      7bdf77bdd5
       7d3dc6728b
       7d54bfcce2
       7e11bf7d70
@@ -15850,6 +16694,7 @@ function seenSentences() {
       839e6a242e
       83a7d5551c
       84a15ba081
+      85b66d639d
       877113961b
       88123a2bd9
       89e36c4ed6
@@ -15894,6 +16739,8 @@ function seenSentences() {
       b2ed0a08f5
       b328083aa2
       b32857733a
+      b34c3cb3dc
+      b36b6acdff
       b4d2187f58
       b592b70365
       b824d5b772
@@ -15929,6 +16776,7 @@ function seenSentences() {
       e295d9fa3a
       e3ef73f445
       e40e6cdea8
+      e499141966
       e4e02b5698
       e5517037ef
       e61545a44d
@@ -15971,7 +16819,6 @@ function seenSentences() {
       04f81cef4f
       05766eb265
       09640d1f17
-      0a5720a2a4
       0a95c9f5ef
       0d0a8c6df3
       0e87632cd4
@@ -16139,6 +16986,7 @@ function seenSentences() {
       e6d723d241
       eac4c4fa9a
       eb7db3374c
+      ee8076f87e
       ef50fff313
       f03f846aa8
       f1575a43c3
@@ -16690,6 +17538,7 @@ function seenSentences() {
       110406a955
       114dc423f7
       114de5eb03
+      124dd5fa8b
       12b41decd0
       12c064d3b5
       12df4db6e9
@@ -16703,7 +17552,6 @@ function seenSentences() {
       182ed03026
       18e1f4798c
       192764c04b
-      19766be244
       19d83419fc
       1abcdf56f5
       1b46ea3b54
@@ -16734,7 +17582,9 @@ function seenSentences() {
       2cd1b421fa
       2ce13df5c8
       2ce878490c
+      2d08cf367c
       2d411d7b0a
+      2d5e0a24ae
       2dbee428da
       2e1864ecea
       2e33f91cd7
@@ -16779,7 +17629,6 @@ function seenSentences() {
       499a93a77e
       49b74706d5
       49dea6ef64
-      4a646feabb
       4ae4b9256d
       4b94028c58
       4bff70e8b5
@@ -16790,6 +17639,7 @@ function seenSentences() {
       4d6521a999
       4ea734afd7
       4f4a48e56c
+      4f7f9b6f8c
       50009ce1da
       5106f378e5
       510caf6304
@@ -16824,11 +17674,13 @@ function seenSentences() {
       6292f17d36
       62d4121396
       639647d236
+      63f79b6a69
       63fc42be7c
       64550fce29
       65e0a40bba
       6903d13689
       697a4555b2
+      69bae2048e
       6a39ed3b25
       6abfa76f89
       6b5b9825e8
@@ -16853,7 +17705,6 @@ function seenSentences() {
       796a455845
       7afaf1079a
       7b214f3429
-      7bbf7549ba
       7dda50c8a3
       7e219c44e9
       7f56937c07
@@ -16925,6 +17776,7 @@ function seenSentences() {
       a6c73c89d1
       a851c41325
       a979aa6c43
+      a9ea884332
       aa83a07468
       aac04b4049
       ab992324b1
@@ -16946,6 +17798,7 @@ function seenSentences() {
       b1dd4e9cce
       b256af836f
       b2bd76e16b
+      b3491cad50
       b3809bf8e8
       b399ebfbb1
       b4aa8f924f
@@ -16985,6 +17838,7 @@ function seenSentences() {
       c9fe03547e
       ca6adde719
       cabbc3663a
+      cc2de72d85
       ccc83bf238
       cd359c1bd4
       cd474e127f
@@ -17013,6 +17867,7 @@ function seenSentences() {
       dc6a0e24ff
       dd3fbaadcc
       ddb4a05c8a
+      ddd81ce07e
       dddaa06ee2
       defa81d085
       df95edc9c1
@@ -17026,6 +17881,7 @@ function seenSentences() {
       e5340a74f9
       e5b81e5534
       e5e6575791
+      e6c74daba8
       e8a6265a91
       e8af2336d1
       ea78dfe72b
@@ -17052,6 +17908,7 @@ function seenSentences() {
       f74bb0eb17
       f8119830f7
       f847ec5abc
+      fae5113ef4
       fb57ff69ac
       fc0e1c1c3e
       fd4724e970
@@ -17095,6 +17952,7 @@ function seenSentences() {
       0acf78e2fa
       0b353bb6e2
       0b4ba709a2
+      0b50a1ef52
       0bacee99ac
       0be8fe2446
       0c3355d4e2
@@ -17103,6 +17961,7 @@ function seenSentences() {
       0c6661e818
       0ccdd4c0b5
       0d2c1ff3c3
+      0d50636507
       0d6799c652
       0d85d8dbed
       0dba40d562
@@ -17127,6 +17986,7 @@ function seenSentences() {
       1498a653e0
       150f89a564
       1547edf2c1
+      15b92832b3
       160b0f724f
       164b2ff47d
       167692576b
@@ -17143,6 +18003,7 @@ function seenSentences() {
       1976ffc0fe
       1984653c3a
       19b67d0b2f
+      19d1658b88
       1a24209366
       1a2f122aa1
       1a66956a37
@@ -17173,6 +18034,7 @@ function seenSentences() {
       2119243af3
       217a0319ab
       21cee6a284
+      22548b9a32
       23396d1dfa
       237df1876d
       239c3d0df1
@@ -17189,6 +18051,7 @@ function seenSentences() {
       25ca5ff4c8
       2782ae79bf
       27939b763e
+      27b3621bf1
       27d438b3d7
       2866d5466f
       28769551bc
@@ -17232,6 +18095,7 @@ function seenSentences() {
       3559efaa02
       357379cec0
       35818e32bf
+      35873ed0b6
       35a2200604
       35e5d26d16
       3606602bd9
@@ -17275,6 +18139,7 @@ function seenSentences() {
       3f80c6e8c0
       3fc98fa7d3
       3fd2f50777
+      40f6b7cb20
       429a88bebb
       42db404b88
       437969194a
@@ -17283,6 +18148,7 @@ function seenSentences() {
       43e10fec59
       44f15a3b47
       44f6441467
+      45b09d6769
       45da0a80d7
       46330fa97f
       4645a0300c
@@ -17332,6 +18198,7 @@ function seenSentences() {
       532eaabd95
       53c293b77f
       53cab5e490
+      53e90e10be
       53f6eaf054
       54287be806
       5455546cec
@@ -17438,6 +18305,7 @@ function seenSentences() {
       72cfba95ba
       739e3a36c9
       73aac1bbed
+      73f06790d5
       742a555aef
       7548861d7e
       76817a32ff
@@ -17467,9 +18335,11 @@ function seenSentences() {
       7cf921cbd4
       7d3c24c37b
       7d3e26eea5
+      7d8717cfa9
       7da1f8bd0a
       7dae9d95c5
       7dd844bf5f
+      7e2a2215b2
       7e7174535f
       7ed61ecefd
       7ede5e14fd
@@ -17563,6 +18433,7 @@ function seenSentences() {
       97eba105a7
       97f100fdf7
       9834bbb62f
+      988fb7b10c
       9890cc2562
       98b5b94805
       99321cb136
@@ -17586,6 +18457,7 @@ function seenSentences() {
       9f0d79f3c3
       9f4339d873
       9f6d3e4029
+      9f7bfba8f8
       a02d14e832
       a039833415
       a08bf3ce81
@@ -17602,6 +18474,7 @@ function seenSentences() {
       a46046063f
       a478353f82
       a523972490
+      a5a15ab403
       a6206a57f7
       a665179eea
       a6b9c5a5b8
@@ -17640,6 +18513,7 @@ function seenSentences() {
       ae70f5dcbe
       aec2a110ba
       aecc79e15b
+      af4c7702ab
       af50a7747d
       afa66c9dd4
       afdabf7b21
@@ -17750,6 +18624,7 @@ function seenSentences() {
       cbc8ca7134
       cbf2726147
       cc0646439d
+      cc0a8be566
       cc17bef09b
       cc64f600ab
       cc83f738e8
@@ -17770,14 +18645,17 @@ function seenSentences() {
       d35da082fd
       d3c944ef40
       d409530083
+      d4273cc1e6
       d4b25e7e6c
       d4be37d8bd
       d57b129528
+      d5e1d33340
       d61e711edb
       d63d328f0f
       d68ca0adad
       d696a35bdd
       d736ab7a46
+      d7a265ac57
       d7ac226294
       d7f37867bb
       d7fc4c452c
@@ -17871,6 +18749,7 @@ function seenSentences() {
       f0e64b2fa8
       f10d191e4f
       f1266b99ec
+      f17dfc8c97
       f1907007e1
       f1b00c1719
       f1c05d577f
@@ -17888,6 +18767,7 @@ function seenSentences() {
       f6ec18c5d2
       f77ab818ec
       f80b12f057
+      f8ddd2840a
       f8ffb6c917
       f927d92b4f
       f9d761abf8
@@ -18360,7 +19240,6 @@ function seenSentences() {
       82172f4956
       8307b8c5c2
       8f58840cd4
-      92dcc889c6
       941b2e7234
       941b7ecd47
       9451978193
@@ -18404,6 +19283,7 @@ function seenSentences() {
       ef2180b685
       f3af3884c2
       f457914e11
+      f714c70474
       f99e4cd144
       fa596a2d37
       fcdfbf11d8
@@ -20797,6 +21677,7 @@ function seenSentences() {
       00d136ca3f
       0120588648
       0155cbb56f
+      0219d4caef
       021fb596db
       02b7781afb
       030bdf59c3
@@ -20804,16 +21685,22 @@ function seenSentences() {
       03f08943ed
       0474946ff4
       048995a5cb
+      04f5836729
       06ad773937
       06d903cb1b
       07226bff5d
       07ba07c0a3
       080996d454
       08a05c3f12
+      08f0be8835
       0903375983
       09069e9d68
       09fc96082d
+      0aebb07969
+      0af96a8ed6
       0b2da50ae0
+      0c004cc2be
+      0c229af584
       0ce3987f5b
       0d1644eb8b
       0e66e797ba
@@ -20828,9 +21715,11 @@ function seenSentences() {
       129c97b17a
       12d40df003
       138d0fd748
+      1406942915
       14a4e45a5d
       152a5d7da5
       15d9c9f44d
+      1694aa87e8
       178e1e4c04
       1822f5e5ff
       18b4c2d92f
@@ -20841,10 +21730,12 @@ function seenSentences() {
       1bb64c10ff
       1c25872b2d
       1c712abd81
+      1cdfe02ead
       1d2b91d957
       1ef2ee8cd2
       1ffb0bd2fe
       20d72d9f9d
+      21e30a0e11
       22d5b6e29c
       2334a8f97c
       2348f99874
@@ -20856,10 +21747,12 @@ function seenSentences() {
       252f10c836
       25a63e52a9
       25ad65610f
+      25ea20d6d2
       265fda17a3
       266b4f3a39
       272d25b684
       27c890aabd
+      283128acef
       284101ef53
       28a0be8c0f
       28b5cb7d30
@@ -20871,6 +21764,7 @@ function seenSentences() {
       29a8be8c26
       2a22ede74d
       2c3d23958d
+      2d27db3ee4
       2d2d153a44
       2e1cfa82b0
       2eb6e295b4
@@ -20880,10 +21774,12 @@ function seenSentences() {
       32a3176d8f
       32ebb1abcc
       3309da40e4
+      332f872ef6
       334359b90e
       3396e4c215
       34b3e25606
       354aa698fb
+      3584d7f648
       35c78bfb05
       365578f952
       36c288c8a3
@@ -20897,6 +21793,7 @@ function seenSentences() {
       3973e022e9
       3a0549af83
       3a22749cfb
+      3aaf94bcb3
       3b39c73917
       3ba12d0664
       3cb2fe6446
@@ -20930,6 +21827,7 @@ function seenSentences() {
       47b24727cd
       4812585e94
       4813494d13
+      482b43279d
       496cc102c7
       49d7bdb961
       4a165184e6
@@ -20942,6 +21840,8 @@ function seenSentences() {
       4c489a9d97
       4c941ef014
       4c94485e0c
+      4cf91ad515
+      4cfb056778
       4d630c33eb
       4da2f0c2ee
       4e229468e5
@@ -20956,10 +21856,12 @@ function seenSentences() {
       5586baf607
       559c55b9d0
       5670ff8dd5
+      5694d08a2e
       5799d2320c
       585e094d4b
       587bdf529b
       58c4a75be4
+      59830ebc3a
       59f69895a2
       5a0f31dd9b
       5a9ef7e8b8
@@ -20974,6 +21876,7 @@ function seenSentences() {
       5feceb66ff
       602fae580f
       60f38c2474
+      6201eb4dcc
       625b83feca
       627ed59e0c
       62e0f139aa
@@ -20984,10 +21887,12 @@ function seenSentences() {
       651dfb587b
       65f12ff61d
       66c4347320
+      66daeeb688
       67ff4307db
       683ffcc2ed
       6842ca7df1
       684888c0eb
+      6ad0a67fdd
       6b5b9825e8
       6b86b273ff
       6cae2875df
@@ -20995,6 +21900,7 @@ function seenSentences() {
       6dd658730c
       6df24c372c
       6e340b9cff
+      6e45386dae
       6e97073658
       6f166dab39
       6f51f17aa6
@@ -21017,12 +21923,14 @@ function seenSentences() {
       783c850fc5
       78acb1b5c4
       78f9ac018e
+      7904e706a6
       796a455845
       7aba1af0c4
       7ac37e9d4a
       7b2aa62bce
       7b3bb6b022
       7b7542e7f9
+      7c4a345722
       7d03417607
       7db0340373
       7de5bb6ecb
@@ -21043,6 +21951,7 @@ function seenSentences() {
       844ff6c41f
       845e918313
       84c03d2536
+      84d03a743c
       859fb59463
       868c7a0d89
       879f6cbec5
@@ -21063,6 +21972,7 @@ function seenSentences() {
       8e733fb1c2
       8e8ad8ae37
       8ed9dcbd8a
+      8fcfccf675
       90746ba9c5
       90e20f1431
       9202af6ce9
@@ -21070,6 +21980,7 @@ function seenSentences() {
       929260ad9b
       9417f90865
       941b7ecd47
+      9505cacb7c
       951dcee3a7
       954db25ef2
       96d3ad812d
@@ -21081,8 +21992,11 @@ function seenSentences() {
       98c1eb4ee9
       991c168ad5
       99662b31b2
+      99a52df3ff
       9a881b9b9f
+      9a96e7c38c
       9de865af0b
+      9deb65b878
       9dee78bd2f
       9eae8b4bac
       9f2e91db15
@@ -21090,14 +22004,17 @@ function seenSentences() {
       a02c16aa10
       a0561fd649
       a132c397d1
+      a1ae6fdd0c
       a1cb100f57
       a29190e968
       a3999066fe
       a3dc8e73ee
+      a409cd4ef1
       a474219e5e
       a4b8862706
       a545308953
       a5f6ded253
+      a62628d89b
       a67f8c7cb5
       a683df5c8d
       a7584fe9a7
@@ -21126,9 +22043,11 @@ function seenSentences() {
       aea2740111
       aee408847d
       af1af48ca2
+      af2d797377
       af9508a3dc
       b05de91b30
       b08693c882
+      b111c6e1d3
       b12b5f2227
       b219154963
       b297f6858a
@@ -21181,13 +22100,20 @@ function seenSentences() {
       c5c021c5b5
       c5cfaf6e58
       c60615fa89
+      c6a9484216
       c6f3bfd456
       c7617b72e5
       c7a1b8e19e
       c7c7cb11ab
+      c7ff6dcd94
+      c815f1e828
       c8c0561e4e
+      c8ebefc05a
+      c8ef33f32c
+      c974e17b8e
       c97ace4c8f
       c9a369b8ec
+      c9e7994e1c
       ca00fccfb4
       ca731cb9dc
       cad1af336d
@@ -21220,9 +22146,12 @@ function seenSentences() {
       d3daf36b41
       d425b60c3a
       d44baacdce
+      d4cd8d6d58
+      d5ae8df2b4
       d64baf6740
       d66cf6e90e
       d74ff0ee8d
+      d7d48868c4
       d8156bae0c
       d8b5dc0c29
       d9202ebef8
@@ -21236,6 +22165,8 @@ function seenSentences() {
       dbcf35fc01
       dc89993e97
       dcbe67d452
+      dceadc1806
+      dd1e02512a
       ddf017f439
       de75ad5822
       de947f860d
@@ -21252,9 +22183,11 @@ function seenSentences() {
       e2a3b45612
       e3b99ab030
       e3dd7e5993
+      e3f38a6bb3
       e438c8e66e
       e44b4bd707
       e50c4980f6
+      e5e415caab
       e6c18fdbe5
       e71396c723
       e73a2f021c
@@ -21279,6 +22212,8 @@ function seenSentences() {
       ed9623369f
       ed9faaeb4d
       edb4656242
+      eeb40e3227
+      eefa73f011
       efa012dc66
       f05a6cdde7
       f18d8461c4
@@ -21308,11 +22243,13 @@ function seenSentences() {
       fb122ae45e
       fc243ee4e0
       fc4ae379d1
+      fc96e40eb2
       fd03a4f5ce
       fd255a7f4c
       fd4724e970
       fdc71e52d7
       fec1d7017f
+      feea337ffa
       ff17d5d02b`,
     "tools/ont-check/manual-runs.mjs": `
       0020c5e6e1
@@ -21993,9 +22930,11 @@ function seenSentences() {
       0000331821
       0039a4f57c
       00a2f73241
+      00ee46e467
       00f6d046d1
       0130ef5ba0
       01583a9b32
+      0173ba4efb
       018869fa36
       01bce7bbdc
       01e06cbbb9
@@ -22006,8 +22945,10 @@ function seenSentences() {
       0402c145b4
       042ea1c02c
       054eee61e3
+      0586cb2d6b
       059602e16d
       05be080b17
+      05c8952888
       05e9e10e5d
       05fceb9da2
       06830c09d1
@@ -22036,6 +22977,7 @@ function seenSentences() {
       0b97d8308f
       0ba84852e9
       0baf1a152f
+      0bd56ac403
       0c2314558b
       0cd4c362fa
       0d98a6e740
@@ -22076,6 +23018,7 @@ function seenSentences() {
       1690c900ee
       177ee56b61
       17a229d853
+      17bbf89062
       17d3edfde5
       180c06d9ac
       181eda0ed2
@@ -22119,6 +23062,7 @@ function seenSentences() {
       20e97078b0
       20f65c2867
       2194cc6413
+      21e30a0e11
       2251370a2b
       225c51f86b
       22be2b83fc
@@ -22153,6 +23097,7 @@ function seenSentences() {
       2d1e0c809a
       2d711642b7
       2e3e191479
+      2e40b944f2
       2e9aec6353
       2eb0f31d74
       2f31a84f53
@@ -22172,9 +23117,9 @@ function seenSentences() {
       329657a431
       329f31442c
       32ff64fda6
+      334359b90e
       3348f1e290
       338ee9562c
-      33ea303548
       34381e0dba
       3448c2a438
       347b3c3390
@@ -22189,8 +23134,10 @@ function seenSentences() {
       3634f95bb2
       365f5cc45e
       36d1ff466a
+      36d4738993
       36f06e194d
       372ba1b862
+      373412a1e1
       37c974d80d
       37dea4cd07
       37e70d3925
@@ -22206,6 +23153,7 @@ function seenSentences() {
       39c797a69d
       3a4982b4c0
       3a6eb0790f
+      3aaf94bcb3
       3abd41a1ee
       3b2295160e
       3ba13199de
@@ -22214,6 +23162,7 @@ function seenSentences() {
       3c9f83ce21
       3d0cdbc06c
       3d94439821
+      3db7d57493
       3df7bdb096
       3e3360b441
       3e5bd0feb6
@@ -22272,9 +23221,12 @@ function seenSentences() {
       4ba69735ca
       4c1029697e
       4c437597ee
+      4c556e9b53
       4c71119b27
       4cf7e905f7
+      4df073ba06
       4e1aaf252b
+      4e22a5188a
       4e4868f3f3
       4e5aed6e36
       4eadd965e6
@@ -22293,9 +23245,11 @@ function seenSentences() {
       51cffa2350
       5219550865
       5278da3ae6
+      53574a9426
       539e004494
       53dcca4e2d
       542454ccfb
+      545b0febd7
       54aed204fe
       54cf65ea9a
       55127c84ee
@@ -22333,22 +23287,25 @@ function seenSentences() {
       5d5b09f6dc
       5e0421b212
       5e3f9fb021
+      5e69a4188a
       5ea44536ac
       5ebb5f93ef
       5ebe39c7a0
       5ef5ef0364
       5f0af51693
       5f2a3987ec
+      5f66acc4a5
       5f9efbbef3
       5fc78ae14a
       5feceb66ff
+      600cbe5b92
       60408fcea3
       60a89458ff
       60bdf277d1
-      61b60a5ef4
       61be64f8a3
       61c4f99d63
       6201111b83
+      6201eb4dcc
       621e71dd31
       625b83feca
       625fc0ef75
@@ -22377,6 +23334,7 @@ function seenSentences() {
       6b9ab81ed3
       6baf6bff2e
       6bbe78fb97
+      6c0cef25f8
       6c51f7a2cd
       6cbf8c7888
       6cdfd271da
@@ -22402,11 +23360,13 @@ function seenSentences() {
       72ac896075
       7327031bf8
       73ff9bed73
+      7423229a21
       74e1968370
       75d2dcc46a
       762f7298f9
       766f40ae24
       767df33431
+      76ab812771
       76bd07e775
       7757676136
       7773bac1ef
@@ -22418,10 +23378,12 @@ function seenSentences() {
       7a5ee78db5
       7ad3a28001
       7b1fe4ac07
+      7b5960d360
       7b716d9d5e
       7b8470b0a4
       7beb56b808
       7c06215a66
+      7c4a345722
       7c96b635aa
       7cf043dcc7
       7d46486692
@@ -22462,9 +23424,11 @@ function seenSentences() {
       879f6cbec5
       87c76e36db
       8822114f18
+      88586356bb
       88aca4b24b
       88fb028f40
       8948286a8e
+      8a19c51dbd
       8a331fdde7
       8a46b54214
       8a5edab282
@@ -22506,6 +23470,7 @@ function seenSentences() {
       9405c7177a
       941b7ecd47
       941f26d9fe
+      94c04face2
       94eb1e9969
       9567d8efa6
       95a2623b82
@@ -22519,6 +23484,7 @@ function seenSentences() {
       988d9d7994
       99042f55c5
       997ca80d40
+      997f5d3d4b
       9988848385
       99995b429b
       9a881b9b9f
@@ -22526,6 +23492,7 @@ function seenSentences() {
       9c36b7b8c5
       9c66b9c201
       9c981ca990
+      9ca50acfe4
       9ca748da44
       9d58ab7a25
       9dad4e1a04
@@ -22542,7 +23509,9 @@ function seenSentences() {
       9f5ffacd0d
       9fe5273ebb
       a01d930b79
+      a044ceb48c
       a07b831aeb
+      a0d445f0d2
       a0dc94a23e
       a10043a265
       a1359eba04
@@ -22558,6 +23527,7 @@ function seenSentences() {
       a242d39264
       a2ae89007d
       a2bc936586
+      a2c7a8b0aa
       a2fa5dd7cf
       a3563549cb
       a3b50c4767
@@ -22571,21 +23541,28 @@ function seenSentences() {
       a62cd8eac8
       a6735c335a
       a6770278dc
+      a67a04d46d
       a706016085
       a7962b1b6d
       a7a19ba840
       a7f1496650
+      a832144d8d
+      a84052c292
       a87ed099a7
       a9253dc852
+      a964c5344b
       a970f8f1cb
+      a98939aafd
       a9e2d1b9a5
       aa0d10a5fc
       aa35d6fa1d
       aa6e673f8a
       aacd28122e
       aaf2320646
+      ab0b1ad9d4
       ab2f0927a3
       ab69d1682b
+      abaaa5c355
       abdb46bdb7
       ac0518a3e2
       ac08276c76
@@ -22599,14 +23576,17 @@ function seenSentences() {
       af6225b270
       af77f865f6
       afbcc4b063
+      afded52cf4
       affe61bb76
       b00818cdc5
+      b03e558e47
       b03ea43ff8
       b066ccf815
       b0714986b6
       b071d6d6d1
       b08f2e2699
       b19f503f47
+      b1ac0f1c25
       b2387187b0
       b24d6d3373
       b272399374
@@ -22626,6 +23606,7 @@ function seenSentences() {
       b5cbb993bb
       b628739a95
       b6c830a439
+      b737bca177
       b777595452
       b79606fb3a
       b7fa41abbf
@@ -22646,6 +23627,7 @@ function seenSentences() {
       be6f6ecbbe
       bf3192a4ad
       bf39bcfeb1
+      bf74ea51cf
       bfe76f242a
       c0d2856b74
       c112f8b706
@@ -22664,8 +23646,11 @@ function seenSentences() {
       c407e3dfd6
       c445a39bec
       c46d8e45f6
+      c46de56f58
       c4932d820d
       c4f52c4bd9
+      c54eb89065
+      c5513b0123
       c59035fa5d
       c593a2db1c
       c5abf97fa5
@@ -22678,6 +23663,7 @@ function seenSentences() {
       c8d06de2e6
       c8f38b1f4e
       c91f0b5b1f
+      c974e17b8e
       c97ace4c8f
       c97cc32cfa
       c9aee9eb18
@@ -22693,6 +23679,7 @@ function seenSentences() {
       cca892bead
       cca9d5fb23
       ccb05e1f0a
+      ccb2f909d6
       ccf025f6d8
       ccfe806aec
       cd06ca6ec0
@@ -22745,7 +23732,9 @@ function seenSentences() {
       db7c8c094a
       dc5b59a8f4
       dc9bc8cb8c
+      dc9f626c18
       dce97e55d9
+      dceadc1806
       dd7ea06a3d
       de07df8558
       de1fdf0536
@@ -22766,6 +23755,7 @@ function seenSentences() {
       e1526f25b6
       e172767904
       e19ad23baf
+      e1b900b113
       e1d6452528
       e1e2333f0a
       e1e7bd07f6
@@ -22830,12 +23820,15 @@ function seenSentences() {
       eef1b1d080
       eef623b211
       ef0aea84eb
+      ef42cee2d4
       ef943e5f13
       efd2e1d93f
       f064882fd2
       f09c808365
       f18d8461c4
       f20c9afdfa
+      f229de3749
+      f22edcd879
       f234253754
       f2b90b7d73
       f3a31fbacb
@@ -22843,6 +23836,7 @@ function seenSentences() {
       f42c40a92d
       f44a429789
       f457914e11
+      f46228bb60
       f48d7a2c94
       f4c9b12a0d
       f56c74078d
@@ -22853,6 +23847,7 @@ function seenSentences() {
       f6b739dd67
       f7042ed78e
       f709c10f55
+      f7175300a3
       f720eec1f2
       f7245cc9cb
       f80d6a0c7c
@@ -22864,7 +23859,10 @@ function seenSentences() {
       fa33373d92
       faec65e95e
       fb7807a94d
+      fb8d26eaec
+      fc5c8a7952
       fcc807e4be
+      fcf2fda20b
       fd757ae295
       fd866abb33
       fddc0b71c6
@@ -23557,6 +24555,7 @@ function seenSentences() {
       06c8571f73
       070c160a62
       09dc7910c6
+      0a20956904
       0aa97fe06f
       0b6c701618
       0bc3ae2e52
@@ -23573,6 +24572,7 @@ function seenSentences() {
       12886f9d00
       12d21816b0
       12ea12eace
+      13237bde18
       1397469da0
       13de4202d5
       14c738a6ae
@@ -23594,6 +24594,7 @@ function seenSentences() {
       2423572c51
       243a9e4196
       248cfaea9c
+      2765bfaa20
       27c252d0fb
       28ad74c658
       28dbb23c89
@@ -23615,6 +24616,7 @@ function seenSentences() {
       33cc3f928e
       34a989eb3e
       3673014e72
+      36b99fb5c8
       38aafe7a74
       39b36d38d6
       3b066804f6
@@ -23627,6 +24629,7 @@ function seenSentences() {
       3ea5abdec8
       3ebe808ed5
       4017058fc0
+      413ae181fd
       413f9a80b1
       4185a544c8
       422ab27ec2
@@ -23681,6 +24684,7 @@ function seenSentences() {
       63114ff7f1
       640900283f
       64ddfc6a09
+      650ffa8212
       65372e9e2d
       656dec1b31
       65a385a0e5
@@ -23710,6 +24714,7 @@ function seenSentences() {
       762069bc07
       76f2536250
       78de86f2c7
+      78ec77890d
       7b5d4f449a
       7ba6317aef
       7ba6adc8db
@@ -23722,6 +24727,7 @@ function seenSentences() {
       848f54e896
       852c687e27
       858010b423
+      862730a9aa
       86aa5254ba
       8825edb02b
       883202682a
@@ -23734,6 +24740,7 @@ function seenSentences() {
       8ead9ed2a3
       92dfe72b8f
       93b087fed2
+      9605cffac6
       96f16e9290
       97242bbccb
       9796ee3c15
@@ -23747,6 +24754,7 @@ function seenSentences() {
       9f5ffacd0d
       a137f17a19
       a18b869b2e
+      a1c03a062b
       a1c803ba10
       a282f7033b
       a2853798c8
@@ -23785,6 +24793,7 @@ function seenSentences() {
       c1514c6cda
       c20dea4d87
       c28f28a284
+      c2fd2c7ec5
       c4e06ee500
       c54de73646
       c63c8ee920
@@ -23814,6 +24823,7 @@ function seenSentences() {
       d7614d11ad
       d771badafe
       d7998a66f4
+      d8317f0408
       d8ff494124
       d9629e866f
       da4a08210c
@@ -23821,7 +24831,6 @@ function seenSentences() {
       db6ad3f2d5
       dbc3db816e
       dc6c230a44
-      dcb175226c
       de6529c6cf
       df2bb49178
       df6b52afbb
@@ -23839,6 +24848,7 @@ function seenSentences() {
       e74d329f5f
       e7ece1b42a
       ecca45e03e
+      eda7321f7a
       ef046e58e2
       f1dd02a906
       f2ea7c7f5e
@@ -23852,8 +24862,10 @@ function seenSentences() {
       f68f68564f
       f7410cf859
       f86e4b17a8
+      fc55d4f3ac
       fcbcf16590
       fd1ff01336
+      fe3a0ef641
       ff71cf74ab
       ffa63583df
       ffc282cfc8
@@ -23985,7 +24997,6 @@ function seenSentences() {
     "tools/ont-check/round.mjs": `
       00e13ed7af
       0140b54351
-      03c1bf6ef0
       045a6882e8
       047df8652b
       04a1e3f23c
@@ -23996,24 +25007,36 @@ function seenSentences() {
       0a10d0e78b
       0afbf5cdd7
       0b9f827d6f
+      0c442bf610
       0e7d56ab70
+      0ea6439e3f
       0ed5b88693
       10767f2cdf
       10de5d54e5
       125466b821
       12ea12eace
       1383e7359a
+      13c6b2fbfd
+      1467ef6ab6
       14b4edae6d
       15a596e3c9
       172b6f9f21
       181fdd46fc
       1907cf0124
       197ec35d40
+      1a00b9cf10
       1a2043f915
+      1ac4e349c4
+      1c448e88dd
+      1c6e6c4c02
       1cdae181e4
+      1cf2920db2
       1d9283d848
       1f5087db91
+      20f8e860eb
+      21bba00246
       225c51f86b
+      2317a2bd68
       2353eb0862
       2421aa80aa
       245aa457ea
@@ -24023,17 +25046,21 @@ function seenSentences() {
       29a8825bd2
       2a9ce0afc8
       2b61d3d5e6
+      2d58c85e7f
       2dbd25bf36
       2ed4ed1d85
       2eda2e45fb
       2f72f33480
       31a16cc43a
+      3302cf23ef
       33622e1783
       347b333179
       34a989eb3e
+      36e0cac9f6
       37622c810f
       37f125dbc0
       3868eda0f6
+      387fd459e2
       39b36d38d6
       39de51bae7
       3a235bb318
@@ -24042,10 +25069,13 @@ function seenSentences() {
       3bb9e99b60
       3d94439821
       3da27f9789
+      3def73f15b
+      3e35ff4b9d
       3e64cc41cf
       3ff168f28b
       4064c6f29c
       414f7858c2
+      419de5ce54
       41a60b3772
       41b805ea7a
       41bd9f1387
@@ -24058,10 +25088,16 @@ function seenSentences() {
       47d82769e0
       4810014b1b
       48f59a51ae
+      4a476e2c16
       4a57dad3b0
       4a73997d02
+      4a7cf129ef
+      4c33cecf90
       4d61cb367a
       51280dabfb
+      51e56bc666
+      5258f70d15
+      5321b07121
       5472224b4d
       54eaa3fdb3
       5524c48bcc
@@ -24081,10 +25117,13 @@ function seenSentences() {
       634c7bd7fc
       63e13e87b3
       64e6efb13c
+      650ffa8212
+      66f0fd7a87
       676000653d
       679ae75346
       69392160b2
       6a5c52a911
+      6af2ecd939
       6b04d22045
       6b54f42949
       6bb17755a4
@@ -24095,10 +25134,15 @@ function seenSentences() {
       6e7015b389
       6fe016f0c8
       703a1405d5
+      70889dca8f
       70ce871f8a
+      71f52bb733
       725f6757ee
+      73aa87e070
+      73d5fcc5ba
       742583f343
       759160999b
+      759e433465
       75c368bd9f
       785d4d9ac0
       7a7c0841d4
@@ -24115,6 +25159,7 @@ function seenSentences() {
       83c874d33e
       84d3ae40d6
       85da19bc2d
+      87b6b1a6bb
       887bb273cc
       88b65a5264
       89ae867dba
@@ -24122,16 +25167,18 @@ function seenSentences() {
       8a5edab282
       8b192cedd1
       8b51c63f4c
+      8bc5fa1758
       8d3ad4cafd
       8dc87d79c4
-      8e45501a29
       8f1ab1d3a9
       8ff2750eed
+      90ebfff72d
       91e13b3a6c
       9217908000
       93532b054d
       941b7ecd47
       95600df0b0
+      999f104b0f
       9a699eccdc
       9a881b9b9f
       9abdb87abf
@@ -24145,14 +25192,18 @@ function seenSentences() {
       a18b869b2e
       a2ae89007d
       a311f50ddb
+      a31fd60b20
+      a3b1612e6e
       a433e3ae72
       a4c3ed04a9
       a59b9c8cc5
       a5b2179ea7
       a5db5c1ef4
+      a7e8f37233
       a9253dc852
       aa2871675a
       aa35d6fa1d
+      aa39e6b528
       aa48478a65
       aa8051b8fa
       abebe57e9c
@@ -24173,8 +25224,10 @@ function seenSentences() {
       b5c57290d8
       ba4bd2797f
       bb8d8035b8
+      bbaec6362c
       bbe7bb0981
       bbeebd879e
+      bcc606a9c7
       bccedc45d2
       bd4add9bb3
       be84787bae
@@ -24191,17 +25244,17 @@ function seenSentences() {
       c65678a7fa
       c6d7b4b2c0
       c84557006f
-      c864f9c2d9
       c8ebefc05a
       c90fd4f7b2
+      c98b6a7857
       c9fa2d22b3
       ca472c781f
+      cb3565bb40
       cb73900b85
       cb76e5a6df
       cbf0468cc8
       cdd7e9b222
       cebb4b74e6
-      d00679cdfb
       d00ad00f40
       d03502c43d
       d11db86853
@@ -24216,11 +25269,13 @@ function seenSentences() {
       d74ff0ee8d
       d7f3c71a46
       d88e7ac0f4
+      d992b763f5
       dce1e79fb7
       ddafbc5e69
       de75ad5822
       df087996d4
       df6b52afbb
+      e4f305735b
       e570f505d8
       e74d329f5f
       e9c3e4000f
@@ -24230,10 +25285,11 @@ function seenSentences() {
       ee42cbeb16
       ee6d99f795
       ee8250fb76
-      ef6ffee6bc
       efea4c21db
+      f0f142bc63
       f16456aa6d
       f190a5cb3a
+      f246db26b5
       f3432d1998
       f3b0faa9f5
       f3f4e7e57b
@@ -24246,6 +25302,7 @@ function seenSentences() {
       f86e4b17a8
       f9b0e78777
       fa3daa1a99
+      fc558a885e
       fca7737c30
       fcb1a97d5c`,
     "tools/ont-check/seal.mjs": `
@@ -24407,7 +25464,6 @@ function seenSentences() {
       df6b52afbb
       ebe23a0a5b`,
     "tools/ont-check/tasks.mjs": `
-      003e6b2dd2
       00d60e31a4
       00e13ed7af
       011f5c3f23
@@ -24419,11 +25475,11 @@ function seenSentences() {
       03867aea70
       03f204a714
       042429da5f
+      0433ab091d
       0433ef16c8
       0458dfa9d1
       04bdcc5998
       0510eddd78
-      05b910ba59
       064b0adb80
       06503dda74
       07389e2e1f
@@ -24438,12 +25494,14 @@ function seenSentences() {
       0d57e8d924
       0e570ca6fa
       0e7d56ab70
+      1012ff4afb
       10a2dd5367
       10b2fac355
       11383248c5
       11507a0e2f
       118cb1ed68
       12200b1624
+      1246fc93bc
       125466b821
       126e55b257
       128df13c1e
@@ -24453,6 +25511,7 @@ function seenSentences() {
       12fe1d1cd1
       136e89c88c
       13925cf91d
+      13ab980e31
       140bedbf9c
       147c7461e6
       1497546c63
@@ -24480,6 +25539,7 @@ function seenSentences() {
       2129c733b2
       21c2ffd8f6
       2213ea32c5
+      22414af682
       22fa456c8d
       2353eb0862
       2507358723
@@ -24494,10 +25554,12 @@ function seenSentences() {
       284d1e8c49
       289aff12b0
       2916a1ef0e
+      2958d416d0
       299bcb2838
       29d2c1e941
       2a8f3239df
       2abed54167
+      2adcde5593
       2b72802f59
       2bab0e8a6c
       2bb9c78619
@@ -24506,6 +25568,7 @@ function seenSentences() {
       2c65996c76
       2c9a4ea670
       2cded012b9
+      2d8ea077ba
       2dc6dad7b6
       2dcd1f2380
       2dfe7a1736
@@ -24524,7 +25587,9 @@ function seenSentences() {
       361f03e2a5
       3673014e72
       36c6f432ad
+      3771143a23
       37db5e95aa
+      37e01cc961
       3873258d04
       3875d014f9
       38ba00ed96
@@ -24540,12 +25605,14 @@ function seenSentences() {
       3d2d87a629
       3d38329ca1
       3da64c2768
+      3def73f15b
       3e0ad6c57d
       3e64cc41cf
       3e7210434b
       3f0081fe38
       3f86d4cd14
       3f8f09c8e0
+      3fa2d7db51
       3fffe5c738
       406bec804e
       40b9edac2f
@@ -24565,21 +25632,26 @@ function seenSentences() {
       4684a9b4eb
       469c21b1a4
       4717c3144a
+      4722dd1bfa
+      47514d0e12
       47975c0cea
       4850b174b7
       4850bd3980
       48bf8b1510
       48dc76dfa2
+      492db9296f
       4a82cd58e3
       4bc74b2135
       4bd385c78f
       4c1029697e
+      4c2779a19a
       4d8fe661d4
       4d9522bd9a
       4dbb7c9804
       4e545960f1
       4e80abb5b1
       4ecc2d1b08
+      4f11021348
       4f2b13806c
       4f946a00ad
       50b147d31a
@@ -24595,9 +25667,11 @@ function seenSentences() {
       576f9cd37c
       58c8aaf056
       58cf195644
+      58d4e7b24a
       593102849a
       5bc7a63330
       5bd70673db
+      5c3901dab2
       5c9fb55bae
       5ce2ed4103
       5d5b09f6dc
@@ -24616,9 +25690,12 @@ function seenSentences() {
       63a4b434fc
       6406b0442b
       640900283f
+      6488ee456f
       652bcc3a47
       6587478993
       65a385a0e5
+      665d7c7a6b
+      682d7b5f99
       6834ca426c
       6946828561
       6a6af62263
@@ -24627,6 +25704,7 @@ function seenSentences() {
       6b3b7eac77
       6ba5e88e9e
       6bbbe17db5
+      6c1f0aad5c
       6ccc79c231
       6d067c71df
       6d0e837f10
@@ -24649,6 +25727,7 @@ function seenSentences() {
       72641867e2
       728e924398
       732cb13a28
+      73714d7f07
       748f2c48cc
       7554fcf952
       762069bc07
@@ -24666,11 +25745,15 @@ function seenSentences() {
       7e3e9ddbf5
       7e5608ab61
       7e9e5ac30f
+      7f82fdb22b
       7faaf43792
       8011bfb2b9
+      80a6da6dc5
+      80ec3b10a7
       81bd5538e2
       81decfebbd
       821614a595
+      8268455b3f
       828284f74c
       82a9c46ffa
       8335835734
@@ -24687,6 +25770,7 @@ function seenSentences() {
       8a1de61e66
       8a3813b69f
       8a5edab282
+      8b4769c650
       8c7e14a04d
       8ee3f0897c
       8f53dea0a7
@@ -24695,8 +25779,9 @@ function seenSentences() {
       9101947fdb
       9155d599d1
       932bf46e75
+      940e7e43ed
       941b7ecd47
-      9576ce09c0
+      9542809247
       96725da8e6
       969bb4450d
       96f16e9290
@@ -24705,10 +25790,10 @@ function seenSentences() {
       9879a5d45e
       98cba7e74f
       98e7d38873
+      98fee34fda
       993efa6e13
       99c33d3ac7
       9a881b9b9f
-      9ab37ed6e1
       9af9e9e5da
       9b05f34f17
       9bb0aacc6d
@@ -24723,7 +25808,9 @@ function seenSentences() {
       9fd8c7babd
       9fdbcf6db9
       a02d8145a7
+      a0a2683455
       a10043a265
+      a111a80e09
       a137f17a19
       a18b869b2e
       a1ff022ae4
@@ -24755,6 +25842,7 @@ function seenSentences() {
       ac5d1363af
       acf5c99ef4
       ad1d98ab4c
+      ae44cb1c4b
       aef056c63d
       af94282c4a
       afe87041b4
@@ -24776,6 +25864,7 @@ function seenSentences() {
       b6c8bfbcbf
       b6fbbd3b3c
       b77f399d98
+      b787143d1f
       b81b2c8dcf
       b836bbeb78
       b840f03542
@@ -24817,6 +25906,7 @@ function seenSentences() {
       caf29a8b1f
       cb73900b85
       cbaca46293
+      cca45113b9
       cd3499942c
       cd9558acfc
       cd9bb41e2c
@@ -24826,9 +25916,9 @@ function seenSentences() {
       cebb4b74e6
       cf8aaf310c
       cf9554fd38
+      cfa0b64624
       d017f9121b
       d06d579194
-      d0bae6233f
       d107ea3629
       d156b9b20b
       d1602ae940
@@ -24847,6 +25937,7 @@ function seenSentences() {
       d6f035e698
       d6fa809376
       d74ff0ee8d
+      d76ce68e5b
       d807a6b01f
       d8156bae0c
       d84cf0f3d1
@@ -24858,6 +25949,7 @@ function seenSentences() {
       d9c6018233
       da9f000f04
       dc7c0055ac
+      dd6e72acd0
       de07d07209
       de67746ffc
       de75ad5822
@@ -24896,6 +25988,7 @@ function seenSentences() {
       f4db1e4847
       f4e8c48810
       f5387f9bb6
+      f59b31ecd5
       f5aa8c121d
       f5edea03c9
       f61ea9df3a
@@ -24920,6 +26013,334 @@ function seenSentences() {
       ff9c5fc005
       ffa63583df
       ffcde56684`,
+    "tools/ont-check/test/audit-keys.json": `
+      01c49e7d12
+      024ad426f4
+      0359e6007b
+      041e85a7c0
+      05f39f53cb
+      06568fa9b7
+      065b27b8bd
+      06cc59c4cf
+      06e1e4b193
+      0809628553
+      0a7aa1d2d8
+      0a7e793ede
+      0aebb07969
+      0af96a8ed6
+      0b353bb6e2
+      0bacee99ac
+      0be8fe2446
+      0c47967f00
+      0c6661e818
+      0d2c1ff3c3
+      0d85d8dbed
+      0df036b638
+      0e32a10a3e
+      114c4ff364
+      1161b31beb
+      11672f024d
+      11b1ea289c
+      12a0928b9b
+      1354a6d700
+      13c9f13036
+      13d0ba4de4
+      1406942915
+      1475e9f865
+      1498a653e0
+      150f89a564
+      164b2ff47d
+      1984653c3a
+      1a2f122aa1
+      1b26086b6e
+      1bbb944997
+      1bccfa06b4
+      1c5e9c0169
+      1d39b2d17d
+      1d5899d56c
+      1d8dc7f9c8
+      1e7bfb053d
+      1e96987b6d
+      1ee0244daf
+      20adc2295c
+      21e30a0e11
+      239c3d0df1
+      23a19593da
+      25ea20d6d2
+      267a171f94
+      283128acef
+      28769551bc
+      2a893b49b9
+      2be8cab9bd
+      2c5d25fbf6
+      2cbb48ae2b
+      2ccdace8f1
+      2cf9ba3b79
+      2d07b37078
+      2d8d8d6d8f
+      2f30504cd1
+      2f3174edc8
+      30ad964691
+      30b47ddc10
+      31f7b406e8
+      32c61be819
+      359cc2d80f
+      35a2200604
+      360de1cb87
+      37d4acebe3
+      388347e1d3
+      399cc39479
+      3a6be90be8
+      3f13c1f265
+      437969194a
+      43c6042d87
+      441853c2c8
+      44374e05fc
+      4519b81294
+      45aaa547cd
+      477187ea59
+      47dd7901b8
+      4895566da5
+      48c6e3d042
+      498f8a4f0f
+      4b0e4ea348
+      4b58fe4e2c
+      4c927821c5
+      4cfb056778
+      4d7ab18b67
+      4dd8b6b4ee
+      4f0ac34a2e
+      4f753cb986
+      4f7e462a00
+      4fe2a1f076
+      53c293b77f
+      53f6eaf054
+      54eb91e6fd
+      55a98d5883
+      55f1823c34
+      5694d08a2e
+      57ba1625ef
+      59830ebc3a
+      5aeba6b734
+      5b2536233a
+      5b2def0f1b
+      5d255e3180
+      5ede91a89a
+      600b282e20
+      603e4fc1d4
+      61f7fd7ddd
+      6230ed8f59
+      62b41c6a2a
+      62ff5a22e1
+      6348f2f78d
+      63cf7583f6
+      6422d3f416
+      646856aadd
+      646e9b88d4
+      67cdfa618e
+      68235a319b
+      69bee3364c
+      6a3c5f9336
+      6ad0a67fdd
+      6cccaa2fe2
+      6d022bf5c8
+      6e2e6ad1ae
+      6e6e316939
+      6ebdf8d7e9
+      6ee056f62f
+      6fd38c97dc
+      716d76acaa
+      72054e0bdc
+      720f728037
+      723ff3dc1e
+      7294668d7e
+      742a555aef
+      76817a32ff
+      775713a6c1
+      780d558be6
+      78428df44f
+      786ab8bab8
+      787f67f12f
+      78c1ef85c8
+      7904e706a6
+      79c1ed7a55
+      79dd12248c
+      7a430f1af3
+      7aba3694f0
+      7ad6fa8ab7
+      7b778e4c1d
+      7c2883ae06
+      7cf62fba2f
+      7e7acf918b
+      7eddb09e32
+      7eed4aa507
+      7f0d947efe
+      7f21efb99e
+      7f47f767ec
+      8067c3de57
+      80f4b961a3
+      82b06245dc
+      836c481fad
+      849f1bac57
+      84d03a743c
+      85bd47178c
+      86809875cf
+      86edb634b3
+      87741099a4
+      878cfd750d
+      87d7885682
+      8a8cb7788b
+      8b0420d5e6
+      8b25e32c85
+      8ca1a907c3
+      8cb127ada9
+      8dafa3a581
+      8e6e20080d
+      8f52a06818
+      91059ee622
+      91204418e2
+      91d33b0235
+      92938ad210
+      947510163f
+      94fe445e63
+      9505cacb7c
+      96f5388029
+      9711ec438b
+      9734470599
+      975c63ac83
+      9770894e7d
+      978425f807
+      988a7eee6a
+      9890cc2562
+      99321cb136
+      99efcfa059
+      9a91dcc8c1
+      9ae6f2fbc4
+      9bc5e38566
+      9d01a3e433
+      9ddd280fb2
+      9deb65b878
+      9e77e0a796
+      9f6d3e4029
+      a0ff845864
+      a2461c05c5
+      a3188d2b7e
+      a3c2b06f0d
+      a409cd4ef1
+      a478353f82
+      a4899e06d5
+      a523972490
+      a665179eea
+      a6f7ab18c5
+      a900a3ab33
+      a93ff7cb15
+      ab6a791e56
+      ab9b6a4cd2
+      abc2a6830d
+      abcbfdedf8
+      abe8deb4a3
+      ac7d788590
+      acebd2afb6
+      ad25988fc8
+      ad63cb869e
+      ad8227ffb2
+      ade7e246eb
+      aecc79e15b
+      b111c6e1d3
+      b199a875ee
+      b19fa44bdb
+      b2802832d7
+      b2c469a3e5
+      b3b2f5f054
+      b3e9d9ce29
+      b7027a14d0
+      b7695a1c27
+      b77e9ae6e1
+      b9220dd3b3
+      bb5de73eb6
+      bba2b5eec8
+      bbe0e13c3f
+      bc003a1c2b
+      be44bed899
+      be951eca9e
+      c05f6ed744
+      c0b5e64927
+      c213351235
+      c2e4892fdd
+      c4b55b865b
+      c58e5fc8ac
+      c5e56e9759
+      c6b15cb60f
+      c7d1b13524
+      c7dce6fc07
+      c7e78511b6
+      c8bb547a05
+      c8e39e2dbb
+      c8ebefc05a
+      c8ef33f32c
+      c95460f8d7
+      c974e17b8e
+      cc0646439d
+      cd3edecbe9
+      ce29989d6f
+      cf8a3bfb64
+      d0627887a8
+      d211070b57
+      d32fa68c69
+      d3c944ef40
+      d45c82210d
+      d57f81ddba
+      d68ca0adad
+      d6cff4c8e8
+      d7f37867bb
+      d872a6c515
+      d8ffb1c234
+      d996cead61
+      d9f6053cc9
+      db9d2da37f
+      dc7e9df853
+      dceadc1806
+      dd5f8d89f2
+      dd75e06e90
+      ddf6d69533
+      de04d01ca4
+      de7f19cf09
+      df95bb04aa
+      e0105806da
+      e0709da2d3
+      e137da0170
+      e255d0ae5c
+      e26db7e0ac
+      e3a94a9213
+      e3ef5c9abc
+      e43ed2dbfa
+      e4903a34c6
+      e54c6ad8d7
+      e7cd862ec8
+      e8f36d3a15
+      ea644ee02c
+      ea6909511d
+      eefa73f011
+      ef15d898b0
+      ef2338abdd
+      f0fc572999
+      f10d191e4f
+      f1254b7bfb
+      f16c351ac8
+      f1907007e1
+      f2ffff9839
+      f46040e05c
+      f477f94ba2
+      f548016a44
+      f77ab818ec
+      f8b21fde33
+      f9d761abf8
+      fbb271f1f4
+      fc96e40eb2
+      fd0225a0b6
+      fd363c6079
+      fec15cbbae
+      fef5cd5fe3`,
     "tools/ont-check/test/audit-rows.audit.mjs": `
       017276f542
       01ac663fff
@@ -25700,6 +27121,7 @@ function seenSentences() {
       18879ae74a
       1dcd32852c
       1e57cb13f5
+      206c28422b
       20818e4553
       269862a996
       2f943521c4
@@ -25725,7 +27147,6 @@ function seenSentences() {
       784751624f
       78f308e881
       7b6e3b4a76
-      7c5014523a
       7d70e8e37d
       7df933fb34
       7e8a5b1892
@@ -25763,6 +27184,32 @@ function seenSentences() {
       f97a4ae4d7
       fb2ca274a2
       ff1f846792`,
+    "tools/ont-check/test/obligation-fields.test.mjs": `
+      0c856b76f2
+      0ee89e9b4b
+      129da21f7e
+      13fc481827
+      1417cf39b9
+      1dd4195fbd
+      1ddc3d143a
+      1e2813df42
+      2753cab97e
+      277b3aef1e
+      4a21e1c1e8
+      561c2d7465
+      5cfa35f3a3
+      6ce942b1a4
+      77dd57305d
+      785266f356
+      ab36a38ce6
+      b0ad295880
+      b4a35bb2cd
+      cff035b3e8
+      dde884393f
+      e0f7556f0f
+      e19919a57a
+      e6465ba538
+      f979644a85`,
     "tools/ont-check/test/ont-check.test.mjs": `
       066de84331
       06ee512a65
@@ -26372,10 +27819,59 @@ function seenSentences() {
       e595441772
       ea8b07e611
       fd8858d3e7`,
+    "tools/ont-check/test/statement-approval.test.mjs": `
+      04b635d97a
+      0582561a8f
+      08da956469
+      0e77a88914
+      0f2e01a5e8
+      139a69193a
+      1b97156a4f
+      2487916496
+      293bb06a0a
+      2ba312e8d5
+      2ca534f65c
+      2da0f77810
+      327958c232
+      3458122933
+      398f5501cf
+      40c3ac3d3b
+      4cd4b5c25f
+      5481bc39fb
+      5672a69c5e
+      58de2d986c
+      6082d1da03
+      785eb31709
+      789b4cfb85
+      87d0b589dc
+      8f6e7b99fe
+      9178981bda
+      92ca9c00c6
+      9377c27d3b
+      944e41f636
+      959a53fdbd
+      9e5280ee46
+      9fcf18d095
+      ad8776c129
+      b7308bc640
+      bbb9505a94
+      bf4b277b52
+      c378edaf38
+      c44c825265
+      c6bacaa788
+      c93919bc45
+      cbc1ef9dd8
+      da8c2f4d5b
+      dd60013447
+      dfbfc6ff90
+      e440210561
+      f0371ddc8b
+      f16ddf4696
+      f437d3108f
+      fd1db1cc83`,
     "tools/ont-check/test/task-state.test.mjs": `
       07a813d9de
       0aaddaa93c
-      0ab8e33229
       1042efb87e
       1189a1e65b
       16dd844a30
@@ -26387,6 +27883,7 @@ function seenSentences() {
       316cd1a367
       34593874db
       39b54d7395
+      39b9b83a9a
       3c8a262457
       3e84b91180
       3f038edf82
@@ -26404,6 +27901,7 @@ function seenSentences() {
       6332df1a62
       6a0bf32782
       6bb2b176dc
+      6c80c0b35d
       6d717e0968
       7121395b28
       73cbbc086d
@@ -26418,6 +27916,7 @@ function seenSentences() {
       87f17484f5
       8dc4fe85a4
       8e56a6f229
+      8ef734cdfd
       91111c2704
       99aea990ae
       9bf9f735ef
@@ -26426,16 +27925,18 @@ function seenSentences() {
       a251ec7514
       a4a4c8b970
       ab4c857c9c
+      acb497d83a
       b15686b7f0
       b70bd5cc44
       b94945c035
       bb5ae78ea4
+      c0a96a2373
       c6c94538bc
       c718a27c85
       c724410d82
-      c8b88e5d0a
       cc213f8e00
       cf9373d458
+      d13e7bcfce
       d3566c6af1
       d47c238696
       daa190e8e8
@@ -26454,11 +27955,10 @@ function seenSentences() {
       f187a92284
       f1ab1d4238
       f25b6e1fc9
-      f342f16c72
-      f4de083dd3
       f9a196a51d
       fad32cf478
-      feb20dd55e`,
+      feb20dd55e
+      ff69fb8db7`,
     "tools/ont-check/test/tasks.test.mjs": `
       034eae9860
       03e763b793
@@ -26470,11 +27970,8 @@ function seenSentences() {
       0d2e07baaf
       0ee05e439c
       0eff74684f
-      0f485e25b1
       0feaf604d2
-      10bfb13c14
       10de427243
-      119fbe12e0
       12efd7947b
       134ae88880
       19160df56e
@@ -26482,16 +27979,13 @@ function seenSentences() {
       1d481c1fc2
       1e4128f4ac
       222c074cd8
-      232ef086c0
       236f787343
       237b772fd7
       25321212a5
       254cb402eb
       266b773675
-      270cb92a04
       272a2c4c0e
       28733e1640
-      2899c88975
       2a8472e25a
       2afa8cd438
       2b0dcc1a45
@@ -26501,30 +27995,28 @@ function seenSentences() {
       2f729ce18d
       30b9ebeb3b
       31dc1641cd
-      32088a2a7c
+      31df330351
       320ae730bd
       3351135be2
+      33f2887eb6
       361bb22655
+      36b07f000b
       36fc7a5f28
       3825331647
-      3af8bd990f
       3b7a17babd
       3bab045e02
       3cca1507b3
       3ddd93afcd
       3e2ae24820
-      3ecb65da7c
       3f80dc4e45
       420a1fb067
-      4283068f35
       432f3a39a8
       43f1650ffa
-      4475660436
       47d4d16365
       4b719d7ead
       4bab1e1ee7
-      4c254d1c0a
       4cd943b10d
+      4ff08aab36
       505cc2a829
       50b5e3b2b0
       532eecacbf
@@ -26537,6 +28029,7 @@ function seenSentences() {
       5fbec7f0dd
       62baabf736
       63071c9d71
+      6505c66a42
       68e1819be9
       691b352574
       6982e03ddd
@@ -26551,6 +28044,7 @@ function seenSentences() {
       76ff017223
       79c1a0639c
       7c55bb5181
+      7e051888af
       7f2a61b7c5
       7f420a53be
       80ff9e477f
@@ -26560,7 +28054,7 @@ function seenSentences() {
       85ff19428a
       882f633db5
       8869a032f8
-      894fe53c82
+      88a5283c13
       8b5f473b23
       8b686c5e74
       8dddb90fd6
@@ -26568,7 +28062,7 @@ function seenSentences() {
       8f9c0dbc00
       90a677c93e
       9274f5bfc8
-      98da2b8525
+      93f83c394f
       99309c934b
       9998cb7b4f
       9b1611e409
@@ -26583,15 +28077,15 @@ function seenSentences() {
       a2ad3c264e
       a3a9345aac
       a4978922de
+      a4a00beaf4
       a4f5af89cf
       a51c1599ce
       a5a9546fce
+      a751028bb1
       a77ea21525
       a7d76c2ef2
-      ac9a9f849b
-      ad8a4ee481
+      ad58ddfd8f
       aed4094b92
-      aee1a0b883
       af6adcc34c
       b02e59aee7
       b1fea5c618
@@ -26601,6 +28095,7 @@ function seenSentences() {
       bb614a6cf5
       bc21c6f2dd
       bc83435015
+      bd72209c30
       c0bd507d4b
       c0bdfc6bb0
       c2cb93353f
@@ -26633,6 +28128,8 @@ function seenSentences() {
       e834269890
       e873567ab3
       e9f374ca0e
+      eb54cfb3bc
+      ecfb464e5c
       ed760b8a59
       ee03c1fdca
       f59f524c7b
@@ -26642,7 +28139,9 @@ function seenSentences() {
       f91d454a10
       f97571a678
       fa10f7437b
-      fc68a5f2cb`,
+      fc68a5f2cb
+      fd3e65dbe0
+      fd93477d0f`,
     "tools/ont-check/test/test-time.test.mjs": `
       06e0599b44
       072db6e112
@@ -26983,6 +28482,7 @@ function seenSentences() {
       48a186b974
       4971d0622f
       49e48a081e
+      4a0aa06114
       4a16f5daa9
       4a47ae7a37
       4a5a231b9f
@@ -27029,7 +28529,6 @@ function seenSentences() {
       8d4068181d
       8d9556b484
       8e9495d5d0
-      8f60d8661d
       90c9b47395
       91ad089296
       931cc80804
@@ -27078,6 +28577,7 @@ function seenSentences() {
       dc58a12800
       dc90613bf9
       dd504a764a
+      e191d40f82
       e27aa382b1
       e8f4f556ed
       eab5a4f631
@@ -27276,6 +28776,7 @@ function seenSentences() {
       95404abad5
       9578906933
       986f974455
+      997829fc99
       999546a00a
       99dbf9ff6e
       9bc514fe3f

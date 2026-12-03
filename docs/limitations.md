@@ -35,12 +35,12 @@ A mockup shows a state: overdue, reserved, suspended. It cannot show a loan beco
 
 The check confirms that the files named in the table exist and which of them name the concept in an `ont:` comment, not that they implement it. For the classes that tests must cover, a tagged test is required as well. For the other classes, a row is a claim that a reviewer confirms.
 
-<!-- ont: derived.approval@2d30c2, derived.statement-state@749d42 -->
+<!-- ont: derived.approval@00ce06, derived.statement-state@36e909 -->
 ### A later version of a statement is trusted to keep the owner's items
 
-A finding `not fixable` is a question to the owner, and only his record of approval of a new version answers it; a clean round of review cannot. When the author edits a statement for any other reason, a clean round of its review approves the new version. The tool compares versions by their hash only: it does not see whether a version approved by a round still holds every item the owner decided, with its source, nor whether an edit changed one of them, which would need his approval. The reviewer of the new version judges that, against the owner's words (D-152).
+A finding `not fixable`, a question among the findings of the review of a statement, other than one of a new class on a goal's narrow round, which holds nothing, is a question to the owner, and only his answer to the gate of that round or his record of approval of a version answers it; a clean round of review cannot. When the author edits the statement of a task for any other reason, its one review approves the new version: clean or with suggestions alone, it approves the version itself, and a record of corrections is needed only after the fixes or after the owner's answer to a question; the statement of a goal is approved by its full and narrow round, or by the owner's explicit record of approval (D-219). The tool compares versions by their hash only: it does not see whether a version approved by a review still holds every item the owner decided with its source, nor whether an edit changed one of them, which would need his approval, nor whether the version a record of corrections approves made only the fixes of its round. The record approves every edit made before it, the what as much as the how, and no round is briefed before it, so the executor is trusted to record the corrections before any change beyond them, which then gets its own review (D-220). The reviewer of the new version judges that, against the owner's words (D-152).
 
-<!-- ont: rule.rounds-converge@235bb5, derived.next-round@63339c -->
+<!-- ont: rule.rounds-converge@235bb5, derived.next-round@f33d69 -->
 ### The tool does not see whether the design changed after stagnation
 
 When the rounds stagnate, `--task` and `--rounds` name a short analysis of the cause first, and `round.mjs brief` refuses the next round's brief without it, `--cause`, keeping its SHA-256 on `Cause:` of the brief and of the round's record; then what `derived.next-round` names follows, except after a narrow round that does not end the step, the one round after a confirmed condition among them, and once the ceiling is spent: there no round and no fixes follow without the owner's answer to the gate of that round, and each finding left takes one of the three outcomes, the question to the owner, a limitation or a ticket `later` (D-210, D-213). The tool reads only the records of rounds and the hash of the analysis: it cannot tell whether the analysis names the cause, whether what was chosen, a change of design where the cause lies, a fix of the error or a rare case filed, follows from it, nor whether the next round read the whole change. The reviewer of that round judges them (D-182, D-183).
@@ -50,7 +50,7 @@ When the rounds stagnate, `--task` and `--rounds` name a short analysis of the c
 
 The tool checks that a finding filed as `limitation` or `later` names `docs/limitations.md` or a file under `issues/` that holds its class word for word, and refuses it in a verdict of acceptance. It does not see whether the finding is a rare history, whether the step of usual work the notes name is real, whether the finding is outside the approved statement, or whether the text there says what the finding means. The executor decides that (`rule.executor-triage`); the reviewer of the next round, if there is one, may name a wrong filing as a finding (D-182).
 
-<!-- ont: field.review-round.condition@b7e15c, derived.next-round@63339c -->
+<!-- ont: field.review-round.condition@b7e15c, derived.next-round@f33d69 -->
 ### A full round after a confirmed condition counts as the one round
 
 Once a reviewer of the result has confirmed the goal's condition, the one round allowed after it should be narrow. The tool counts whatever round is recorded next, narrow or full, as that one round: a full round written in its place ends the step when it is clean, and when it is not each finding left takes one of the three outcomes, as after the narrow round, and no round follows without the owner's answer to its gate (D-182, D-210, D-213).
@@ -251,10 +251,10 @@ The owner's answers are kept in a registry outside the repository, which CI does
 
 The guard refuses a commit of the work made before the task's first approval by the time its committer gave it (D-185). Git takes that time from the committer's clock or from what the committer sets, so a commit dated after the approval passes whenever it was written; the owner accepted that the gate does not stop a deliberate forgery of records or times (his answer to question 1036, a).
 
-<!-- ont: derived.statement-state@749d42 -->
+<!-- ont: derived.statement-state@36e909 -->
 ### A statement edited after its approval is seen only where its file is given
 
-The statement may live outside the repository, so the guard and the full check read its version only from the records: the version of the record of done and of the round that ends the task is the version in force, and the guard holds that (D-185). A file edited after its approval with no new round is seen only by `done.mjs` and `--task`, which are given the file and refuse it; a merge after such an edit, with no new step, is not refused by the server.
+The statement may live outside the repository, so the guard and the full check read its version only from the records: the version of the record of done and of the round that ends the task is the version in force, and the guard holds that (D-185). A file edited after its approval with no new review is seen only by `done.mjs` and `--task`, which are given the file and refuse it; a merge after such an edit, with no new step, is not refused by the server.
 
 <!-- ont: action.cut-slice@2b0910, derived.gap@14d3ee, derived.next-slice@187668, derived.slice-done@debd06 -->
 ### Here the work is cut by statements, not by slices
@@ -299,6 +299,38 @@ The table of the audit rows, `tools/ont-check/test/audit-selection.json` (D-202)
 - **Held by a reviewer's verdict alone.** A vocabulary the product ships apart from its terms, a file of code with words of its own, is the verdict on `check.concept.code-from-ontology` (`rule.second-vocabulary`); a form that writes out of type on a path no trace takes, the verdict on `check.formal-form.writes-reviewed` (`inv.writes-in-type`, D-202); and a check whose Covers cell says error without covering one, the verdict on `check.check.error-covered` (`inv.trace-per-check`, D-202).
 
 The rows of the release, groups C, F2 and L, wait for task 5 of the goal, with what a configuration may say: the classes of `checks.require`, the classes the approach's own suite covers, and which suite may name a judged check. The rows of a project made from the templates, group K and parts of B1, B4, D, H and I, wait for task 7. The table names what holds each of them now. The selection reads a project the root names under `external` by the configuration beside its ontology and lists the approach's checks for its files, not the checks of its own catalogue.
+
+<!-- ont: ent.audit-key@ba9803, field.concept.hold@371143 -->
+### Rare histories of the audit of obligations
+
+The markup of the audit of 2026-11-22 by the rule of need left these keys of the list of the audit's keys as rare histories: no step of the usual work skips them, or a skip changes nothing that reaches main, a release or the owner. Their records of stages and gates name this section (D-250); four more name the sections above that already named them.
+
+- `rule.scoped-ids`: no step of the usual work: an ID of another class with an extra segment does not change what reaches main; a field out of its place is caught by the check of a field elsewhere.
+- `inv.other-word-not-used`: no step: the lexer of a script skips a rare form such as `obj . if() / 2`, a known divergence with its ticket; the rest is caught by the checks of an other word used, cited and none listed.
+- `inv.implementation-files-exist`: no step: the removal of the change-review skill or of the post-merge hook, outside the paths of the hook; the rest is caught by the check of a missing file.
+- `derived.in-force`: a rare step: a reference to an entry after its replacement, in a page, a ticket or code outside the area of the check; the list is kept by the check of the report of what is in force, and contradictions by its neighbour (the agent's opinion).
+- `inv.supersedes-older`: no step: only the first line `Supersedes:` is read, and no entry has a second; the rest is the automatic check of an entry that supersedes an older one.
+- `rule.reread-then-stamp`: no step can be named: a reread without reading cannot be told apart, by a test or by a review, and no gate can be built (the agent's opinion).
+- `inv.no-manual-tested`: the step, a test tagged with one of the checks of review or of run of the approach in a project, does not happen in the usual work; the check of a test that names a check of review or of run holds the rest (the agent's opinion).
+- `derived.step-payoff`: a report that stops nothing; a skipped report does not change what reaches main (the agent's opinion).
+- `derived.newer-releases`: there is a step, an adopting agent reads the output of `pin.mjs update`, but its skip changes neither main, nor a release, nor the owner of the approach; the output advises and does not require.
+- `derived.running-now`: no step anyone sees: a deployment happens outside the repository, nobody asks for its record and nothing can catch its skip; this repository deploys nothing, and the check of what runs now stays a test of the tool.
+- `AGENTS.md:19#2`: a step can be named, writing the example, but the harm is the style of the example, which changes nothing that matters in main, a release or for the owner.
+- `CONTRIBUTING.md:23#2`: a duplicate of `AGENTS.md:19#2`: the style of the example, no harm to main.
+- `docs/parts/agent-rules.md:86#1`: a setting of an adopter; the template sets `agentInstructions` itself, so a skip can only happen to an adopter (the agent's opinion).
+- `docs/parts/agent-rules.md:107#3`: a step can be named, the reviewer of the second round, but the reading is seen neither by a test nor by a record (the agent's opinion).
+- `docs/parts/agent-rules.md:157#2`: no step in this repository: no `reviewPaths` is configured, a setting of an adopter.
+- `skills/change-review/SKILL.md:38#2`: an advice to the reviewer, to run on the base; a skip does not harm main, whose merge the verdict holds.
+- `skills/change-review/SKILL.md:50#1`: the reviewer's judgement of the size, with no step anyone sees.
+- `skills/change-review/SKILL.md:63#1`: no usual step: a literal key in a diff is rare; a ban for the reviewer, in a sandbox without a network (the agent's opinion).
+- `skills/change-review/SKILL.md:95#1`: the same as `skills/change-review/SKILL.md:38#2`: an advice on a check that failed on the base.
+- `skills/change-review/SKILL.md:146#1`: optional lines given when known; a skip is no harm, and the check that a contribution needs its start holds their consistency.
+- `skills/ontology-as-spec/SKILL.md:103#1`: a setting of an adopter with formal forms; a skip can only happen to an adopter.
+
+<!-- ont: action.check-gates@78ebba, inv.obligation-record-formed@154f2a -->
+### Records of stages and gates are information until the goal check
+
+The full check refuses a record out of form, never a key with no record or with two: that is what `--gates` names, as information, until task enforcement-goal-check makes it required. A record removed between the merge of task enforcement-obligation-fields and that task's is seen only there. The key of a sentence of the prose, `file:line#n`, names a row of the audit at its commit and is never compared with the line of the file now, so a sentence moved or reworded keeps its key and its record (D-250).
 
 <!-- ont: -->
 ## Kinds of checks the approach does not run yet

@@ -236,7 +236,7 @@ const approvedRoot = () =>
       cpSync(join(TOP, f), join(dir, f));
     }
     const cfg = JSON.parse(readFileSync(join(dir, "ont.config.json"), "utf8"));
-    Object.assign(cfg, { mergeGate: { ...cfg.mergeGate, codes: { t: ["TASK_UNNAMED"] } }, spend: { fromLogs: false }, goals: { g: ["t"] } });
+    Object.assign(cfg, { mergeGate: { ...cfg.mergeGate, codes: { t: ["TASK_UNNAMED"] } }, spend: { fromLogs: false }, goals: { ...cfg.goals, g: ["t"] } });
     writeFileSync(join(dir, "ont.config.json"), `${JSON.stringify(cfg, null, 2)}\n`);
     const ex = JSON.parse(readFileSync(join(dir, "example/ont.config.json"), "utf8"));
     delete ex.releases;

@@ -937,8 +937,14 @@ test("[check.review-round.ready-after-clean] readiness for the merge is computed
 
 test("[check.review-round.round-verdicts-required] on the step of the statement too, a round after a round with findings names the checks of the record of a round, and its writer refuses it without them", () => {
   const p = base();
+  // The one round after a round with findings on the step of the statement is a goal's narrow round after its
+  // full round: a task's statement gets one review, after which no round is briefed (D-219, D-220).
+  const cfg = JSON.parse(readFileSync(join(p.dir, "ont.config.json"), "utf8"));
+  cfg.goals = { g: ["t"], t: ["u"] };
+  p.put("ont.config.json", JSON.stringify(cfg, null, 2));
+  p.commit("t is a goal");
   const st = statement();
-  const r1 = round(p, st, "statement", "By: m (p)\n\n| a vague item | important | change |", "a vague item · usual path: the work\n");
+  const r1 = round(p, st, "statement", "By: m (p)\n\n| a vague item | important | change | usual: the work | fix | the evidence |", "a vague item · usual path: the work\n");
   assert.equal(r1.code, 0, r1.out);
   p.commit("a round of the statement with a finding");
   const st2 = { file: st.file };

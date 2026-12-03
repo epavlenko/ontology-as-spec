@@ -46,6 +46,17 @@ What the script cannot see, beyond the checks of review and run, is meaning and 
 - **Plain text output, one line per finding.** Agents read it and fix the exact line.
 - **No dependencies.** It runs wherever Node runs, in a hook, in CI, in an agent's sandbox.
 
+<!-- ont: field.concept.stage@f564b1, field.concept.hold@371143, inv.obligation-record-formed@154f2a, ent.audit-key@ba9803, edge.audit-key.obligation@08d8e4, action.check-gates@78ebba -->
+## Stages and gates
+
+Where the configuration names a heading of stages and gates, `headings.gates`, every rule, invariant, derived concept and action can carry two fields: the stage of the process at which it acts, and what holds it. Both are written as one record, a row of the one table under that heading, with five cells: the key, the stage, the gate or mark, its holder and its reason (D-250).
+
+- **The stage** is one of eighteen, in the order of the process, from `any-time` and `ontology-and-decision` to `after-merge` and `release-and-deploy`.
+- **The gate or mark** is one of three forms. `gate` names the checks of the catalogue whose refusal holds a breach. `mark:` with one kind of a closed list, `proved by a test of the tool`, `caught by other gates`, `a rare history in the limitations` or `not of this project`, gives its reason and its holder: checks of the catalogue for the first two, a section of a page of limitations that names the key, `docs/limitations.md#<anchor>`, for a rare history, and IDs of the ontology for a mark not of this project. `waits for <task>` names the task of a goal that is to write the gate, with the step of the attack it waits to hold.
+- **The key** is an ID, or a sentence of the prose named `file:line#n`, a name of a row of an audit that is never compared with the file now. Where the configuration names a list of an audit's keys, `auditKeys`, each key there carries its group, its stage and the decision of the markup, and a record must agree with it.
+
+The full check refuses a record out of form and names it with its key; it does not ask for a record of every key. That is what `ont-check --gates` shows, as information: each key with no record, each with two or more and where they are, a record of a key that is neither listed nor an obligation, and the records that wait, by task. The section is not the text of the ontology, as the retired table is not: a record holds no concept alive, and a key the ontology retired keeps its record. Until a goal makes `--gates` required, its findings change no exit code, and CI runs it after the report of the tests, for the approach and the example, before the step that waits for the audit pass.
+
 <!-- ont: rule.code-names-concepts@701aa5 -->
 ## How it fails in practice
 
