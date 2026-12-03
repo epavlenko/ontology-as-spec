@@ -505,7 +505,7 @@ test("[check.test-report.unproven] the approach's workflow, its drift check and 
   writeFileSync(join(dir, "example/app/library.test.mjs"), lib.replace(RENEW, `${RENEW}\n  throw new Error("broken on purpose");`));
   const r = runWorkflow(FULL, { cwd: dir, base });
   assert.ok(r.failed, r.out);
-  assert.deepEqual(r.outcomes, ["Drift check on the approach, the example and the templates: failure", "Accepted decisions are not edited: success", "Tests of every suite but the judged: failure", "The tests by the report of their run, and the survivors of the mutations, against the base: failure"]);
+  assert.deepEqual(r.outcomes, ["Drift check on the approach, the example and the templates: failure", "Accepted decisions are not edited: success", "Tests of every suite but the judged: failure", "The tests by the report of their run, and the survivors of the mutations, against the base: failure", "The gates of the obligations, as information: failure"]);
   // Both reports are read: the approach's, and the example's after it, with its mutations.
   const reports = r.out.split("\n").filter((l) => /^REPORT \d+ tests/.test(l));
   assert.equal(reports.length, 2, r.out);
@@ -1796,7 +1796,7 @@ const approvedRoot = () =>
       cpSync(join(TOP, f), join(dir, f));
     }
     const cfg = JSON.parse(readFileSync(join(dir, "ont.config.json"), "utf8"));
-    Object.assign(cfg, { mergeGate: { ...cfg.mergeGate, codes: { t: ["TASK_UNNAMED"] } }, spend: { fromLogs: false }, goals: { g: ["t"] } });
+    Object.assign(cfg, { mergeGate: { ...cfg.mergeGate, codes: { t: ["TASK_UNNAMED"] } }, spend: { fromLogs: false }, goals: { ...cfg.goals, g: ["t"] } });
     writeFileSync(join(dir, "ont.config.json"), `${JSON.stringify(cfg, null, 2)}\n`);
     const ex = JSON.parse(readFileSync(join(dir, "example/ont.config.json"), "utf8"));
     delete ex.releases;
