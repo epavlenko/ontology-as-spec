@@ -573,6 +573,56 @@ test("[check.check.run-ways-named] each variant of a check of run carried out wi
   assert.deepEqual(found([["docs/page.md", `${own}\n`]], "run", { manual: [], reference: [], run: [{ files: ["docs/page.md"], text: own, why: OWN_CHECK }] }), []);
 });
 
+// Class A by a synonym: the earlier kind given to a check or a record in words that name neither the
+// earlier value nor a reference to it (round 1 of the review of the result, finding 1). The first two
+// are the reviewer's probes, the rest this test's own paraphrases.
+const SYNONYM_VARIANTS = [
+  "The proof of a check verified from the diff is by hand.",
+  "Checks verified from the diff have the kind checked by a person.",
+  "A check a reviewer reads is proven by eye.",
+  "Give such checks the human proof.",
+  "Checks that need a person are of the hand-checked kind.",
+  "The kind of a check read from the change is human.",
+  "Record such a verdict as done by a person.",
+  "Checks verified from the diff are done by hand.",
+  "The type of these checks is eyeball.",
+  "A check of the screens. Its proof is a person's reading.",
+];
+test("[check.check.no-manual-left] each synonym that gives a check or a record the earlier kind, in a page, a string, a comment, a message and wrapped, is refused with its place", () => {
+  for (const v of SYNONYM_VARIANTS) {
+    for (const [where, texts] of placesFor(v)) {
+      const f = wordingFound(texts, NO_LISTS);
+      const refused = [...f.manual, ...f.reference, ...(f.kind ?? [])];
+      assert.ok(refused.length >= 1, `not refused, ${where}: ${v}`);
+      assert.match(refused[0], /^(?:docs\/page\.md:\d+|ont\.config\.json#references\.0\.intro(?::\d+)?|tools\/ont-check\/(?:test\/x\.test\.mjs|tool\.mjs):\d+): /, refused[0]);
+    }
+  }
+});
+
+// Class B by a paraphrase: a check of run said to be performed elsewhere, or the three named and one
+// excluded in other words (round 1 of the review of the result, finding 2). The first two are the
+// reviewer's probes, the rest this test's own.
+const RUN_PARAPHRASES = [
+  "A check of run is performed against the application.",
+  "A check of run is carried out on the working product, in the mockup or blind; avoid the mockup.",
+  "A run check is executed in staging.",
+  "Checks of run happen on the live site.",
+  "A check of run uses the deployed build.",
+  "A check of run is carried out on the working product, in the mockup or blind, though the second of these is not accepted.",
+  "A check of run is carried out on the working product, in the mockup or blind. The latter two are discouraged.",
+  "Its proof is `run`, done against staging.",
+  "A check of run is carried out on the working product, in the mockup or blind, preferably the first.",
+];
+test("[check.check.run-ways-named] each paraphrase of where a check of run is performed, or of one of the three excluded, in a page, a string, a comment, a message and wrapped, is refused with its place", () => {
+  for (const v of RUN_PARAPHRASES) {
+    for (const [where, texts] of placesFor(v)) {
+      const f = found(texts, "run");
+      assert.ok(f.length >= 1, `not refused, ${where}: ${v}`);
+      assert.match(f[0], /^(?:docs\/page\.md:\d+|ont\.config\.json#references\.0\.intro(?::\d+)?|tools\/ont-check\/(?:test\/x\.test\.mjs|tool\.mjs):\d+): /, f[0]);
+    }
+  }
+});
+
 test("[check.check.coverage-kinds] --coverage counts the checks of review and of run of a concept apart", () => {
   inExample(
     (dir) => {
