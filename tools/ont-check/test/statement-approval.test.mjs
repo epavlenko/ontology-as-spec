@@ -1,0 +1,404 @@
+// The class test of one review of a statement (D-219, D-220): the statement of a task is approved by its
+// one review, clean or with suggestions alone, or by the record of corrections after it; the statement of a
+// goal by one full and one narrow round, or by the owner's approval. Every history is made by the tool's
+// own writers, round.mjs brief, record and corrected, approve.mjs and done.mjs, on a copy of the templates
+// with the tool, and read by taskNext, which --task, --rounds, done.mjs and the guard all ask.
+// Run: node --test tools/ont-check/test/statement-approval.test.mjs
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { loadConfig } from "../lib.mjs";
+import { approvedHash, readStatement, readTaskInputs, sha256, taskNext } from "../tasks.mjs";
+
+const TOP = fileURLToPath(new URL("../../../", import.meta.url));
+const TOOLS = join(TOP, "tools/ont-check");
+const ROOT_CFG = JSON.parse(readFileSync(join(TOP, "ont.config.json"), "utf8"));
+const RULES = JSON.parse(readFileSync(join(TOP, ".github/merge-gate.json"), "utf8"));
+const GIT_ENV = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.org", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.org" };
+for (const k of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMITTER_DATE", "GIT_AUTHOR_DATE", "NODE_TEST_CONTEXT", "ONT_CLAUDE_LOGS", "ONT_CODEX_LOGS", "ONT_EXECUTOR_SESSIONS", "ONT_GOAL_STATEMENT", "ONT_REGISTRY_CMD", "ONT_GH_CMD"]) delete GIT_ENV[k];
+const temps = [];
+after(() => temps.forEach((d) => rmSync(d, { recursive: true, force: true })));
+const temp = (name = "ont-approval-") => {
+  const d = mkdtempSync(join(tmpdir(), name));
+  temps.push(d);
+  return d;
+};
+const writeFile = (text) => {
+  const f = join(temp("ont-file-"), "file.txt");
+  writeFileSync(f, text);
+  return f;
+};
+
+// A registry's command: prints the entry of the question it is given from a file of entries.
+function registry(entries) {
+  const d = temp("ont-registry-");
+  writeFileSync(join(d, "entries.json"), JSON.stringify(entries));
+  writeFileSync(join(d, "registry.mjs"), `import { readFileSync } from "node:fs";\nconst e = JSON.parse(readFileSync(${JSON.stringify(join(d, "entries.json"))}, "utf8"))[process.argv[2]];\nif (!e) process.exit(1);\nconsole.log(JSON.stringify(e));\n`);
+  return `${process.execPath} ${join(d, "registry.mjs")}`;
+}
+const answered = (question, meaning = "approve") => ({ question, options: [{ key: "a", meaning }], answer: { by: "owner", date: "2026-12-03", option: "a" } });
+const ENGLISH = writeFile("yes");
+
+// A version of a statement outside the repository; extra makes another version, gatePaths its gate paths.
+function statement({ gatePaths = ["tools/ont-check/"], extra = "", goal = "g" } = {}) {
+  const f = join(temp("ont-statement-"), "statement.md");
+  writeFileSync(f, `# A statement\n\n## What to do\n\n1. one\n2. two\n\n${extra}${gatePaths.length ? `Gate-paths: ${gatePaths.join(" ")}\n` : ""}Done-when: true\n${goal ? `Goal: ${goal}\n` : ""}`);
+  return { file: f, hash: sha256(readFileSync(f)) };
+}
+
+// The project on a directory: a copy of the templates with the tool, its records and the keys of the gate.
+function helpers(dir) {
+  const put = (p, text) => {
+    mkdirSync(dirname(join(dir, p)), { recursive: true });
+    writeFileSync(join(dir, p), text);
+  };
+  const git = (...a) => {
+    const r = spawnSync("git", ["-C", dir, ...a], { encoding: "utf8", env: GIT_ENV });
+    assert.equal(r.status, 0, `git ${a.join(" ")}: ${r.stderr}`);
+    return r.stdout.trim();
+  };
+  const commit = (msg = "step") => {
+    git("add", "-A");
+    const r = spawnSync("git", ["-C", dir, "commit", "-q", "--allow-empty", "-m", msg], { encoding: "utf8", env: GIT_ENV });
+    assert.equal(r.status, 0, r.stderr);
+    return git("rev-parse", "HEAD");
+  };
+  const tool = (script, args, env = {}) => {
+    const r = spawnSync(process.execPath, [join(dir, "tools/ont-check", script), ...args, "--config", join(dir, "ont.config.json")], { cwd: dir, encoding: "utf8", env: { ...GIT_ENV, ...env } });
+    return { code: r.status, out: `${r.stdout}${r.stderr}` };
+  };
+  const gate = () => {
+    const r = spawnSync(process.execPath, [join(dir, "tools/ont-check/merge-gate.mjs"), "guard", "--base", git("rev-parse", "main"), "--head", git("rev-parse", "HEAD"), "--config", join(dir, "ont.config.json")], { encoding: "utf8", env: GIT_ENV });
+    return { code: r.status, out: r.stdout, codes: [...r.stdout.matchAll(/^CODE (\S+)$/gm)].map((m) => m[1]) };
+  };
+  const config = () => loadConfig(join(dir, "ont.config.json"));
+  return { dir, put, git, commit, tool, gate, config };
+}
+
+// The base, once: main with the merge by the state of the task, seals, the goal g of tasks t and u, and the
+// owner's permission to publish g; the branch task from it. Each history takes a copy.
+let baseOnce = null;
+function base() {
+  if (!baseOnce) {
+    const dir = temp("ont-base-");
+    cpSync(join(TOP, "templates"), dir, { recursive: true });
+    cpSync(TOOLS, join(dir, "tools/ont-check"), { recursive: true, filter: (src) => !src.includes(join("tools", "ont-check", "test")) });
+    const p = helpers(dir);
+    const cfg = JSON.parse(readFileSync(join(dir, "ont.config.json"), "utf8"));
+    Object.assign(cfg, {
+      reviewRounds: { dir: "reviews/rounds" },
+      taskRecords: { dir: "reviews/tasks" },
+      verdicts: { dir: "reviews/runs" },
+      records: { latinOnly: true, sealsFrom: true },
+      mergeGate: { paths: ROOT_CFG.mergeGate.paths, codes: { t: ["TASK_UNNAMED"] }, rules: ".github/merge-gate.json", taskState: true },
+      spend: { fromLogs: false },
+      goals: { g: ["t", "u"] },
+      statements: { todoHeadings: ["What to do"] },
+    });
+    p.put("ont.config.json", JSON.stringify(cfg, null, 2));
+    p.put(".github/merge-gate.json", JSON.stringify(RULES, null, 2));
+    for (const d of ["reviews/rounds", "reviews/tasks", "reviews/runs"]) p.put(`${d}/.keep`, "");
+    p.put("docs/page.md", "# A page\n\nA line of text.\n");
+    p.git("init", "-q", "-b", "main");
+    p.commit("main");
+    const r = p.tool("approve.mjs", ["--kind", "publish", "--scope", "g", "--question", "50", "--english", ENGLISH], { ONT_REGISTRY_CMD: registry({ 50: answered("Publish the work of g?", "publish") }) });
+    assert.equal(r.code, 0, r.out);
+    p.commit("the permission to publish");
+    p.git("checkout", "-q", "-b", "task");
+    baseOnce = p;
+  }
+  const dir = temp("ont-copy-");
+  cpSync(baseOnce.dir, dir, { recursive: true });
+  return helpers(dir);
+}
+
+// The rows of a reviewer's table of findings by the kind the reviewer gives, and the executor's triage of each.
+const ROW = {
+  fix: (c) => `| ${c} | important | change | usual: the work | fix | the evidence |`,
+  suggestion: (c) => `| ${c} | nit | change | rare | suggestion | the evidence |`,
+  question: (c) => `| ${c} | important | change | usual: the work | question | the evidence |`,
+};
+const TRIAGE = { fix: (c) => `${c} · usual path: the work`, suggestion: (c) => `${c} · suggestion`, question: (c) => `${c} · not fixable` };
+const briefLines = (out) => out.split("\n").filter((l) => /^[A-Z][A-Za-z-]*: /.test(l)).join("\n");
+const brief = (p, task, st) => p.tool("round.mjs", ["brief", task, "--step", "statement", "--statement", st.file]);
+// A round of the review of the statement by round.mjs brief and record, findings [kind, class], committed;
+// the file of its record.
+function round(p, task, st, findings = []) {
+  const b = brief(p, task, st);
+  assert.equal(b.code, 0, b.out);
+  const reply = writeFile(`${briefLines(b.out)}\nBy: m (p)\n\n${findings.map(([k, c]) => ROW[k](c)).join("\n")}\n`);
+  const triage = findings.length ? ["--triage", writeFile(findings.map(([k, c]) => TRIAGE[k](c)).join("\n"))] : [];
+  const r = p.tool("round.mjs", ["record", task, "--from", reply, ...triage]);
+  assert.equal(r.code, 0, r.out);
+  p.commit("a round of the statement");
+  return r.out.match(/RECORDED (\S+)/)[1].split("/").at(-1);
+}
+// The record of corrections by round.mjs corrected, the classes of fixes made, uncommitted; its output.
+const corrected = (p, task, roundFile, st, fixed = []) => p.tool("round.mjs", ["corrected", task, "--round", roundFile, "--statement", st.file, ...(fixed ? ["--fixed", writeFile(fixed.join("\n"))] : [])]);
+function correct(p, task, roundFile, st, fixed = []) {
+  const r = corrected(p, task, roundFile, st, fixed);
+  assert.equal(r.code, 0, r.out);
+  p.commit("the corrections");
+}
+// The owner's answer to the gate of a round, or his approval of a version, by approve.mjs, committed.
+let question = 100;
+function owner(p, task, st, roundFile = null) {
+  const n = String(question++);
+  const text = roundFile ? `Task ${task}: the gate of ${roundFile}` : `Approve task ${task}, version ${st.hash.slice(0, 12)}?`;
+  const a = p.tool("approve.mjs", [task, "--statement", st.file, "--english", ENGLISH, "--question", n, "--kind", roundFile ? "gate" : "approval", ...(roundFile ? ["--round", roundFile] : [])], { ONT_REGISTRY_CMD: registry({ [n]: answered(text) }) });
+  assert.equal(a.code, 0, a.out);
+  p.commit("the owner's record");
+}
+// The next action of a task, as --task gives it with the file of a version.
+const next = (p, task, st) => {
+  const inputs = readTaskInputs(p.config());
+  assert.deepEqual(inputs.malformed, [], "every record can be read");
+  return taskNext({ rounds: inputs.rounds, done: inputs.records.done, approvals: inputs.records.approvals, task, statement: readStatement(st.file), needFile: true, malformed: inputs.malformed, head: p.git("rev-parse", "HEAD"), tickets: inputs.records.tickets });
+};
+const approved = (p, task) => {
+  const inputs = readTaskInputs(p.config());
+  return approvedHash(inputs.rounds, task, null, inputs.records.approvals);
+};
+// Work is allowed on the version: the next action is the work, and the version is the one approved.
+const works = (p, task, st) => {
+  const n = next(p, task, st);
+  assert.equal(n.kind, "work", `the next action is the work: ${n.say}`);
+  assert.equal(approved(p, task), st.hash, "the version is approved");
+};
+const records = (p) => readdirSync(join(p.dir, "reviews/tasks")).filter((f) => f.endsWith("-corrected.md"));
+// The work, its record of done and a clean round of the result, committed.
+function finish(p, st) {
+  p.put("docs/page.md", `${readFileSync(join(p.dir, "docs/page.md"), "utf8")}A line of the work.\n`);
+  p.commit("the work");
+  const d = p.tool("done.mjs", ["t", "--statement", st.file]);
+  assert.equal(d.code, 0, d.out);
+  p.commit("done");
+  const b = p.tool("round.mjs", ["brief", "t", "--step", "result", "--statement", st.file]);
+  assert.equal(b.code, 0, b.out);
+  const r = p.tool("round.mjs", ["record", "t", "--from", writeFile(`${briefLines(b.out)}\nBy: m (p)\n\nCondition: holds\nAcceptance: clean\n`)]);
+  assert.equal(r.code, 0, r.out);
+  p.commit("a round of the result");
+}
+
+// ── (a) The one review of a task's statement, clean or with suggestions alone ─────────────────────────
+
+test("[check.task-statement.approved] the one review of a task's statement, clean or with suggestions alone, approves the version itself with no record of corrections, and an edit after it needs a new one review", () => {
+  for (const findings of [[], [["suggestion", "a wording"]], [["suggestion", "a wording"], ["suggestion", "an order"]]]) {
+    const p = base();
+    const v1 = statement();
+    round(p, "t", v1, findings);
+    works(p, "t", v1);
+    assert.deepEqual(records(p), [], "no record of corrections is needed");
+    // An edit of the file after the approval: a new one review of the new version, and no work.
+    const v2 = statement({ extra: "An edit after the approval.\n" });
+    const n = next(p, "t", v2);
+    assert.equal(n.branch, "changed", n.say);
+    assert.notEqual(n.kind, "work");
+    const b = brief(p, "t", v2);
+    assert.equal(b.code, 0, b.out);
+    assert.match(b.out, /^Narrow: false$/m);
+    assert.match(b.out, /^Number: 2$/m);
+  }
+});
+
+// ── (b) A review with fixes, the record of corrections, work, done and the guard ──────────────────────
+
+test("[check.statement-correction.merges] after the one review of a task's statement with fixes the next is the record of corrections, not a round; once recorded, --task names the work, done.mjs records done and the guard passes the pull request with no approval of the owner and no work before approval", () => {
+  const p = base();
+  const v1 = statement();
+  const r1 = round(p, "t", v1, [["fix", "a gap"], ["suggestion", "a wording"]]);
+  const n = next(p, "t", v1);
+  assert.notEqual(n.kind, "work", n.say);
+  assert.match(n.say, /round\.mjs corrected/);
+  assert.equal(approved(p, "t"), null);
+  const v2 = statement({ extra: "The fix of the gap.\n" });
+  correct(p, "t", r1, v2, ["a gap"]);
+  works(p, "t", v2);
+  finish(p, v2);
+  const g = p.gate();
+  assert.deepEqual(g.codes, [], g.out);
+  assert.equal(g.code, 0, g.out);
+  assert.equal(readdirSync(join(p.dir, "reviews/tasks")).filter((f) => f.endsWith("-approval.md")).length, 0, "no approval of the owner");
+});
+
+// ── (c) A question: the owner's answer, then the record of corrections ────────────────────────────────
+
+test("[check.owner-approval.gate-answer-not-approval] a question of the one review of a task's statement holds its approval until the owner's answer to the gate of that round; then the record of corrections approves the same version with no edit, or the version corrected by his answer", () => {
+  for (const edit of [false, true]) {
+    const p = base();
+    const v1 = statement();
+    const r1 = round(p, "t", v1, [["question", "a scope"]]);
+    assert.equal(next(p, "t", v1).kind, "question");
+    assert.equal(brief(p, "t", v1).code, 1, "no round while the question is open");
+    assert.match(corrected(p, "t", r1, v1).out, /no record written/);
+    owner(p, "t", v1, r1);
+    const n = next(p, "t", v1);
+    assert.match(n.say, /round\.mjs corrected/);
+    const v = edit ? statement({ extra: "The scope the owner gave.\n" }) : v1;
+    correct(p, "t", r1, v);
+    works(p, "t", v);
+  }
+});
+
+// ── (d) The refusals of the writer of the record of corrections ───────────────────────────────────────
+
+test("[check.statement-correction.refused] round.mjs corrected writes nothing for a round that is not the last of the task's statement or of another task, a round that approves itself, a fix not named or a class that is no fix, the version read with a fix, an unanswered question, wider gate paths, a full round of a goal's statement, and corrections recorded already", () => {
+  const v1 = statement();
+  const v2 = statement({ extra: "The fix of the gap.\n" });
+  const rows = [
+    { name: "a round of another task", make: (p) => ({ task: "u", r: round(p, "t", v1, [["fix", "a gap"]]), st: v2, fixed: ["a gap"] }), why: /not a round of the review of the statement of u/ },
+    {
+      name: "not the last round of the statement",
+      make: (p) => {
+        const r = round(p, "t", v1, [["fix", "a gap"]]);
+        correct(p, "t", r, v2, ["a gap"]);
+        round(p, "t", statement({ extra: "A third version.\n" }), [["fix", "a slip"]]);
+        return { task: "t", r, st: v2, fixed: ["a gap"] };
+      },
+      why: /not the last round/,
+    },
+    { name: "a clean round", make: (p) => ({ task: "t", r: round(p, "t", v1), st: v1, fixed: [] }), why: /approves its version itself/ },
+    { name: "suggestions alone", make: (p) => ({ task: "t", r: round(p, "t", v1, [["suggestion", "a wording"]]), st: v1, fixed: [] }), why: /approves its version itself/ },
+    { name: "a fix not named", make: (p) => ({ task: "t", r: round(p, "t", v1, [["fix", "a gap"], ["fix", "a slip"]]), st: v2, fixed: ["a gap"] }), why: /a slip.*not named/ },
+    { name: "a class that is no fix", make: (p) => ({ task: "t", r: round(p, "t", v1, [["fix", "a gap"], ["suggestion", "a wording"]]), st: v2, fixed: ["a gap", "a wording"] }), why: /a wording.*not a fix/ },
+    { name: "the version read with a fix", make: (p) => ({ task: "t", r: round(p, "t", v1, [["fix", "a gap"]]), st: v1, fixed: ["a gap"] }), why: /the version the round read/ },
+    { name: "an unanswered question", make: (p) => ({ task: "t", r: round(p, "t", v1, [["fix", "a gap"], ["question", "a scope"]]), st: v2, fixed: ["a gap"] }), why: /no answer of the owner/ },
+    { name: "wider gate paths", make: (p) => ({ task: "t", r: round(p, "t", v1, [["fix", "a gap"]]), st: statement({ extra: "The fix of the gap.\n", gatePaths: ["tools/ont-check/", "ont.config.json"] }), fixed: ["a gap"] }), why: /gate paths.*beyond/ },
+    { name: "a full round of a goal's statement", make: (p) => ({ task: "g", r: round(p, "g", v1, [["fix", "a gap"]]), st: v2, fixed: ["a gap"] }), why: /not a narrow round after a full one/ },
+    {
+      name: "corrections recorded already",
+      make: (p) => {
+        const r = round(p, "t", v1, [["fix", "a gap"]]);
+        correct(p, "t", r, v2, ["a gap"]);
+        return { task: "t", r, st: v2, fixed: ["a gap"] };
+      },
+      why: /recorded already/,
+    },
+  ];
+  for (const row of rows) {
+    const p = base();
+    const { task, r, st, fixed } = row.make(p);
+    const before = records(p).length;
+    const out = corrected(p, task, r, st, fixed);
+    assert.equal(out.code, 1, `${row.name}: ${out.out}`);
+    assert.match(out.out, /no record written/, row.name);
+    assert.match(out.out, row.why, `${row.name}: ${out.out}`);
+    assert.equal(records(p).length, before, `${row.name}: nothing written`);
+  }
+});
+
+// ── (e) No second round of a task's statement ─────────────────────────────────────────────────────────
+
+test("[check.round-brief.refused-off-round] after the one review of a task's statement with fixes, a round of the version it read is refused and --task names the record of corrections, never a narrow round; after the record, no round of the statement is briefed on the corrected version", () => {
+  const p = base();
+  const v1 = statement();
+  const r1 = round(p, "t", v1, [["fix", "a gap"]]);
+  const b = brief(p, "t", v1);
+  assert.equal(b.code, 1, b.out);
+  assert.match(b.out, /round\.mjs corrected/);
+  const n = next(p, "t", v1);
+  assert.doesNotMatch(n.say, /narrow round/);
+  const v2 = statement({ extra: "The fix of the gap.\n" });
+  correct(p, "t", r1, v2, ["a gap"]);
+  assert.equal(brief(p, "t", v2).code, 1, "no round of the corrected version");
+});
+
+// ── (f) A goal's statement: one full and one narrow round ─────────────────────────────────────────────
+
+test("[check.task-statement.goal-rounds] a goal's statement: a clean full round approves nothing and the next is the narrow round; a narrow round with no fix of the full round left approves, a new class holding nothing; one that leaves a fix is followed by the record of corrections and no second narrow round; an open gate of the full round holds the narrow round until the owner's answer; the owner's approval after the full round approves with no narrow round; a full round of a new version withdraws the approval and the numbers of narrow rounds go on", () => {
+  const rows = [
+    {
+      name: "a clean full round, then a clean narrow round",
+      run: (p) => {
+        const v1 = statement();
+        round(p, "g", v1);
+        assert.equal(approved(p, "g"), null, "a clean full round approves nothing");
+        assert.match(next(p, "g", v1).say, /narrow round 1/);
+        round(p, "g", v1);
+        works(p, "g", v1);
+      },
+    },
+    {
+      name: "a full round with a fix, a narrow round on the corrected version with a new class",
+      run: (p) => {
+        const v1 = statement();
+        round(p, "g", v1, [["fix", "a gap"]]);
+        assert.equal(brief(p, "g", v1).code, 1, "not on the version the full round found a fix in");
+        const v2 = statement({ extra: "The fix of the gap.\n" });
+        round(p, "g", v2, [["fix", "a new slip"]]);
+        works(p, "g", v2);
+      },
+    },
+    {
+      name: "a narrow round that leaves a fix not made",
+      run: (p) => {
+        const v1 = statement();
+        round(p, "g", v1, [["fix", "a gap"]]);
+        const v2 = statement({ extra: "A part of the fix.\n" });
+        const n1 = round(p, "g", v2, [["fix", "a gap"]]);
+        assert.equal(approved(p, "g"), null);
+        assert.match(next(p, "g", v2).say, /round\.mjs corrected/);
+        assert.equal(brief(p, "g", v2).code, 1, "no second narrow round");
+        const v3 = statement({ extra: "The whole fix of the gap.\n" });
+        correct(p, "g", n1, v3, ["a gap"]);
+        works(p, "g", v3);
+      },
+    },
+    {
+      name: "an open gate of the full round, then the owner's answer",
+      run: (p) => {
+        const v1 = statement();
+        const f1 = round(p, "g", v1, [["question", "a scope"]]);
+        assert.equal(next(p, "g", v1).kind, "question");
+        assert.equal(brief(p, "g", v1).code, 1, "no narrow round while the gate is open");
+        assert.equal(approved(p, "g"), null);
+        owner(p, "g", v1, f1);
+        const b = brief(p, "g", v1);
+        assert.equal(b.code, 0, b.out);
+        assert.match(b.out, /^Narrow: true$/m);
+      },
+    },
+    {
+      name: "the owner's approval after the full round",
+      run: (p) => {
+        const v1 = statement();
+        round(p, "g", v1, [["question", "a scope"]]);
+        owner(p, "g", v1);
+        works(p, "g", v1);
+        assert.equal(brief(p, "g", v1).code, 1, "no narrow round after his approval");
+      },
+    },
+    {
+      name: "a full round of a new version after a clean narrow round",
+      run: (p) => {
+        const v1 = statement();
+        round(p, "g", v1);
+        round(p, "g", v1);
+        works(p, "g", v1);
+        const v2 = statement({ extra: "An edit after the approval.\n" });
+        const b = brief(p, "g", v2);
+        assert.match(b.out, /^Narrow: false$/m);
+        assert.match(b.out, /^Number: 2$/m);
+        round(p, "g", v2, [["fix", "a gap"]]);
+        assert.equal(approved(p, "g"), null, "the full round of the new version withdraws the approval");
+        const v3 = statement({ extra: "An edit after the approval.\nThe fix of the gap.\n" });
+        const n = brief(p, "g", v3);
+        assert.match(n.out, /^Narrow: true$/m);
+        assert.match(n.out, /^Number: 2$/m, "the numbers of narrow rounds go on over the versions");
+      },
+    },
+  ];
+  for (const row of rows) {
+    const p = base();
+    try {
+      row.run(p);
+    } catch (e) {
+      e.message = `${row.name}: ${e.message}`;
+      throw e;
+    }
+  }
+});
