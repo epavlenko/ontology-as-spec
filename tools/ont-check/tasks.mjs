@@ -37,7 +37,7 @@ export function readRoundRecords(cfg, at = null) {
 export const goalKind = (cfg, task) => Boolean(cfg.goals && typeof cfg.goals === "object" && Object.hasOwn(cfg.goals, task));
 
 // The lines of a statement the tool reads; the rest of it is for people and the reviewer.
-// ont: field.task-statement.gate-paths
+// ont: field.task-statement.gate-paths, field.task-statement.paths
 export function readStatement(file) {
   const text = readFileSync(file);
   const lines = text.toString("utf8").split("\n");
@@ -50,7 +50,11 @@ export function readStatement(file) {
   // The gate paths the task may change (field.task-statement.gate-paths, D-185): the lines Gate-paths:, each
   // one or more paths in the syntax of mergeGate.paths, apart by commas or spaces; none without the line.
   const gatePaths = gatePathsOf(value("Gate-paths").join(" "));
-  return { file, hash: sha256(text), doneWhen: value("Done-when").filter(Boolean), wrong, goal, gatePaths, text: text.toString("utf8") };
+  // The paths of the task's own work (field.task-statement.paths, D-280): the lines Paths:, in the same
+  // syntax; null without the line, which done.mjs refuses for a statement approved after the start of own paths.
+  const own = value("Paths");
+  const paths = own.length ? gatePathsOf(own.join(" ")) : null;
+  return { file, hash: sha256(text), doneWhen: value("Done-when").filter(Boolean), wrong, goal, gatePaths, paths, text: text.toString("utf8") };
 }
 
 // The gate paths of a line, apart by commas or spaces, as a statement, a brief, a round and an approval

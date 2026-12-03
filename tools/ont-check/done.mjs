@@ -11,17 +11,24 @@
 // After the narrow round that follows a confirmed condition, the record of done ends the range of fixes
 // (rule.fixes-held-by-tests, D-164): its commit is the end fixesRange gives, and it comes after the
 // commit the narrow round reviewed.
+// Before any command runs, the gate of rule.commit-finished-work (D-280): no record while the working tree
+// holds a change that is no record of the process, or, for a statement that names its own paths, while a
+// commit of the task changes a path outside its lines Paths: and Gate-paths:; the code
+// DONE_NOT_COMMITTED names it. An entry of the project's log in force that overrides the rule lifts both.
+// ont: rule.commit-finished-work, field.task-statement.paths, rule.departure-by-entry
 // ont: rule.records-by-tool, field.process-record.seal, action.record-done, ent.task-result, field.task-result.evidence, inv.acceptance-after-done, rule.work-under-approval, rule.fixes-held-by-tests
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { fixTestState, loadConfig, reportTests } from "./lib.mjs";
-import { workCommit } from "./merge-gate.mjs";
+import { fixTestState, loadConfig, overridesInForce, reportTests } from "./lib.mjs";
+import { isGatePath, isRecordPath, mainRef, recordDirs, workCommit } from "./merge-gate.mjs";
 import { outsideRecord } from "./manual-runs.mjs";
 import { TASK_NAME } from "./review-rounds.mjs";
 import { sealed, timeAfter } from "./seal.mjs";
 import { approvedHash, fixesRange, gitEnv, readStatement, readTaskInputs, runAtCommit, spendOf, taskNext } from "./tasks.mjs";
 
+// The code of the gate of rule.commit-finished-work (D-280).
+const NOT_COMMITTED = "DONE_NOT_COMMITTED";
 const argv = process.argv.slice(2);
 const value = (flag) => (argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : undefined);
 const refuse = (why) => {
@@ -98,6 +105,47 @@ if (!commit) refuse(`no commit ${value("--commit") ?? "HEAD"}`);
 const range = fixesRange({ rounds, done: records.done, approvals, task, head: commit, statement });
 if (range?.from && !range.done && git("merge-base", "--is-ancestor", range.from, commit).status !== 0)
   refuse(`after the narrow round ${range.narrow.file}, done is recorded on the last commit of its fixes, after the commit it reviewed, ${range.from}; ${commit.slice(0, 7)} is not after it`);
+// The gate of rule.commit-finished-work (D-280), after the action and the approval, before the commands of
+// done, so that no run is spent on work that is not committed. A record of the process not committed is the
+// tool's own work, which the commit of records commits with the record of done; it is told by the one
+// function the guard reads records by.
+const dirs = recordDirs(cfg, top);
+const loose = [];
+const st = git("status", "--porcelain", "--no-renames", "--untracked-files=all", "-z");
+if (st.status !== 0) refuse(`${NOT_COMMITTED} · the working tree cannot be read: ${st.stderr.trim()}`);
+for (const entry of st.stdout.split("\0").filter(Boolean)) {
+  const path = entry.slice(3);
+  if (!isRecordPath(path, dirs)) loose.push(path);
+}
+// Another agent's file in a commit of the task: every commit but merges from the merge base with main to the
+// commit of done, never the diff alone, since a file added by one commit and removed by the next reaches main
+// too. Only for a statement that names its own paths on lines Paths:, which the statements approved before
+// the field do not, so that their tasks keep their approval; one with no line is named on a line NOTE.
+const problems = loose.length ? [`the working tree holds changes not committed: ${loose.join(", ")}`] : [];
+const foreign = [];
+// The lines NOTE come after the line DONE, which a reader of the output finds first.
+const notes = [];
+if (!statement.paths) notes.push(`NOTE the statement names no line Paths:, so the commits of the task are not checked for another agent's files (field.task-statement.paths)`);
+else {
+  const main = mainRef(cfg, top);
+  const base = main ? git("merge-base", main, commit).stdout.trim() : "";
+  if (!base) problems.push(`no merge base of ${commit.slice(0, 7)} with main is found, so the commits of the task cannot be read`);
+  else {
+    const own = [...statement.paths, ...statement.gatePaths];
+    const changed = git("log", "--no-merges", "--no-renames", "--name-only", "--format=", `${base}..${commit}`);
+    if (changed.status !== 0) refuse(`${NOT_COMMITTED} · the commits of the task cannot be read: ${changed.stderr.trim()}`);
+    for (const path of new Set(changed.stdout.split("\n").filter(Boolean)))
+      if (!isRecordPath(path, dirs) && !isGatePath(path, own)) foreign.push(path);
+    if (foreign.length) problems.push(`a commit of the task changes paths outside the statement's Paths: and Gate-paths:: ${foreign.join(", ")}`);
+  }
+}
+if (problems.length) {
+  // A departure by an entry in force (rule.departure-by-entry): the record is written, and what it let
+  // through is named.
+  const over = overridesInForce(cfg, "rule.commit-finished-work");
+  if (!over.length) refuse(`${NOT_COMMITTED} · ${problems.join("; ")} (rule.commit-finished-work): commit the task's own files, and only them, then record done`);
+  notes.push(`NOTE rule.commit-finished-work is overridden by ${over.join(", ")}, so done is recorded: ${problems.join("; ")}`);
+}
 const run = runAtCommit({ top, commit, dir: relative(top, cfg.base), commands: statement.doneWhen });
 if (run.error) refuse(run.error);
 const failed = run.results.filter((r) => r.result !== "pass");
@@ -156,3 +204,4 @@ for (let i = 1; ; i++) {
 console.log(`DONE ${task}: ${run.results.length} commands passed on ${commit.slice(0, 7)}; recorded in ${relative(process.cwd(), join(cfg.taskRecords.dir, name))}`);
 if (range?.from && !range.done && range.acceptance === "held" && !commit.startsWith(range.from))
   console.log(`RANGE ${task}: this record of done ends the range of fixes after the narrow round ${range.narrow.file}, from ${range.from} to ${commit.slice(0, 12)} (rule.fixes-held-by-tests)`);
+for (const n of notes) console.log(n);

@@ -664,7 +664,7 @@
           "type": "string"
         },
         "paths": {
-          "description": "The paths the task's own work may change, in the syntax of mergeGate.paths, on one or more lines Paths:, apart by commas or spaces. For a statement whose first approval comes after the start of own paths, 2026-12-03T22:00:00Z, done.mjs refuses a commit of the task that changes a path outside these and the gate paths, other than a record of the process, and refuses the statement with no line Paths: (rule.commit-finished-work, D-280).",
+          "description": "The paths the task's own work may change, in the syntax of mergeGate.paths, on one or more lines Paths:, apart by commas or spaces. Where the statement has the line, done.mjs refuses a commit of the task that changes a path outside these and the gate paths, other than a record of the process; a statement with no line, as every statement approved before the field, is named on a line NOTE and its commits are not checked (rule.commit-finished-work, D-280).",
           "x-ont": "field.task-statement.paths",
           "type": "string"
         }

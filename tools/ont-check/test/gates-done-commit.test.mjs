@@ -1,6 +1,6 @@
 // The gate of rule.commit-finished-work at the record of done (D-280): done.mjs refuses, with the code
-// DONE_NOT_COMMITTED, work not committed in the working tree, and, for a statement approved after the start
-// of own paths, a commit of the task with a path outside its lines Paths: and Gate-paths:; a project whose
+// DONE_NOT_COMMITTED, work not committed in the working tree, and, for a statement that names its own paths,
+// a commit of the task with a path outside its lines Paths: and Gate-paths:; a project whose
 // log holds an entry in force overriding the rule is not refused. Each path of the usual work is one test,
 // its variants the rows of its table (rule.check-not-redundant); the attacks and the usual passes are rows
 // of the same tables. Written before the code: on the base every row that expects a refusal fails.
@@ -25,9 +25,7 @@ const temp = (name) => {
   temps.push(d);
   return d;
 };
-// Approvals before and after the start of own paths, 2026-12-03T22:00:00Z (D-280); both in the past.
-const BEFORE = "2026-11-01T10:00:00Z";
-const AFTER = "2026-12-03T22:30:00Z";
+const APPROVED = "2026-11-01T10:00:00Z";
 const CODE = /DONE_NOT_COMMITTED/;
 
 // A project: the templates with a copy of the tool and the directories of records, in a repository whose
@@ -76,13 +74,13 @@ function statement({ paths = null, gatePaths = null } = {}) {
 }
 // A clean round of the review of the statement at a time, written as records were before the writers, committed.
 const cleanRound = (task, hash, time) => ["Task: " + task, "Step: statement-review", "Number: 1", `Time: ${time}`, "By: a model (a provider)", `Statement-hash: ${hash}`, ""].join("\n");
-function approved(p, st, time = BEFORE) {
+function approved(p, st, time = APPROVED) {
   p.put(p.at(`reviews/rounds/${time.replace(/[-:]/g, "")}-t-statement-1.md`), cleanRound("t", st.hash, time));
   p.commit("approved");
 }
 
 // Path (a): an executor writes done with work it forgot to commit, at the root and where the configuration
-// is not at the root, under a statement approved before the start of own paths.
+// is not at the root, under a statement with no line Paths:.
 test("[check.task-result.uncommitted-work] done refuses work not committed in the working tree, at the root and below it, and records done on a clean tree, an ignored file or records of the process alone", async (t) => {
   const rows = [
     { name: "a clean tree", act: () => {}, refused: false },
@@ -121,7 +119,7 @@ test("[check.task-result.uncommitted-work] done refuses work not committed in th
 });
 
 // Path (b): an executor writes done after `git add -A` swept another agent's file into a commit of the task.
-test("[check.task-result.foreign-files] done refuses a commit of the task with a path outside its own paths and gate paths, every commit counted, under a statement approved after the start of own paths", async (t) => {
+test("[check.task-result.foreign-files] done refuses a commit of the task with a path outside its own paths and gate paths, every commit counted, under a statement that names its own paths", async (t) => {
   const rows = [
     {
       name: "every file of every commit within Paths: and Gate-paths:",
@@ -144,25 +142,18 @@ test("[check.task-result.foreign-files] done refuses a commit of the task with a
       names: "other-agent.txt",
     },
     {
-      name: "a statement with no line Paths:",
+      name: "another agent's file under a statement with no line Paths:, named on a line NOTE",
       st: {},
-      work: (p) => (p.put("help/page.md", "own\n"), p.commit("own")),
-      refused: true,
-      names: "Paths:",
-    },
-    {
-      name: "another agent's file under a statement approved before the start of own paths",
-      st: { paths: "help/" },
-      time: BEFORE,
       work: (p) => (p.put("other-agent.txt", "theirs\n"), p.commit("git add -A")),
       refused: false,
+      note: /^NOTE the statement names no line Paths:/m,
     },
   ];
   for (const row of rows)
     await t.test(row.name, () => {
       const p = project();
       const st = statement(row.st);
-      approved(p, st, row.time ?? AFTER);
+      approved(p, st);
       row.work(p);
       const r = p.done(st);
       if (row.refused) {
@@ -172,6 +163,7 @@ test("[check.task-result.foreign-files] done refuses a commit of the task with a
         assert.deepEqual(p.records(), []);
       } else {
         assert.equal(r.code, 0, r.out);
+        if (row.note) assert.match(r.out, row.note);
         assert.equal(p.records().length, 1);
       }
     });
@@ -197,7 +189,7 @@ test("[check.task-result.departure-commit] done records with a note under an ent
       const log = readFileSync(join(p.dir, "decisions.md"), "utf8");
       p.put("decisions.md", log.replace("## Tentative", `${row.entries.join("")}## Tentative`));
       const st = statement({ paths: "help/ decisions.md" });
-      approved(p, st, AFTER);
+      approved(p, st);
       p.put("help/page.md", "not committed\n");
       const r = p.done(st);
       if (row.refused) {

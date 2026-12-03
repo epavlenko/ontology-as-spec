@@ -1274,3 +1274,84 @@ if (confineAt > 0 && basename(process.argv[1] ?? "") === "ont-check.mjs") {
   }
   confineReads(root);
 }
+
+// The entries of a decision log as the full check reads them, and as done.mjs reads a departure (D-280):
+// each entry runs to the next heading of level 1 to 3, as in the guard, so that the last entry does not take
+// in the open questions and the history after it. Supersession is written on a line of its own,
+// "- Supersedes: D-05"; every entry named there exists and is older than the entry naming it, and the line
+// takes effect when its entry is accepted (D-52): an entry that no accepted entry names there is in force.
+// ont: edge.decision.supersedes, derived.in-force, inv.supersedes-older
+export function decisionEntries(cfg, dec) {
+  const heads = [...dec.matchAll(cfg.decisions.entry)];
+  const entries = heads.map((m) => m[1]);
+  const log = heads.map((m, i) => {
+    const rest = dec.slice(m.index + m[0].length, heads[i + 1]?.index);
+    const end = rest.search(/\n#{1,3} /);
+    return {
+      id: m[1],
+      title: m[0].replace(/^#+\s*/, "").replace(m[1], "").replace(/^\s*[·:—-]?\s*/, ""),
+      body: m[0] + (end < 0 ? rest : rest.slice(0, end)),
+    };
+  });
+  const number = (id) => (/\d/.test(id) ? Number(id.replace(/\D+/g, "")) : null);
+  const refIn = (text) => [...text.matchAll(new RegExp(cfg.decisions.ref.source, "g"))].map((m) => m[0]);
+  const supersededBy = new Map();
+  const badSupersedes = [];
+  for (const e of log) {
+    const line = e.body.match(cfg.decisions.supersedes);
+    for (const old of line ? refIn(line[1]) : []) {
+      if (!entries.includes(old)) badSupersedes.push(`${e.id} names ${old}, which has no entry`);
+      else if (number(old) !== null && number(e.id) !== null && number(old) >= number(e.id))
+        badSupersedes.push(`${e.id} names ${old}, which is not older`);
+      else if (cfg.decisions.accepted.test(e.body)) supersededBy.set(old, [...(supersededBy.get(old) ?? []), e.id]);
+    }
+  }
+  return { entries, log, number, refIn, supersededBy, badSupersedes };
+}
+
+// A project departs from a rule of the approach only by a process entry (D-53): its Extends or Overrides
+// lines, the IDs each names by anyIds, and what is wrong with it: no Layer: process line, a line that names
+// no rule, a rule the approach has retired (allowed on a superseded entry, which is history), or an ID that
+// is no concept of the approach. The full check and done.mjs read it by this one function (D-280).
+// ont: field.decision.layer, edge.decision.extends, edge.decision.overrides, inv.departure-well-formed
+export function departureOf(cfg, e, { approach, anyIds, history = false }) {
+  const every = (re, text) => [...text.matchAll(new RegExp(re.source, re.flags.includes("g") ? re.flags : `${re.flags}g`))].map((m) => m[1] ?? "");
+  const ext = every(cfg.decisions.extends, e.body);
+  const over = every(cfg.decisions.overrides, e.body);
+  const errors = [];
+  if (!ext.length && !over.length) return { extends: [], overrides: [], errors };
+  if (!cfg.decisions.processLayer.test(e.body)) errors.push(`${e.id}: no Layer: process line`);
+  for (const line of [...ext, ...over]) {
+    const named = anyIds(line);
+    if (!named.length) errors.push(`${e.id}: an Extends or Overrides line that names no rule of the approach`);
+    for (const x of named)
+      if (approach?.retired.has(x)) {
+        if (!history) errors.push(`${e.id}: ${x} is retired, now ${approach.retired.get(x) ?? "removed"}`);
+      } else if (!approach?.ids.has(x)) errors.push(`${e.id}: ${x} is not a concept of the approach`);
+  }
+  return { extends: ext.flatMap(anyIds), overrides: over.flatMap(anyIds), errors };
+}
+
+// The entries of a project's log in force that override a rule of the approach (rule.departure-by-entry,
+// D-280): accepted, superseded by no accepted entry, with Layer: process and an Overrides line that names
+// the rule, and well formed; a superseded entry, an entry that extends the rule, a tentative one and one out
+// of form lift nothing. [] where the configuration has no log or the log cannot be read.
+// ont: rule.departure-by-entry, derived.in-force
+export function overridesInForce(cfg, rule, approach = loadApproach()) {
+  if (!cfg.decisions) return [];
+  let dec;
+  try {
+    dec = readFileSync(cfg.decisions.file, "utf8");
+  } catch {
+    return [];
+  }
+  const { log, supersededBy } = decisionEntries(cfg, dec);
+  const anyIds = (text) => backtickIds(text, approach?.classes ?? []);
+  return log
+    .filter((e) => cfg.decisions.accepted.test(e.body) && !supersededBy.has(e.id))
+    .filter((e) => {
+      const d = departureOf(cfg, e, { approach, anyIds });
+      return !d.errors.length && d.overrides.includes(rule);
+    })
+    .map((e) => e.id);
+}
