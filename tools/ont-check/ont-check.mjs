@@ -495,7 +495,11 @@ if (cfg.decisions) {
     .map((l) => `the heading "${l.trim()}" misses the pattern of an entry`);
   for (const m of dec.matchAll(cfg.decisions.entry)) {
     const body = m[0] + dec.slice(m.index + m[0].length).split(/\n#{1,3} /)[0];
-    if (/^[ \t]*(?:[-*][ \t]+)?Status:[ \t]*accepted\b/im.test(body) && !cfg.decisions.accepted.test(body)) unread.push(`${m[1]}: a status accepted that the pattern of acceptance does not read`);
+    // Every line of the entry that carries the mark, wherever on the line, whatever its bullet, indent or colons,
+    // and the line itself read by the pattern of acceptance: a mark quoted as code is no status.
+    const pattern = new RegExp(cfg.decisions.accepted.source, cfg.decisions.accepted.flags.replace(/[gy]/g, ""));
+    const marked = body.split("\n").filter((l) => /\bStatus\b[ \t*_]*:?[ \t*_]*accepted\b/i.test(l.replace(/`[^`]*`/g, "")));
+    if (marked.some((l) => !pattern.test(l))) unread.push(`${m[1]}: a status accepted that the pattern of acceptance does not read`);
   }
   report("entries and headings of the decision log that its patterns do not read (inv.entry-form-read)", unread);
   report(
