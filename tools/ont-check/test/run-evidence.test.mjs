@@ -44,8 +44,8 @@ const URL_OF = "https://example.org/runs/check.a.run-2026-12-03";
 const NAMED = "the run log of check.a.run, 2026-12-03, kept in the team's drive";
 const NOW = new Date("2026-12-03T10:00:00Z");
 // One row of a table, its check alone listed; the records it would carry are given.
-const table = (check, row, runs = [], runShown = true) =>
-  recordVerdicts({ text: `By: a reviewer (another provider)\n\n| Check | Verdict | Evidence | Performer | Way |\n| - | - | - | - | - |\n${row}\n`, listed: new Map([[check.id, check]]), runs, stamp: () => "abcd1234", commit: "abc1234", now: NOW, changedSince: () => [], runShown });
+const table = (check, row, runs = []) =>
+  recordVerdicts({ text: `By: a reviewer (another provider)\n\n| Check | Verdict | Evidence | Performer | Way |\n| - | - | - | - | - |\n${row}\n`, listed: new Map([[check.id, check]]), runs, stamp: () => "abcd1234", commit: "abc1234", now: NOW, changedSince: () => [] });
 const row = (check, verdict, evidence, way = "", performer = "") => `| ${check.id} | ${verdict} | ${evidence.replaceAll("|", "\\|")} | ${performer} | ${way} |`;
 const carried = (file, fields) => ({ file, check: RUN.id, stamp: "abcd1234", commit: "abc1234", verdict: "pass", performer: "agent", time: "2026-12-01T10:00:00Z", origin: "review", ...fields });
 
@@ -93,12 +93,10 @@ for (const [name, check, verdict, evidence, way, written, performer = ""] of WRI
     else assert.doesNotMatch(r.records[0].text, /\nWay:/);
   });
 
-test("[check.merge-gate.verdict-run-unshown] where the configuration does not list VERDICT_RUN_UNSHOWN, the writer of the table writes a pass of a check of run read from the code, as before, and still refuses a way that is none of the three", () => {
-  const before = table(RUN, row(RUN, "pass", "read the code: the change touches no element"), [], false);
-  assert.deepEqual(before.problems, []);
-  assert.equal(before.records.length, 1);
-  const wrong = table(RUN, row(RUN, "pass", URL_OF, "screen"), [], false);
-  assert.match(wrong.problems.join("\n"), /way screen is not one of product, mockup, blind/);
+test("[check.merge-gate.verdict-run-unshown] the writer of the table holds the rule whatever the configuration lists: it takes no switch, and refuses a pass of a check of run read from the code", () => {
+  const unswitched = recordVerdicts({ text: `By: a reviewer (another provider)\n\n| Check | Verdict | Evidence | Performer | Way |\n| - | - | - | - | - |\n${row(RUN, "pass", "read the code: the change touches no element")}\n`, listed: new Map([[RUN.id, RUN]]), runs: [], stamp: () => "abcd1234", commit: "abc1234", now: NOW, changedSince: () => [], runShown: false });
+  assert.equal(unswitched.records.length, 0);
+  assert.match(unswitched.problems.join("\n"), /no way of its run/);
 });
 
 test("[check.merge-gate.verdict-run-unshown] a carry of a check of run is decided by the record it carries: one that shows its run, or one written before the rule without a way, is written with the way it carries; one with a way whose evidence is a reading is refused", () => {
@@ -187,12 +185,12 @@ test("[check.merge-gate.verdict-run-unshown] --run-record writes a run on the wo
   }
   assert.deepEqual(ofRuns(e).map((t) => t.match(/^Way: (\S+)$/m)?.[1]).sort(), [...WAYS].sort());
 });
-test("[check.merge-gate.verdict-run-unshown] where the configuration does not list VERDICT_RUN_UNSHOWN, --run-record writes a run with no way, as before", () => {
+test("[check.merge-gate.verdict-run-unshown] where the configuration does not list VERDICT_RUN_UNSHOWN, --run-record still refuses a run with no way and writes no record", () => {
   const e = exampleCopy({ listed: false });
   const r = record(e, ["--evidence", "notes kept outside"]);
-  assert.equal(r.code, 0, r.out);
-  assert.equal(ofRuns(e).length, 1);
-  assert.doesNotMatch(ofRuns(e)[0], /^Way:/m);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /no way of its run/, r.out);
+  assert.deepEqual(ofRuns(e), []);
 });
 
 // ── The guard of the merge ───────────────────────────────────────────────────────────────────────────
