@@ -159,10 +159,53 @@ const resultRound = (p, st, rest = "By: m (p)\n\nCondition: holds\nAcceptance: c
   assert.equal(r.code, 0, r.out);
   return p.commit("a round of the result");
 };
-const recordDone = (p, st) => {
-  const d = p.tool("done.mjs", ["t", "--statement", st.file]);
-  assert.equal(d.code, 0, d.out);
+// Since D-210 done.mjs writes no record of done after the narrow round that follows a confirmed condition
+// and leaves a finding: the outcomes of its findings come first, and the owner's answer to its gate gives one
+// round. The range of fixes the tests below hold after such a round is one recorded before D-210 (D-212),
+// whose record of done no answer of the owner names, and which every reader still reads. done.mjs runs on it
+// on a copy of the repository under the owner's answer to the gate of the narrow round, which lifts the
+// question and leaves the range as it is; the record it writes alone is taken into the history, so that no
+// answer names the narrow round there, as before D-210. The narrow round a refusal of D-210 names, or null.
+const OUTCOMES_FIRST = /(\S+-t-result-narrow-\d+\.md) is the one round after the confirmed condition in \S+ and does not end the step: no round and no fixes follow \(D-210\)/;
+function doneUnderAnswer(p, st, narrow) {
+  const q = copy(p);
+  const a = q.tool("approve.mjs", ["t", "--statement", st.file, "--english", ENGLISH, "--question", "89", "--kind", "gate", "--round", narrow], { ONT_REGISTRY_CMD: registry({ 89: answered(`Task t: the gate of ${narrow}`, "answer") }) });
+  assert.equal(a.code, 0, a.out);
+  q.commit("the owner's answer, on the copy");
+  const before = new Set(readdirSync(join(q.dir, "reviews/tasks")));
+  const d = q.tool("done.mjs", ["t", "--statement", st.file]);
+  d.files = readdirSync(join(q.dir, "reviews/tasks")).filter((f) => !before.has(f));
+  d.from = q.dir;
   return d;
+}
+// The ceiling of the review of a result (D-210): two full rounds and one narrow. The tests of the analysis of
+// the cause reach it, as stagnation needs two rounds with findings before the round that carries the
+// analysis; of the outcomes of a finding left at it they take the owner's answer to the gate of that round,
+// which gives one round more (approve.mjs --kind gate --round), recorded in the history before the work goes on.
+const CEILING_SPENT = /the ceiling of the review of the result is spent at (\S+\.md) \(\d+ full, \d+ narrow\): no round and no fixes follow \(D-210\)/;
+let answers = 90;
+function oneMoreRound(p, st, at) {
+  const n = ++answers;
+  const a = p.tool("approve.mjs", ["t", "--statement", st.file, "--english", ENGLISH, "--question", String(n), "--kind", "gate", "--round", at], { ONT_REGISTRY_CMD: registry({ [n]: answered(`Task t: the gate of ${at}`, "answer") }) });
+  assert.equal(a.code, 0, a.out);
+  p.commit("the owner's answer to the gate of the round at the ceiling: one round more");
+}
+const recordDone = (p, st) => {
+  let d = p.tool("done.mjs", ["t", "--statement", st.file]);
+  const at = d.code !== 0 ? d.out.match(CEILING_SPENT)?.[1] : null;
+  if (at) {
+    oneMoreRound(p, st, at);
+    d = p.tool("done.mjs", ["t", "--statement", st.file]);
+  }
+  const narrow = d.code !== 0 ? d.out.match(OUTCOMES_FIRST)?.[1] : null;
+  if (!narrow) {
+    assert.equal(d.code, 0, d.out);
+    return d;
+  }
+  const r = doneUnderAnswer(p, st, narrow);
+  assert.equal(r.code, 0, r.out);
+  for (const f of r.files) writeFileSync(join(p.dir, "reviews/tasks", f), readFileSync(join(r.from, "reviews/tasks", f)));
+  return r;
 };
 
 // The approved state of task t, once; each test takes a copy.
@@ -647,9 +690,12 @@ test("[check.task-result.fix-tests] done.mjs runs each test of the records of fi
   for (const [name, why] of [["a skipped fix", /skipped/], ["a fix named in a comment alone", /not found/]]) {
     const { p, st, narrow } = narrowed();
     issue(p, st, narrow, { tests: `a slip · app/fix.test.mjs · ${name}\n` });
-    const d = p.tool("done.mjs", ["t", "--statement", st.file]);
+    // done.mjs refuses first by D-210; on the range, under the owner's answer, by the test of the fix.
+    assert.match(p.tool("done.mjs", ["t", "--statement", st.file]).out, OUTCOMES_FIRST);
+    const d = doneUnderAnswer(p, st, narrowFile(p));
     assert.notEqual(d.code, 0, d.out);
     assert.match(d.out, why);
+    assert.deepEqual(d.files, []);
   }
 });
 
