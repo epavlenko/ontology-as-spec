@@ -735,6 +735,10 @@ test("[check.tool-copy.tool-before-files] the earlier tool reads the earlier fil
     };
     archive("tools/ont-check", join(root, "old"));
     archive("example", join(root, "earlier"));
+    // The earlier adapter cites D-101 of the approach's log, which the example's log lacks: since D-270 a reference
+    // in code resolves in the project's own log, so the fixture drops it, as the adapter of the working tree does.
+    const adapter = join(root, "earlier", "example", "app", "adapter.mjs");
+    writeFileSync(adapter, readFileSync(adapter, "utf8").replace("(rule.trace-runs-on-code, D-101):", "(rule.trace-runs-on-code):"));
     cpSync(EXAMPLE, join(root, "moved", "example"), { recursive: true });
     for (const d of ["earlier", "moved"]) {
       rmSync(join(root, d, "example", "releases"), { recursive: true, force: true });

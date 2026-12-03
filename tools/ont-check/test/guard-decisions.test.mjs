@@ -9,7 +9,8 @@ import { fileURLToPath } from "node:url";
 const GUARD = fileURLToPath(new URL("../guard-decisions.mjs", import.meta.url));
 const EXAMPLE = fileURLToPath(new URL("../../../example/", import.meta.url));
 
-// Each case commits the example to a throwaway repository, changes the decision log one way and
+// New entries name a concept by ID: the example sets decisions.fromAcceptance, and from its start the guard refuses
+// an entry the log gains that names none (D-270). Each case commits the example to a throwaway repository, changes the decision log one way and
 // runs the guard against that commit, on the working tree and on the staged version. prepare(dir)
 // may change the copy before the base commit.
 const run = (edit, prepare = () => {}) => {
@@ -44,7 +45,7 @@ const run = (edit, prepare = () => {}) => {
 };
 
 const allowed = [
-  ["[check.decision.free-sections] a new accepted entry", (t) => t.replace("## Tentative", "### D-17 · A new rule\n\n- Date: 2026-10-21 · Status: accepted\n- Source: the owner's answer of 2026-10-21\n- Decision: x.\n\n## Tentative")],
+  ["[check.decision.free-sections] a new accepted entry", (t) => t.replace("## Tentative", "### D-17 · A new rule\n\n- Date: 2026-10-21 · Status: accepted\n- Source: the owner's answer of 2026-10-21\n- Decision: x, of `rule.renewal`.\n\n## Tentative")],
   ["[check.decision.free-sections] an edit of a tentative entry", (t) => t.replace("a week may be needed", "two weeks may be needed")],
   ["[check.decision.free-sections] a new open question", (t) => t.replace("## Open questions\n", "## Open questions\n\n- Another question?\n")],
 ];
@@ -83,6 +84,10 @@ test("[check.decision.accepted-edited] refuses an edit that a local replacement 
   };
   try {
     cpSync(EXAMPLE, dir, { recursive: true });
+    // The comparison with one base, without the rule of acceptance, which compares from the commit that sets it.
+    const cfg = JSON.parse(readFileSync(join(dir, "ont.config.json"), "utf8"));
+    delete cfg.decisions.fromAcceptance;
+    writeFileSync(join(dir, "ont.config.json"), JSON.stringify(cfg, null, 2));
     git("init", "-q");
     git("add", ".");
     git("commit", "-q", "-m", "base");
@@ -134,7 +139,7 @@ test("[check.decision.guard-off] says GUARD_OFF before the first commit", () => 
 });
 
 test("[check.decision.uncommitted-named] names accepted entries that are not committed yet", () => {
-  const [plain, staged] = run((t) => t.replace("## Tentative", "### D-17 · A new rule\n\n- Date: 2026-10-21 · Status: accepted\n- Source: the owner's answer of 2026-10-21\n- Decision: x.\n\n## Tentative"));
+  const [plain, staged] = run((t) => t.replace("## Tentative", "### D-17 · A new rule\n\n- Date: 2026-10-21 · Status: accepted\n- Source: the owner's answer of 2026-10-21\n- Decision: x, of `rule.renewal`.\n\n## Tentative"));
   assert.equal(plain.code, 0, plain.out);
   assert.match(plain.out, /accepted entries not in HEAD yet, protected once committed \(1\): D-17/);
   assert.match(plain.out, /GUARD_OK/);
@@ -151,11 +156,11 @@ const unsourced = (dir) => {
 // tentative one accepted now. A log that names no source is not asked for one.
 const sourced = (dir) => {
   const log = join(dir, "decisions.md");
-  const entry = "### D-17 · A sourced rule\n\n- Date: 2026-10-26 · Status: accepted\n- Source: the owner's message of 2026-10-26\n- Decision: x.\n\n";
+  const entry = "### D-17 · A sourced rule\n\n- Date: 2026-10-26 · Status: accepted\n- Source: the owner's message of 2026-10-26\n- Decision: x, of `rule.renewal`.\n\n";
   writeFileSync(log, readFileSync(log, "utf8").replace("## Tentative", `${entry}## Tentative`));
 };
 const another = (source) => (t) =>
-  t.replace("## Tentative", `### D-18 · Another rule\n\n- Date: 2026-10-26 · Status: accepted\n${source}- Decision: y.\n\n## Tentative`);
+  t.replace("## Tentative", `### D-18 · Another rule\n\n- Date: 2026-10-26 · Status: accepted\n${source}- Decision: y, of \`rule.renewal\`.\n\n## Tentative`);
 test("[check.decision.unsourced-acceptance] refuses an entry accepted without a source once the log names sources", () => {
   for (const r of run(another(""), sourced)) {
     assert.equal(r.code, 1, r.out);
@@ -177,7 +182,7 @@ test("[check.decision.unsourced-acceptance] asks a source only after the first o
   const two = (a, b) => (t) =>
     t.replace(
       "## Tentative",
-      `### D-17 · One\n\n- Date: 2026-10-26 · Status: accepted\n${a}- Decision: x.\n\n### D-18 · Two\n\n- Date: 2026-10-26 · Status: accepted\n${b}- Decision: y.\n\n## Tentative`,
+      `### D-17 · One\n\n- Date: 2026-10-26 · Status: accepted\n${a}- Decision: x, of \`rule.renewal\`.\n\n### D-18 · Two\n\n- Date: 2026-10-26 · Status: accepted\n${b}- Decision: y, of \`rule.renewal\`.\n\n## Tentative`,
     );
   for (const r of run(two("", src), unsourced)) assert.equal(r.code, 0, r.out);
   for (const r of run(two(src, ""), unsourced)) {
@@ -200,7 +205,7 @@ test("[check.decision.unsourced-acceptance] checks the sources of a log that is 
       log,
       text.replace(
         "## Tentative",
-        "### D-17 · One\n\n- Date: 2026-10-26 · Status: accepted\n- Source: the owner's message of 2026-10-26\n- Decision: x.\n\n### D-18 · Two\n\n- Date: 2026-10-26 · Status: accepted\n- Decision: y.\n\n## Tentative",
+        "### D-17 · One\n\n- Date: 2026-10-26 · Status: accepted\n- Source: the owner's message of 2026-10-26\n- Decision: x, of `rule.renewal`.\n\n### D-18 · Two\n\n- Date: 2026-10-26 · Status: accepted\n- Decision: y, of `rule.renewal`.\n\n## Tentative",
       ),
     );
     const r = spawnSync("node", [GUARD, "--config", join(dir, "ont.config.json")], { cwd: dir, encoding: "utf8" });

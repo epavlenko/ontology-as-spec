@@ -191,7 +191,7 @@ export const CONFIG_KEYS = [
   "classes", "scoped", "ontology", "root", "agentInstructions", "glossaryOut", "mockup", "notYetShown", "oracle", "adapter", "systemTests",
   "headings.implementation", "headings.retired", "headings.otherWords", "headings.divergences", "headings.history",
   "decisions.file", "decisions.entry", "decisions.ref", "decisions.accepted", "decisions.supersedes", "decisions.source",
-  "decisions.returnWhen", "decisions.processLayer", "decisions.extends", "decisions.overrides",
+  "decisions.returnWhen", "decisions.processLayer", "decisions.extends", "decisions.overrides", "decisions.fromAcceptance",
   "code[].dir", "code[].match", "reviewPaths[].dir", "reviewPaths[].concepts",
   "manualRuns.dir", "manualRuns.require", "verdicts.dir", "verdicts.require", "records.latinOnly", "records.sealsFrom", "spend.fromLogs", "goals", "statements.todoHeadings", "reviewRounds.dir", "reviewRounds.gatesFrom", "taskRecords.dir", "mergeGate.paths", "mergeGate.rules", "mergeGate.codes", "mergeGate.taskState", "mergeGate.verdicts", "ci.workflow", "budget.newInput", "budget.output", "budget.reserve", "protocolReleases.file", "releases.dir", "releases.pin", "releases.tool", "codeNames.require", "codeNames.owner", "approachIds.out",
   "contracts.out", "contracts.classes", "contracts.propertyCase", "map.file", "map.idColumn", "features.dir", "features.cover",
@@ -286,6 +286,9 @@ export function loadConfig(configPath, text) {
       processLayer: new RegExp(raw.decisions.processLayer ?? DEFAULT_PROCESS_LAYER, "im"),
       extends: new RegExp(raw.decisions.extends ?? DEFAULT_EXTENDS, "im"),
       overrides: new RegExp(raw.decisions.overrides ?? DEFAULT_OVERRIDES, "im"),
+      // The guard compares an accepted entry with its acceptance from the oldest commit that sets this
+      // (rule.guard-from-acceptance, D-270).
+      fromAcceptance: raw.decisions.fromAcceptance === true,
     },
     // Files of the agents' instructions, such as AGENTS.md, whose IDs and entries the check resolves.
     agentInstructions: (raw.agentInstructions ?? []).map(at),

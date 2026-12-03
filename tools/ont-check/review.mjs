@@ -47,6 +47,17 @@ const IMPLEMENTATION_TABLE_CHECKS = ["check.implementation-row.true", "check.imp
 const DIVERGENCE_CHECKS = ["check.divergence.only-contradictions", "check.divergence.becomes-work"];
 const ONTOLOGY_DECISION_CHECKS = ["check.decision.cited-where-arbitrary", "check.decision.deferral-returns", "check.decision.number-by-role"];
 const TICKET_DECISION_CHECKS = ["check.decision.deferral-returns"];
+// A change of meaning, of a definition row, of a note under a table of the glossary or of a row of the catalogue, of
+// the project or of a project under external: the check that one resting on a choice has its entry, so that the gate
+// of verdicts holds a change of meaning made with only a line of the history (inv.meaning-change-decided, D-270).
+export const MEANING_CHECKS = ["check.decision.meaning-change-decided"];
+const glossaryNotes = (md) => {
+  try {
+    return JSON.stringify([...parseGlossary(md).notes]);
+  } catch {
+    return md;
+  }
+};
 const PROFILE_CHECKS = ["check.profile.requires-checkable"];
 const MOCKUP_TARGET_CHECKS = ["check.mockup-element.one-plain-mockup"];
 const VALUE_CHECKS = ["check.agent-rules.value-checked-against-source"];
@@ -181,8 +192,10 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
     if (cfg.oracle && (f === cfg.adapter || (CODE_FILE.test(f) && [before(f), now(f)].some((t) => /\b(?:Oracle|compareTest)\b|oracle\.mjs/.test(t))))) nameAll(ORACLE_CHECKS);
     if (f === cfg.ontology) {
       kinds.add("ontology");
-      add(changedKeys(signatures(before(f)), signatures(now(f))));
+      const defs = changedKeys(signatures(before(f)), signatures(now(f)));
+      add(defs);
       nameAll(ONTOLOGY_DECISION_CHECKS);
+      if (defs.length || glossaryNotes(before(f)) !== glossaryNotes(now(f))) nameAll(MEANING_CHECKS);
       if (cfg.oracle) nameAll(ORACLE_CHECKS);
       // A project with a mockup: the check that it shows the target, which a changed ontology can leave behind
       // (rule.mockup-shows-target, D-202).
@@ -198,6 +211,7 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
       const [a, b] = [before(f), now(f)].map((t) => new Map(parseChecks(t).map((c) => [c.id, c])));
       for (const id of changedKeys(new Map([...a].map(([k, c]) => [k, JSON.stringify(c)])), new Map([...b].map(([k, c]) => [k, JSON.stringify(c)])))) {
         add([...(a.get(id)?.concepts ?? []), ...(b.get(id)?.concepts ?? [])]);
+        nameAll(MEANING_CHECKS);
         if (a.get(id)?.proof === "judged" || b.get(id)?.proof === "judged") judged = true;
       }
     } else if (f === cfg.decisions?.file) kinds.add("decisions");
