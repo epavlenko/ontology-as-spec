@@ -7,7 +7,7 @@
 // request whose diff touches a gate path of its base, fails when it failed, and does not run it on any other, a path
 // taken out of mergeGate.paths judged by the paths of the base; (e) release.mjs makes no release without it; and
 // the texts name the command and where it runs (item 7).
-// ont: field.test-suite.audit-command, action.run-apart, derived.apart-checks, derived.gate-paths-touched, inv.report-proves, field.merge-gate.full-check, action.release-protocol
+// ont: field.test-suite.audit-command, action.run-apart, inv.report-proves, field.merge-gate.full-check, action.release-protocol
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";

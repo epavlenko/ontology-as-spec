@@ -158,7 +158,7 @@ if (process.argv.includes("--run-suites")) {
 // skipped, todo, failed or not found. A suite the report covers, or a name of no suite, is refused with 2. It
 // runs no check. test:audit runs the approach's suite audit so (field.test-suite.audit-command, D-230).
 //   node tools/ont-check/ont-check.mjs --config ont.config.json --run-apart audit
-// ont: action.run-apart, derived.apart-checks
+// ont: action.run-apart, field.test-report.exclude
 if (process.argv.includes("--run-apart")) {
   const name = process.argv[process.argv.indexOf("--run-apart") + 1];
   if (!name || name.startsWith("--")) fail("--run-apart needs the name of a suite the report leaves out", 2);
@@ -2115,7 +2115,7 @@ if (flag("--report") > 0) {
   const left = new Set(cfg.testReport?.exclude ?? []);
   const covered = cfg.testSuites.filter((t) => !left.has(t.name));
   const gate = (code, label, items) => (inForce ? report(`${code} · ${label}`, items) : report(`not yet in force, the configuration at the base sets no testReport: ${label}`, items, false));
-  // The checks run apart (derived.apart-checks, D-231): those a suite the report leaves out names, by the configuration
+  // The checks run apart (field.test-report.exclude, D-231): those a suite the report leaves out names, by the configuration
   // alone, and given the base only those its configuration runs apart too, so that no pull request takes a check out
   // of the report by its own configuration. The report does not prove them; a test with their tag must be somewhere.
   const apartOf = (o) => new Set([...o.values()].filter((x) => x.kind === "judged").map((x) => x.check));

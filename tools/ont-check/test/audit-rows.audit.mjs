@@ -4,7 +4,7 @@
 // helpers live here beside it and are exported for the tests of the form of the table and of the bound of the
 // sweep, which tests-evidence.test.mjs keeps in npm test; the pass is a test of this file only when the file itself
 // is run, as ont-check --run-apart runs it, never when another file imports it.
-// ont: field.test-suite.audit-command, derived.apart-checks
+// ont: field.test-suite.audit-command, field.test-report.exclude
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";

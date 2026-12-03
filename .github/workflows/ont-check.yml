@@ -10,7 +10,7 @@
 # function, the audit pass, test:audit, starts before the tests and runs beside them, and the last step waits for its
 # end and fails when it failed; on any other pull request it does not run (D-230, D-231). No filter of paths decides
 # it, so that the required check never waits for a run that was skipped.
-# ont: field.merge-gate.full-check, ent.merge-gate, ent.test-report, inv.no-new-survivor, derived.gate-paths-touched, field.test-suite.audit-command
+# ont: field.merge-gate.full-check, ent.merge-gate, ent.test-report, inv.no-new-survivor, field.test-suite.audit-command
 name: ont-check
 
 on:

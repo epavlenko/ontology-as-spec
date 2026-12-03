@@ -42,13 +42,13 @@
 // RULES_DRIFT for a difference, RULES_UNREAD for a field of the token's that it could not read.
 // gate-touched says whether the diff of a pull request, from the merge base of --base and --head to --head, touches a
 // gate path of mergeGate.paths of the configuration at --base, by isGatePath, the guard's own function
-// (derived.gate-paths-touched, D-231): GATE_PATHS_TOUCHED with the paths, or GATE_PATHS_UNTOUCHED; the full check
+// (field.merge-gate.full-check, D-231): GATE_PATHS_TOUCHED with the paths, or GATE_PATHS_UNTOUCHED; the full check
 // of CI starts the audit pass on it. It fails closed with 2 and no answer on a base or a head that is no commit, no
 // common commit, or a configuration at the base it cannot read.
 // ont: ent.merge-gate, field.merge-gate.guard, field.merge-gate.gate-paths, field.merge-gate.rule-file, edge.merge-gate.changes
 // ont: inv.record-sealed, inv.records-immutable, field.process-record.seals-from, field.process-record.refusal-code
 // ont: rule.ci-from-main, inv.gate-change-approved, rule.merge-what-was-checked, rule.main-through-gate, rule.gate-switched-on, rule.fixes-held-by-tests
-// ont: derived.gate-paths-touched
+// ont: field.merge-gate.full-check
 // ont: field.merge-gate.task-state, edge.publish-permission.guard, rule.merge-by-task-state, rule.records-only-pr, derived.pr-task, inv.gate-path-in-approval, inv.rules-match-file, action.compare-rules
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -796,7 +796,7 @@ function issueProblems({ cfg, top, b, list, range, fixes, end, tmp, hold, resolv
 
 // The guard: what the pull request from base to head changes among the gate paths, and which of those
 // changes no record of a gate change approves, with the reason. A Git command that fails is an error.
-// Whether the diff of a pull request touches a gate path of the configuration at its base (derived.gate-paths-touched,
+// Whether the diff of a pull request touches a gate path of the configuration at its base (field.merge-gate.full-check,
 // D-231): the paths from the merge base of the base and the head to the head, judged by isGatePath against
 // mergeGate.paths of the configuration at the base, so that a pull request that takes a path out of the gate paths
 // is judged by the base's. Fails closed: errors, never an answer, on a commit that is not there, no common commit,
