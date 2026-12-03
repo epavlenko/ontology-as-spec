@@ -359,7 +359,7 @@ test("[check.check.narrowed] an obligation lost from the base, of every kind, a 
     {
       kind: "judged",
       key: "judged check.thing.close-is-clear",
-      text: /check\.thing\.close-is-clear, named by the judged judged suite/,
+      text: /check\.thing\.close-is-clear, named by the judged suite, run apart/,
       base: (c) => {
         c.testSuites.push({ name: "judged", dir: "judged", match: "\\.judged\\.mjs$", cover: [], checks: ["check.thing.close-is-clear"] });
         c.testReport.exclude = ["judged"];
