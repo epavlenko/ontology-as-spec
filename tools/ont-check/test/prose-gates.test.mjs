@@ -133,13 +133,13 @@ test("[check.agent-rules.english-text] the key is the root's alone: the example 
 });
 
 // Item 7: the paths the agent rules name exist, by the full check's function, a file read with its attack.
-const paths = (config, edits = {}, gone = []) => {
+const paths = (config, edits = {}, gone = [], added = []) => {
   assert.equal(typeof lib.agentPathProblems, "function", "lib.mjs has no check of the paths of the agent rules");
   const base = config.root;
   const rel = (f) => relative(base, f).split("\\").join("/");
   return lib.agentPathProblems(config, {
     read: (f) => (rel(f) in edits ? edits[rel(f)] : readFileSync(f, "utf8")),
-    exists: (f) => !gone.some((g) => rel(f) === g || rel(f).startsWith(`${g}/`)) && existsSync(f),
+    exists: (f) => added.includes(rel(f)) || (!gone.some((g) => rel(f) === g || rel(f).startsWith(`${g}/`)) && existsSync(f)),
   });
 };
 
@@ -151,7 +151,7 @@ test("[check.agent-rules.paths-exist] a path the agent rules name that is gone i
   const ex = paths(example, {}, ["mockup/ontology-map.md"]);
   assert.ok(ex.some((x) => x.startsWith("AGENTS.md:") && x.includes("mockup/ontology-map.md")), JSON.stringify(ex));
   const table = readFileSync(join(ROOT, "example/AGENTS.md"), "utf8").replaceAll("mockup/ontology-map.md", "mockup/map.md");
-  assert.deepEqual(paths(example, { "AGENTS.md": table }, ["mockup/ontology-map.md"]).filter((x) => x.includes("map")), []);
+  assert.deepEqual(paths(example, { "AGENTS.md": table }, ["mockup/ontology-map.md"], ["mockup/map.md"]), []);
   // The root's Layout names tools/ont-check/; the directory renamed, the Layout not updated.
   const root = paths(cfg, {}, ["tools/ont-check"]);
   assert.ok(root.some((x) => x.startsWith("AGENTS.md:") && x.includes("tools/ont-check/")), JSON.stringify(root));

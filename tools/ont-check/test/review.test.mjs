@@ -385,3 +385,29 @@ test("[check.agent-rules.audit-rows-held] at the root, a changed section of the 
   assert.match(ownerless, /Kinds of artifact: code\n/);
   for (const id of ["check.concept.code-from-ontology", "check.implementation-row.code-names-concepts"]) assert.ok(all(ownerless).includes(id), `${id}\n${ownerless}`);
 });
+
+// The checks of review of the text of this repository, whose case is the repository of the approach (D-290):
+// their rows stand in a section of the catalogue that no kind of artifact selects, so the approach's IDs
+// copied with the tool carry them and a project's --review lists none of them.
+const TEXT_CHECKS = ["check.merge-gate.text-english", "check.merge-gate.text-source-product", "check.merge-gate.text-personal-data", "check.merge-gate.text-primary-source"];
+
+test("[check.merge-gate.text-checks-held] a check of review or of run whose case is the repository of the approach stands in a section of the catalogue no kind of artifact selects", async () => {
+  const { KIND_SECTIONS } = await import("../review.mjs");
+  const { readApproach } = await import("../lib.mjs");
+  const selected = new Set(Object.values(KIND_SECTIONS).flat());
+  const own = readApproach(readFileSync(join(TOOLS, "approach.json"), "utf8")).checks.filter((c) => ["review", "run"].includes(c.proof) && /\bthe repository of the approach\b/.test(c.given));
+  for (const id of TEXT_CHECKS) assert.ok(own.some((c) => c.id === id), `${id} is not in approach.json with its case in the repository of the approach`);
+  assert.deepEqual(own.filter((c) => selected.has(c.section)).map((c) => `${c.id} (${c.section})`), []);
+});
+
+test("[check.merge-gate.text-checks-held] a project's --review lists none of the checks of review of the text of the approach, for a change of a page and of its decision log", () => {
+  const out = review({
+    after: (dir) => {
+      appendFileSync(join(dir, "README.md"), "\nA new line of the page.\n");
+      appendFileSync(join(dir, "decisions.md"), "\nA new line of the log.\n");
+    },
+  });
+  const all = [...listed(out, "approach"), ...listed(out, "project")];
+  assert.ok(all.length, out);
+  assert.deepEqual(all.filter((id) => TEXT_CHECKS.includes(id)), [], out);
+});

@@ -193,7 +193,7 @@ export const CONFIG_KEYS = [
   "decisions.file", "decisions.entry", "decisions.ref", "decisions.accepted", "decisions.supersedes", "decisions.source",
   "decisions.returnWhen", "decisions.processLayer", "decisions.extends", "decisions.overrides",
   "code[].dir", "code[].match", "reviewPaths[].dir", "reviewPaths[].concepts",
-  "manualRuns.dir", "manualRuns.require", "verdicts.dir", "verdicts.require", "records.latinOnly", "records.sealsFrom", "spend.fromLogs", "goals", "statements.todoHeadings", "reviewRounds.dir", "reviewRounds.gatesFrom", "taskRecords.dir", "mergeGate.paths", "mergeGate.rules", "mergeGate.codes", "mergeGate.taskState", "mergeGate.verdicts", "ci.workflow", "budget.newInput", "budget.output", "budget.reserve", "protocolReleases.file", "releases.dir", "releases.pin", "releases.tool", "codeNames.require", "codeNames.owner", "approachIds.out",
+  "manualRuns.dir", "manualRuns.require", "verdicts.dir", "verdicts.require", "records.latinOnly", "records.sealsFrom", "text.latinOnly", "text.latinExcept[].file", "text.latinExcept[].context", "text.latinExcept[].reason", "agentPaths.outside", "review.textChecks", "spend.fromLogs", "goals", "statements.todoHeadings", "reviewRounds.dir", "reviewRounds.gatesFrom", "taskRecords.dir", "mergeGate.paths", "mergeGate.rules", "mergeGate.codes", "mergeGate.taskState", "mergeGate.verdicts", "ci.workflow", "budget.newInput", "budget.output", "budget.reserve", "protocolReleases.file", "releases.dir", "releases.pin", "releases.tool", "codeNames.require", "codeNames.owner", "approachIds.out",
   "contracts.out", "contracts.classes", "contracts.propertyCase", "map.file", "map.idColumn", "features.dir", "features.cover",
   "tests.dir", "tests.match", "tests.cover", "tests.checks",
   "testSuites[].name", "testSuites[].dir", "testSuites[].match", "testSuites[].cover", "testSuites[].checks", "testSuites[].screens", "testSuites[].proofByChecks", "testReport.exclude", "mutate.survivors",
@@ -307,6 +307,16 @@ export function loadConfig(configPath, text) {
     // sealsFrom: where it is set at the base of a pull request, the guard requires a seal of every record
     // of the process written after the commit that brought the key into main (D-167).
     records: { latinOnly: raw.records?.latinOnly === true, sealsFrom: raw.records?.sealsFrom === true },
+    // The text of the repository in letters of the Latin script, by the paths named and with the exceptions named,
+    // each a context of a line of a file with its reason (rule.english-only, D-290).
+    text: {
+      latinOnly: (raw.text?.latinOnly ?? []).map(at),
+      latinExcept: (raw.text?.latinExcept ?? []).map((e) => ({ file: at(e.file), context: String(e.context ?? ""), reason: String(e.reason ?? "") })),
+    },
+    // The paths the agent rules name exist, but those under the prefixes named outside the project (inv.agent-rule-paths-exist, D-290).
+    agentPaths: raw.agentPaths ? { outside: [...(raw.agentPaths.outside ?? [])] } : null,
+    // The checks of review --review lists for every change of text (field.agent-rules.text-checks, D-290).
+    review: { textChecks: [...(raw.review?.textChecks ?? [])] },
     // Spend counted from the session logs, and the goals with their tasks, the units of spend (D-169).
     spend: { fromLogs: raw.spend?.fromLogs === true },
     goals: (() => {
@@ -613,6 +623,73 @@ export function parseGlossary(md) {
   }
   if (!rows.length) throw new Error("The glossary is empty: no | Kind | `id` | Term | Definition | rows");
   return { ONT, rows, notes };
+}
+
+// English only (D-03, D-290): the files under the paths text.latinOnly names, every file that is no binary one
+// (it holds no zero byte) outside .git and node_modules, hold letters of the Latin script only, outside the links
+// of the web and the contexts text.latinExcept names in their file. That a text in Latin letters is English is
+// the reviewer's, by the check of review of English text the root lists for every change of text.
+// ont: rule.english-only
+const NOT_LATIN = /[^\P{L}\p{Script=Latin}]/u;
+const WEB_LINK = /\bhttps?:\/\/[^\s<>`"'|,;()\[\]]+/gi;
+// A destination of a Markdown link in angle brackets is read whole, to its closing bracket.
+const WEB_BRACKETED = /<https?:\/\/[^<>\s]*>/gi;
+const UNWALKED = new Set([".git", "node_modules"]);
+export function latinTextProblems(cfg, { read = (f) => readFileSync(f), extra = [] } = {}) {
+  const files = new Set(extra);
+  const walk = (p) => {
+    if (!existsSync(p)) return;
+    if (statSync(p).isDirectory()) {
+      for (const e of readdirSync(p)) if (!UNWALKED.has(e)) walk(join(p, e));
+    } else files.add(p);
+  };
+  (cfg.text?.latinOnly ?? []).forEach(walk);
+  const out = [];
+  for (const f of [...files].sort()) {
+    const raw = read(f);
+    const buf = typeof raw === "string" ? Buffer.from(raw, "utf8") : raw;
+    if (buf.includes(0)) continue;
+    const except = (cfg.text?.latinExcept ?? []).filter((e) => e.file === f && e.context);
+    const rel = relative(cfg.base, f).split(sep).join("/");
+    buf
+      .toString("utf8")
+      .split("\n")
+      .forEach((l, i) => {
+        let line = l.replace(WEB_BRACKETED, " ").replace(WEB_LINK, " ");
+        for (const e of except) line = line.split(e.context).join(" ");
+        const m = line.match(NOT_LATIN);
+        if (m) out.push(`${rel}:${i + 1}: the letter ${m[0]} is not Latin`);
+      });
+  }
+  return out;
+}
+
+// The paths the agent rules name exist (D-290): a code span of a file of agentInstructions that is a path of
+// the repository, two parts or more joined by slashes, or one part ending with a slash, with no space, no
+// scheme and no part "." or "..", a line number after a colon left aside, exists from the file's directory or
+// from the root, unless it starts with a prefix agentPaths.outside names, a path of the approach outside the
+// project. A command, a pattern of names and a URL are no paths.
+// ont: inv.agent-rule-paths-exist
+const PATH_SPAN = /`([^`\n]+)`/g;
+const A_PATH = /^(?:[A-Za-z0-9_.@-]+\/)+(?:[A-Za-z0-9_.@-]+)?$/;
+export function agentPathProblems(cfg, { read = (f) => readFileSync(f, "utf8"), exists = existsSync } = {}) {
+  if (!cfg.agentPaths) return [];
+  const out = [];
+  for (const f of cfg.agentInstructions) {
+    if (!exists(f)) continue;
+    const rel = relative(cfg.root, f).split(sep).join("/");
+    read(f)
+      .split("\n")
+      .forEach((l, i) => {
+        for (const m of l.matchAll(PATH_SPAN)) {
+          const p = m[1].replace(/:\d+(?:[-\u2013]\d+)?$/, "");
+          if (!A_PATH.test(p) || p.split("/").some((x) => x === "." || x === "..")) continue;
+          if (cfg.agentPaths.outside.some((o) => p.startsWith(o))) continue;
+          if (![dirname(f), cfg.root].some((d) => exists(join(d, p)))) out.push(`${rel}:${i + 1}: ${p}`);
+        }
+      });
+  }
+  return out;
 }
 
 // The check catalogue: | `check.section.name` | `id`, `id` | GIVEN | WHEN | THEN | auto, judged, review or run |,

@@ -228,7 +228,7 @@ test("[check.audit-key.gates-listed] --gates fails on a list or a section it can
   }
 });
 
-test("[check.audit-key.gates-listed] the root: each of the 284 keys has one record, of its decision, and 40 wait by the tasks of their gates", () => {
+test("[check.audit-key.gates-listed] the root: each of the 284 keys has one record, of its decision, and each of the 40 of a gate is the gate its task wrote or waits for that task", () => {
   const cfg = loadConfig(join(ROOT, "ont.config.json"));
   assert.equal(cfg.headings.gates, "## Stages and gates");
   const list = readAuditKeys(cfg.auditKeys);
@@ -245,7 +245,8 @@ test("[check.audit-key.gates-listed] the root: each of the 284 keys has one reco
     assert.equal(byKey.get(key)?.length, 1, key);
     const [r] = byKey.get(key);
     assert.equal(r.stage, k.stage, key);
-    if (k.decision === "gate") assert.deepEqual([r.hold.form, r.hold.task], ["waits", k.task], key);
+    // A key of a gate waits for its task until that task writes its gate (D-250, D-290).
+    if (k.decision === "gate") assert.ok(r.hold.form === "gate" || (r.hold.form === "waits" && r.hold.task === k.task), `${key}: ${r.hold.text}`);
     else assert.deepEqual([r.hold.form, r.hold.kind], ["mark", k.decision], key);
   }
   // Besides the keys of the list, the obligations the ontology gained after the audit have a record each, and are
@@ -260,7 +261,7 @@ test("[check.audit-key.gates-listed] the root: each of the 284 keys has one reco
     "enforcement-decision-guard": 2,
     "enforcement-review-selector-gates": 9,
     "enforcement-gates-reporting": 3,
-    "enforcement-prose": 7,
+    "enforcement-prose": 1,
     "enforcement-templates-e2e": 4,
     "enforcement-gates-catalog": 3,
     "enforcement-gates-workflow": 2,

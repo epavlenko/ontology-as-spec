@@ -18,6 +18,7 @@
   },
   "root": ".",
   "agentInstructions": ["AGENTS.md"],
+  "agentPaths": { "outside": ["tools/ont-check/", "docs/parts/", "skills/"] },
   "code": [{ "dir": "app", "match": "^(?!.*\\.test\\.mjs$).*\\.mjs$" }],
   "codeNames": { "owner": true },
   "verdicts": { "dir": "verify/runs" },
