@@ -875,13 +875,17 @@ Where each concept is realised. Tool files enforce or generate; pages of `docs/`
 | `rule.number-by-role`             | `docs/parts/decision-log.md`                                           | reviewed, not checked                                                                        |
 | `inv.accepted-never-edited`       | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` |                                                                                              |
 | `inv.decision-numbers-unique`     | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` |                                                                                              |
+| `inv.entry-form-read` | `tools/ont-check/ont-check.mjs` | |
 | `inv.decision-references-resolve` | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` |                                                                                              |
 | `inv.superseded-whole`            | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` |                                                                                              |
 | `inv.decision-has-reason`         | `docs/parts/decision-log.md`                                           | reviewed, not checked                                                                        |
 | `inv.rejected-recorded`           | `docs/parts/decision-log.md`                                           | reviewed, not checked                                                                        |
 | `inv.supersession-named`          | `docs/parts/decision-log.md`                                           | reviewed, not checked                                                                        |
 | `inv.supersedes-older`            | `tools/ont-check/ont-check.mjs`                                        |                                                                                              |
-| `inv.meaning-change-decided`      | `docs/parts/decision-log.md`, `tools/ont-check/guard-decisions.mjs`    | the guard names definitions changed silently; whether a change rests on a choice is reviewed |
+| `inv.meaning-change-decided`      | `docs/parts/decision-log.md`, `tools/ont-check/guard-decisions.mjs`, `tools/ont-check/review.mjs` | the guard names definitions changed silently; whether a change rests on a choice is reviewed, and `--review` lists its check for every change of meaning |
+| `rule.guard-from-acceptance` | `tools/ont-check/guard-decisions.mjs`, `tools/ont-check/lib.mjs` | |
+| `rule.guard-reads-base` | `tools/ont-check/guard-decisions.mjs` | |
+| `inv.entry-names-concept` | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` | |
 | `action.supersede-decision`       | `docs/lifecycle.md`                                                    | a procedure                                                                                  |
 | `field.decision.source`           | `tools/ont-check/lib.mjs`, `tools/ont-check/guard-decisions.mjs`       |                                                                                              |
 | `field.decision.return-when`      | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`             |                                                                                              |
