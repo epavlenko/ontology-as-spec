@@ -954,7 +954,7 @@
       "type": "object",
       "properties": {
         "fullCheck": {
-          "description": "The workflow ont-check, run on pull_request with a read-only token: the check of the approach, of the example and of the templates, the guard of decisions against the pull request's base, which fails when that base is not a commit it finds, and every test suite npm test runs but the judged; it runs the pull request's code. Each step after the drift check runs whatever the steps before it ended with, and the report of the example is read when the approach's fails, so that no failure hides the diagnostics of another; test:ci runs each file of each suite apart by ont-check --run-suites and writes the report of each run.",
+          "description": "The workflow ont-check, run on pull_request with a read-only token: the check of the approach, of the example and of the templates, the guard of decisions against the pull request's base, which fails when that base is not a commit it finds, and every test suite npm test runs but the judged; it runs the pull request's code. Each step after the drift check runs whatever the steps before it ended with, and the report of the example is read when the approach's fails, so that no failure hides the diagnostics of another; test:ci runs each file of each suite apart by ont-check --run-suites DIR --base REF, given the base of the pull request, and writes the report of each run. On a pull request whose diff, from the merge base of its base and its head, touches a gate path of mergeGate.paths of the configuration at the base, by isGatePath, the guard's one function for it, as merge-gate.mjs gate-touched answers, failing closed with 2 and no answer on a base or head that is no commit, no common commit or a configuration at the base it cannot read, and judging a path taken out of mergeGate.paths by the base's paths, a step of the same job starts the audit pass, test:audit given the base (field.test-suite.audit-command), before test:ci, so that the two run side by side, and a step after the report waits for its end and fails when it failed or did not end; on any other pull request the pass does not start apart, and the step that waits says so. Given a base that does not leave the suite of the pass out of the report, as on the pull request that brings it, test:audit runs nothing (action.run-apart) and test:ci runs that suite with the covered ones, a failure of it failing the tests, so that whether the pass runs apart is decided in one place, leftOut with the base, and a run of the job runs the pass at most once (D-232). No filter of paths of the workflow decides it, so that the required check never waits for a run that was skipped.",
           "x-ont": "field.merge-gate.full-check",
           "type": "string"
         },
@@ -1336,6 +1336,11 @@
           "x-ont": "field.test-suite.judged-command",
           "type": "string"
         },
+        "auditCommand": {
+          "description": "npm run --silent test:audit: runs the suite audit, the pass of the table of the audit rows (check.agent-rules.audit-rows-held), by --run-apart audit (action.run-apart), and fails unless the check it names passed in the report of its run. It runs before a release of the protocol (action.release-protocol), in the full check of a pull request that touches a gate path of its base (field.merge-gate.full-check), and in the final check of the goal enforcement; npm test, test:ci and CI on any other pull request do not run it (answer 1301 a, D-230). Given a base that does not leave the suite audit out, as on the pull request that brings it, test:audit with that base runs nothing and test:ci with it runs the suite as a covered one (D-232): a run of CI runs the pass once.",
+          "x-ont": "field.test-suite.audit-command",
+          "type": "string"
+        },
         "screens": {
           "description": "For a judged suite, the state of the screen of each judged check of a view it names, { \"<check>\": \"<state>\" }: the writer of judged records asks for a capture of that view in that state, the screen of the check's own state.",
           "x-ont": "field.test-suite.screens",
@@ -1359,17 +1364,18 @@
       "required": [
         "name",
         "cover",
-        "judgedCommand"
+        "judgedCommand",
+        "auditCommand"
       ]
     },
     "test-report": {
       "title": "Test report",
-      "description": "The reports of a run of the tests, each in the TAP format of node --test, one for the run of each file of each covered suite alone and one for the run of each file of systemTests, as ont-check --run-suites DIR writes them, DIR/<suite>/<path of the file in its suite>.tap and DIR/systemTests/<path>.tap: each test with its name, the tests around it and its own state, passed, skipped, marked todo or failed; TAP gives a parent's own state, which a JUnit report does not. A test is of the file and the suite whose report holds it, never placed by its title. ont-check --report DIR reads them; where the configuration at the base sets testReport, the rules of the report are in force.",
+      "description": "The reports of a run of the tests, each in the TAP format of node --test, one for the run of each file of each covered suite alone and one for the run of each file of systemTests, as ont-check --run-suites DIR [--base REF] writes them, DIR/<suite>/<path of the file in its suite>.tap and DIR/systemTests/<path>.tap: each test with its name, the tests around it and its own state, passed, skipped, marked todo or failed; TAP gives a parent's own state, which a JUnit report does not. A test is of the file and the suite whose report holds it, never placed by its title. ont-check --report DIR [--base REF] reads them; where the configuration at the base sets testReport, the rules of the report are in force.",
       "x-ont": "ent.test-report",
       "type": "object",
       "properties": {
         "exclude": {
-          "description": "The suites, by name, that the report does not cover, such as the judged suite, run apart: they are neither read in it nor empty. It covers every other suite and, apart from them, the files of systemTests.",
+          "description": "The suites, by name, that the report does not cover, such as the judged suite and the suite of the audit pass, run apart: they are neither read in it nor empty. It covers every other suite and, apart from them, the files of systemTests. The checks a suite left out names (edge.test-suite.checks) are run apart: the gate of the report does not need them proven in its report, and the command of their suite does (action.run-apart). Only the configuration makes a check one run apart, never an ID in the code of the tool; with a base (--base), only a check the configuration at the base runs apart too, and, where that configuration sets testReport, only a suite it leaves out too is left out: a suite the base does not leave out, or does not have, is covered by the report, run by --run-suites with that base and its checks proven by its own run, so that a pull request that brings a suite left out cannot take its checks out of the report it is judged by.",
           "x-ont": "field.test-report.exclude",
           "type": "string"
         },

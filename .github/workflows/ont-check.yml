@@ -5,8 +5,16 @@
 # ended with, it reads the reports of their runs, one for each suite run apart, and runs the mutations of the example against the baseline
 # of the base, so that the codes of those gates are in its output when a test failed (D-202). Each step after
 # the drift check runs whatever the steps before it ended with, and test:report checks the example when the
-# approach's report fails, so that one step's failure hides no other's diagnostics (D-202).
-# ont: field.merge-gate.full-check, ent.merge-gate, ent.test-report, inv.no-new-survivor
+# approach's report fails, so that one step's failure hides no other's diagnostics (D-202). On a pull request whose
+# diff touches a gate path of the configuration at its base, as merge-gate.mjs gate-touched says by the guard's own
+# function, the audit pass, test:audit given the base, starts before the tests and runs beside them, and the last step
+# waits for its end and fails when it failed; on any other pull request it does not start (D-230, D-231). No filter of
+# paths decides it, so that the required check never waits for a run that was skipped. The tests run against the base
+# too: a suite left out of the report that the base does not leave out, as on the pull request that brings it, runs
+# with the covered suites and the report reads it, so that no pull request takes its own checks out of its report;
+# test:audit given that base then runs nothing, as leftOut with the same base decides for both, so that a run of the
+# job runs the pass once (D-232).
+# ont: field.merge-gate.full-check, ent.merge-gate, ent.test-report, inv.no-new-survivor, field.test-suite.audit-command
 name: ont-check
 
 on:
@@ -34,11 +42,38 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: npm run --silent guard -- --base "$BASE"
+      - name: The audit pass, started beside the tests when the pull request touches a gate path of its base
+        if: ${{ !cancelled() }}
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          AUDIT: ${{ runner.temp }}/audit
+        run: |
+          mkdir -p "$AUDIT"
+          node tools/ont-check/merge-gate.mjs gate-touched --base "$BASE" --head HEAD > "$AUDIT/touched.tmp"
+          mv "$AUDIT/touched.tmp" "$AUDIT/touched"
+          cat "$AUDIT/touched"
+          if grep -q '^GATE_PATHS_TOUCHED' "$AUDIT/touched"; then
+            nohup sh -c 'npm run --silent test:audit -- --base "$BASE" > "$AUDIT/out" 2>&1; echo $? > "$AUDIT/exit.tmp"; mv "$AUDIT/exit.tmp" "$AUDIT/exit"' > /dev/null 2>&1 < /dev/null &
+            echo "the audit pass started beside the tests"
+          fi
       - name: Tests of every suite but the judged
         if: ${{ !cancelled() }}
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
         run: npm run --silent test:ci
       - name: The tests by the report of their run, and the survivors of the mutations, against the base
         if: ${{ !cancelled() }}
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: npm run --silent test:report
+      - name: The audit pass, waited for when it started
+        if: ${{ !cancelled() }}
+        timeout-minutes: 120
+        env:
+          AUDIT: ${{ runner.temp }}/audit
+        run: |
+          if ! grep -qs '^GATE_PATHS_' "$AUDIT/touched"; then echo "the paths of the pull request were not read: whether the audit pass runs is not known"; exit 1; fi
+          if grep -q '^GATE_PATHS_UNTOUCHED' "$AUDIT/touched"; then echo "no gate path of the base is touched: the audit pass does not run"; exit 0; fi
+          while [ ! -f "$AUDIT/exit" ]; do sleep 2; done
+          cat "$AUDIT/out"
+          exit "$(cat "$AUDIT/exit")"

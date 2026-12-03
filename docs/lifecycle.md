@@ -131,10 +131,10 @@ When the approach changes a format, as when the proof `manual` became `review` a
 
 The copy's README describes every file of the tool, every flag a script reads and every key of the configuration, which the loader lists in a table and reads through a guard that refuses any other; a test of the approach fails when one is missing, so a project can learn from the README alone what the copy it took can do.
 
-<!-- ont: ent.protocol-release@1658b5, inv.release-tagged@b9f60e, action.release-protocol@7efb0e, derived.newer-releases@55e02f, field.tool-copy.approach-clone@23b84e, edge.protocol-release.changes@29d6cb, field.protocol-release.version@8478cc, field.protocol-release.verified@39bde7, field.protocol-release.date@10466a -->
+<!-- ont: ent.protocol-release@1658b5, inv.release-tagged@b9f60e, action.release-protocol@f4d7d4, derived.newer-releases@55e02f, field.tool-copy.approach-clone@23b84e, edge.protocol-release.changes@29d6cb, field.protocol-release.version@8478cc, field.protocol-release.verified@39bde7, field.protocol-release.date@10466a -->
 ## Releases of the approach
 
-A release of the approach has a version of [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html) with three numbers and two commits: the verified commit, on which `npm test` and the check passed, and the release commit, its child, which only adds the release's entry to `releases.md`, `## v<version> · <date>` with `- Verified: <commit>`. The [annotated tag](https://git-scm.com/docs/git-tag) `v<version>` is on the release commit. The tag `v0.1`, made before releases were recorded, is the starting point, read as 0.1.0, and has no entry (D-109).
+A release of the approach has a version of [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html) with three numbers and two commits: the verified commit, on which `npm test`, the audit pass `npm run --silent test:audit` and the check passed, and the release commit, its child, which only adds the release's entry to `releases.md`, `## v<version> · <date>` with `- Verified: <commit>`. The [annotated tag](https://git-scm.com/docs/git-tag) `v<version>` is on the release commit. The tag `v0.1`, made before releases were recorded, is the starting point, read as 0.1.0, and has no entry (D-109).
 
 ```bash
 node tools/ont-check/release.mjs 0.2.0     # in a clean work tree: the checks on HEAD, then the release commit and its tag
