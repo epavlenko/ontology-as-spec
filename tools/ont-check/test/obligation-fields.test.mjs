@@ -228,7 +228,12 @@ test("[check.audit-key.gates-listed] --gates fails on a list or a section it can
   }
 });
 
-test("[check.audit-key.gates-listed] the root: each of the 284 keys has one record, of its decision, and 40 wait by the tasks of their gates", () => {
+// The tasks of the goal that have written their gates (D-250): each key the list decides `gate` for such a task has
+// its record `gate`, held by checks of the catalogue, and its reason names its test of the attack and its test of
+// the usual path, each as `file` :: "title", a title the file holds; a key of another task still waits for it.
+const GATES_WRITTEN = new Set(["enforcement-review-run-wording"]);
+
+test("[check.audit-key.gates-listed] the root: each of the 284 keys has one record, of its decision, and 38 wait by the tasks of their gates and 2 are the gates of task enforcement-review-run-wording", () => {
   const cfg = loadConfig(join(ROOT, "ont.config.json"));
   assert.equal(cfg.headings.gates, "## Stages and gates");
   const list = readAuditKeys(cfg.auditKeys);
@@ -245,7 +250,7 @@ test("[check.audit-key.gates-listed] the root: each of the 284 keys has one reco
     assert.equal(byKey.get(key)?.length, 1, key);
     const [r] = byKey.get(key);
     assert.equal(r.stage, k.stage, key);
-    if (k.decision === "gate") assert.deepEqual([r.hold.form, r.hold.task], ["waits", k.task], key);
+    if (k.decision === "gate") assert.deepEqual([r.hold.form, r.hold.task], GATES_WRITTEN.has(k.task) ? ["gate", undefined] : ["waits", k.task], key);
     else assert.deepEqual([r.hold.form, r.hold.kind], ["mark", k.decision], key);
   }
   // Besides the keys of the list, the obligations the ontology gained after the audit have a record each, and are
@@ -255,7 +260,6 @@ test("[check.audit-key.gates-listed] the root: each of the 284 keys has one reco
   const waits = {};
   for (const r of records.filter((x) => x.hold.form === "waits")) waits[r.hold.task] = (waits[r.hold.task] ?? 0) + 1;
   assert.deepEqual(waits, {
-    "enforcement-review-run-wording": 2,
     "enforcement-config-release": 6,
     "enforcement-decision-guard": 2,
     "enforcement-review-selector-gates": 9,
@@ -267,6 +271,32 @@ test("[check.audit-key.gates-listed] the root: each of the 284 keys has one reco
     "enforcement-gates-done-commit": 1,
     "enforcement-process-page": 1,
   });
+});
+
+const testTitles = (file) => {
+  const src = readFileSync(join(ROOT, file), "utf8");
+  return [...src.matchAll(/\btest\(\s*(?:"((?:[^"\\]|\\.)*)"|`((?:[^`\\]|\\.)*)`)/g)].map((m) =>
+    m[1] !== undefined ? new RegExp(`^${JSON.parse(`"${m[1]}"`).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) : new RegExp(`^${m[2].split(/\$\{[^}]*\}/).map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".+")}$`),
+  );
+};
+test("[check.audit-key.gates-listed] the root: a key whose task wrote its gate has its record gate, held by checks of the catalogue, naming its test of the attack and of the usual path, each a test its file holds", () => {
+  const cfg = loadConfig(join(ROOT, "ont.config.json"));
+  const list = readAuditKeys(cfg.auditKeys);
+  const records = parseObligationRecords(readFileSync(cfg.ontology, "utf8"), cfg.headings.gates);
+  const catalogue = new Set([...readFileSync(join(ROOT, "checks.md"), "utf8").matchAll(/^\| `(check\.[^`]+)`/gm)].map((m) => m[1]));
+  const written = [...list].filter(([, k]) => k.decision === "gate" && GATES_WRITTEN.has(k.task)).map(([key, k]) => ({ ...k, key }));
+  assert.ok(written.length >= 2, "no key of a written gate");
+  for (const k of written) {
+    const [r] = records.filter((x) => x.key === k.key);
+    assert.equal(r?.hold.form, "gate", `${k.key}: ${r?.hold.text}`);
+    const held = [...r.holder.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+    assert.ok(held.length && held.every((c) => catalogue.has(c)), `${k.key}: ${r.holder}`);
+    for (const kind of ["attack", "usual path"]) {
+      const ref = r.reason.match(new RegExp(`${kind}: \`([^\`]+)\` :: "([^"]+)"`));
+      assert.ok(ref, `${k.key}: the reason names no test of the ${kind}: ${r.reason}`);
+      assert.ok(testTitles(ref[1]).some((t) => t.test(ref[2])), `${k.key}: ${ref[1]} holds no test "${ref[2]}"`);
+    }
+  }
 });
 
 // The marks of the accepted markup of the audit whose reason names a range of lines of checks.md at the commit
