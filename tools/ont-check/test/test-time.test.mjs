@@ -183,6 +183,71 @@ test("[check.test-report.apart-checks] the report gate needs no proof in its rep
   assert.deepEqual(g.unproven, [`${APART}: run apart by the audit suite, and no test of any suite has its tag`], g.out);
 });
 
+// (c) with the base of a pull request, as CI judges it: a pull request that brings a suite left out of the report, whose
+// base leaves no such suite out, cannot take the check that suite names out of the report it is judged by. Given the
+// base, --run-suites runs that suite as a covered one and the report needs its check proven by that suite's own run,
+// whatever test of another suite has its tag; once the base leaves the suite out too, neither runs it. Only the
+// suite's own test has the tag here, so no other test proves the check for it.
+test("[check.test-report.apart-checks] given the base, a suite the base does not leave out is run by --run-suites and read by the report, its check proven only by its own run; one the base leaves out too is neither", () => {
+  const p = example();
+  const git = (...a) => {
+    const r = spawnSync("git", ["-C", p.dir, ...a], { encoding: "utf8", env: GIT_ENV });
+    assert.equal(r.status, 0, `git ${a.join(" ")}: ${r.stderr}`);
+    return r.stdout.trim();
+  };
+  const cfgPath = join(p.dir, "example/ont.config.json");
+  const head = readFileSync(cfgPath, "utf8");
+  const atBase = JSON.parse(head);
+  atBase.testSuites = atBase.testSuites.filter((t) => t.name !== "audit");
+  atBase.testReport.exclude = atBase.testReport.exclude.filter((x) => x !== "audit");
+  writeFileSync(cfgPath, `${JSON.stringify(atBase, null, 2)}\n`);
+  git("init", "-q", "-b", "main");
+  git("add", "-A");
+  git("commit", "-q", "-m", "the base, with no suite left out but the judged");
+  const base = git("rev-parse", "HEAD");
+  writeFileSync(cfgPath, head);
+  git("add", "-A");
+  git("commit", "-q", "-m", "a suite audit the report leaves out");
+  const brought = git("rev-parse", "HEAD");
+  const out = join(temp("ont-test-time-base-"), "report");
+  const gate = (ref) => {
+    rmSync(out, { recursive: true, force: true });
+    const runs = p.tool(["--run-suites", out, "--base", ref]);
+    const r = p.tool(["--report", out, "--base", ref]);
+    return { runs, code: r.code, unproven: itemsOf(r.out, "TEST_UNPROVEN"), out: r.out };
+  };
+  // The pull request that brings the suite: its suite is run with the others and its check proven by its run.
+  let g = gate(base);
+  assert.equal(g.runs.code, 0, g.runs.out);
+  assert.ok(existsSync(join(out, "audit", "held.audit.mjs.tap")), `--run-suites with the base runs the suite the base does not leave out: ${g.runs.out}`);
+  assert.deepEqual(g.unproven, [], g.out);
+  assert.match(g.out, /^ONT_OK$/m, g.out);
+  // Its only test skipped, and a passing test of a covered suite with its tag: the check is not proven by the report,
+  // whatever the configuration of the head says, and no test of another suite proves it for the suite's own run.
+  p.put("example/apart/held.audit.mjs", APART_FILE(`test.skip("[${APART}] the suite run apart holds its check", () => {});`));
+  const lib = join(p.dir, "example/app/library.test.mjs");
+  const was = readFileSync(lib, "utf8");
+  writeFileSync(lib, `${was}\ntest("[${APART}] a test of another suite with its tag", () => {});\n`);
+  g = gate(base);
+  assert.ok(g.unproven.includes(`${APART}: named by the audit suite, and no test of it with its tag ran and passed`), g.out);
+  assert.doesNotMatch(g.out, /^ONT_OK$/m, g.out);
+  writeFileSync(lib, was);
+  // The report given without the run of that suite: its reports are missing.
+  p.put("example/apart/held.audit.mjs", APART_FILE(PASSING));
+  rmSync(out, { recursive: true, force: true });
+  assert.equal(p.tool(["--run-suites", out]).code, 0);
+  const missing = p.tool(["--report", out, "--base", base]);
+  assert.match(missing.out, /^ERROR · REPORT_MISSING /m, missing.out);
+  // A base that leaves the suite out too: --run-suites does not run it and the report needs no proof of it there.
+  p.put("example/apart/held.audit.mjs", APART_FILE('test("the suite run apart holds no tag here", () => {});'));
+  git("add", "-A");
+  git("commit", "-q", "-m", "a later change");
+  g = gate(brought);
+  assert.equal(g.runs.code, 0, g.runs.out);
+  assert.ok(!existsSync(join(out, "audit")), "--run-suites leaves out a suite the base leaves out too");
+  assert.deepEqual(g.unproven, [`${APART}: run apart by the audit suite, and no test of any suite has its tag`], g.out);
+});
+
 // (d) The steps of the full check, run by a runner of their own: the env of each step, with the base of the pull
 // request and the temporary directory of the runner, each run a bash script with -e and pipefail, as GitHub
 // Actions runs it.
