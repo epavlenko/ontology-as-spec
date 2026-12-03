@@ -1,0 +1,154 @@
+// The gates of the close of a slice (task enforcement-gates-workflow, D-251): `--gap <ticket>` prints SLICE_DONE
+// only when the ticket's control test is named and passed in the run of its file, and each ticket its Depends on
+// names is itself a slice done, through the chain. The cases cross the state of the control test with the state of
+// what the ticket depends on, for tickets in the form of the approach's, of the example's and of the template.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const TOOLS = fileURLToPath(new URL("../", import.meta.url));
+const EXAMPLE = fileURLToPath(new URL("../../../example/", import.meta.url));
+const TEMPLATES = fileURLToPath(new URL("../../../templates/", import.meta.url));
+const judgedRecord = (src) => src.endsWith(".md") && src.includes(join("verify", "runs")) && /^Origin: judged$/m.test(readFileSync(src, "utf8"));
+
+// A file of tests outside every suite of the example, whose tests the control test of a ticket names.
+const CONTROL = `import assert from "node:assert/strict";
+import { test } from "node:test";
+test("the control test passes", () => {});
+test("the control test fails", () => assert.fail("a wrong ground"));
+test("the control test is skipped", { skip: true }, () => {});
+test("the control test is todo", { todo: true }, () => {});
+test("a twin of the control test", () => {});
+test("a twin of the control test, broken", () => assert.fail("a wrong ground"));
+`;
+
+// A ticket in the example's form. Its slice is built and tested by default: renewal, as the cases of the
+// existing checks of tickets have it.
+const ticket = ({ n, ids = "`action.renew`, `inv.no-renew-when-held`", checks = "`check.loan.renew-while-held`", control = "the control test passes", depends = "Nothing open." }) =>
+  `# #${n} Slice ${n}\n\n## Slice\n\nIDs: ${ids}.\n\nChecks: ${checks}.\n\n${control === null ? "" : `Control test: \`control/control.test.mjs · ${control}\`\n\n`}Why now: a case of the gates of the close of a slice.\n\n## Depends on\n\n${depends}\n\n## Done when\n\n\`--gap\` prints SLICE_DONE.\n`;
+const name = (n) => `issues/00${n}-slice-${n}.md`;
+
+// Copies the example, writes the file of control tests and the tickets given, and runs --gap with one of them.
+const gap = (tickets, which, edit = null, config = null) => {
+  const dir = mkdtempSync(join(tmpdir(), "gates-workflow-"));
+  try {
+    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
+    mkdirSync(join(dir, "control"), { recursive: true });
+    writeFileSync(join(dir, "control", "control.test.mjs"), CONTROL);
+    for (const t of tickets) writeFileSync(join(dir, t.file ?? name(t.n)), t.text ?? ticket(t));
+    edit?.(dir);
+    const env = { ...process.env };
+    delete env.NODE_TEST_CONTEXT;
+    const r = spawnSync("node", [join(TOOLS, "ont-check.mjs"), "--config", join(dir, config ?? "ont.config.json"), "--gap", join(dir, which)], { encoding: "utf8", env });
+    return { code: r.status, out: r.stdout + r.stderr };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+const done = (r) => {
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /GAP · nothing open\nSLICE_DONE/);
+  assert.doesNotMatch(r.out, /SLICE_CONTROL_TEST|SLICE_ORDER/);
+};
+const open = (r, code, line, count = 1) => {
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, new RegExp(`GAP · ${code === "SLICE_CONTROL_TEST" ? "control test" : "depends on"} · ${code}\\n`));
+  assert.ok(r.out.includes(line), `no line «${line}» in:\n${r.out}`);
+  assert.match(r.out, new RegExp(`SLICE_OPEN: ${count}\\n`));
+  assert.doesNotMatch(r.out, /\nSLICE_DONE/);
+};
+
+// The usual path (a): an agent ends a slice and runs --gap with its ticket. One row for each state of its control test.
+const CONTROL_ROWS = [
+  { state: "not named", control: null, line: "  names no control test" },
+  { state: "named and passed", control: "the control test passes", line: null },
+  { state: "failed", control: "the control test fails", line: "  control/control.test.mjs · the control test fails: failed" },
+  { state: "not found in the run of its file", control: "a test nobody wrote", line: "  control/control.test.mjs · a test nobody wrote: not found in the run of its file" },
+  { state: "skipped", control: "the control test is skipped", line: "  control/control.test.mjs · the control test is skipped: skipped" },
+  { state: "marked todo", control: "the control test is todo", line: "  control/control.test.mjs · the control test is todo: marked todo" },
+  { state: "a part of a name two tests hold, one passed and one failed", control: "a twin of the control test", line: "  control/control.test.mjs · a twin of the control test: 2 tests hold that part of a name" },
+];
+for (const row of CONTROL_ROWS)
+  test(`[check.ticket.control-test] a built slice whose control test is ${row.state}: ${row.line ? "SLICE_OPEN under SLICE_CONTROL_TEST" : "SLICE_DONE"}`, () => {
+    const r = gap([{ n: 10, control: row.control }], name(10));
+    if (row.line) open(r, "SLICE_CONTROL_TEST", row.line);
+    else done(r);
+  });
+
+test("[check.ticket.control-test] a control test whose file is not there does not pass", () => {
+  const r = gap([{ n: 10, text: ticket({ n: 10 }).replace("control/control.test.mjs", "control/gone.test.mjs") }], name(10));
+  open(r, "SLICE_CONTROL_TEST", "  control/gone.test.mjs · the control test passes: its file is not there");
+});
+
+// The usual path (b): an agent starts and ends a slice that depends on others. One row for each state of what it depends on;
+// the slice itself is built with its control test passed, apart from the row of the start.
+const ORDER_ROWS = [
+  { state: "nothing open", tickets: [{ n: 10 }], line: null },
+  { state: "a ticket that is a slice done", tickets: [{ n: 10, depends: "#11 Slice 11." }, { n: 11 }], line: null },
+  { state: "a ticket by its file name, a slice done", tickets: [{ n: 10, depends: "`0011-slice-11.md`." }, { n: 11 }], line: null },
+  { state: "two tickets, both slices done", tickets: [{ n: 10, depends: "#11 and #12." }, { n: 11 }, { n: 12 }], line: null },
+  { state: "a ticket open by its concepts", tickets: [{ n: 10, depends: "#5 Only the borrower renews a loan." }], line: "  waits for #5 (issues/0005-only-the-borrower-renews.md)" },
+  { state: "a ticket built whose control test did not pass", tickets: [{ n: 10, depends: "#11." }, { n: 11, control: "the control test fails" }], line: "  waits for the control test of #11 (issues/0011-slice-11.md)" },
+  { state: "a ticket built with no control test", tickets: [{ n: 10, depends: "#11." }, { n: 11, control: null }], line: "  waits for the control test of #11 (issues/0011-slice-11.md)" },
+  { state: "a ticket with its control test passed whose own dependency is open (a chain)", tickets: [{ n: 10, depends: "#11." }, { n: 11, depends: "#12." }, { n: 12, control: "the control test fails" }], line: "  waits for #11 (issues/0011-slice-11.md), which waits for what it depends on" },
+  { state: "two tickets, one of them open", tickets: [{ n: 10, depends: "#11, #12." }, { n: 11 }, { n: 12, control: null }], line: "  waits for the control test of #12 (issues/0012-slice-12.md)" },
+  { state: "a ticket that is not there", tickets: [{ n: 10, depends: "#99 A slice nobody cut." }], line: "  names no ticket #99" },
+  { state: "a section that names no ticket", tickets: [{ n: 10, depends: "Task enforcement-something." }], line: "  names no ticket: Task enforcement-something." },
+  { state: "a ring of two tickets", tickets: [{ n: 10, depends: "#11." }, { n: 11, depends: "#10." }], line: "  waits for #11 (issues/0011-slice-11.md), which depends on #10 again" },
+];
+for (const row of ORDER_ROWS)
+  test(`[check.ticket.order] a built slice with its control test passed that depends on ${row.state}: ${row.line ? "SLICE_OPEN under SLICE_ORDER" : "SLICE_DONE"}`, () => {
+    const r = gap(row.tickets, name(10));
+    if (row.line) open(r, "SLICE_ORDER", row.line);
+    else done(r);
+  });
+
+test("[check.ticket.order] at the start of a slice whose ground is open, --gap shows the wait beside the concepts to build", () => {
+  const r = gap([{ n: 10, ids: "`inv.borrower-renews`", checks: "`check.loan.renew-only-borrower`", depends: "#11." }, { n: 11, control: "the control test fails" }], name(10));
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /inv\.borrower-renews {2}target/);
+  assert.match(r.out, /GAP · depends on · SLICE_ORDER\n {2}waits for the control test of #11 \(issues\/0011-slice-11\.md\)\n/);
+  assert.match(r.out, /SLICE_OPEN: 3\n/);
+});
+
+test("[check.ticket.control-test] [check.ticket.order] both gates at once count apart", () => {
+  const r = gap([{ n: 10, control: "the control test fails", depends: "#11." }, { n: 11, control: null }], name(10));
+  open(r, "SLICE_CONTROL_TEST", "  control/control.test.mjs · the control test fails: failed", 2);
+  open(r, "SLICE_ORDER", "  waits for the control test of #11 (issues/0011-slice-11.md)", 2);
+});
+
+// The kinds of tickets: the approach's form ("Nothing." or a task in prose), the example's own tickets, the template.
+test("[check.ticket.order] a ticket in the approach's form whose Depends on says Nothing: is done with its control test passed", () => {
+  const text = ticket({ n: 10, depends: "Nothing: D-131 is accepted." }).replace("# #10 Slice 10", "# #10 A finding filed of a task of the approach");
+  done(gap([{ n: 10, text }], name(10)));
+});
+
+test("[check.ticket.control-test] the example's tickets name their control test, and a slice they do not build still waits for its concepts only", () => {
+  for (const f of ["0003-serve-the-hold-queue.md", "0004-suspend-instead-of-fines.md", "0005-only-the-borrower-renews.md"])
+    assert.match(readFileSync(join(EXAMPLE, "issues", f), "utf8"), /^Control test: `app\/[a-z.]+\.test\.mjs · [^`]+`$/m, f);
+  const r = gap([], "issues/0004-suspend-instead-of-fines.md");
+  assert.equal(r.code, 1, r.out);
+  assert.doesNotMatch(r.out, /SLICE_CONTROL_TEST|SLICE_ORDER/);
+  assert.match(r.out, /SLICE_OPEN: 3\n/);
+  const broken = gap([], "issues/0004-suspend-instead-of-fines.md", (dir) => {
+    const f = join(dir, "issues", "0004-suspend-instead-of-fines.md");
+    writeFileSync(f, readFileSync(f, "utf8").replace(/^(Control test: `[^·]+· )[^`]+`/m, "$1a test nobody wrote`"));
+  });
+  open(broken, "SLICE_CONTROL_TEST", "a test nobody wrote: not found in the run of its file", 4);
+});
+
+test("[check.ticket.control-test] [check.ticket.order] the template's ticket names a control test and its Depends on, both read by --gap", () => {
+  const text = readFileSync(join(TEMPLATES, "issue.md"), "utf8");
+  assert.match(text, /^Control test: `[^`]+ · [^`]+`$/m);
+  assert.match(text, /## Depends on\n\n[^\n]*`--gap`/);
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const r = spawnSync("node", [join(TOOLS, "ont-check.mjs"), "--config", join(TEMPLATES, "ont.config.json"), "--gap", join(TEMPLATES, "issue.md")], { encoding: "utf8", env });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /GAP · control test · SLICE_CONTROL_TEST\n/);
+  assert.match(r.stdout, /GAP · depends on · SLICE_ORDER\n {2}names no ticket/);
+});

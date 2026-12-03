@@ -15,6 +15,8 @@ import { MARK_KINDS, STAGES, loadConfig, parseObligationRecords, readAuditKeys }
 const TOOLS = fileURLToPath(new URL("../", import.meta.url));
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const EXAMPLE = join(ROOT, "example");
+// The tasks of goal enforcement that have written their gates: their keys hold the record gate, no wait.
+const GATES_WRITTEN = new Set(["enforcement-gates-workflow"]);
 const judgedRecord = (src) => src.endsWith(".md") && src.includes(join("verify", "runs")) && /^Origin: judged$/m.test(readFileSync(src, "utf8"));
 
 // The keys of the fixture: one ID of each class of obligations, a retired ID, a key of text, and a key whose
@@ -228,7 +230,7 @@ test("[check.audit-key.gates-listed] --gates fails on a list or a section it can
   }
 });
 
-test("[check.audit-key.gates-listed] the root: each of the 284 keys has one record, of its decision, and 40 wait by the tasks of their gates", () => {
+test("[check.audit-key.gates-listed] the root: each of the 284 keys has one record, of its decision, and each of the 40 gates waits for its task or holds the gate its task wrote", () => {
   const cfg = loadConfig(join(ROOT, "ont.config.json"));
   assert.equal(cfg.headings.gates, "## Stages and gates");
   const list = readAuditKeys(cfg.auditKeys);
@@ -245,7 +247,9 @@ test("[check.audit-key.gates-listed] the root: each of the 284 keys has one reco
     assert.equal(byKey.get(key)?.length, 1, key);
     const [r] = byKey.get(key);
     assert.equal(r.stage, k.stage, key);
-    if (k.decision === "gate") assert.deepEqual([r.hold.form, r.hold.task], ["waits", k.task], key);
+    // A key whose task has written its gate holds the record gate; the others wait for their task (D-250, D-251).
+    if (k.decision === "gate" && GATES_WRITTEN.has(k.task)) assert.equal(r.hold.form, "gate", key);
+    else if (k.decision === "gate") assert.deepEqual([r.hold.form, r.hold.task], ["waits", k.task], key);
     else assert.deepEqual([r.hold.form, r.hold.kind], ["mark", k.decision], key);
   }
   // Besides the keys of the list, the obligations the ontology gained after the audit have a record each, and are
@@ -263,7 +267,6 @@ test("[check.audit-key.gates-listed] the root: each of the 284 keys has one reco
     "enforcement-prose": 7,
     "enforcement-templates-e2e": 4,
     "enforcement-gates-catalog": 3,
-    "enforcement-gates-workflow": 2,
     "enforcement-gates-done-commit": 1,
     "enforcement-process-page": 1,
   });

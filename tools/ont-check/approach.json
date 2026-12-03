@@ -337,6 +337,7 @@
     "field.test-suite.name",
     "field.test-suite.proof-by-checks",
     "field.test-suite.screens",
+    "field.ticket.control-test",
     "field.ticket.out-of-scope",
     "field.ticket.pre-authorized",
     "field.ticket.why-now",

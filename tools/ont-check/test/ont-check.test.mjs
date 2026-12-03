@@ -203,7 +203,7 @@ test("[check.check.section-key-unmatched] --gap still counts a waiting check who
       p("checks.md", "\n## Hold\n", "\n## Reserva `hold`\n");
       writeFileSync(
         join(dir, "issues", "0005-reserved-items-at-the-desk.md"),
-        "# #5 Reserved items at the desk\n\n## Slice\n\nIDs: `action.checkout`.\n\nChecks: `check.hold.reserved-for-holder-only`.\n",
+        "# #5 Reserved items at the desk\n\n## Slice\n\nIDs: `action.checkout`.\n\nChecks: `check.hold.reserved-for-holder-only`.\n\nControl test: `app/library.test.mjs · an item cannot be on two loans`\n\n## Depends on\n\nNothing open.\n",
       );
     },
     "--gap",
@@ -236,12 +236,12 @@ test("[check.ticket.slice-open] --gap exits 1 for an open slice whatever the tic
   assert.match(r.out, /SLICE_OPEN: 7/);
 });
 
-// A ticket for two concepts the example has built and tested, and a line to add under its known
-// divergences: the cases of a slice that is done apart from one thing.
+// A ticket for two concepts the example has built and tested, with its control test passed and nothing it
+// depends on, and a line to add under its known divergences: the cases of a slice that is done apart from one thing.
 const renewal = (more = "") => (p, dir) =>
   writeFileSync(
     join(dir, "issues", "0001-renewal.md"),
-    `# #1 Renewal\n\n## Slice\n\nIDs: \`action.renew\`, \`inv.no-renew-when-held\`.\n\nChecks: \`check.loan.renew-while-held\`.\n${more}`,
+    `# #1 Renewal\n\n## Slice\n\nIDs: \`action.renew\`, \`inv.no-renew-when-held\`.\n\nChecks: \`check.loan.renew-while-held\`.\n\nControl test: \`app/library.test.mjs · renewal is refused while someone waits for the title\`\n\n## Depends on\n\nNothing open.\n${more}`,
   );
 const divergence = (line) => (p) =>
   p("ontology.md", "a new decision if the target changed.\n", `a new decision if the target changed.\n\n- ${line}`);
@@ -286,7 +286,7 @@ test("[check.ticket.check-waits] a listed check that needs a concept of another 
     (p, dir) =>
       writeFileSync(
         join(dir, "issues", "0005-reserved-items-at-the-desk.md"),
-        "# #5 Reserved items at the desk\n\n## Slice\n\nIDs: `action.checkout`.\n\nChecks: `check.hold.reserved-for-holder-only`.\n",
+        "# #5 Reserved items at the desk\n\n## Slice\n\nIDs: `action.checkout`.\n\nChecks: `check.hold.reserved-for-holder-only`.\n\nControl test: `app/library.test.mjs · an item cannot be on two loans`\n\n## Depends on\n\nNothing open.\n",
       ),
     "--gap",
     "$DIR/issues/0005-reserved-items-at-the-desk.md",
@@ -451,7 +451,7 @@ test("[check.ticket.judged-check-waits] a listed judged check that needs a conce
       p("checks.md", rowOf("check.hold.reserved-for-holder-only"), judgedRow("check.hold.reserved-for-holder-only"));
       writeFileSync(
         join(dir, "issues", "0005-reserved-items-at-the-desk.md"),
-        "# #5 Reserved items at the desk\n\n## Slice\n\nIDs: `action.checkout`.\n\nChecks: `check.hold.reserved-for-holder-only`.\n",
+        "# #5 Reserved items at the desk\n\n## Slice\n\nIDs: `action.checkout`.\n\nChecks: `check.hold.reserved-for-holder-only`.\n\nControl test: `app/library.test.mjs · an item cannot be on two loans`\n\n## Depends on\n\nNothing open.\n",
       );
     },
     "--gap",
