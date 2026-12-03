@@ -29,4 +29,4 @@ npm run gap -- issues/0008-budget-stops-without-measured-spend.md   # SLICE_DONE
 npm test
 ```
 
-`SLICE_DONE` means a test of `check.task-spend.overlap-not-summed` holds for each case: the same next action in `--task`, `--rounds` and `done.mjs`, with the budget line and the action in agreement.
+`SLICE_DONE` means a test of `check.task-spend.overlap-not-summed` holds for the first case: two records of spend of one contribution that overlap are an error of the check, the line of spend names the pair and sums neither, and the next action is no question. The other three cases judged a budget, which D-209 retired; no check of this ticket holds them.

@@ -55,7 +55,7 @@ if (spendNow?.missing?.length) refuse(`the spend cannot be counted: the environm
 // unreadable record, a statement with no command of done, an open gate, the question of the outcomes after
 // the ceiling of rounds (D-210), a statement under review or changed. Done is recorded
 // only when it is a step of the work on the result; a task done already does not stand for new work.
-const next = taskNext({ rounds, spend: records.spend, done: records.done, approvals, task, statement, malformed, needFile: true, gatesFrom: cfg.reviewRounds.gatesFrom, forWork: true, tickets: records.tickets });
+const next = taskNext({ rounds, spend: records.spend, done: records.done, approvals, task, statement, malformed, needFile: true, gatesFrom: cfg.reviewRounds.gatesFrom, forWork: true, tickets: records.tickets, acceptTasks: records.acceptTasks });
 // Done is recorded only on an action of kind work, never by the name of a branch (D-152).
 if (next.kind === "correct" && malformed.length) refuse(`${next.say}: ${malformed.join("; ")}`);
 if (next.kind !== "work") refuse(`the task's next action is not work on the result: ${next.say}`);

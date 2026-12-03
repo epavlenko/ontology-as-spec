@@ -48,7 +48,7 @@ export function briefAllowed({ cfg, task, step, statement, inputs, head, git }) 
   // The next action by the one call --task makes, with the same inputs, so the round --task names is the
   // round brief writes; spend refuses no brief (rule.spend-reported, D-209), and the question of the
   // outcomes after the ceiling of rounds refuses it until the owner's answer gives one round (D-210).
-  const args = { rounds, spend: records.spend, done: records.done, approvals: records.approvals, task, statement, malformed, needFile: true, gatesFrom: cfg.reviewRounds.gatesFrom, head, tickets: records.tickets };
+  const args = { rounds, spend: records.spend, done: records.done, approvals: records.approvals, task, statement, malformed, needFile: true, gatesFrom: cfg.reviewRounds.gatesFrom, head, tickets: records.tickets, acceptTasks: records.acceptTasks };
   const next = taskNext(args);
   const refuse = (why) => ({ refused: why });
   if (["question", "correct", "done"].includes(next.kind)) return refuse(`the task's next action is not a round: ${next.say}`);
@@ -60,17 +60,19 @@ export function briefAllowed({ cfg, task, step, statement, inputs, head, git }) 
     const found = of.filter((r) => !isClean(r)).at(-1);
     if (found && found.statementHash === statement.hash) return refuse(`the statement is version ${statement.hash.slice(0, 12)}, the version ${found.file} found findings in: correct it first`);
     if (next.branch !== "under review") return { narrow: false, number: nextOf(false), next };
-    const r = stepNext({ rounds, done: records.done, approvals: records.approvals, task, step, statement, gatesFrom: cfg.reviewRounds.gatesFrom, head, tickets: records.tickets });
+    const r = stepNext({ rounds, done: records.done, approvals: records.approvals, task, step, statement, gatesFrom: cfg.reviewRounds.gatesFrom, head, tickets: records.tickets, acceptTasks: records.acceptTasks });
     if (!["full", "narrow", CAUSE].includes(r.next)) return refuse(`the next action of the review of the statement is not a round: ${r.say}`);
     return { narrow: r.next === CAUSE ? r.narrow : r.next === "narrow", number: r.number, cause: r.next === CAUSE, next };
   }
   if (next.branch !== "step" || next.kind !== "work") return refuse(`the task's next action is not a round of the review of its result: ${next.say}`);
   const view = next.view;
   const result = next.result;
-  // The first round of the result of the version in force, once its record of done is there.
+  // The first round of the result of the version in force, once its record of done is there, of the kind
+  // the ceiling counted over the rounds before it allows (D-210, D-213).
   if (view.window && !view.results.length) {
     const d = view.done.at(-1);
-    return d ? { narrow: false, number: nextOf(false), done: d, next } : refuse(`no record of done of version ${view.window.hash.slice(0, 12)} yet: ${next.say}`);
+    const narrow = Boolean(result?.firstOfVersion) && result.next === "narrow";
+    return d ? { narrow, number: result?.firstOfVersion ? result.number : nextOf(false), done: d, next } : refuse(`no record of done of version ${view.window.hash.slice(0, 12)} yet: ${next.say}`);
   }
   const last = view.results.at(-1) ?? of.at(-1);
   // A round for the verdict of acceptance alone, on the same result (D-183).

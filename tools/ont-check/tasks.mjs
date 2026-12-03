@@ -11,7 +11,7 @@ import { commitResolves, gitEnv, listFiles, read, unresolvedCommits } from "./li
 import { CAUSE_CHECK, outsideRecord } from "./manual-runs.mjs";
 import { pendingBriefs } from "./briefs.mjs";
 import { logSpend, snapshotSpend, spendLines } from "./spend.mjs";
-import { LATER_DIR, SHA256, TASK_NAME, blockAt, blockLines, blockedSay, byTime, endsStep, gateSay, isClean, isLegacy, nextRound, notFixableIn, parseContribution, parseRounds, realTime } from "./review-rounds.mjs";
+import { LATER_DIR, SHA256, TASK_NAME, acceptTasksOf, blockAt, blockLines, blockedSay, byTime, endsStep, gateSay, isClean, isLegacy, nextRound, notFixableIn, outcomesDue, outcomesOf, ceilingOf, parseContribution, parseRounds, realTime } from "./review-rounds.mjs";
 
 export const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
@@ -136,7 +136,7 @@ export function readTaskInputs(cfg, at = null) {
   // (derived.step-end, D-187); one made before it is read as before.
   const from = verdictsStart(top, cfg);
   const done = resolved.done.map((d) => ({ ...d, sinceVerdicts: from !== null && d.time >= from }));
-  return { rounds: resolved.rounds, malformed, top, resolved, records: { ...parsed, done, tickets: readTickets(at?.root ?? (top || null)), malformed: [...parsed.malformed, ...resolved.malformed] } };
+  return { rounds: resolved.rounds, malformed, top, resolved, records: { ...parsed, done, tickets: readTickets(at?.root ?? (top || null)), acceptTasks: acceptTasksOf(cfg), malformed: [...parsed.malformed, ...resolved.malformed] } };
 }
 
 // The tickets for later of a repository (rule.findings-filed): the files under issues/ at its root, each with
@@ -945,7 +945,9 @@ export const recordSpendLine = (task, b) =>
 // (D-121); a verdict of acceptance holds only for the latest record of done (D-128).
 // The owner's last record of approval for the task ends both steps (D-152): the rounds before it are not
 // read by the branches of derived.next-round, so a question it answered is lifted.
-export function stepNext({ rounds, done = [], approvals = [], task, step, statement = null, gatesFrom = null, head = null, tickets = [] }) {
+// acceptTasks: the tasks the configuration lists under the goal enforcement, or null, within which alone the
+// outcomes offer the option merge as is (D-211, D-213).
+export function stepNext({ rounds, done = [], approvals = [], task, step, statement = null, gatesFrom = null, head = null, tickets = [], acceptTasks = null }) {
   const all = ofTask(rounds, task, step);
   // The owner's last approval closes gates and starts the comparison of the statement's rounds; the
   // review of the result starts at its version window, which that approval may have opened (D-152).
@@ -975,7 +977,8 @@ export function stepNext({ rounds, done = [], approvals = [], task, step, statem
   // owner's answers with the outcome merge as is, with the tickets for later they read (D-211).
   const ceiling = step === "result-review" ? ceilingRounds({ rounds, task, ends, held }) : undefined;
   const accepted = step === "result-review" ? acceptedRounds(approvals, task) : new Map();
-  const go = () => nextRound(of, { numbered: all, since, gateSince: ownerSince, held, gate: gates.notFixable, answered, fixes, gatesFrom, windowFrom, ceiling, accepted, tickets, refused: (r) => endingWhy(r, { rounds, done, approvals, statement }) });
+  const acceptable = (acceptTasks ?? []).includes(task);
+  const go = () => nextRound(of, { numbered: all, since, gateSince: ownerSince, held, gate: gates.notFixable, answered, fixes, gatesFrom, windowFrom, ceiling, accepted, tickets, acceptable, refused: (r) => endingWhy(r, { rounds, done, approvals, statement }) });
   if (gates.notFixable.length) return go();
   if (step === "statement-review") {
     const last = approvalEvents(rounds, task, approvals).at(-1);
@@ -989,6 +992,23 @@ export function stepNext({ rounds, done = [], approvals = [], task, step, statem
   // the version the round read: no statement is given to it, so --task, with a file of a later version,
   // and --rounds, with none, find the same end of the step (D-152). Only the last round, which would end
   // the task now, is held to the file --task is given (D-123).
+  // The first round of the result of a version whose window no round has read yet (D-210, D-213): the ceiling
+  // is counted over the rounds of the step before it, whatever version each read, so an approval restarts no
+  // count. While the outcomes of the last of them are due, the question stands, unless the owner's answer to
+  // its gate or his approval of a version after it gives one round; the round is full only while the ceiling
+  // leaves a full round.
+  if (step === "result-review" && view.window && !view.results.length && ceiling.length) {
+    const prior = ceiling.at(-1);
+    if (!endsStep(prior, held)) {
+      const cap = ceilingOf(ceiling);
+      const lifted = answered.has(prior.file) || ownerApprovals(approvals, task).some((a) => a.time > prior.time);
+      const v = view.window.hash.slice(0, 12);
+      if (outcomesDue(cap, prior) && !lifted) return { ...outcomesOf(prior, `${cap.spent ? `the ceiling of the review of the result is spent at ${prior.file}` : `${prior.file} is a narrow round of the review of the result`} (${cap.full} full, ${cap.narrow} narrow), and the approval of version ${v} gives no round`, acceptable && cap.spent), branch: "ceiling" };
+      const narrow = !cap.fullLeft;
+      const number = Math.max(0, ...all.filter((r) => r.narrow === narrow).map((r) => r.number)) + 1;
+      return { next: narrow ? "narrow" : "full", number, firstOfVersion: true, say: `${narrow ? "narrow" : "full"} round ${number} of the review of the result, the first of version ${v}, counted in the ceiling with the rounds before it (${cap.full} full, ${cap.narrow} narrow)` };
+    }
+  }
   const end = ends.at(-1);
   const fresh = end && !seen.some((r) => r.time > end.time) ? view.done.filter((d) => d.sinceVerdicts && d.time > end.time && !sameCommit(d.commit, end.commit)).sort((a, b) => a.time.localeCompare(b.time)).at(-1) : null;
   if (fresh && !gates.notFixable.length) {
@@ -1059,7 +1079,7 @@ const doneSay = (result) => `done: ${result.fixes || result.accepted ? result.sa
 // rules: what --task found comparing the rules of main on GitHub with the rule file, { drift: [...] }, or null
 // where they were not compared (D-185). tickets: the tickets for later of the repository, which the outcome
 // merge as is reads (D-211).
-export function taskNext({ rounds, spend = [], done = [], approvals = [], task, statement = null, malformed = [], needFile = false, gatesFrom = null, forWork = false, head = null, rules = null, tickets = [] }) {
+export function taskNext({ rounds, spend = [], done = [], approvals = [], task, statement = null, malformed = [], needFile = false, gatesFrom = null, forWork = false, head = null, rules = null, tickets = [], acceptTasks = null }) {
   // The approved version of the file gives no command of done: no result can be recorded or accepted
   // under it, a question to the owner, the branch no command of done (D-209). Spend is no branch.
   const noDone = Boolean(statement) && !(statement.doneWhen ?? []).length && statement.hash === approvedHash(rounds, task, null, approvals);
@@ -1070,7 +1090,7 @@ export function taskNext({ rounds, spend = [], done = [], approvals = [], task, 
   const rr = ofTask(rounds, task, "result-review");
   // A task none of whose records names a version has no statement branches: its rounds read as they did.
   const versioned = byVersion({ rounds, done, approvals, task });
-  const step = (name) => stepNext({ rounds, done, approvals, task, step: name, statement, gatesFrom, head, tickets });
+  const step = (name) => stepNext({ rounds, done, approvals, task, step: name, statement, gatesFrom, head, tickets, acceptTasks });
   const fileOk = !statement || statement.hash === approvedNow;
   const result = approvedNow ? step("result-review") : !versioned ? step(rr.length || !st.length ? "result-review" : "statement-review") : null;
   const gatesBy = openGatesBy({ rounds, done, approvals, task, gatesFrom });
@@ -1096,11 +1116,16 @@ export function taskNext({ rounds, spend = [], done = [], approvals = [], task, 
     changed: () => versioned && statement && last && approvedNow !== statement.hash && `the statement changed after its approval: next is full round ${nextFull} of the new version`,
     step: () => {
       if (!result) return NO_APPROVAL;
-      // No round of the result has read the version in force yet: the work under it, then its first round.
-      if (window && !view.results.length)
+      // No round of the result has read the version in force yet: the work under it, then its first round, of
+      // the kind the ceiling counted over the rounds before it allows, or the question of their outcomes
+      // (D-210, D-213).
+      if (window && !view.results.length) {
+        if (result.next === "question") return result.say;
+        const round = result.firstOfVersion ? `${result.next} round ${result.number}` : `full round ${nextResult}`;
         return view.done.length
-          ? `the record of done ${view.done.at(-1).file} of version ${window.hash.slice(0, 12)} has no round of review yet: full round ${nextResult} of the review of the result`
+          ? `the record of done ${view.done.at(-1).file} of version ${window.hash.slice(0, 12)} has no round of review yet: ${round} of the review of the result`
           : `the executor works under version ${window.hash.slice(0, 12)}, then records done with done.mjs`;
+      }
       if (result.next === "first round" && !result.say) return "the executor works, then records done with done.mjs";
       return result.say;
     },
@@ -1121,8 +1146,8 @@ export function taskNext({ rounds, spend = [], done = [], approvals = [], task, 
 // its one next action on a line of its own, NEXT; and the errors of its records that only --task can
 // see (derived.statement-state, rule.spend-reported, derived.task-next). --rounds prints the same
 // lines, given no file and needFile false (D-152).
-export function taskState({ rounds, spend, done = [], approvals = [], task, statement, malformed = [], gatesFrom = null, needFile = true, head = null, spendNow = null, rules = null, tickets = [] }) {
-  const next = taskNext({ rounds, spend, done, approvals, task, statement, malformed, needFile, gatesFrom, head, rules, tickets });
+export function taskState({ rounds, spend, done = [], approvals = [], task, statement, malformed = [], gatesFrom = null, needFile = true, head = null, spendNow = null, rules = null, tickets = [], acceptTasks = null }) {
+  const next = taskNext({ rounds, spend, done, approvals, task, statement, malformed, needFile, gatesFrom, head, rules, tickets, acceptTasks });
   const say = (part, text) => `TASK ${task} · ${part}: ${text}`;
   const { view } = next;
   if (next.branch === "unreadable record") return { lines: [`NEXT ${task}: ${next.say}`], errors: [], approved: false, next };

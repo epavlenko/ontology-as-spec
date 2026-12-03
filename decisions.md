@@ -2045,6 +2045,18 @@ The approach applied to itself: decisions about how the approach is described an
 - Rejected: letting the executor's triage file a finding of acceptance (an item of the approved statement is not put off without the owner); an outcome for any task and any round (beyond the owner's words).
 - Concepts: `field.owner-approval.outcome`, `action.record-approval`, `derived.next-round`, `rule.findings-filed`, `rule.merge-by-task-state`.
 
+### D-213 · Every narrow round of the review of a result is followed by the outcomes, and the outcome merge as is holds only at the spent ceiling
+
+- Date: 2026-12-03 · Status: accepted
+- Source: the owner's answer of 2026-12-02 to question 1322, "1322 - a, only everything else into the tickets of Findings filed. I can sort out this pile myself later or come up with something else." (translated from Russian), to option a as the registry gave it: "two full rounds and one narrow; no new tasks from the rest; after the narrow round only one of three remains" (translated from Russian, in part); and his answer of 2026-12-02 to question 1324, "1324 - c, and in similar cases the same until the end of this goal" (translated from Russian), as the approved statement of task enforcement-rules-spend, version 7, item 2, reads its scope: the gate of a round of the review of the result after which the ceiling of 1322 is spent.
+- Course: adds to D-210 and D-211 where they went past the owner's words, which round 1 of the review of the result of task enforcement-rules-spend found; the rest of both stays in force. What no longer holds: in D-210, that only a spent ceiling and the one narrow round after a confirmed condition are followed by the outcomes, so that a narrow round before the ceiling was spent could be followed by another full round without the owner; in D-211, that the outcome merge as is also holds at the gate of the one narrow round after a confirmed condition, or of a round after it, before the ceiling is spent.
+- Decision: after any narrow round of the review of a result that does not end the step, the one after a confirmed condition among them, no round and no fixes follow: each finding left takes its outcome, as after the spent ceiling (`rule.rounds-converge`, `derived.next-round`). The count goes on over the rounds of the step before a version a later approval brings, whatever version each read: the first round of that version is one the ceiling allows, and while the outcomes of the round before it are due it is given only by the owner.
+  - The option tagged `[accept]`, merge as is, holds only for a task of the goal `enforcement`, while the configuration lists it there, at the gate of a round at which the ceiling is spent, two full rounds and one narrow or more rounds than that; at the gate of a round before it, after a confirmed condition too, `approve.mjs` refuses it, and the outcomes `--task` names offer it only within that scope (`field.owner-approval.outcome`).
+  - After the owner's answer with the outcome merge as is, the files of its tickets `later` are the one change the head may hold past the commit the round reviewed, outside the records, for records-only before the merge as for the guard (`rule.merge-what-was-checked`); a failed verdict is decided by a ticket only for a class that answer put off, a finding of the change of the round it names, left or filed by that round, and never for another class whatever ticket holds its words.
+- Why: the owner's answer 1322 gives the outcomes after the narrow round, and his answer 1324 allows the merge as is in cases like the one he answered, a round after which the ceiling was spent; D-210 and D-211 as written allowed a round without him and the merge as is before the ceiling.
+- Rejected: keeping the outcome merge as is after a confirmed condition before the ceiling (beyond the owner's words); a full round after a narrow round with findings without his answer (against the owner's answer 1322).
+- Concepts: `rule.rounds-converge`, `derived.next-round`, `field.owner-approval.outcome`, `rule.merge-what-was-checked`, `rule.verdicts-hold-merge`.
+
 ## Tentative
 
 ### D-195 · Tests count by the report of their run, survivors of mutations by a baseline read from the base, judged runs and runs due by records, and a catalogue row that cannot be read is an error
@@ -2386,10 +2398,24 @@ The approach applied to itself: decisions about how the approach is described an
 - Rejected (the executor's choice): printing the information on the keys `budget.*` to the standard output (it would change the output of every command that loads the configuration); a configuration key for the scope of the outcome merge as is (the statement allows no other change of `ont.config.json`).
 - Concepts: `derived.spend-line`, `rule.spend-reported`, `rule.rounds-converge`, `derived.next-round`, `field.owner-approval.outcome`, `field.spend-snapshot.version`.
 
+### D-214 · How the tool carries out D-213
+
+- Date: 2026-12-03 · Status: tentative
+- Why tentative: the executor's choices in task enforcement-rules-spend, under its approved statement, version 7, in the fixes of round 1 of the review of its result; the owner has not approved them.
+- Course: adds to D-212 and D-213.
+  - The branch ceiling of `derived.next-round` holds when the ceiling is spent at the last round or the last round is narrow; the reason it gives names which.
+  - The first round of the result of a version no round has read yet is chosen in `tasks.mjs stepNext` from the rounds of the step before it: while their outcomes are due the next action is their question; the owner's answer to the gate of the last of them, or his approval of a version after it, his answer to drop an item, gives one round; that round is full only while fewer than two full rounds were given, narrow otherwise. A clean round of a reviewer that approves the version gives no round.
+  - The scope of the option merge as is is read from the configuration's list `goals.enforcement` by one function, `acceptTasksOf`, which `readTaskInputs` gives every reader of the next action.
+  - records-only takes the tickets a task's next action at the head names with the outcome merge as is when the round that answer names reviewed the commit given with `--reviewed`; the guard takes the same list.
+- Why: each is the smallest form the checks of D-213 hold.
+- Rejected (the executor's choice): a third full round as the first round of a new version after a spent ceiling (D-213); a configuration key for the scope (the statement allows no other change of `ont.config.json`).
+- Concepts: `derived.next-round`, `field.owner-approval.outcome`, `rule.merge-what-was-checked`.
+
 ## Open questions
 
 ## History
 
+- 2026-12-03: D-213: the outcomes after every narrow round of the review of a result, and the outcome merge as is only at the spent ceiling. D-214: how the tool carries it out (tentative).
 - 2026-12-02: D-209: no limit, reserve or stop by tokens. D-210: a ceiling of the review of a result and three outcomes after it. D-211: the outcome merge as is. D-212: how the tool carries them out (tentative).
 - 2026-11-28: D-194, which adds to D-167, accepted under the approved statement of task enforcement-verdicts-tests, version 21, items 2 to 5 and its condition of done, after four of its tests failed in CI and passed on the executor's machine.
 - 2026-11-27: D-193, which adds to D-188 and D-191, accepted under the approved statement of task enforcement-verdicts-tests, version 21, item 5, after round 5 of the review of its result.

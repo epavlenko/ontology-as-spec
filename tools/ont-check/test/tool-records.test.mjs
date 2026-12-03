@@ -291,6 +291,9 @@ function approved({ fromLogs = false, goal = null, budget, goals } = {}) {
 }
 const doneRecord = (p, commit, st, time, name = `${time.replace(/[-:]/g, "")}-t-done.md`) =>
   p.put(`reviews/tasks/${name}`, ["Record: done", "Task: t", `Commit: ${commit}`, `Statement-hash: ${st.hash}`, `Time: ${time}`, "Checks:", "- true · pass", ""].join("\n"));
+// The owner's answer to the gate of a round, which gives one round after a narrow round with findings (D-210,
+// D-213), as approve.mjs writes it.
+const gateAnswerRecord = ({ st, round, time }) => ["Record: approval", "Kind: gate", "Task: t", `Statement-hash: ${st.hash}`, "By: owner", "Question: 5", `Round: ${round}`, 'Source: question 5, answered 2026-11-01, option a: "one more round" (translated from Russian)', `Time: ${time}`, ""].join("\n");
 const resultRound = ({ st, commit, time, number = 1, narrow = false, findings = [], acceptance = "clean" }) =>
   [
     "Task: t",
@@ -372,6 +375,8 @@ test("[check.round-brief.allowed] the first round after done is briefed from a l
   const d2 = q.p.commit("fix");
   doneRecord(q.p, d2, q.st, at(40));
   q.p.put("reviews/rounds/20261101T105000Z-t-result-narrow-1.md", resultRound({ st: q.st, commit: d2, time: at(50), number: 1, narrow: true, findings: ["- a design flaw · important · change · fixable"], acceptance: null }));
+  // The narrow round with findings is followed by the outcomes; the owner's answer to its gate gives one round.
+  q.p.put("reviews/tasks/20261101T105500Z-t-gate-answer.md", gateAnswerRecord({ st: q.st, round: "20261101T105000Z-t-result-narrow-1.md", time: at(55) }));
   q.p.commit();
   assert.match(q.p.tool("round.mjs", ["brief", "t", "--step", "result", "--statement", q.st.file]).out, /no record of done newer/);
   q.p.put("app.mjs", "// the fix the analysis of the cause chose\n");
@@ -386,7 +391,7 @@ test("[check.round-brief.allowed] the first round after done is briefed from a l
 });
 
 // A task whose rounds of the result stagnate: full round 1 and narrow round 1 find the same important class,
-// on two results, so that the ceiling of the review of the result leaves full round 2 (D-210); with
+// on two results, the owner's answer to the gate of the narrow round giving one round, full round 2 (D-210, D-213); with
 // condition, the second is full round 2 and C, the reviewer having confirmed the goal's condition. The next action
 // is the analysis of the cause (D-182), and a new record of done on a new tree follows it.
 function stagnating({ condition = false } = {}) {
@@ -399,6 +404,8 @@ function stagnating({ condition = false } = {}) {
   doneRecord(q.p, d2, q.st, at(40));
   const r2 = resultRound({ st: q.st, commit: d2, time: at(50), number: condition ? 2 : 1, narrow: !condition, findings: ["- a reader drops records · important · change · fixable"], acceptance: null });
   q.p.put(condition ? "reviews/rounds/20261101T105000Z-t-result-2.md" : "reviews/rounds/20261101T105000Z-t-result-narrow-1.md", condition ? r2.replace("Statement-hash:", "Condition: holds\nStatement-hash:") : r2);
+  // After the narrow round with findings the owner's answer to its gate gives the one round (D-213).
+  if (!condition) q.p.put("reviews/tasks/20261101T105500Z-t-gate-answer.md", gateAnswerRecord({ st: q.st, round: "20261101T105000Z-t-result-narrow-1.md", time: at(55) }));
   q.p.commit("round 2");
   const next = q.p.tool("ont-check.mjs", ["--task", "t", "--statement", q.st.file]);
   q.p.put("app.mjs", "// the fix the analysis of the cause chose\n");

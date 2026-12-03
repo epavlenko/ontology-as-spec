@@ -138,12 +138,15 @@ export function pastByRecords(top, { commit, head, base = null }) {
   return { conflicts, differ: conflicts.length ? [] : outside(changedBetween(top, m.tree, head)) };
 }
 
-// records-only: whether the head is past the reviewed commit by records alone, merged with the base.
-export function recordsOnly({ top, reviewed, head, base = null }) {
+// records-only: whether the head is past the reviewed commit by records alone, merged with the base. allow: the
+// files of the tickets later the owner's answer with the outcome merge as is takes after that commit, the
+// same the guard takes (D-211, D-213).
+export function recordsOnly({ top, reviewed, head, base = null, allow = new Set() }) {
   try {
     if (!isAncestor(top, reviewed, head)) return { errors: [`the reviewed commit ${reviewed} is not in the head ${head}: the head is not past what was reviewed`] };
     if (base && !isAncestor(top, base, head)) return { errors: [`the head ${full(top, head)} does not contain the base ${full(top, base)}: update the branch with main and confirm again`] };
-    const p = pastByRecords(top, { commit: reviewed, head, base });
+    const past = pastByRecords(top, { commit: reviewed, head, base });
+    const p = { ...past, differ: past.differ.filter((x) => !allow.has(x)) };
     if (p.conflicts.length) return { errors: [`the reviewed commit and the base conflict outside ${RECORDS_DIR}: ${p.conflicts.join(", ")}; their resolution is a change no reviewer read, so it needs a review of its own`] };
     if (p.differ.length) {
       const commits = must(top, "rev-list", head, `^${reviewed}`, ...(base ? [`^${base}`] : []), "--", ...p.differ).split("\n").filter(Boolean);
@@ -228,9 +231,11 @@ function recordsAt({ cfg, top, head, tmp }) {
 
 // What records-only compares the head with (rule.fixes-held-by-tests, D-165): after the narrow round whose
 // commit is the reviewed one, whose verdict of acceptance holds, the commit of the record of done that ends
-// its range of fixes, read from the records at the head; otherwise the reviewed commit itself.
+// its range of fixes, read from the records at the head; otherwise the reviewed commit itself. allow: the
+// tickets later of a task whose next action at the head is the merge by the owner's answer with the outcome
+// merge as is, at the round that reviewed that commit, as the guard reads them (D-211, D-213).
 export function comparedWith({ cfg, top, reviewed, head }) {
-  if (!cfg.reviewRounds || !cfg.taskRecords) return { commit: reviewed, range: null };
+  if (!cfg.reviewRounds || !cfg.taskRecords) return { commit: reviewed, range: null, allow: new Set() };
   const tmp = mkdtempSync(join(tmpdir(), "ont-records-only-"));
   try {
     const at = recordsAt({ cfg, top, head, tmp });
@@ -240,11 +245,19 @@ export function comparedWith({ cfg, top, reviewed, head }) {
     const range = tasks
       .map((task) => fixesRange({ rounds: at.rounds, done: at.records.done ?? [], approvals: at.records.approvals ?? [], task, head }))
       .find((x) => x?.done && x.acceptance === "held" && x.from && full(top, x.from) === r);
-    if (!range) return { commit: reviewed, range: null };
+    const inputs = at.inputs();
+    const allow = new Set(
+      tasks.flatMap((task) => {
+        const next = taskNext({ rounds: inputs.rounds, spend: inputs.records.spend, done: inputs.records.done, approvals: inputs.records.approvals, task, statement: null, malformed: inputs.malformed, needFile: false, gatesFrom: cfg.reviewRounds.gatesFrom ?? null, head, tickets: inputs.records.tickets, acceptTasks: inputs.records.acceptTasks });
+        const c = next.branch === "done" && next.result?.accepted ? reviewedCommit(next.view.results.at(-1)) : null;
+        return c && full(top, c) === r ? next.result.tickets : [];
+      }),
+    );
+    if (!range) return { commit: reviewed, range: null, allow };
     const end = full(top, range.done.commit);
     if (!end) return { errors: [`the record of done ${range.done.file} names commit ${range.done.commit}, which is not a commit of this clone`] };
     if (!isAncestor(top, r, end)) return { errors: [`the record of done ${range.done.file} is of commit ${end}, which does not contain the reviewed commit ${r}`] };
-    return { commit: end, range };
+    return { commit: end, range, allow: new Set() };
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
@@ -434,7 +447,7 @@ function taskStateProblems({ cfg, top, b, h, mb, changed, at, baseCfg, tmp, out 
   const { rounds, records, malformed } = inputs;
   const gatesFrom = baseCfg.reviewRounds?.gatesFrom ?? cfg.reviewRounds?.gatesFrom ?? null;
   // Spend stops nothing here (rule.spend-reported, D-209).
-  const next = taskNext({ rounds, spend: records.spend, done: records.done, approvals: records.approvals, task, statement: null, malformed, needFile: false, gatesFrom, head: h, tickets: records.tickets });
+  const next = taskNext({ rounds, spend: records.spend, done: records.done, approvals: records.approvals, task, statement: null, malformed, needFile: false, gatesFrom, head: h, tickets: records.tickets, acceptTasks: records.acceptTasks });
   if (next.branch !== "done") problems.push({ code: "TASK_NOT_DONE", why: `the next action of ${task} at the head is not the merge: NEXT ${task}: ${next.say}` });
   else {
     // The head is what was checked: outside the records, the commit the end of the step names, the one the
@@ -651,7 +664,9 @@ function verdictProblems({ cfg, top, b, h, at, task, next, end, tmp }) {
   // After the owner's answer with the outcome merge as is, a fail of a class left is decided by its ticket
   // for later (D-211).
   const accepted = next.result?.accepted ? new Set(next.result.classes) : null;
-  const ticketed = (cls) => Boolean(accepted) && Boolean(ticketOf(inputs.records.tickets ?? [], cls));
+  // Only a class the answer put off, a finding left of the round it names, is decided by a ticket; a fail of
+  // any other class stays a fail, whatever ticket holds its words (D-213).
+  const ticketed = (cls) => Boolean(accepted?.has(cls)) && Boolean(ticketOf(inputs.records.tickets ?? [], cls));
   const ctxOf = (commit, stamp, ofIssue = false) => ({ commit, stamp, rounds: closing && !ofIssue ? [closing] : [], fixes, passed, root: at.root, runs, ticketed });
   const problems = [];
   // A check held on a commit; on the issue, a missing record is an incomplete issue and a class not
@@ -1135,7 +1150,7 @@ function main(argv) {
     }
     if (against.errors) return say(against.errors.map((e) => `ERROR · ${e}`)), 1;
     const what = against.range ? `the commit of the record of done ${against.range.done.file}, which ends the range of fixes after the narrow round ${against.range.narrow.file} (rule.fixes-held-by-tests)` : "the reviewed commit";
-    const r = recordsOnly({ top, reviewed: against.commit, head, base: base ?? null });
+    const r = recordsOnly({ top, reviewed: against.commit, head, base: base ?? null, allow: against.allow });
     if (r.errors.length) return say([`ERROR · ${r.errors[0].replace("the head is not the reviewed commit", `the head is not ${what}`)}`, ...r.errors.slice(1)]), 1;
     return say([`RECORDS_ONLY: outside ${RECORDS_DIR} the head is ${what}${base ? " merged with the base" : ""}; it is past it by records alone`]), 0;
   }

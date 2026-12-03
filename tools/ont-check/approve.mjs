@@ -31,15 +31,13 @@ import { basename, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { loadConfig } from "./lib.mjs";
 import { outsideRecord } from "./manual-runs.mjs";
-import { TASK_NAME, ceilingOf } from "./review-rounds.mjs";
+import { ACCEPT_GOAL, TASK_NAME, ceilingOf } from "./review-rounds.mjs";
 import { writeSealed } from "./seal.mjs";
 import { ceilingRounds, gatePathsLine, readStatement, readTaskInputs } from "./tasks.mjs";
 
 export const REGISTRY_ENV = "ONT_REGISTRY_CMD";
 const MEANS = { approval: ["approve"], gate: ["approve", "answer", "accept"], publish: ["publish"] };
-// The goal within which the owner allowed the outcome merge as is (D-211, his answer 1324): a task the
-// configuration lists under it, while it lists it there.
-export const ACCEPT_GOAL = "enforcement";
+export { ACCEPT_GOAL };
 
 // Why the registry's answer gives no record, or null (D-170). For a permission to publish, task is its
 // scope, and the option chosen means publish, never approve: the answer that starts the work of the same
@@ -88,9 +86,9 @@ function main(argv) {
   const { entry } = got;
   const why = answerWrong({ entry: { number: Number(n), ...entry }, task, hash: statement.hash, kind, round });
   if (why) return refuse(why);
-  // The outcome merge as is, within the owner's words alone (D-211): a task of the goal enforcement while the
-  // configuration lists it there, at the gate of a round of the review of the result at which the ceiling
-  // is spent, or of the one narrow round after a confirmed condition or a round after it.
+  // The outcome merge as is, within the owner's words alone (D-211, D-213): a task of the goal enforcement
+  // while the configuration lists it there, at the gate of a round of the review of the result at which the
+  // ceiling is spent, never before it, after a confirmed condition either.
   // ont: field.owner-approval.outcome
   const accept = entry.options.find((o) => o.key === entry.answer.option)?.meaning === "accept";
   if (accept) {
@@ -118,20 +116,19 @@ function main(argv) {
   return 0;
 }
 
-// Why the outcome merge as is is outside its scope for the gate of round, or null (D-211).
+// Why the outcome merge as is is outside its scope for the gate of round, or null (D-211, D-213).
 export function acceptWrong({ cfg, task, round, inputs }) {
   const goal = cfg.goals?.[ACCEPT_GOAL];
   if (!Array.isArray(goal)) return `the option tagged [accept], merge as is, holds within the goal ${ACCEPT_GOAL}, which the configuration no longer lists: the goal has ended (D-211)`;
   if (!goal.includes(task)) return `the option tagged [accept], merge as is, holds only for a task of the goal ${ACCEPT_GOAL}, and ${task} is not listed under it (D-211)`;
-  const { rounds, records } = inputs;
+  const { rounds } = inputs;
   const r = rounds.find((x) => x.task === task && x.file === round);
   if (!r || r.step !== "result-review") return `the option tagged [accept], merge as is, answers only the gate of a round of the review of the result, and ${round} is not one (D-211)`;
-  // The rounds the ceiling is counted over, as they stood at that round, and whether a confirmed condition
-  // came before it.
+  // The rounds the ceiling is counted over, as they stood at that round: a confirmed condition before it
+  // spends no ceiling (D-213).
   const upTo = rounds.filter((x) => x.task !== task || x.step !== "result-review" || x.time <= r.time);
   const window = ceilingRounds({ rounds: upTo, task });
-  const afterC = window.some((x) => x.condition && x.time < r.time);
-  if (!ceilingOf(window).spent && !afterC) return `the option tagged [accept], merge as is, holds only at the gate of a round at which the ceiling of the review of the result is spent, or after a confirmed condition, and at ${round} it is not (${ceilingOf(window).full} full, ${ceilingOf(window).narrow} narrow; D-210, D-211)`;
+  if (!ceilingOf(window).spent) return `the option tagged [accept], merge as is, holds only at the gate of a round at which the ceiling of the review of the result is spent, two full rounds and one narrow or more rounds than that, and at ${round} it is not (${ceilingOf(window).full} full, ${ceilingOf(window).narrow} narrow; D-210, D-211, D-213)`;
   return null;
 }
 

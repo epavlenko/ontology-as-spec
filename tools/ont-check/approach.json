@@ -1137,7 +1137,7 @@
       ],
       "given": "a finding filed as `limitation` or `later`, and a finding kept fixable",
       "when": "the reviewer of the next round, if there is one, reads the finding, its file and the step of usual work the notes name for it",
-      "then": "what the approach does not do by choice is in the limitations, a fault of the tool or a finding outside the approved statement in a ticket, a finding marked usual path names the step of usual work it breaks, and no item of the approved statement is filed",
+      "then": "what a user of the approach meets in usual work and must know is in the limitations; anything else in a ticket: a fault of the tool, a finding outside the approved statement, or, after a narrow round or at the ceiling of `rule.rounds-converge`, a finding inside it that does not break the task's condition; a finding marked usual path names the step of usual work it breaks; no finding of acceptance is filed by triage, and before such a round no item of the approved statement is filed (D-210, D-213)",
       "proof": "review"
     },
     {

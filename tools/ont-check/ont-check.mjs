@@ -1730,7 +1730,7 @@ if (cfg.reviewRounds) {
       const sp = spendOf({ cfg, task: t, inputs });
       return sp && (sp.used || sp.errors?.length) ? sp : null;
     };
-    const stateOf = (t) => taskState({ rounds, spend: records.spend, done: records.done, approvals: records.approvals, task: t, statement: null, malformed, gatesFrom, needFile: false, head, spendNow: shownSpend(t), tickets: records.tickets }).lines;
+    const stateOf = (t) => taskState({ rounds, spend: records.spend, done: records.done, approvals: records.approvals, task: t, statement: null, malformed, gatesFrom, needFile: false, head, spendNow: shownSpend(t), tickets: records.tickets, acceptTasks: records.acceptTasks }).lines;
     // The tokens of each round by its full identity: those of its snapshot of spend where it names one.
     const tokensOf = (r) => (r.spendRecord ? (records.snapshots.find((x) => x.file === r.spendRecord)?.sums.round ?? r.tokens) : r.tokens);
     console.log(renderRounds(rounds, { tasks: taskIds({ rounds, spend: records.spend, done: records.done, approvals: records.approvals }), stateOf, malformed, tokensOf }));
@@ -1767,7 +1767,7 @@ if (cfg.reviewRounds) {
       if (r.unread.length) return { line: `RULES ${task}: rules not compared: ${r.unread.join("; ")}` };
       return { line: `RULES ${task}: the rules of main on ${repo} are the rule file's, ${r.read.length} fields${r.notRead.length ? `; not read: ${r.notRead.join("; ")}` : ""}` };
     })();
-    const st = taskState({ rounds, spend: records.spend, done: records.done, approvals: records.approvals, task, statement, malformed, gatesFrom, head, spendNow, tickets: records.tickets, rules: rulesNow?.drift ? { drift: rulesNow.drift } : null });
+    const st = taskState({ rounds, spend: records.spend, done: records.done, approvals: records.approvals, task, statement, malformed, gatesFrom, head, spendNow, tickets: records.tickets, acceptTasks: records.acceptTasks, rules: rulesNow?.drift ? { drift: rulesNow.drift } : null });
     const shown = [...st.lines];
     if (rulesNow) shown.splice(shown.length - 1, 0, rulesNow.line);
     console.log(shown.join("\n"));

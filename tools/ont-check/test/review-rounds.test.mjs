@@ -223,16 +223,16 @@ test("[check.review-round.not-fixable] a gate opened by a finding not fixable ho
   assert.equal(nextRound([named(1, ["a"], { time: t(3) })], { gate: ["s.md"] }).next, "question");
 });
 
-test("[check.review-round.narrow-needs-test] a narrow round with fewer important classes, one finding without a test, is followed by a full round", () => {
-  const rounds = [named(1, ["a", "b"]), named(1, ["c:untested"], { narrow: true })];
-  const n = nextRound(rounds);
+test("[check.review-round.narrow-needs-test] a narrow round with fewer important classes, one finding without a test, is followed by a full round on a statement, and on a result by the outcomes", () => {
+  const of = (step, c) => [named(1, ["a", "b"], { step }), named(1, [c], { narrow: true, step })];
+  const n = nextRound(of("statement-review", "c:untested"));
   assert.deepEqual([n.next, n.number], ["full", 2]);
   assert.match(n.say, /no test/);
-  // Every finding tested: a narrow round on a statement; on a result the ceiling allows no second narrow
-  // round, and a full round follows (D-210).
-  const tested = (step) => [named(1, ["a", "b"], { step }), named(1, ["c"], { narrow: true, step })];
-  assert.equal(nextRound(tested("statement-review")).next, "narrow");
-  assert.equal(nextRound(tested("result-review")).next, "full");
+  // Every finding tested: a narrow round on a statement.
+  assert.equal(nextRound(of("statement-review", "c")).next, "narrow");
+  // On a result a narrow round with findings is followed by no round, tested or not: each finding left takes
+  // its outcome (D-210, D-213).
+  for (const c of ["c:untested", "c"]) assert.equal(nextRound(of("result-review", c)).next, "question", c);
 });
 
 test("[check.review-round.not-fixable] a finding not fixable goes to the owner, in the review of a statement and of a result", () => {

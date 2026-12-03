@@ -260,7 +260,7 @@ const nextOf = (p) => {
   return taskNext({ rounds: inputs.rounds, done: inputs.records.done, approvals: inputs.records.approvals, task: "t", malformed: inputs.malformed, head: p.git("rev-parse", "HEAD"), tickets: inputs.records.tickets });
 };
 
-test("[check.merge-gate.task-state-usual-path] after a narrow round with a finding the guard waits for its outcome (D-210); the owner's answer that gives one round, then its clean round, passes; within the goal enforcement his answer tagged [accept] and the ticket later pass; a range of fixes recorded before D-210, its fixes, the record of their tests and a new record of done, passes", () => {
+test("[check.merge-gate.task-state-usual-path] after a narrow round with a finding the guard waits for its outcome (D-210); the owner's answer that gives one round, then its clean round, passes; within the goal enforcement, once the ceiling is spent, his answer tagged [accept] and the ticket later pass (D-213); a range of fixes recorded before D-210, its fixes, the record of their tests and a new record of done, passes", () => {
   // No outcome yet: done.mjs refuses and the guard holds the task as not done.
   const { p, st } = approved();
   const round = toNarrow(p, st);
@@ -292,7 +292,23 @@ test("[check.merge-gate.task-state-usual-path] after a narrow round with a findi
     const e = base({ publish: "enforcement", goals: { enforcement: ["t", "u"], other: ["x"] } });
     const se = statement({ goal: "enforcement" });
     statementRound(e, se);
-    const r = toNarrow(e, se);
+    const narrow = toNarrow(e, se);
+    assert.ok(e.gate().codes.includes("TASK_NOT_DONE"));
+    // Before the ceiling is spent the tag is refused (D-213): the owner's answer gives one round first, the
+    // full round 2 that spends it, which finds the slip again.
+    gateAnswer(e, se, narrow, "answer", 7);
+    e.put("docs/page.md", `${readFileSync(join(e.dir, "docs/page.md"), "utf8")}The fix of the slip.\n`);
+    e.commit("a fix");
+    recordDone(e, se);
+    e.commit("done");
+    const b = e.tool("round.mjs", ["brief", "t", "--step", "result", "--statement", se.file, "--cause", writeFile("The fix of a gap left a slip beside it; the cause is one reader.\n")]);
+    assert.equal(b.code, 0, b.out);
+    assert.match(b.out, /^BRIEF t: full round 2 of the result/m);
+    const rec = e.tool("round.mjs", ["record", "t", "--from", reply(briefLines(b.out), "By: m (p)\n\n| a slip | important | change |\n\nCondition: holds\nAcceptance: clean"), "--triage", writeFile("a slip · usual path: the work\n")]);
+    assert.equal(rec.code, 0, rec.out);
+    e.commit("full round 2");
+    const r = readdirSync(join(e.dir, "reviews/rounds")).filter((f) => /-t-result-2\.md$/.test(f)).at(-1);
+    assert.ok(r);
     assert.ok(e.gate().codes.includes("TASK_NOT_DONE"));
     gateAnswer(e, se, r, "accept", 8);
     assert.match(nextOf(e).say, /as is \(D-211\): file each finding left as a ticket later .*"a slip"/);
