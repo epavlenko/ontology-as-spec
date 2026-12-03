@@ -312,9 +312,9 @@ test("[check.merge-gate.verdicts-switch] a base without mergeGate.verdicts holds
 
 // A record of a verdict written by hand with a seal, as a forger could (answer 1036 a): the gate holds
 // what it reads, not who wrote it.
-function forge(p, { check, commit, stamp, verdict, evidence = "", cls = "", carried = "", origin = "review", time = new Date(Date.now() + 1000), by = "reviewer (other)" }) {
+function forge(p, { check, commit, base = "", stamp, verdict, evidence = "", cls = "", carried = "", origin = "review", time = new Date(Date.now() + 1000), by = "reviewer (other)" }) {
   const t = time.toISOString().replace(/\.\d{3}Z$/, "Z");
-  const text = sealed([`Check: ${check}`, `Time: ${t}`, `Commit: ${commit}`, `Stamp: ${stamp}`, `Verdict: ${verdict}`, `By: ${by}`, ...(verdict === "pass" || verdict === "fail" ? ["Performer: agent"] : []), ...(evidence ? [`Evidence: ${evidence}`] : []), ...(cls ? [`Class: ${cls}`] : []), ...(carried ? [`Carried: ${carried}`] : []), `Origin: ${origin}`, ""].join("\n"));
+  const text = sealed([`Check: ${check}`, `Time: ${t}`, `Commit: ${commit}`, ...(base ? [`Base: ${base}`] : []), `Stamp: ${stamp}`, `Verdict: ${verdict}`, `By: ${by}`, ...(verdict === "pass" || verdict === "fail" ? ["Performer: agent"] : []), ...(evidence ? [`Evidence: ${evidence}`] : []), ...(cls ? [`Class: ${cls}`] : []), ...(carried ? [`Carried: ${carried}`] : []), `Origin: ${origin}`, ""].join("\n"));
   p.put(`reviews/runs/${t.replace(/[-:]/g, "")}-${check}-abcd.md`, text);
 }
 // A pass forged on a commit for every check of the list but those given.
@@ -1923,4 +1923,56 @@ test("[check.review-round.findings-judged] a round after a round with findings a
     const g = q.gate();
     assert.ok(g.codes.includes("VERDICT_MISSING") && g.out.includes(FINDINGS), g.out);
   }
+});
+
+// The class "the verdict of the findings of the last round is not bound to its round" (finding 1 of the
+// result round 1 of the task enforcement-review-selector-gates): a record of the check of findings that
+// matter judges the findings of the last narrow round only when it was given after that round, on its own
+// diff, Base: the commit the round reviewed, at the check's current stamp, and is a pass. Every other record,
+// of another round, base or stamp, before the round, or a fail or a not-run on it, leaves them unjudged: the
+// check is listed for them, and the guard refuses the merge without a verdict that holds. Both readers of the
+// one predicate, the list of --review and the guard, are tested on each variant.
+test("[check.review-round.findings-judged] the verdict of the findings of the last narrow round is bound to that round: a record of another base or stamp, given before the round, a carry, a fail or a not-run on it leaves them unjudged, listed by --review and refused by the guard", () => {
+  const { narrow } = narrowed();
+  const variants = [
+    ["a fail of no base at another stamp (the reviewer's reproduction)", (stamp, other) => ({ verdict: "fail", evidence: "[findings are style] read", cls: "findings are style", stamp: "aaaaaaaa" })],
+    ["a pass on the round's diff at another stamp", (stamp) => ({ verdict: "pass", evidence: "read", base: narrow, stamp: "aaaaaaaa" })],
+    ["a pass at the stamp with no base", (stamp) => ({ verdict: "pass", evidence: "read", stamp })],
+    ["a pass at the stamp on another base", (stamp, other) => ({ verdict: "pass", evidence: "read", base: other, stamp })],
+    ["a pass on the round's diff given before the round", (stamp) => ({ verdict: "pass", evidence: "read", base: narrow, stamp, time: new Date(Date.now() - 86400000) })],
+    ["a fail on the round's diff", (stamp) => ({ verdict: "fail", evidence: "[findings are style] read", cls: "findings are style", base: narrow, stamp })],
+    ["a not-run on the round's diff", (stamp) => ({ verdict: "not-run", evidence: "no time", base: narrow, stamp })],
+    ["a carried pass on the round's diff", (stamp) => ({ verdict: "pass", evidence: "read", base: narrow, stamp, carried: "20260101T000000Z-check.agent-rules.findings-that-matter-abcd.md" })],
+  ];
+  const wrong = [];
+  for (const [name, make] of variants) {
+    // The list of --review: the record alone, before the issue, leaves the check listed.
+    {
+      const { p } = narrowed();
+      const stamp = p.list(narrow).find((c) => c.id === FINDINGS)?.stamp;
+      assert.ok(stamp, `${name}: the check of findings that matter is not listed before any record`);
+      const other = p.git("rev-parse", "main");
+      forge(p, { check: FINDINGS, commit: narrow.slice(0, 7), ...make(stamp, other) });
+      p.commit("a record of the check of findings that matter");
+      if (!p.list(narrow).some((c) => c.id === FINDINGS)) wrong.push(`${name}: --review takes it for the verdict of the findings of the last round`);
+    }
+    // The guard: the record, then the one issue of every other check of the list on the diff of the fixes,
+    // as a writer gives it when the list does not hold the check, then done; no record is taken away.
+    {
+      const { p, st, narrow: n, fix } = narrowed();
+      const stamp = p.list(n).find((c) => c.id === FINDINGS).stamp;
+      const other = p.git("rev-parse", "main");
+      forge(p, { check: FINDINGS, commit: n.slice(0, 7), ...make(stamp, other) });
+      p.commit("a record of the check of findings that matter");
+      p.list(n).filter((c) => c.id !== FINDINGS).forEach((c, i) => forge(p, { check: c.id, commit: fix.slice(0, 7), base: n, stamp: c.stamp, verdict: "pass", evidence: "read", time: new Date(Date.now() + 2000 + i * 1000) }));
+      p.commit("the issue of verdicts");
+      const fx = p.tool("round.mjs", ["fixes", "t", "--round", narrowFile(p), "--issue", fix, "--from", writeFile("a slip · app/fix.test.mjs · the fix of the slip\n")]);
+      assert.equal(fx.code, 0, fx.out);
+      recordDone(p, st);
+      p.commit("done");
+      const g = p.gate();
+      if (!(g.out.includes(FINDINGS) && (g.codes.includes("VERDICT_MISSING") || g.codes.includes("VERDICT_FAILED")))) wrong.push(`${name}: the guard takes it for the verdict of the findings of the last round: ${g.out.trim().split("\n").at(-1)}`);
+    }
+  }
+  assert.deepEqual(wrong, []);
 });
