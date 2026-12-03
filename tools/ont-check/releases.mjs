@@ -1,14 +1,99 @@
-// Releases (D-109, D-110, D-111). A release of the protocol is an entry of releases.md and an annotated
-// tag on its release commit; a project learns of newer ones from its local clone of the approach. A
+// Releases (D-260, D-110, D-111). A release of the protocol is an entry of releases.md, pending until the
+// publication workflow sets its annotated tag on its release commit, which is no error; a project learns of newer ones from its local clone of the approach. A
 // release of a product is a record of the commit its checks passed on, with the hash of its pin, and a
 // deployment puts a release into an environment.
+// ont: derived.release-pending, derived.release-evidence, rule.release-needs-evidence, field.product-release.evidence
+// ont: ent.release-run, edge.release-run.release, rule.release-run-proven, field.product-release.seal, rule.screens-kept
 // ont: ent.protocol-release, field.protocol-release.version, field.protocol-release.verified, field.protocol-release.date, edge.protocol-release.changes, inv.release-tagged, derived.newer-releases, field.tool-copy.approach-clone, ent.product-release, field.product-release.version, field.product-release.commit, field.product-release.checks, field.product-release.tool, field.product-release.date, edge.product-release.pin, inv.product-release-intact, rule.intact-is-not-run, ent.deployment, field.deployment.environment, field.deployment.time, edge.deployment.release, derived.running-now, inv.deployment-of-release, inv.named-commits-resolve
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
-import { basename, join, posix } from "node:path";
-import { commitResolves, listFiles, read } from "./lib.mjs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, isAbsolute, join, posix, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { judgedRecordsOf } from "./judge.mjs";
+import { commitResolves, listFiles, loadConfig, parseChecks, parseGlossary, read } from "./lib.mjs";
+import { parseRuns, runStamp, runsDue } from "./manual-runs.mjs";
 import { blockLines, realTime } from "./review-rounds.mjs";
+import { sealState } from "./seal.mjs";
 import { cleanEnv, gitEnv, runAtCommit, sha256 } from "./tasks.mjs";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+
+// The environment of the checks of a release: the clean environment with no credential of the publication,
+// the deploy key's command of SSH, an agent of SSH or a token, so that the code of the commit they run never
+// holds what can push a tag (field.merge-gate.release-workflow, D-260).
+export const CREDENTIALS = ["GIT_SSH_COMMAND", "GIT_SSH", "GIT_ASKPASS", "SSH_ASKPASS", "SSH_AUTH_SOCK", "RELEASE_KEY", "RELEASE_DEPLOY_KEY", "GH_TOKEN", "GITHUB_TOKEN"];
+export const checksEnv = () => {
+  const env = cleanEnv();
+  for (const k of CREDENTIALS) delete env[k];
+  return env;
+};
+
+// npm test, the audit pass npm run --silent test:audit and the check of the approach on a commit, in a temporary
+// worktree of it, the check by the tool of that commit where this tool lives in the repository, by this tool
+// otherwise: the checks of a release of the protocol, which the guard of its pull request and its publication run
+// again alike, by this one function (rule.release-record-pr, action.publish-release, D-260, D-261); a package with
+// no script test:audit fails it. { results } with each command's result, or { error } when the commit cannot be run.
+export function protocolChecks({ top, commit }) {
+  const rel = relative(top, HERE);
+  const tool = isAbsolute(rel) || rel.startsWith("..") ? null : repoPath(rel.split(/[\\/]/).join("/"));
+  if (tool !== null && !pathAt(top, commit, repoPath(tool, "ont-check.mjs"), "blob")) return { error: `the tool ${repoPath(tool, "ont-check.mjs")} is not at commit ${commit.slice(0, 12)}` };
+  const run = (cmd, args) => (wt) => spawnSync(cmd, args(wt), { cwd: wt, env: checksEnv(), encoding: "utf8", maxBuffer: 1 << 28 });
+  return runAtCommit({
+    top,
+    commit,
+    commands: [
+      Object.assign(run("npm", () => ["test"]), { label: "npm test" }),
+      Object.assign(run("npm", () => ["run", "--silent", "test:audit"]), { label: "test:audit" }),
+      Object.assign(run(process.execPath, (wt) => [join(tool === null ? HERE : join(wt, tool), "ont-check.mjs"), "--config", join(wt, "ont.config.json")]), { label: "ont-check" }),
+    ],
+  });
+}
+
+// The record of the run of the checks of a release of the protocol on its verified commit (ent.release-run,
+// D-261): the commands in this order, each passed, written by release.mjs <version> with its seal after they
+// passed there, before anything else of the release is decided.
+export const RUN_COMMANDS = ["npm test", "test:audit", "ont-check"];
+export const RELEASE_RUN_FILE = /^\d{8}T\d{6}Z-release-run(?:-\d+)?\.md$/;
+export const releaseRunText = ({ version, commit, results, time }) =>
+  ["Record: release-run", `Release: v${version}`, `Commit: ${commit}`, "Checks:", ...results.map((r) => `- ${r.command} · ${r.result}`), `Time: ${time}`, ""].join("\n");
+// One record of a run, read from its text: its fields, its checks and the state of its seal.
+export function parseReleaseRun(text, file = null) {
+  const field = (k) => text.match(new RegExp(`^${k}:[ \\t]*(.*?)\\s*$`, "m"))?.[1] ?? null;
+  const checks = (blockLines(text, "Checks") ?? []).map((l) => {
+    const [command, result] = l.replace(/^-\s*/, "").split(" · ").map((x) => x.trim());
+    return { command, result };
+  });
+  return { file, record: field("Record"), version: field("Release")?.replace(/^v/, "") ?? null, commit: field("Commit"), time: field("Time"), checks, seal: sealState(text) };
+}
+// What is wrong with a record of a run as the proof of a release, or null: of the record kind, with its seal,
+// of this version and verified commit, each command of RUN_COMMANDS passed, in order and alone.
+export function runRecordWrong(r, { version, verified }) {
+  if (r.record !== "release-run") return `${r.file} is no record of a release run`;
+  if (r.seal.state !== "valid") return `${r.file} has no valid seal (${r.seal.why ?? r.seal.state}): a record of a run is written by release.mjs <version>, never by hand`;
+  if (r.version !== version) return `${r.file} is of v${r.version ?? "(none)"}, not v${version}`;
+  if (r.commit !== verified) return `${r.file} is of the commit ${String(r.commit ?? "(none)").slice(0, 12)}, not the verified commit ${verified.slice(0, 12)}`;
+  const got = r.checks.map((c) => `${c.command} · ${c.result}`).join(", ");
+  if (got !== RUN_COMMANDS.map((c) => `${c} · pass`).join(", ")) return `${r.file} names ${got || "no check"}, not ${RUN_COMMANDS.join(", ")}, each passed`;
+  return null;
+}
+// The proof of the run of an entry's checks among the records of runs given (rule.release-run-proven): null when
+// one holds, else why none does, naming the nearest.
+export function runProofWrong(runs, { version, verified }) {
+  const own = runs.filter((r) => r.record === "release-run");
+  if (own.some((r) => !runRecordWrong(r, { version, verified }))) return null;
+  const near = own.filter((r) => r.version === version);
+  const why = (near.length ? near : own).map((r) => runRecordWrong(r, { version, verified }));
+  return `no record of the run of npm test, test:audit and the check on the verified commit ${verified.slice(0, 12)} of v${version} holds${why.length ? `: ${why.join("; ")}` : ": there is none"}; release.mjs ${version} writes it with its seal after they passed (D-261)`;
+}
+// The records of runs in a directory of records, on disk or at a commit of a repository.
+export const releaseRunsIn = (dir) => (existsSync(dir) ? listFiles(dir, RELEASE_RUN_FILE).map((f) => parseReleaseRun(read(f), basename(f))) : []);
+export function releaseRunsAt(top, ref, rel) {
+  if (!rel) return [];
+  const names = git(top, "ls-tree", "--name-only", `${ref}:${rel}`).out.split("\n").filter((n) => RELEASE_RUN_FILE.test(n));
+  // The bytes of each blob, never trimmed, so that its seal reads the text it was written with.
+  return names.map((n) => parseReleaseRun(blobAt(top, ref, `${rel}/${n}`).bytes?.toString("utf8") ?? "", n));
+}
 
 // Semantic Versioning 2.0.0, three numbers (https://semver.org/spec/v2.0.0.html).
 export const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
@@ -108,7 +193,7 @@ export function previousVerified(repo, entries, version) {
   return start.ok ? start.out : null;
 }
 
-// What is wrong with a commit as the release commit of an entry (inv.release-tagged, D-114, D-126,
+// What is wrong with a commit as the release commit of an entry (inv.release-tagged, D-260, D-126,
 // D-140): its one parent is the entry's verified commit, it changes only releases.md, every entry of its
 // log reads strictly, and its releases.md is byte for byte the verified commit's with exactly this entry
 // appended, as appendEntry writes it: every earlier entry, and the text before them, left as it was; a
@@ -139,6 +224,15 @@ export function releaseCommitProblems(repo, commit, e, rel = RELEASES_FILE) {
   return [`the release commit ${commit.slice(0, 7)} adds ${added.map(of).join(", ") || "no entry"}, not exactly ${of(e)}`];
 }
 
+// The release commit of an entry in the history of from (inv.release-tagged, D-260): a commit whose one parent is the
+// entry's verified commit and that adds only the entry, by releaseCommitProblems, or null. The guard of the pull
+// request of an entry, the full check of a pending one and the publication all find it by this one function, so
+// that no entry enters main that the publication cannot tag.
+export function releaseCommitOf(repo, from, e, rel = RELEASES_FILE) {
+  const children = git(repo, "rev-list", "--parents", from).out.split("\n").map((l) => l.split(" ")).filter(([, ...parents]) => parents.length === 1 && parents[0] === e.verified).map(([c]) => c);
+  return children.find((c) => !releaseCommitProblems(repo, c, e, rel).length) ?? null;
+}
+
 // Whether a tag is a release (inv.release-tagged, D-122): the one function the check of the approach and
 // the news of a project both ask. A tag is a release only when it is v and three numbers, annotated, and
 // on the release commit of its entry: the entry given, as the check reads it from releases.md, or else
@@ -162,6 +256,8 @@ export function protocolReleaseProblems(repo, rel = RELEASES_FILE) {
   const path = join(repo, rel);
   const { entries, malformed } = existsSync(path) ? parseReleasesFile(read(path)) : { entries: [], malformed: [] };
   const problems = [...malformed];
+  const pending = [];
+  const unpublishable = [];
   const seen = new Set();
   for (const e of entries) {
     if (seen.has(e.version)) problems.push(`v${e.version}: two entries`);
@@ -171,15 +267,119 @@ export function protocolReleaseProblems(repo, rel = RELEASES_FILE) {
       problems.push(`v${e.version}: the verified commit ${e.verified} is not in the repository`);
       continue;
     }
+    // An entry with no tag is pending (derived.release-pending, D-260): it waits for the publication
+    // workflow, which tags it, and is no error.
     if (!git(repo, "rev-parse", "--verify", "-q", `refs/tags/v${e.version}`).ok) {
-      problems.push(`v${e.version}: the release commit has no tag; release.mjs --resume tags it after running the checks again`);
+      pending.push(e);
+      // A pending entry the publication cannot tag, with no release commit in the history of HEAD, is an error.
+      if (!releaseCommitOf(repo, "HEAD", e, rel)) unpublishable.push(`v${e.version}: no release commit in the history of HEAD, the child of the verified commit ${e.verified.slice(0, 7)} that adds only its entry, which the publication tags`);
       continue;
     }
     problems.push(...releaseTag(repo, `v${e.version}`, rel, e).problems.map((p) => `v${e.version}: ${p}`));
   }
   for (const t of releaseTags(repo))
     if (t.tag !== START_TAG && !entries.some((e) => `v${e.version}` === t.tag)) problems.push(`tag ${t.tag} has no entry in ${rel}`);
-  return { entries, problems };
+  return { entries, problems, pending, unpublishable };
+}
+
+// The scope of the owner's permission to publish a release (field.publish-permission.scope, D-260): of the
+// protocol, release-<major>-<minor>-<patch>; of a product, product-release-<major>-<minor>-<patch>.
+export const releaseScope = (version, product = false) => `${product ? "product-" : ""}release-${version.split(".").join("-")}`;
+export const RELEASE_SCOPE = /^(?:product-)?release-\d+-\d+-\d+$/;
+
+// The oldest commit of the first-parent history of from whose configuration at cfgRel satisfies has, every
+// commit after it on that history doing so too, or null when the configuration at from does not: where a
+// rule that starts by the configuration starts (D-261, D-262), as records.sealsFrom does (D-181).
+export function keyStart(top, from, cfgRel, has) {
+  const keyAt = (c) => {
+    const b = blobAt(top, c, cfgRel);
+    if (!b.bytes) return false;
+    try {
+      return Boolean(has(JSON.parse(b.bytes.toString("utf8"))));
+    } catch {
+      return false;
+    }
+  };
+  if (!keyAt(from)) return null;
+  let start = git(top, "rev-parse", "--verify", `${from}^{commit}`).out;
+  for (const c of git(top, "log", "--first-parent", "--format=%H", from, "--", cfgRel).out.split("\n").filter(Boolean)) {
+    if (!keyAt(c)) break;
+    start = c;
+  }
+  return start;
+}
+
+// The checks of run due by the records of a configuration, its catalogue and its ontology (derived.run-due),
+// by the one function of the full check.
+export function runsDueOf(cfg) {
+  if (!cfg.manualRuns || !cfg.checks || !cfg.ontology || !existsSync(cfg.checks.file)) return [];
+  const { ONT, rows, notes } = parseGlossary(read(cfg.ontology));
+  const checks = parseChecks(read(cfg.checks.file));
+  const byId = new Map(checks.map((c) => [c.id, c]));
+  const { runs } = existsSync(cfg.manualRuns.dir) ? parseRuns(cfg.manualRuns.dir, { has: () => true }) : { runs: [] };
+  return runsDue({ runs, checks, stampFor: (c) => runStamp(c, ONT, rows, byId, notes) });
+}
+
+// The evidence of a release (derived.release-evidence, D-261), read from the tree of its commit in a
+// temporary worktree, never from today's records: for each configuration given by its path from the top,
+// each judged suite judged() asks for, the records of judged runs that test:judged-records accepts for the
+// commit, by its function, with the clone of records the worktree itself, and what is missing; and the
+// checks of run due by the records there.
+export function releaseEvidence({ top, commit, configs, judged = () => true }) {
+  const wt = join(mkdtempSync(join(tmpdir(), "ont-evidence-")), "tree");
+  const add = git(top, "-c", "core.hooksPath=/dev/null", "worktree", "add", "--quiet", "--detach", wt, commit);
+  if (!add.ok) return { records: [], missing: [`the tree of commit ${commit.slice(0, 12)} cannot be read: ${add.err}`], due: [], screens: [] };
+  try {
+    const records = [];
+    const missing = [];
+    const due = [];
+    const screens = [];
+    for (const rel of configs) {
+      const file = join(wt, rel);
+      if (!existsSync(file)) {
+        missing.push(`${rel}: no configuration at commit ${commit.slice(0, 12)}`);
+        continue;
+      }
+      const cfg = loadConfig(file);
+      for (const s of cfg.testSuites.filter((x) => x.checks.length && judged(x, rel))) {
+        const r = judgedRecordsOf({ cfg, dir: s.dir, env: { JUDGE_RECORDS: wt } });
+        missing.push(...r.problems.map((p) => `${rel}, suite ${s.name || "tests"}: ${p}`));
+        screens.push(...(r.screens ?? []).map((p) => `${rel}, suite ${s.name || "tests"}: ${p}`));
+        records.push(...r.records.map((x) => ({ ...x, config: rel, suite: s.name || "tests" })));
+      }
+      due.push(...runsDueOf(cfg).map((x) => `${rel}: ${x}`));
+    }
+    return { records, missing, due, screens };
+  } finally {
+    git(top, "worktree", "remove", "--force", wt);
+    git(top, "worktree", "prune");
+    rmSync(join(wt, ".."), { recursive: true, force: true });
+  }
+}
+// What holds a release where it is admitted or published (rule.release-needs-evidence, D-261), by this one
+// function at every such point: the guard of the pull request of an entry or of a record, the full check of an
+// entry given the base of its pull request, release.mjs <version>, --product, --publish, --checks-only and
+// --tag-only. Its evidence at its commit, as releaseEvidence gives it, and, where tip is given and is not the
+// commit, the checks of run due at tip, main's tip or the base of the pull request, as dueNow: a deferral merged
+// after the commit holds a release not yet published, while a release published already, and the integrity of a
+// written record, keep the evidence at their commit.
+export function releaseHold({ top, commit, configs, judged = () => true, tip = null }) {
+  const ev = releaseEvidence({ top, commit, configs, judged });
+  const at = tip && git(top, "rev-parse", "--verify", "-q", `${tip}^{commit}`).out;
+  const dueNow = at && at !== commit ? releaseEvidence({ top, commit: at, configs, judged: () => false }).due.map((x) => `at ${at.slice(0, 12)}: ${x}`) : [];
+  return { ...ev, dueNow };
+}
+// The lines of the evidence on a record of a release (field.product-release.evidence).
+export const evidenceLines = (ev) => [...ev.records.map((x) => `judged ${x.check} · ${x.file}`).sort(), "runs due · none"];
+// The configurations of the approach whose evidence the release of the protocol reads, from the top.
+export const protocolEvidenceConfigs = (cfg, top) => (cfg.protocolReleases?.evidence ?? []).map((p) => relative(top, p).split("\\").join("/"));
+// The entries of releases.md the rule of evidence holds (rule.release-needs-evidence): every entry but those
+// in the tree of the commit from which the configuration names protocolReleases.evidence; none without it.
+export function entriesHeldByEvidence(top, cfgRel, rel, entries, from = "HEAD") {
+  const start = keyStart(top, from, cfgRel, (raw) => (raw.protocolReleases?.evidence ?? []).length > 0);
+  if (!start) return [];
+  const before = parseReleasesFile(fileAt(top, start, rel) ?? "").entries.map((e) => e.version);
+  return entries.filter((e) => !before.includes(e.version));
 }
 
 // For a project: the releases its approach clone knows that are newer than its pin (derived.newer-releases).
@@ -190,7 +390,7 @@ export function releaseNews({ clone, pinCommit, used = new Set(), decisionsRel =
   if (!pinCommit || !git(clone, "cat-file", "-e", `${pinCommit}^{commit}`).ok)
     return [`the comparison is not possible: the commit of the pin ${pinCommit ? pinCommit.slice(0, 12) : "(none)"} is not in the approach clone`];
   const entries = [];
-  // A tag whose commit is no release commit of its own entry is said, never skipped (D-114): the clone's
+  // A tag whose commit is no release commit of its own entry is said, never skipped (D-260): the clone's
   // releases are then not known in full.
   const unread = [];
   for (const t of releaseTags(clone)) {
@@ -226,7 +426,7 @@ export function requiredChecks(configText) {
   return ["ont-check", ...suites.map((s) => `suite ${s.name || "tests"}`)];
 }
 
-// The results a check of a release can have (D-116): a test suite whose every test passed is pass; one
+// The results a check of a release can have (D-261): a test suite whose every test passed is pass; one
 // with tests skipped and none failed is skipped, with how many; one that ran no test is not run; any
 // failure is fail. A release is written, and is intact, only with pass and skipped.
 export const RESULTS = ["pass", "skipped", "not-run", "fail"];
@@ -255,7 +455,7 @@ export const isSuite = (check) => /^suite \S/.test(check ?? "");
 // The name of the file of a record of a release: its version and .md, and no other record's (D-127).
 export const releaseFileName = (version) => `${version}.md`;
 
-// How many tests of a suite were skipped, as a record says it (D-116, D-125).
+// How many tests of a suite were skipped, as a record says it (D-261, D-125).
 export const SKIPPED = /^\d+ of \d+ tests skipped$/;
 
 // Whether a run of the checks of a release gives what its record says (action.verify-release, D-125):
@@ -292,7 +492,11 @@ export function parseProductRecords(dir) {
         const [check, result, detail] = l.replace(/^-\s*/, "").split(" · ").map((x) => x.trim());
         return { check, result, detail: detail ?? null };
       });
-      const r = { file: name, version: field("Version"), commit: field("Commit"), pin: field("Pin"), tool: field("Tool"), date: field("Date"), checks };
+      // The evidence the release was written with (field.product-release.evidence, D-261), or null.
+      const evidence = blockLines(text, "Evidence")?.map((l) => l.replace(/^-\s*/, "").trim()) ?? null;
+      // Its seal, which release.mjs --product puts on it and the guard and --verify need where the rule of
+      // evidence holds it (field.product-release.seal, D-261).
+      const r = { file: name, version: field("Version"), commit: field("Commit"), pin: field("Pin"), tool: field("Tool"), date: field("Date"), checks, evidence, sealed: sealState(text).state === "valid" };
       const wrong = [
         !SEMVER.test(r.version) && `version ${r.version} is not three numbers of Semantic Versioning`,
         SEMVER.test(r.version) && name !== releaseFileName(r.version) && `a record of release ${r.version} is named ${releaseFileName(r.version)}, not ${name}`,
@@ -418,9 +622,13 @@ export function releaseSetup(top, cfgRel, commit) {
 
 // What is wrong with one record of a release (inv.product-release-intact, D-125): the one validation the
 // check and release.mjs share, which refuses before writing any record the check would refuse.
-export function releaseRecordProblems({ top, cfgRel, r }) {
+// held: the record is one the rule of evidence holds, written since the configuration sets releases.evidence
+// (rule.release-needs-evidence, D-261); its lines Evidence: are the evidence at its commit, which holds, given
+// as evidence where the caller has read it already.
+export function releaseRecordProblems({ top, cfgRel, r, held = false, evidence = null }) {
   if (!inHistory(top, r.commit)) return [`${r.file}: commit ${r.commit.slice(0, 7)} is not in the project's history`];
   const out = [];
+  if (held) out.push(...evidenceProblems({ top, cfgRel, r, evidence }));
   const pin = pinAt(top, cfgRel, r.commit);
   if (pin.error) out.push(`${r.file}: ${pin.error}`);
   else if (pin.hash !== r.pin) out.push(`${r.file}: the pin's hash is not the hash of ${pin.rel} at commit ${r.commit.slice(0, 7)}`);
@@ -445,15 +653,43 @@ export function releaseRecordProblems({ top, cfgRel, r }) {
   return out;
 }
 
+// The evidence of a record of a release the rule holds (field.product-release.evidence, rule.release-needs-evidence):
+// read at its commit, for each judged suite its record says was skipped; a judged check missing or a check of
+// run due, each with its code, and lines that are not the evidence there.
+export function evidenceProblems({ top, cfgRel, r, evidence = null }) {
+  const skipped = (s) => r.checks.find((c) => c.check === `suite ${s.name || "tests"}`)?.result === "skipped";
+  const ev = evidence ?? releaseEvidence({ top, commit: r.commit, configs: [cfgRel], judged: skipped });
+  const out = [];
+  if (ev.missing.length) out.push(`${r.file}: RELEASE_JUDGED_MISSING · a judged suite is skipped and the commit ${r.commit.slice(0, 7)} has no fresh record of a judged run of each of its checks: ${ev.missing.join("; ")}`);
+  if (ev.screens?.length) out.push(`${r.file}: RELEASE_SCREEN_MISSING · a judged check of a view counts only by a record that names its screen: ${ev.screens.join("; ")}`);
+  if (ev.due.length) out.push(`${r.file}: RELEASE_RUN_DUE · checks of run due at the commit ${r.commit.slice(0, 7)}: ${ev.due.join(", ")}`);
+  if (!ev.missing.length && !ev.due.length && !ev.screens?.length) {
+    if (!r.evidence) out.push(`${r.file}: no lines Evidence:, which a record written since the configuration sets releases.evidence names`);
+    else if ([...r.evidence].sort().join("|") !== evidenceLines(ev).sort().join("|")) out.push(`${r.file}: the lines Evidence: ${r.evidence.join("; ") || "(none)"} are not the evidence at its commit ${r.commit.slice(0, 7)}: ${evidenceLines(ev).join("; ")}`);
+  }
+  return out;
+}
+// The records of a product's releases the rule of evidence holds: every record but those in the directory of
+// releases at the commit from which the configuration sets releases.evidence; none without it (D-261).
+export function recordsHeldByEvidence(top, cfgRel, from = "HEAD") {
+  const start = keyStart(top, from, cfgRel, (raw) => raw.releases?.evidence === true);
+  if (!start) return () => false;
+  const raw = JSON.parse(blobAt(top, start, cfgRel).bytes.toString("utf8"));
+  const dir = repoPath(posix.dirname(cfgRel), raw.releases.dir ?? "");
+  const old = new Set(dir === null ? [] : git(top, "ls-tree", "--name-only", start, "--", `${dir}/`).out.split("\n").filter(Boolean).map((p) => p.split("/").at(-1)));
+  return (r) => !old.has(r.file);
+}
+
 // What is wrong with the records of releases and deployments (inv.product-release-intact,
 // inv.deployment-of-release). Integrity only: it does not prove the checks were run (rule.intact-is-not-run).
 export function productReleaseProblems({ top, cfgRel, releases, deployments }) {
   const out = [];
   const versions = new Map();
+  const held = releases.length ? recordsHeldByEvidence(top, cfgRel) : () => false;
   for (const r of releases) {
     if (versions.has(r.version)) out.push(`${r.file}: version ${r.version} is also ${versions.get(r.version)}`);
     versions.set(r.version, r.file);
-    out.push(...releaseRecordProblems({ top, cfgRel, r }));
+    out.push(...releaseRecordProblems({ top, cfgRel, r, held: held(r) }));
   }
   for (const d of deployments) if (!versions.has(d.release)) out.push(`${d.file}: a deployment of ${d.release}, which has no record of a release`);
   return out;
@@ -469,11 +705,14 @@ export function runningNow(deployments) {
 // Runs the checks of a release on the commit in a temporary worktree: the check of the configuration at
 // the commit and each of its test suites, with the tool of that commit in the directory releaseSetup
 // reads there (D-111, D-142). A commit that lacks any of them is not run: missing says what.
-export function runReleaseChecks({ top, commit, cfgRel }) {
+// traces: the release is one the rule of evidence holds, so that the check runs with --run where the
+// configuration at the commit has an oracle or systemTests, a failing trace failing it (inv.traces-pass, D-261).
+export function runReleaseChecks({ top, commit, cfgRel, traces = false }) {
   const setup = releaseSetup(top, cfgRel, commit);
   if (setup.missing.length) return { missing: setup.missing };
-  const node = (args, cwd) => spawnSync(process.execPath, args, { cwd, env: cleanEnv(), encoding: "utf8", maxBuffer: 1 << 28 });
-  const check = Object.assign((wt) => node([join(wt, setup.toolDir, "ont-check.mjs"), "--config", join(wt, cfgRel)], wt), { label: "ont-check" });
+  const node = (args, cwd) => spawnSync(process.execPath, args, { cwd, env: checksEnv(), encoding: "utf8", maxBuffer: 1 << 28 });
+  const run = traces && (setup.pin.raw.oracle || (setup.pin.raw.systemTests ?? []).length) ? ["--run"] : [];
+  const check = Object.assign((wt) => node([join(wt, setup.toolDir, "ont-check.mjs"), "--config", join(wt, cfgRel), ...run], wt), { label: "ont-check" });
   const suites = setup.suites.map((s) =>
     Object.assign(
       (wt) => {
@@ -488,5 +727,5 @@ export function runReleaseChecks({ top, commit, cfgRel }) {
   return { ...runAtCommit({ top, commit, commands: [check, ...suites] }), setup };
 }
 
-export const releaseRecordText = ({ version, commit, pin, tool, date, results }) =>
-  [`Version: ${version}`, `Commit: ${commit}`, `Pin: ${pin}`, `Tool: ${tool}`, `Date: ${date}`, "Checks:", ...results.map((r) => `- ${r.command} · ${r.result}${r.detail ? ` · ${r.detail}` : ""}`), ""].join("\n");
+export const releaseRecordText = ({ version, commit, pin, tool, date, results, evidence = null }) =>
+  [`Version: ${version}`, `Commit: ${commit}`, `Pin: ${pin}`, `Tool: ${tool}`, `Date: ${date}`, "Checks:", ...results.map((r) => `- ${r.command} · ${r.result}${r.detail ? ` · ${r.detail}` : ""}`), ...(evidence ? ["Evidence:", ...evidence.map((l) => `- ${l}`)] : []), ""].join("\n");
