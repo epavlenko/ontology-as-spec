@@ -536,7 +536,10 @@ export function changeList({ cfg, top, commit, from, tmp }) {
     if (refused || r.status === OUTSIDE_EXIT) throw new GitError(`the checker at ${commit.slice(0, 12)} would read a path outside its tree, which the guard refuses, and gives no list: ${refused ? refused.slice(OUTSIDE_LINE.length + 1) : "(no path named)"}`);
     const line = (r.stdout ?? "").split("\n").find((l) => l.startsWith("REVIEW_JSON "));
     if (!line) throw new GitError(`the list of the change at ${commit.slice(0, 12)} from ${from.slice(0, 12)} cannot be computed: ${`${r.stdout ?? ""}${r.stderr ?? ""}`.trim().split("\n").slice(-3).join(" / ")}`);
-    const list = JSON.parse(line.slice("REVIEW_JSON ".length)).checks;
+    const json = JSON.parse(line.slice("REVIEW_JSON ".length));
+    // The list, with the current stamp of the check of findings that matter beside it, which the verdict of
+    // the findings of the last round is held at, listed or not (rule.findings-mislead).
+    const list = Object.assign(json.checks, { findingsStamp: json.findingsStamp ?? null });
     memo.set(key, list);
     return list;
   } finally {
@@ -744,6 +747,7 @@ function verdictProblems({ cfg, top, b, h, at, task, next, end, tmp }) {
   from = mergeBase(top, b, end);
   if (!from) return [{ code: "VERDICT_MISSING", why: `the checked commit ${end.slice(0, 12)} and the base have no common commit` }];
   const list = changeList({ cfg, top, commit: end, from, tmp: join(tmp, "lists") });
+  problems.push(...findingsProblems({ w, runs, stamp: list.findingsStamp ?? null, resolve }));
   if (!range) {
     for (const x of list) hold(x.id, x.stamp, end);
     return problems;
@@ -761,16 +765,27 @@ function verdictProblems({ cfg, top, b, h, at, task, next, end, tmp }) {
 // the one issue, whose record names the hash of the corrected analysis: a later fail, a not-run, or an issue
 // without that check leaves it failed. A round with no Round-checks:, recorded before the rule, is read as
 // before.
+// The rounds of the window of the step the merged result ended: after the end of the step before it, up to
+// the round, or the record of done, that ended it.
+function stepWindow(w) {
+  const before = w.ends.at(-2);
+  return w.all.filter((r) => (!before || r.time > before.time) && (!w.end || r.time <= w.end.time));
+}
+// The findings of the last narrow round of the window, which no next round judges, held by a verdict of
+// findings that matter of that round, on its diff at the stamp of the check the list of the change gives
+// (rule.findings-mislead, D-251).
+function findingsProblems({ w, runs, stamp, resolve }) {
+  const left = unjudgedFindings(stepWindow(w), runs, { stamp, resolve });
+  if (!left) return [];
+  if (left.verdict?.verdict === "fail") return [{ code: "VERDICT_FAILED", why: `${FINDINGS_CHECK}: ${left.verdict.file} fails the findings of the last round ${left.file}` }];
+  return [{ code: "VERDICT_MISSING", why: `${FINDINGS_CHECK}: no verdict on the findings of the last round ${left.file}, given after it on its diff, Base: the commit it reviewed${stamp ? `, at the stamp ${stamp}` : ""}${left.verdict ? `: the latest, ${left.verdict.file}, is a ${left.verdict.verdict}, which judges nothing` : ""}` }];
+}
 function roundVerdictProblems({ w, runs, ctx, ofIssue = () => false }) {
   const closing = w.end;
-  const before = w.ends.at(-2);
-  const win = w.all.filter((r) => (!before || r.time > before.time) && (!closing || r.time <= closing.time));
+  const win = stepWindow(w);
   const until = closing?.time ?? "9999";
   const problems = [];
   const causes = causeFailures(runs, win, { ofIssue, until });
-  // The findings of the last narrow round, which no next round judges (rule.findings-mislead, D-251).
-  const left = unjudgedFindings(win, runs);
-  if (left) problems.push({ code: "VERDICT_MISSING", why: `${FINDINGS_CHECK}: no verdict on the findings of the last round ${left.file}, given after it` });
   for (const r of win) {
     for (const id of r.roundChecks ?? []) {
       const given = runs.filter((x) => x.check === id && !(x.carried && NEVER_CARRIED.has(id)) && r.briefTime && x.time >= r.briefTime && x.time <= r.time).sort((a, b) => a.time.localeCompare(b.time) || a.file.localeCompare(b.file));

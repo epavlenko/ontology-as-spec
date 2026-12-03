@@ -318,7 +318,8 @@ function forge(p, { check, commit, base = "", stamp, verdict, evidence = "", cls
   p.put(`reviews/runs/${t.replace(/[-:]/g, "")}-${check}-abcd.md`, text);
 }
 // A pass forged on a commit for every check of the list but those given.
-const forgeAll = (p, commit, except = [], from = "main", by = undefined) => p.list(from).filter((c) => !except.includes(c.id)).forEach((c, i) => forge(p, { check: c.id, commit: commit.slice(0, 7), stamp: c.stamp, verdict: "pass", evidence: "read", time: new Date(Date.now() + 1000 + i * 1000), by }));
+// With base, each names it on Base:, as the writer does for a review of the diff from it.
+const forgeAll = (p, commit, except = [], from = "main", by = undefined, base = "") => p.list(from).filter((c) => !except.includes(c.id)).forEach((c, i) => forge(p, { check: c.id, commit: commit.slice(0, 7), base, stamp: c.stamp, verdict: "pass", evidence: "read", time: new Date(Date.now() + 1000 + i * 1000), by }));
 const CODE = "check.agent-rules.code-reviewed-for-errors";
 const OTHER = "check.concept.code-from-ontology";
 
@@ -619,7 +620,7 @@ test("[check.merge-gate.issue-missing] no issue named, an issue missing a check,
   // An issue missing a check of its list: every record but one on the commit of the issue.
   {
     const { p, st, narrow, fix } = narrowed();
-    forgeAll(p, fix, [OTHER], narrow);
+    forgeAll(p, fix, [OTHER], narrow, undefined, narrow);
     p.commit("the issue but one");
     const fx = p.tool("round.mjs", ["fixes", "t", "--round", narrowFile(p), "--issue", fix, "--from", writeFile("a slip · app/fix.test.mjs · the fix of the slip\n")]);
     assert.equal(fx.code, 0, fx.out);
@@ -1084,7 +1085,8 @@ test("[check.merge-gate.issue-missing] the one issue is held only by verdicts gi
     recordDone(p, st);
     p.commit("done");
     const g = p.gate();
-    assert.deepEqual([...new Set(g.codes)], own ? [] : ["ISSUE_MISSING"], g.out);
+    // Given on the diff from main, the verdict of findings that matter is of no round either (rule.findings-mislead).
+    assert.deepEqual([...new Set(g.codes)].sort(), own ? [] : ["ISSUE_MISSING", "VERDICT_MISSING"], g.out);
   }
 });
 

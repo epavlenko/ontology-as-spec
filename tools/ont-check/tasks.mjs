@@ -880,12 +880,28 @@ export const hasFindings = (r) => [...r.findings, ...(r.acceptance?.findings ?? 
 // The findings of the last round of a window, which no next round judges: a narrow round of the result with
 // findings, the last round of the window, gets the verdict of the check of findings that matter after its
 // record, given before the merge, on a verdict of the one issue or on its own (rule.findings-mislead, D-251).
-// The round whose findings wait for that verdict, or null.
+// A record is of that round only when it was given on the round's own diff: after the round, Base: the
+// commit the round reviewed, at the check's current stamp when it is known, and never a carry, which was
+// given on another diff; the latest such record decides, and only a pass judges the findings. A record of
+// another round, base or stamp, or a fail or a not-run, judges nothing of them.
+// The round whose findings wait for that verdict, with the latest record of it (verdict: a fail or a not-run,
+// or null), or null.
 // ont: rule.findings-mislead
-export function unjudgedFindings(win, runs) {
+export function unjudgedFindings(win, runs, { stamp = null, resolve = null } = {}) {
   const last = win.filter((r) => r.step === "result-review").sort((a, b) => a.time.localeCompare(b.time)).at(-1);
   if (!last || !last.narrow || !hasFindings(last)) return null;
-  return runs.some((x) => x.check === FINDINGS_CHECK && x.time > last.time) ? null : last;
+  const reviewed = reviewedCommit(last);
+  const same = (a, b) => {
+    if (!a || !b) return false;
+    if (resolve) return Boolean(resolve(a)) && resolve(a) === resolve(b);
+    const [x, y] = [String(a), String(b)];
+    return Math.min(x.length, y.length) >= 7 && (x.startsWith(y) || y.startsWith(x));
+  };
+  const of = runs
+    .filter((x) => x.check === FINDINGS_CHECK && x.time > last.time && !x.carried && same(x.base, reviewed) && (!stamp || x.stamp === stamp))
+    .sort((a, b) => a.time.localeCompare(b.time) || String(a.file).localeCompare(String(b.file)));
+  const verdict = of.at(-1) ?? null;
+  return verdict?.verdict === "pass" ? null : { ...last, verdict };
 }
 // The failed analyses of the cause a window leaves pending, by the one derivation both the writer of the next
 // brief and the guard read (rule.round-verdicts, D-187, D-188, D-190). A fail counts when it is the latest
