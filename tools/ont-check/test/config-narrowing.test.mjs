@@ -339,3 +339,171 @@ test("[check.check.narrowed-every-key] every key the loader reads is classed by 
   }
 });
 
+
+// ── Classes of round 1 of the review of the result of e2b803e9 ───────────────────────────────────────────
+
+// The class "Narrowing entry waives protected configuration obligations": an obligation of
+// derived.config-obligations lost from the base stays the error of inv.required-classes-kept, whatever entry
+// names it on its line Narrows:, for every kind of obligation, and the function of the narrowings does not list
+// it (statement version 19, item 6). The kinds and their edits are written here, not read from the tool.
+test("[check.check.narrowed] an obligation lost from the base, of every kind, a class of checks.require, the proof of the automatic checks, the gate of the report and a judged check, stays an error of inv.required-classes-kept with an accepted entry with a source that names it on its line Narrows:, and the narrowings of the configuration do not list it", () => {
+  const LOST = /obligations the configuration at the base main gives, and this one no longer does/;
+  const cases = [
+    { kind: "require", key: "require hook", text: /a check of every hook, under checks\.require/, edit: (c) => (c.checks.require = c.checks.require.filter((x) => x !== "hook")) },
+    { kind: "auto", key: "auto", text: /the proof of the automatic checks by the report of the run of the tests/, edit: (c) => delete c.testSuites, also: ["testSuites end-to-end"] },
+    { kind: "report", key: "report", text: /the gate of the report, testReport/, edit: (c) => delete c.testReport },
+    {
+      kind: "judged",
+      key: "judged check.thing.close-is-clear",
+      text: /check\.thing\.close-is-clear, named by the judged judged suite/,
+      base: (c) => {
+        c.testSuites.push({ name: "judged", dir: "judged", match: "\\.judged\\.mjs$", cover: [], checks: ["check.thing.close-is-clear"] });
+        c.testReport.exclude = ["judged"];
+      },
+      edit: (c) => (c.testSuites.find((t) => t.name === "judged").checks = []),
+      also: ["testSuites judged"],
+    },
+  ];
+  for (const k of cases) {
+    const p = templatesRepo();
+    if (k.base) {
+      p.git("checkout", "-q", "main");
+      p.config(k.base);
+      p.commit("base with the obligation");
+      p.git("checkout", "-q", "work");
+      p.git("merge", "-q", "--ff-only", "main");
+    }
+    const baseRaw = JSON.parse(p.read("ont.config.json"));
+    p.config(k.edit);
+    const nowRaw = JSON.parse(p.read("ont.config.json"));
+    const at = join(p.dir, "ont.config.json");
+    const baseCfg = loadConfig(at, JSON.stringify(baseRaw));
+    const nowCfg = loadConfig(at, JSON.stringify(nowRaw));
+    assert.ok(lib.configObligations(baseCfg).has(k.key) && !lib.configObligations(nowCfg).has(k.key), `${k.kind}: the edit takes the obligation ${k.key} away`);
+    const keys = lib.configNarrowings({ baseCfg, nowCfg, baseRaw, nowRaw }).map((n) => n.key);
+    assert.ok(!keys.includes(k.key), `${k.kind}: the narrowings do not repeat the obligation ${k.key}: ${keys.join(", ")}`);
+    withEntry(p, entryOf({ narrows: [k.key, ...(k.also ?? [])].map((x) => `\`ont.config.json#${x}\``).join(", ") }));
+    const r = narrowedBy(p);
+    assert.notEqual(r.code, 0, `${k.kind}: the check fails\n${r.out}`);
+    assert.match(r.out, LOST, `${k.kind}: the lost obligation is an error with the entry that names it\n${r.out}`);
+    assert.match(r.out, k.text, `${k.kind}\n${r.out}`);
+  }
+});
+
+// The class "Configuration key classes miss real narrowings": the type of each key the loader reads, written here
+// by reading loadConfig, not taken from CONFIG_COVER, and its weakening by that type: a flag read as `=== true`
+// turned false, a truthy flag turned false, a path changed or removed, a list of paths with one element removed,
+// a key that turns a check on removed, a value with a default changed, a list of elements with one removed, a
+// list of what is left out with one added; each is a narrowing, and its widening is none. The type is also tied
+// to the loader: a flag given as a list loads as false, a path changed loads otherwise, a list of paths
+// shortened loads otherwise.
+const LOADER_TYPES = {
+  classes: "classes", scoped: ["list", ["ent", "field"]], ontology: ["value", "ontology.md"], root: ["value", "."],
+  agentInstructions: "paths", glossaryOut: "path", mockup: "paths", notYetShown: "grow", oracle: "truthy", adapter: "path", systemTests: "paths",
+  "headings.implementation": "value", "headings.retired": "value", "headings.otherWords": "value", "headings.divergences": "value", "headings.history": "value",
+  "decisions.file": "value", "decisions.entry": "value", "decisions.ref": "value", "decisions.accepted": "value", "decisions.supersedes": "value",
+  "decisions.source": "value", "decisions.returnWhen": "value", "decisions.processLayer": "value", "decisions.extends": "value", "decisions.overrides": "value",
+  code: ["list", [{ dir: "a", match: "x" }, { dir: "b", match: "y" }]], reviewPaths: ["list", [{ dir: "a", concepts: ["ent.a"] }, { dir: "b", concepts: ["ent.b"] }]],
+  "manualRuns.dir": "value", "manualRuns.require": "flag", "verdicts.dir": "value", "verdicts.require": "flag",
+  "records.latinOnly": "flag", "records.sealsFrom": "flag", spend: "none", goals: "none", statements: "none",
+  "reviewRounds.dir": "value", "reviewRounds.gatesFrom": ["value", "2026-11-21T09:35:15Z", "2026-11-22T09:35:15Z"], "taskRecords.dir": "value",
+  "mergeGate.paths": ["list", ["a/", "b/"]], "mergeGate.rules": "value", "mergeGate.codes": "none", "mergeGate.taskState": "flag", "mergeGate.verdicts": "flag",
+  "mergeGate.releases": "flag", "mergeGate.products": "paths", narrowing: "flag", "ci.workflow": "path", budget: "none",
+  "protocolReleases.file": "value", "protocolReleases.evidence": "paths", "releases.dir": "value", "releases.pin": "value", "releases.tool": "value", "releases.evidence": "flag",
+  "codeNames.require": "flag", "codeNames.owner": "flag", "approachIds.out": "path",
+  contracts: ["on", { out: "c.json" }], "contracts.out": "value", "contracts.classes": ["list", ["field", "edge", "ent"]], "contracts.propertyCase": "none",
+  map: ["on", { file: "m.md" }], "map.file": "value", "map.idColumn": ["value", 2, 3], features: ["on", { dir: "f" }], "features.dir": "value", "features.cover": ["list", ["action", "rule"]],
+  tests: "obligation", "tests.dir": "value", "tests.match": "value",
+  testSuites: ["list", [{ name: "a", dir: "a", cover: [] }, { name: "b", dir: "b", cover: [] }]], "testSuites[].cover": "obligation", "testSuites[].checks": "obligation",
+  "testReport.exclude": "grow", "mutate.survivors": "none",
+  "checks.file": "value", "checks.require": "obligation", "checks.axes": ["list", [{ name: "a", values: ["x"] }, { name: "b", values: ["y"] }]], "checks.cannotOccur": "value",
+  tickets: ["on", { dir: "t" }], "tickets.dir": "value", "tickets.match": "value",
+  docSets: ["list", [{ name: "a", dir: "a" }, { name: "b", dir: "b" }]], references: ["list", [{ out: "a.md", classes: ["ent"] }, { out: "b.md", classes: ["ent"] }]],
+  external: ["list", [{ ontology: "a.md", checks: "ac.md" }, { ontology: "b.md", checks: "bc.md" }]],
+};
+test("[check.check.narrowed-every-key] each key the loader reads narrows by the type the loader reads it as, written apart from the tool's table: a flag true turned false, a path changed or removed, one path of a list removed, a value changed, an element of a list removed, an element left out added; a widening of each is none; a key of none or of the obligations is that in the tool's table too", () => {
+  const { CONFIG_KEYS, CONFIG_COVER, coverOf } = lib;
+  // Every key of the loader has its type here, by the path the tool classes it under.
+  const paths = [...new Set(CONFIG_KEYS.map((k) => coverOf(k)?.path ?? k))];
+  assert.deepEqual(paths.filter((p) => !LOADER_TYPES[p]).sort(), [], "every key the loader reads has its type in this test");
+  assert.deepEqual(Object.keys(LOADER_TYPES).filter((p) => !CONFIG_COVER[p]).sort(), [], "every type here names a key of the tool's table");
+  const typeOf = (p) => (Array.isArray(LOADER_TYPES[p]) ? LOADER_TYPES[p][0] : LOADER_TYPES[p]);
+  for (const p of Object.keys(LOADER_TYPES)) if (["none", "obligation", "classes"].includes(typeOf(p))) assert.equal(CONFIG_COVER[p].kind, typeOf(p), `${p}: ${typeOf(p)} in the tool's table too`);
+  const raw = JSON.parse(readFileSync(join(TOP, "example/ont.config.json"), "utf8"));
+  const at = join(TOP, "example/ont.config.json");
+  const get = (o, path) => path.split(".").reduce((x, k) => (x && typeof x === "object" ? x[k] : undefined), o);
+  const put = (o, path, v) => {
+    const ks = path.split(".");
+    let x = o;
+    for (const k of ks.slice(0, -1)) x = x[k] && typeof x[k] === "object" ? x[k] : (x[k] = {});
+    if (v === undefined) delete x[ks.at(-1)];
+    else x[ks.at(-1)] = v;
+  };
+  const named = (base, now, path) => lib.configNarrowings({ baseCfg: null, nowCfg: null, baseRaw: base, nowRaw: now }).map((n) => n.key).filter((k) => k === path || k.startsWith(`${path} `) || k.startsWith(`${path}.`));
+  const loaded = (x) => JSON.stringify(loadConfig(at, JSON.stringify(x)), (k, v) => (v instanceof RegExp ? v.source : v));
+  const baseWith = (path, v) => {
+    const b = structuredClone(raw);
+    // manualRuns is the older name of verdicts; the loader refuses both at once.
+    if (path.startsWith("manualRuns.")) delete b.verdicts;
+    if (path === "testReport.exclude" && !b.testReport) b.testReport = {};
+    put(b, path, v);
+    return b;
+  };
+  const with_ = (b, path, v) => {
+    const n = structuredClone(b);
+    put(n, path, v);
+    return n;
+  };
+  const missed = [];
+  const wrongWidening = [];
+  for (const path of Object.keys(LOADER_TYPES)) {
+    const t = typeOf(path);
+    const sample = Array.isArray(LOADER_TYPES[path]) ? LOADER_TYPES[path][1] : undefined;
+    const weakenings = [];
+    const widenings = [];
+    if (t === "flag") {
+      const b = baseWith(path, true);
+      weakenings.push(["true to false", b, with_(b, path, false)], ["true removed", b, with_(b, path, undefined)]);
+      widenings.push(["false to true", with_(b, path, false), b]);
+      // Read as `=== true`: a list loads as false, so the key is no list.
+      assert.equal(loaded(with_(b, path, ["x"])), loaded(with_(b, path, false)), `${path}: the loader reads it as a flag`);
+      assert.notEqual(loaded(b), loaded(with_(b, path, false)), `${path}: the loader reads it`);
+    } else if (t === "truthy") {
+      const b = baseWith(path, true);
+      weakenings.push(["true to false", b, with_(b, path, false)], ["removed", b, with_(b, path, undefined)]);
+      widenings.push(["false to true", with_(b, path, false), b]);
+      assert.notEqual(loaded(b), loaded(with_(b, path, false)), `${path}: the loader reads it`);
+    } else if (t === "path") {
+      const b = baseWith(path, "dir/one.mjs");
+      weakenings.push(["changed", b, with_(b, path, "dir/two.mjs")], ["removed", b, with_(b, path, undefined)]);
+      widenings.push(["given anew", with_(b, path, undefined), b]);
+      assert.notEqual(loaded(b), loaded(with_(b, path, "dir/two.mjs")), `${path}: the loader reads the path`);
+    } else if (t === "paths") {
+      const b = baseWith(path, ["one.md", "two.md"]);
+      weakenings.push(["one of two removed", b, with_(b, path, ["one.md"])], ["changed", b, with_(b, path, ["one.md", "three.md"])], ["removed", b, with_(b, path, undefined)]);
+      widenings.push(["one added", b, with_(b, path, ["one.md", "two.md", "three.md"])]);
+      assert.notEqual(loaded(b), loaded(with_(b, path, ["one.md"])), `${path}: the loader reads each path`);
+    } else if (t === "on") {
+      const b = baseWith(path, get(raw, path) ?? sample);
+      weakenings.push(["removed", b, with_(b, path, undefined)]);
+      widenings.push(["given anew", with_(b, path, undefined), b]);
+    } else if (t === "value") {
+      const [from, to] = Array.isArray(LOADER_TYPES[path]) ? [LOADER_TYPES[path][1], LOADER_TYPES[path][2] ?? `${LOADER_TYPES[path][1]}-changed`] : [get(raw, path) ?? "x-one", `${get(raw, path) ?? "x-one"}-changed`];
+      const b = baseWith(path, from);
+      weakenings.push(["changed", b, with_(b, path, to)]);
+    } else if (t === "list") {
+      const b = baseWith(path, sample);
+      weakenings.push(["one of two removed", b, with_(b, path, sample.slice(1))], ["removed", b, with_(b, path, undefined)]);
+      const more = typeof sample[0] === "string" ? [...sample, "zz-new"] : [...sample, { ...sample[0], ...(sample[0].name ? { name: "zz" } : {}), ...(sample[0].out ? { out: "zz.md" } : {}), ...(sample[0].ontology ? { ontology: "zz.md" } : {}), ...(!sample[0].name && sample[0].dir ? { dir: "zz" } : {}) }];
+      widenings.push(["one added", b, with_(b, path, more)]);
+    } else if (t === "grow") {
+      const b = baseWith(path, []);
+      weakenings.push(["one added", b, with_(b, path, ["zz-left-out"])]);
+      widenings.push(["one taken out", with_(b, path, ["zz-left-out"]), b]);
+    } else continue;
+    for (const [how, b, n] of weakenings) if (!named(b, n, path).length) missed.push(`${path} (${t}) ${how}`);
+    for (const [how, b, n] of widenings) if (named(b, n, path).length) wrongWidening.push(`${path} (${t}) ${how}: ${named(b, n, path).join(", ")}`);
+  }
+  assert.deepEqual(missed, [], "each weakening by the loader's type is a narrowing");
+  assert.deepEqual(wrongWidening, [], "no widening is a narrowing");
+});
