@@ -129,7 +129,7 @@ A test starts its title with the check's ID: `test("[check.loan.renew-while-held
 - Write an adapter (`adapter` in the configuration, like `example/app/adapter.mjs`) so that each check's trace runs on the code, by `checkTest("[check.id] …")` in a file of `systemTests` (`example/traces/traces.test.mjs`), and run `--mutate`: it lists the changes of the forms no trace fails on, cases the catalogue may not hold, and fails on a test that passes where its trace fails.
 - When the code disagrees with the ontology, add a line under "Known divergences" naming the IDs. Do not silently change either side: a divergence becomes a ticket, or a new decision if the target changed.
 
-<!-- ont: derived.gap@14d3ee, derived.next-slice@187668 -->
+<!-- ont: derived.gap@14d3ee, derived.next-slice@ca4501 -->
 ## 7. Plan the work from the gap
 
 ```bash
