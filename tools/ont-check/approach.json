@@ -221,6 +221,7 @@
     "field.manual-run.stamp",
     "field.manual-run.time",
     "field.manual-run.verdict",
+    "field.manual-run.way",
     "field.map-row.shows",
     "field.merge-gate.ci-workflow",
     "field.merge-gate.drift-workflow",
@@ -401,6 +402,7 @@
     "inv.review-paths-known",
     "inv.review-rounds-well-formed",
     "inv.rules-match-file",
+    "inv.run-verdict-shows-run",
     "inv.section-declared",
     "inv.section-keys-match",
     "inv.sourced-since-first",
@@ -997,7 +999,7 @@
       ],
       "given": "a check of review or run that could not be carried out",
       "when": "its verdict is given",
-      "then": "it says not run, and the evidence of the checks that ran is kept by check and date",
+      "then": "it says not run, and the evidence of the checks that ran is kept by check and date; of a check of run, beyond the form of its record, which `check.merge-gate.verdict-run-unshown` holds: the run its way and its evidence name took place, and a not-applicable of an applicable check rests on its guide's section, never on a run that could not be made",
       "proof": "review"
     },
     {
