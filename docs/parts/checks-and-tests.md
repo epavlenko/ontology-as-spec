@@ -75,7 +75,7 @@ The suites themselves, how to run them and what they cost, belong to the team's 
 | `edge.loan.item`         |              |      |            |
 ```
 
-<!-- ont: ent.test-report@d4dcd8, inv.report-proves@2ed116, inv.report-file-ran@94f057, inv.report-classes-kept@9eb28b, inv.report-given@44a8ec, action.run-suites@b2d049, field.test-suite.proof-by-checks@c91d87, derived.config-obligations@bf0f6e, derived.apart-checks@6487c2, action.run-apart@9c811d, field.test-suite.audit-command@02a0fe -->
+<!-- ont: ent.test-report@d4dcd8, inv.report-proves@2ed116, inv.report-file-ran@94f057, inv.report-classes-kept@9eb28b, inv.report-given@44a8ec, action.run-suites@b2d049, field.test-suite.proof-by-checks@c91d87, derived.config-obligations@bf0f6e, derived.apart-checks@926ea9, action.run-apart@9c811d, field.test-suite.audit-command@02a0fe -->
 
 ## The report of a run
 
