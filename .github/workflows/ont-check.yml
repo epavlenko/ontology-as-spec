@@ -6,7 +6,9 @@
 # of the base, so that the codes of those gates are in its output when a test failed (D-202). Each step after
 # the drift check runs whatever the steps before it ended with, and test:report checks the example when the
 # approach's report fails, so that one step's failure hides no other's diagnostics (D-202).
-# ont: field.merge-gate.full-check, ent.merge-gate, ent.test-report, inv.no-new-survivor
+# Last, --gates of the approach and of the example names, as information, the keys of the audit with no record of
+# stages and gates or with two, and the waits by task; it fails only on an input it cannot read (D-250).
+# ont: field.merge-gate.full-check, ent.merge-gate, ent.test-report, inv.no-new-survivor, action.check-gates
 name: ont-check
 
 on:
@@ -42,3 +44,6 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: npm run --silent test:report
+      - name: The gates of the obligations, as information
+        if: ${{ !cancelled() }}
+        run: node tools/ont-check/ont-check.mjs --config ont.config.json --gates; s=$?; node tools/ont-check/ont-check.mjs --config example/ont.config.json --gates || s=1; exit $s

@@ -11,6 +11,8 @@
 // --decisions also prints every entry of the decision log: in force, tentative or superseded by what,
 //   and the later entries that name it.
 // --run also runs every trace of the catalogue on the oracle (D-93) and prints each check's result.
+// --gates also names, as information, each key of the list of the audit's keys with no record of stages and gates
+//   and each with two or more, the records of a key neither listed nor an obligation, and the waits by task (D-250).
 // --confine <root>, with --review <base> --json alone, is the guard's run of the list of the change: every read
 //   of a file passes the boundary of lib.mjs, and one outside root ends the run with READ_OUTSIDE (D-190).
 // Exit code 1 on any error. Prints ONT_OK when everything is consistent.
@@ -35,6 +37,14 @@ import {
   parseImplemented,
   parseOtherWords,
   parseRetired,
+  parseObligationRecords,
+  readAuditKeys,
+  holdOf,
+  slug,
+  STAGES,
+  MARK_KINDS,
+  OBLIGATION_CLASSES,
+  TEXT_KEY,
   proseText,
   visibleText,
   wordPattern,
@@ -181,6 +191,8 @@ const HELD_BY = [
   [/^concepts without a check$/, ["check.check.required-missing"]],
   [/^(?:implemented )?concepts the .+ do not explain$/, ["check.doc-set.unexplained"]],
   [/^glossary concepts nobody refers to$/, ["check.concept.dead-row"]],
+  [/^records of stages and gates out of form$/, ["check.concept.obligation-record-formed"]],
+  [/^inputs of the records of stages and gates that do not read$/, ["check.audit-key.gates-listed"]],
   [/^automatic checks of implemented concepts without a test$/, ["check.check.untested"]],
   [/^checks with no trace and no Not traced line$/, ["check.trace.untraced"]],
   [/^IDs in the map but not in the mockup$/, ["check.mockup-element.map-and-mockup-differ"]],
@@ -204,12 +216,17 @@ const { ONT, rows, notes } = parseGlossary(md);
 const glossary = new Set(Object.keys(ONT));
 const retired = parseRetired(md, cfg.headings.retired);
 const retiredSection = retired.size ? section(md, cfg.headings.retired) : "";
-// The ontology text: everything except the ID cell of each definition row and the retired table.
+// The records of stages and gates (D-250): like the retired table, not the text of the ontology, so that a record
+// holds no concept alive and is no use of a retired ID.
+// ont: inv.obligation-records-formed
+const gatesSection = cfg.headings.gates && md.includes(cfg.headings.gates) ? section(md, cfg.headings.gates) : "";
+// The ontology text: everything except the ID cell of each definition row, the retired table and the records of
+// stages and gates.
 const body = new Set(
   ids(
     rows.reduce(
       (text, r) => text.replace(r.line, r.line.replace(`\`${r.id}\``, "")),
-      md.replace(retiredSection, ""),
+      md.replace(retiredSection, "").replace(gatesSection, ""),
     ),
   ),
 );
@@ -1162,6 +1179,107 @@ if (cfg.mockup.length && cfg.notYetShown.length) {
     false,
   );
 }
+// The records of stages and gates (D-250): one row per key under the heading the configuration names, in its form;
+// a key with no record, or with two, is no error here but information of --gates.
+// ont: field.concept.stage, field.concept.hold, inv.obligation-records-formed, ent.audit-key
+const gateRecords = { rows: [], keys: null, read: false };
+if (cfg.headings.gates || cfg.auditKeys) {
+  const unread = [];
+  if (cfg.auditKeys && !cfg.headings.gates) unread.push("auditKeys needs headings.gates, the heading of the records of its keys");
+  if (cfg.auditKeys) {
+    try {
+      gateRecords.keys = readAuditKeys(cfg.auditKeys);
+    } catch (e) {
+      unread.push(e.message);
+    }
+  }
+  if (cfg.headings.gates) {
+    try {
+      gateRecords.rows = parseObligationRecords(md, cfg.headings.gates);
+    } catch (e) {
+      unread.push(e.message);
+    }
+  }
+  report("inputs of the records of stages and gates that do not read", unread);
+  gateRecords.read = !unread.length;
+  const where = (r) => `${relative(cfg.base, cfg.ontology)}:${r.line}`;
+  const catalogue = new Set([...checkById.keys(), ...(approach?.checks ?? []).map((c) => c.id)]);
+  const tasks = new Set(Object.values(cfg.goals).flat());
+  const named = (cell) => [...cell.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+  // A section of a page, path#anchor, names a key in backticks in its text or in the anchor above its heading.
+  const pageNames = (target, key) => {
+    const [path, anchor] = target.split("#");
+    const file = resolve(cfg.root, path);
+    if (!anchor || !existsSync(file)) return null;
+    const lines = read(file).split("\n");
+    const at = lines.findIndex((l) => /^#+ /.test(l) && slug(l.replace(/^#+ /, "")) === anchor);
+    if (at < 0) return null;
+    const level = lines[at].match(/^#+/)[0].length;
+    const end = lines.findIndex((l, i) => i > at && new RegExp(`^#{1,${level}} `).test(l));
+    const text = [/^<!-- ont:/.test(lines[at - 1] ?? "") ? lines[at - 1] : "", ...lines.slice(at, end < 0 ? undefined : end)].join("\n");
+    return text.includes(`\`${key}\``) || new RegExp(`<!-- ont:[^>]*[ ,]${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:@[0-9a-f]+)?[ ,]`).test(text);
+  };
+  const bad = [];
+  for (const r of gateRecords.rows) {
+    const say = (what) => bad.push(`${r.key} (${where(r)}): ${what}`);
+    if (r.cells !== 5) {
+      say(`a row of ${r.cells} cells, not 5`);
+      continue;
+    }
+    const listed = gateRecords.keys?.get(r.key) ?? null;
+    if (TEXT_KEY.test(r.key)) {
+      if (!listed) say("a key of text the list of the audit's keys does not hold");
+    } else if (idPattern(classes).test(r.key) || /^[a-z][a-z0-9-]*\.[a-z0-9.-]+$/.test(r.key)) {
+      const cls = r.key.split(".")[0];
+      if (!OBLIGATION_CLASSES.includes(cls)) say(`of class ${cls}, no obligation`);
+    } else say("no ID and no key of text");
+    if (!STAGES.includes(r.stage)) say(`stage "${r.stage}" is not one of the stages of field.concept.stage`);
+    else if (listed && listed.stage !== r.stage) say(`stage "${r.stage}", the list of the audit's keys gives "${listed.stage}"`);
+    const h = r.hold;
+    const checksOf = () => {
+      const ids = named(r.holder);
+      for (const x of ids) if (!catalogue.has(x)) say(`${x} is no check of the catalogue`);
+      return ids;
+    };
+    if (h.form === null) {
+      say(`"${h.text}" is no gate, mark or wait`);
+      continue;
+    }
+    if (h.form === "gate") {
+      if (!checksOf().length) say("a gate with no check of the catalogue");
+    } else if (h.form === "mark") {
+      if (!MARK_KINDS.includes(h.kind)) {
+        say(`"${h.text}" is no kind of the closed list`);
+        continue;
+      }
+      if (!r.reason) say("a mark with no reason");
+      if (!r.holder) say("a mark with no holder");
+      else if (h.kind === "proved by a test of the tool" || h.kind === "caught by other gates") {
+        if (!checksOf().length) say("a mark with no check of the catalogue as its holder");
+      } else if (h.kind === "a rare history in the limitations") {
+        for (const target of named(r.holder)) {
+          const names = pageNames(target, r.key);
+          if (names === null) say(`${target} is no section of a page`);
+          else if (!names) say(`${target} does not name the key`);
+        }
+        if (!named(r.holder).length) say("a mark with no section of a page as its holder");
+      } else {
+        for (const x of named(r.holder)) if (!glossary.has(x) && !retired.has(x)) say(`${x} is neither defined nor retired`);
+        if (!named(r.holder).length) say("a mark with no ID of the ontology as its holder");
+      }
+    } else {
+      if (!r.reason) say("a wait with no step of the attack");
+      if (!tasks.has(h.task)) say(`waits for ${h.task}, which no goal lists`);
+      else if (listed && listed.task !== h.task) say(`waits for ${h.task}, the list of the audit's keys gives ${listed.task}`);
+    }
+    if (listed) {
+      const equal = listed.decision === "gate" ? h.form === "gate" || h.form === "waits" : h.form === "mark" && h.kind === listed.decision;
+      if (!equal) say(`"${h.text}", the decision of the list is "${listed.decision}"`);
+    }
+  }
+  report("records of stages and gates out of form", bad);
+}
+
 report("retired IDs still in use outside the decision log", retiredUse);
 
 // --coverage: what proves each implemented concept: the checks that name it, one column per test
@@ -2217,6 +2335,33 @@ if (flag("--report") > 0) {
   }
   if (baseOf) gate("SUITE_MISSING", `classes a covered suite of the configuration at the base ${baseOf.ref} covers, and no suite the report covers covers now (inv.report-classes-kept)`, obligationsLost.filter((o) => o.kind === "cover").map((o) => `${o.item}, covered at the base by the ${o.suite} suite`));
 
+}
+
+// --gates (D-250): what the records of stages and gates hold, as information; exit 0 when its inputs read. With a
+// list of the audit's keys, its keys; without one, the obligations of the ontology; with neither a list nor a
+// heading, one line. Task enforcement-goal-check makes it required.
+// ont: action.check-gates
+if (flag("--gates") > 0) {
+  if (!cfg.headings.gates && !cfg.auditKeys) {
+    console.log("info · no obligations listed: the configuration names neither a list of the audit's keys (auditKeys) nor a heading of stages and gates (headings.gates)");
+  } else if (gateRecords.read) {
+    const at = (r) => `${relative(cfg.base, cfg.ontology)}:${r.line}`;
+    const of = groupBy(gateRecords.rows, (r) => r.key);
+    const obligations = Object.keys(ONT).filter((x) => OBLIGATION_CLASSES.includes(x.split(".")[0]));
+    const listed = gateRecords.keys;
+    const keys = listed ? [...listed.keys()] : obligations;
+    const what = listed ? "keys of the audit" : "obligations of the ontology";
+    const none = keys.filter((k) => !of.has(k));
+    const twice = keys.filter((k) => (of.get(k)?.length ?? 0) > 1);
+    report(`${what} with no record`, none, false);
+    report(`${what} with two records or more`, twice.map((k) => `${k}: ${of.get(k).map(at).join(", ")}`), false);
+    const known = new Set([...keys, ...obligations]);
+    report(listed ? "records of a key neither in the list of the audit's keys nor an obligation of the ontology" : "records of a key that is no obligation of the ontology", [...of].filter(([k]) => !known.has(k)).map(([k, rs]) => `${k}: ${rs.map(at).join(", ")}`), false);
+    const waits = groupBy([...of].filter(([k]) => keys.includes(k)).flatMap(([k, rs]) => rs.filter((r) => r.hold.form === "waits").slice(0, 1).map((r) => [k, r.hold.task])), ([, t]) => t);
+    report("records that wait for the gate of their task", [...waits].map(([t, ks]) => `${t} (${ks.length}): ${ks.map(([k]) => k).join(", ")}`), false);
+    const waiting = [...waits.values()].reduce((n, ks) => n + ks.length, 0);
+    console.log(`GATES · ${keys.length} ${listed ? "keys" : "obligations"} · ${none.length} with no record · ${twice.length} with two records or more · ${waiting} waiting${waiting ? `: ${[...waits].map(([t, ks]) => `${t} ${ks.length}`).join(", ")}` : ""}`);
+  }
 }
 
 if (errors.length) {

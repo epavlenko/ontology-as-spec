@@ -189,7 +189,7 @@ export const guideSections = (pages, base, parse) => {
 // ont: inv.tool-options-documented
 export const CONFIG_KEYS = [
   "classes", "scoped", "ontology", "root", "agentInstructions", "glossaryOut", "mockup", "notYetShown", "oracle", "adapter", "systemTests",
-  "headings.implementation", "headings.retired", "headings.otherWords", "headings.divergences", "headings.history",
+  "headings.implementation", "headings.retired", "headings.otherWords", "headings.divergences", "headings.history", "headings.gates", "auditKeys",
   "decisions.file", "decisions.entry", "decisions.ref", "decisions.accepted", "decisions.supersedes", "decisions.source",
   "decisions.returnWhen", "decisions.processLayer", "decisions.extends", "decisions.overrides",
   "code[].dir", "code[].match", "reviewPaths[].dir", "reviewPaths[].concepts",
@@ -262,6 +262,8 @@ export function loadConfig(configPath, text) {
     otherWords: raw.headings?.otherWords === undefined ? "## Other words" : raw.headings.otherWords,
     divergences: raw.headings?.divergences === undefined ? "### Known divergences" : raw.headings.divergences,
     history: raw.headings?.history === undefined ? "## Revision history" : raw.headings.history,
+    // The heading of the records of stages and gates, one row per key (D-250); none unless the configuration names it.
+    gates: raw.headings?.gates ?? null,
   };
   // classes: an array of class names, or an object { class: "Kind label" }. The order is the order
   // of kinds inside every definition table; labels, when given, are checked in the Kind column.
@@ -275,6 +277,10 @@ export function loadConfig(configPath, text) {
     scoped: raw.scoped ?? [],
     headings,
     ontology: at(raw.ontology),
+    // The list of the keys of an audit of the repository's obligations, read by the records of stages and gates
+    // and by --gates (D-250); never derived from the records.
+    // ont: ent.audit-key
+    auditKeys: at(raw.auditKeys),
     decisions: raw.decisions && {
       file: at(raw.decisions.file),
       entry: new RegExp(raw.decisions.entry ?? "^### (D-\\d+) · .+$", "gm"),
@@ -707,6 +713,85 @@ export function parseRetired(md, heading) {
       (m[2].match(/`([^`]+)`/) ?? [])[1] ?? null,
     ]),
   );
+}
+
+// The stages of field.concept.stage, in the order of the process (D-250).
+// ont: field.concept.stage
+export const STAGES = [
+  "any-time", "ontology-and-decision", "code", "docs-and-generated", "checks-catalogue", "tests", "ticket", "statement", "statement-review",
+  "approval", "budget", "owner-question", "result-review-and-verdicts", "done-record", "commit", "merge", "after-merge", "release-and-deploy",
+];
+// The kinds of a mark of field.concept.hold, the closed list of the rule of need (D-250).
+// ont: field.concept.hold
+export const MARK_KINDS = ["proved by a test of the tool", "caught by other gates", "a rare history in the limitations", "not of this project"];
+// The classes of the obligations, which alone have a stage and a gate or mark.
+export const OBLIGATION_CLASSES = ["rule", "inv", "derived", "action"];
+// A key of a sentence of the prose: file:line#n, the n-th obligation of that line at the audit's commit.
+export const TEXT_KEY = /^[^\s`#]+:\d+#\d+$/;
+const OBLIGATION_ID = /^[a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+$/;
+
+// The cell of the gate or mark of a record: `gate`, `mark: <kind>` or `waits for <task>`; anything else has no form.
+export const holdOf = (cell) => {
+  if (cell === "gate") return { form: "gate", text: cell };
+  const mark = cell.match(/^mark:\s*(.*)$/);
+  if (mark) return { form: "mark", kind: mark[1].trim(), text: cell };
+  const wait = cell.match(/^waits for ([a-z0-9][a-z0-9.-]*)$/);
+  if (wait) return { form: "waits", task: wait[1], text: cell };
+  return { form: null, text: cell };
+};
+
+// The records of stages and gates: | `key` | stage | gate or mark | holder | reason |, the rows of the one table
+// under the heading, with the line of each in the ontology. A heading the ontology does not hold is an error.
+// ont: field.concept.stage, field.concept.hold, inv.obligation-records-formed
+export function parseObligationRecords(md, heading) {
+  if (!md.includes(heading)) throw new Error(`the section "${heading}" is not in the ontology`);
+  const start = md.indexOf(heading);
+  const first = md.slice(0, start).split("\n").length;
+  const rows = [];
+  section(md, heading).split("\n").forEach((line, i) => {
+    if (!line.startsWith("|")) return;
+    const cells = line.trim().replace(/^\|/, "").replace(/\|\s*$/, "").split("|").map((c) => c.trim());
+    if (cells.every((c) => /^:?-+:?$/.test(c)) || cells[0] === "Key") return;
+    rows.push({
+      line: first + i,
+      cells: cells.length,
+      key: cells[0].match(/^`([^`]+)`$/)?.[1] ?? cells[0],
+      stage: cells[1] ?? "",
+      hold: holdOf(cells[2] ?? ""),
+      holder: cells[3] ?? "",
+      reason: cells[4] ?? "",
+    });
+  });
+  return rows;
+}
+
+// The list of the audit's keys: { "keys": [{ key, group, stage, decision, task }] }, a Map by key. A list that does
+// not read, a key out of its form or listed twice is an error that names the file (D-250).
+// ont: ent.audit-key, field.audit-key.key, field.audit-key.group, field.audit-key.stage, field.audit-key.decision, field.audit-key.task
+export function readAuditKeys(file) {
+  const fail = (what) => {
+    throw new Error(`the list of the audit's keys ${file}: ${what}`);
+  };
+  let doc;
+  try {
+    doc = JSON.parse(read(file));
+  } catch (e) {
+    fail(`does not read: ${e.message}`);
+  }
+  if (!Array.isArray(doc?.keys)) fail('no list "keys"');
+  const keys = new Map();
+  for (const k of doc.keys) {
+    const name = typeof k?.key === "string" ? k.key : JSON.stringify(k?.key);
+    if (typeof k?.key !== "string" || !(OBLIGATION_ID.test(k.key) || TEXT_KEY.test(k.key))) fail(`${name}: no ID and no key of text`);
+    if (keys.has(k.key)) fail(`${k.key} is listed twice`);
+    if (typeof k.group !== "string" || !k.group) fail(`${k.key}: no group`);
+    if (!STAGES.includes(k.stage)) fail(`${k.key}: stage ${JSON.stringify(k.stage)} is not one of the stages of field.concept.stage`);
+    if (k.decision !== "gate" && !MARK_KINDS.includes(k.decision)) fail(`${k.key}: decision ${JSON.stringify(k.decision)} is neither gate nor a kind of the closed list`);
+    if (k.decision === "gate" && (typeof k.task !== "string" || !k.task)) fail(`${k.key}: the decision gate with no task`);
+    if (k.decision !== "gate" && k.task !== undefined) fail(`${k.key}: a task for a decision that is no gate`);
+    keys.set(k.key, { group: k.group, stage: k.stage, decision: k.decision, task: k.task ?? null });
+  }
+  return keys;
 }
 
 // Other words (D-91): words people may use for a concept that are not its term, one row each under the
