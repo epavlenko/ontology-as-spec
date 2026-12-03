@@ -265,3 +265,26 @@ test("[check.audit-key.gates-listed] the root: each of the 284 keys has one reco
     "enforcement-process-page": 1,
   });
 });
+
+// The marks of the accepted markup of the audit whose reason names a range of lines of checks.md at the commit
+// the markup read: the record holds every check of that range, not some of them. The markup lives outside the
+// repository, so its ranges are copied here, each with its row; a new range-backed mark is added to this list.
+const MARKUP_COMMIT = "6c1bd46b";
+const RANGE_MARKS = [{ row: 189, key: "inv.agent-rule-references-resolve", from: 494, to: 497 }];
+
+test("[check.audit-key.gates-listed] a mark whose accepted reason names a range of checks holds every check of that range", () => {
+  const shown = spawnSync("git", ["show", `${MARKUP_COMMIT}:checks.md`], { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 28 });
+  assert.equal(shown.status, 0, shown.stderr);
+  const lines = shown.stdout.split("\n");
+  const cfg = loadConfig(join(ROOT, "ont.config.json"));
+  const records = parseObligationRecords(readFileSync(cfg.ontology, "utf8"), cfg.headings.gates);
+  for (const m of RANGE_MARKS) {
+    const range = lines.slice(m.from - 1, m.to).map((l) => l.match(/^\| `(check\.[^`]+)`/)?.[1]);
+    assert.ok(range.every(Boolean), `row ${m.row}: lines ${m.from}–${m.to} at ${MARKUP_COMMIT} are not all rows of checks: ${range}`);
+    const [r] = records.filter((x) => x.key === m.key);
+    assert.ok(r, `row ${m.row}: no record of ${m.key}`);
+    const held = [...r.holder.matchAll(/`([^`]+)`/g)].map((x) => x[1]);
+    const missing = range.filter((c) => !held.includes(c));
+    assert.deepEqual(missing, [], `row ${m.row}: the record of ${m.key} lacks checks of lines ${m.from}–${m.to}`);
+  }
+});
