@@ -35,7 +35,7 @@ const ENV = {
 };
 const sh = (cwd, cmd, args, timeout = 120000) => {
   // A command that waits for ever, as a read of a named pipe with no writer does, fails the test.
-  const r = spawnSync(cmd, args, { cwd, env: ENV, encoding: "utf8", timeout });
+  const r = spawnSync(cmd, args, { cwd, env: ENV, encoding: "utf8", timeout, maxBuffer: 1 << 28 });
   if (r.error) return { code: null, out: `${cmd} ${args.join(" ")}: ${r.error.message}`, stdout: "" };
   return { code: r.status, out: r.stdout + r.stderr, stdout: r.stdout };
 };

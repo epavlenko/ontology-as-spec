@@ -53,10 +53,21 @@
       "dir": "tools/ont-check/test",
       "match": "\\.test\\.mjs$",
       "cover": []
+    },
+    {
+      "name": "audit",
+      "dir": "tools/ont-check/test",
+      "match": "\\.audit\\.mjs$",
+      "cover": [],
+      "checks": [
+        "check.agent-rules.audit-rows-held"
+      ]
     }
   ],
   "testReport": {
-    "exclude": []
+    "exclude": [
+      "audit"
+    ]
   },
   "external": [
     {
