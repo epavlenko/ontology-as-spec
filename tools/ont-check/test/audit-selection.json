@@ -3056,6 +3056,9 @@
                 "check.check.required-kept",
                 "hook"
               ],
+              "also": {
+                "a": "check.merge-gate.text-english"
+              },
               "usual": [
                 {
                   "file": "example/checks.md",
