@@ -117,7 +117,7 @@ function base({ verdicts = true, suite = false, approach = false } = {}) {
     // Where asked, the tests under app/ are a suite, so that a change of them lists the checks of tests.
     // and the tickets are under issues/ alone, so that a file at the root is one nothing describes.
     // Where asked, the repository of the approach: its configuration names approachIds, so that --review lists
-    // the checks of the steps of a diff (D-291).
+    // the checks of the steps of a diff (D-292).
     ...(approach ? { approachIds: { out: "tools/ont-check/approach.json", events: true } } : {}),
     ...(suite ? { testSuites: [{ name: "unit", dir: "app", match: "\\.test\\.mjs$", cover: [] }], tickets: { dir: "issues", match: "^\\d{4}-.*\\.md$" } } : {}),
   });
@@ -143,7 +143,16 @@ const copy = (p) => {
 };
 
 const briefLines = (out) => out.split("\n").filter((l) => /^(Task|Step|Narrow|Number|Statement-hash|Goal|Budget-new-input|Budget-output|Budget-reserve|Gate-paths|Commits|Done|Cause|Round-checks|Brief-time): /.test(l)).join("\n");
-const reply = (lines, rest) => writeFile(`${lines}\n${rest}\n`);
+// The evidence of acceptance a reply names since D-291, which the tests of task enforcement-gates-reporting
+// prove: the commit of the brief and a place read for a verdict clean or a confirmed condition, and a label for
+// a finding of a refused acceptance.
+const withEvidence = (lines, rest) => {
+  const commit = String(lines).match(/^Commits: (\S+)/m)?.[1];
+  let out = String(rest).replace(/^(- [^·\n|]+ · (?:important|nit) · (?:change|before))$/gm, "$1 · inferred: the reviewer read the diff");
+  if (commit && /^(Acceptance: (clean|pass)|Condition: holds)\s*$/m.test(out) && !/^Evidence:/m.test(out)) out += `\nEvidence:\n- commit ${commit}\n- read tools/ont-check/tasks.mjs:1`;
+  return out;
+};
+const reply = (lines, rest) => writeFile(`${lines}\n${withEvidence(lines, rest)}\n`);
 // A round by round.mjs; where its brief names the checks of the record of a round, the reviewer's table of
 // verdicts, every check of the list a pass but those given, is recorded after the brief and before the round.
 function round(p, st, step, rest, triage = null, extra = [], { given = {}, verdicts = true } = {}) {
@@ -614,7 +623,7 @@ test("[check.merge-gate.issue-missing] no issue named, an issue missing a check,
     assert.equal(fx.code, 0, fx.out);
     recordDone(p, st);
     p.commit("done");
-    // With no issue, the findings of the narrow round have no verdict of findings that matter either (D-291).
+    // With no issue, the findings of the narrow round have no verdict of findings that matter either (D-292).
     const g = p.gate();
     assert.deepEqual([...new Set(g.codes)].sort(), ["ISSUE_MISSING", "VERDICT_MISSING"], g.out);
     assert.ok(g.out.includes(`${FINDINGS}: no verdict on the findings of the last round`), g.out);
@@ -1203,7 +1212,7 @@ test("[check.merge-gate.issue-usual-path] an empty list of the issue, without a 
     p.git("checkout", narrow, "--", "app/work.mjs");
     p.put("docs/page.md", `${readFileSync(join(p.dir, "docs/page.md"), "utf8")}A line no check reads.\n`);
     const at = p.commit("a fix no check reads");
-    // Beside it, the check of findings that matter is listed for the findings of the narrow round (D-291).
+    // Beside it, the check of findings that matter is listed for the findings of the narrow round (D-292).
     assert.deepEqual(p.list(narrow).map((c) => c.id), [FINDINGS]);
     const v = p.verdicts(narrow);
     assert.equal(v.code, 0, v.out);
@@ -1858,7 +1867,7 @@ test("[check.manual-run.record-time-after] CI-only failure of the guard tests: t
 });
 
 // ── The gates of the steps of a diff, of the independence of the reviewer and of the findings that matter
-// (task enforcement-review-selector-gates, D-291) ───────────────────────────────────────────────────────
+// (task enforcement-review-selector-gates, D-292) ───────────────────────────────────────────────────────
 // The repository of the approach: the work is committed with the trailer that names its executor's provider,
 // and the reviewer's By: line names another, as `skills/change-review` asks.
 const BY_OTHER = "gpt-6.2-sol (OpenAI, Codex)";

@@ -142,8 +142,17 @@ const briefLines = (out) => out.split("\n").filter((l) => /^(Task|Step|Narrow|Nu
 function round(p, st, step, rest) {
   const b = p.tool("round.mjs", ["brief", "t", "--step", step, "--statement", st.file]);
   assert.equal(b.code, 0, b.out);
-  return p.tool("round.mjs", ["record", "t", "--from", writeFile(`${briefLines(b.out)}\n${rest}\n`)]);
+  const lines = briefLines(b.out);
+  return p.tool("round.mjs", ["record", "t", "--from", writeFile(`${lines}\n${withEvidence(lines, rest)}\n`)]);
 }
+// A clean acceptance names its evidence (field.review-round.acceptance-evidence): the commit of the brief and
+// a line of a file of that commit.
+const withEvidence = (lines, rest) => {
+  const commit = String(lines).match(/^Commits: (\S+)/m)?.[1];
+  let out = String(rest);
+  if (commit && /^(Acceptance: (clean|pass)|Condition: holds)\s*$/m.test(out) && !/^Evidence:/m.test(out)) out += `\nEvidence:\n- commit ${commit}\n- read decisions.md:1`;
+  return out;
+};
 let approvedOnce = null;
 const approved = () => {
   if (!approvedOnce) {

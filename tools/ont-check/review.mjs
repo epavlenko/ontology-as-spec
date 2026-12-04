@@ -73,7 +73,7 @@ const CODE_FILE = /\.(?:[cm]?[jt]sx?|py|rb|go|rs|java|kt|sh)$/;
 // The check whose verdict the reviewer of a round briefed after stagnation gives on the analysis (D-184).
 export const CAUSE_CHECK = "check.review-round.redesign-after-stagnation";
 // The checks of review the repository of the approach lists by the step a change takes, an event of its diff,
-// beside the concepts it touches (D-291): a new mechanism, a deferral, a question for the owner, a value with
+// beside the concepts it touches (D-292): a new mechanism, a deferral, a question for the owner, a value with
 // its source, and a change of a task, whose reviewer is not its writer.
 // ont: rule.mechanism-decided, rule.deferral-returns, rule.question-as-tentative, rule.run-settles-question, rule.value-checked-against-source, rule.start-from-ids, action.critique-change
 export const MECHANISM_CHECK = "check.merge-gate.mechanism-decided";
@@ -87,7 +87,7 @@ const QUESTION_HEADING = /\bopen questions?\b/i;
 const SOURCED = /^\s*(?:[-*]\s*)?Source:|\]\(https?:\/\/|<https?:\/\//;
 const RULE_CLASSES = /^(?:rule|inv|action)\./;
 // The code of a source file as its tokens, its comments taken out and each string literal replaced by "S<n>",
-// with the strings by n (D-291, result rounds 1 and 2): a diagnostic is read from the code alone, so that a
+// with the strings by n (D-292, result rounds 1 and 2): a diagnostic is read from the code alone, so that a
 // comment, or a string that only shows an example, adds none; and from its tokens, joined by one space, so that
 // spaces, line breaks or comments between them change none. A token is a run of letters, digits, _ and $, a
 // string, a regular expression literal of JavaScript, whole, or any other character. Comments are // and /* */
@@ -307,14 +307,14 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
   const named = new Set();
   const nameAll = (xs) => xs.forEach((x) => named.add(x));
   // The repository of the approach, the one whose configuration generates its IDs, read by its own
-  // configuration (D-291).
+  // configuration (D-292).
   // Only where its configuration sets approachIds.events: a tree checked before the selection by events, by its
   // own configuration, lists what it listed then.
   const approachRoot = Boolean(cfg.approachIds?.events) && !within;
   // The concepts a changed sentence of the agents' instructions names.
   const sentence = new Set();
   // The obligations of the prose that a record of stages and gates holds by checks, by the file of their key
-  // (D-291, result round 1): the key, file:line#n, names a row of the file at the commit of the audit that the
+  // (D-292, result round 1): the key, file:line#n, names a row of the file at the commit of the audit that the
   // list of the audit's keys names, so its text is read there, and its place in the snapshot of the base is
   // found by that text, never by the line of the key. The records are those of the base and of the head, so
   // that records written at the head alone still find an obligation the base holds.
@@ -449,7 +449,7 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
       if (keys.length && [before(f), now(f)].some((t) => parseAnchors(t).some((x) => x.refs.some((r) => r.id === "ent.profile")))) nameAll(PROFILE_CHECKS);
     }
     // In the repository of the approach, the events of the diff that select a check by the step they take
-    // (D-291). The old side is the snapshot of the base of the review, read from Git's objects of that commit;
+    // (D-292). The old side is the snapshot of the base of the review, read from Git's objects of that commit;
     // the new side the checked tree.
     if (approachRoot) {
       const [was, is] = [before(f), now(f)];
@@ -466,7 +466,7 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
       // touches the concepts it names, so the checks of their rules are listed.
       if (cfg.agentInstructions.includes(f)) ids(diffLines(f)).forEach((x) => sentence.add(x));
       // An obligation a record holds, found in the snapshot of the base by its text, removed or changed: the
-      // checks its record names, and the concepts its line names on either side (D-291, result round 1).
+      // checks its record names, and the concepts its line names on either side (D-292, result round 1).
       for (const o of obligations.get(rel) ?? []) {
         const place = obligationPlace(was, o.text);
         if (!place || is.split("\n").some((l) => l.trim() === place)) continue;
@@ -507,14 +507,14 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
     }
   }
   // A change of a task: under mergeGate.taskState, a change of any file that is no record (D-260); its
-  // reviewer judges that the task started from the IDs it touches and that the reviewer did not write it (D-291).
+  // reviewer judges that the task started from the IDs it touches and that the reviewer did not write it (D-292).
   if (approachRoot && cfg.mergeGate?.taskState && changed.length) nameAll(TASK_CHECKS);
-  // A changed sentence of an obligation lists the checks of review of the rules it names (D-291).
+  // A changed sentence of an obligation lists the checks of review of the rules it names (D-292).
   add([...sentence]);
   nameAll((approachChecks ?? []).filter((c) => c.concepts.some((x) => sentence.has(x))).map((c) => c.id));
   // A changed section of a run guide lists the checks of run its anchor names.
   // In the repository of the approach the check of a mechanism decided first is listed only by its events, in the
-  // project's own catalogue as in the approach's, never by a concept the change touches (D-291, result round 2).
+  // project's own catalogue as in the approach's, never by a concept the change touches (D-292, result round 2).
   const byConcepts = (c) => (approachRoot && c.id === MECHANISM_CHECK ? named.has(c.id) : c.concepts.some((x) => touched.has(x)));
   const project = checks.filter((c) => untested(c.proof) && (byConcepts(c) || held.has(c.id) || (c.proof === "run" && inGuide.has(c.id))));
   const sections = new Set([...kinds].flatMap((k) => KIND_SECTIONS[k]));
@@ -526,7 +526,7 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
     (c) =>
       !taken.has(c.id) &&
       relevant(c) &&
-      // The check of a mechanism decided first is listed only by its events, never with its section (D-291).
+      // The check of a mechanism decided first is listed only by its events, never with its section (D-292).
       ((sections.has(c.section) && c.id !== MECHANISM_CHECK) ||
         guideChanged.has(c.id) ||
         (kinds.has("code") && CODE_CONCEPT_CHECKS.includes(c.id)) ||

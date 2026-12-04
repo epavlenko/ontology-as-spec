@@ -24,6 +24,15 @@ const PKG = JSON.parse(readFileSync(join(TOP, "package.json"), "utf8"));
 const GIT_ENV = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.org", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.org" };
 for (const k of ["NODE_TEST_CONTEXT", "JUDGE", "JUDGE_VERDICTS", "JUDGE_SCREENS", "JUDGE_RECORDS", "BASE"]) delete GIT_ENV[k];
 
+// The evidence of acceptance a reply names since D-291, which the tests of task enforcement-gates-reporting
+// prove: the commit of the brief and a place read for a verdict clean or a confirmed condition, and a label for
+// a finding of a refused acceptance.
+const withEvidence = (lines, rest) => {
+  const commit = String(lines).match(/^Commits: (\S+)/m)?.[1];
+  let out = String(rest).replace(/^(- [^·\n|]+ · (?:important|nit) · (?:change|before))$/gm, "$1 · inferred: the reviewer read the diff");
+  if (commit && /^(Acceptance: (clean|pass)|Condition: holds)\s*$/m.test(out) && !/^Evidence:/m.test(out)) out += `\nEvidence:\n- commit ${commit}\n- read tools/ont-check/tasks.mjs:1`;
+  return out;
+};
 const temps = [];
 after(() => temps.forEach((d) => rmSync(d, { recursive: true, force: true })));
 const temp = (name = "ont-evidence-") => {
@@ -1437,7 +1446,7 @@ function narrowedTask(tests, files = {}) {
     const b = tool("round.mjs", ["brief", "t", "--step", step, "--statement", st]);
     assert.equal(b.code, 0, b.out);
     if (/^Round-checks: /m.test(b.out)) verdicts("main");
-    const r = tool("round.mjs", ["record", "t", "--from", fileOf(`${brief(b.out)}\n${rest}\n`), ...(triage ? ["--triage", fileOf(triage)] : [])]);
+    const r = tool("round.mjs", ["record", "t", "--from", fileOf(`${brief(b.out)}\n${withEvidence(brief(b.out), rest)}\n`), ...(triage ? ["--triage", fileOf(triage)] : [])]);
     assert.equal(r.code, 0, r.out);
     return commit(`a round of the ${step}`);
   };
@@ -1766,7 +1775,7 @@ test("[check.agent-rules.audit-rows-held] the marks at the place of fixtures of 
   assert.match(rowProblems({ ...row, triggers: [{ ...trigger, marks: trigger.marks.slice(1) }] }).join("\n"), /has no fixture or mark of its own/);
 });
 
-// The test of the class "Audit rejection fixtures depend on the current completion state of the root" (D-291): each
+// The test of the class "Audit rejection fixtures depend on the current completion state of the root" (D-292): each
 // refusal of a mark at the place of a fixture holds on the records of the root as they are and on the same records
 // once every gate of the goal is written, every wait a gate. A refusal whose row the state of the root decides holds
 // on a row and a record of its own, a wait and a gate, which no task of the goal changes.

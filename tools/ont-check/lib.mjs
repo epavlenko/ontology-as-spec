@@ -393,7 +393,7 @@ export function loadConfig(configPath, text) {
     // When owner is set, a file of the code directories that names no defined concept fails the check (D-75).
     codeNames: { require: raw.codeNames?.require === true, owner: raw.codeNames?.owner === true },
     // Set only in the approach's own repository: where gen-approach.mjs writes the approach's IDs.
-    // events: the checks of review are listed by the events of a diff too (D-291), where the configuration of the
+    // events: the checks of review are listed by the events of a diff too (D-292), where the configuration of the
     // checked tree sets it, so that a change checked before it, by its own configuration, is read as before.
     approachIds: raw.approachIds && { out: at(raw.approachIds.out), events: raw.approachIds.events === true },
     glossaryOut: at(raw.glossaryOut),

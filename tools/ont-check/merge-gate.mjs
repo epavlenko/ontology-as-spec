@@ -882,14 +882,14 @@ function classDecision(cls, { rounds, fixes, passed, root = null, ticketed = () 
   return tests.some((t) => passed.has(`${t.file} · ${t.test}`)) ? "tested" : "untested";
 }
 
-// The providers of agents a text names, by the words a provider's agents go by (D-291).
+// The providers of agents a text names, by the words a provider's agents go by (D-292).
 const PROVIDERS = [
   ["Anthropic", /anthropic|claude/i],
   ["OpenAI", /openai|codex|\bgpt/i],
   ["Google", /google|gemini/i],
 ];
 export const providersOf = (text) => PROVIDERS.filter(([, re]) => re.test(text ?? "")).map(([p]) => p);
-// The reviewer of a change of a rule is not its writer (action.critique-change, skills/change-review, D-291): the
+// The reviewer of a change of a rule is not its writer (action.critique-change, skills/change-review, D-292): the
 // writers of the change are the providers its commits outside the records name, by their author and their
 // Co-Authored-By: trailers, from the base of the list to the checked commit, the first of them the executor's;
 // a verdict of the check of the critique holds only when its By: names a provider, the first commit names
@@ -1039,7 +1039,7 @@ function stepWindow(w) {
 }
 // The findings of the last narrow round of the window, which no next round judges, held by a verdict of
 // findings that matter of that round, on its diff at the stamp of the check the list of the change gives
-// (rule.findings-mislead, D-291).
+// (rule.findings-mislead, D-292).
 function findingsProblems({ w, runs, stamp, resolve }) {
   const left = unjudgedFindings(stepWindow(w), runs, { stamp, resolve });
   if (!left) return [];

@@ -243,6 +243,7 @@ export function parseTaskRecords(dir, { latinOnly = false } = {}) {
   const snapshots = [];
   const fixes = [];
   const releaseRuns = [];
+  const reporting = [];
   const malformed = [];
   for (const f of listFiles(dir, /\.md$/)) {
     const text = read(f);
@@ -384,10 +385,102 @@ export function parseTaskRecords(dir, { latinOnly = false } = {}) {
       ].filter(Boolean);
       if (wrong.length) malformed.push(`${name}: ${wrong.join("; ")}`);
       else releaseRuns.push({ file: name, version: release.slice(1), commit, checks, time });
-    } else malformed.push(`${name}: Record ${kind ?? "(none)"} is not spend, spend-snapshot, done, approval, corrected, fixes, gate-change, gate-proof or release-run`);
+    } else if (Object.hasOwn(REPORTING_FIELDS, kind ?? "")) {
+      const g = reportingOf(text, name, kind, { latinOnly });
+      if (g.wrong.length) malformed.push(`${name}: ${g.wrong.join("; ")}`);
+      else reporting.push(g.record);
+    } else malformed.push(`${name}: Record ${kind ?? "(none)"} is not spend, spend-snapshot, done, approval, corrected, fixes, gate-change, gate-proof, release-run, ${Object.keys(REPORTING_FIELDS).join(", ")}`);
   }
-  return { spend, done, approvals, publications, gateChanges, gateProofs, snapshots, fixes, releaseRuns, malformed };
+  return { spend, done, approvals, publications, gateChanges, gateProofs, snapshots, fixes, releaseRuns, reporting, malformed };
 }
+
+// The records of Reporting back (docs/parts/agent-workflow.md:110, :111, D-291), which task-record.mjs writes
+// with their seals: the start of a long unattended run by the executor's sessions, its handoff to another
+// executor with the place of its decision trail on the ticket, a pause by the owner's or the goal's word, the
+// resume note left on the ticket with its four fields, and the resume. Each field is required; Executor:, From:
+// and To: list the sessions of an executor, ONT_EXECUTOR_SESSIONS; a ticket and a trail are named in words, never
+// by a path outside the repository. The file is <time>-<task>-<kind>.md.
+// ont: ent.reporting-record, field.reporting-record.kind, field.reporting-record.executor, field.reporting-record.ticket, field.reporting-record.note, edge.reporting-record.task
+export const REPORTING_FIELDS = {
+  unattended: ["Executor", "Ticket"],
+  handoff: ["Branch", "From", "To", "Ticket", "Trail"],
+  pause: ["By", "Source"],
+  "resume-note": ["Ticket", "Branch", "Done", "Open", "First"],
+  resume: ["By"],
+};
+export const sessionsOf = (v) => String(v ?? "").split(/[\s,]+/).filter(Boolean);
+export function reportingOf(text, name, kind, { latinOnly = false } = {}) {
+  const f = (k) => lineOf(text, k);
+  const [task, time] = [f("Task"), f("Time")];
+  const values = Object.fromEntries(REPORTING_FIELDS[kind].map((k) => [k, f(k)]));
+  const wrong = [
+    !task && "no task",
+    task && !TASK_NAME.test(task) && `task ${task} is not lower-case letters, digits and hyphens`,
+    task && TASK_NAME.test(task) && !new RegExp(`^\\d{8}T\\d{6}Z-${task}-${kind}(?:-\\d+)?\\.md$`).test(name) && `the file is not named <time>-${task}-${kind}.md`,
+    ...Object.entries(values).filter(([, v]) => !v).map(([k]) => `no ${k.toLowerCase()}`),
+    ...["Ticket", "Trail"].filter((k) => /^(\/|~|[A-Za-z]:\\)/.test(values[k] ?? "")).map((k) => `${k.toLowerCase()} ${values[k]} is a path outside the repository: name it in words`),
+    !realTime(time) && `time ${time ?? "(none)"} is not a UTC time to the second`,
+    ...outsideOf(text, latinOnly),
+  ].filter(Boolean);
+  const record = { file: name, kind, task, time, ...Object.fromEntries(Object.entries(values).map(([k, v]) => [k.toLowerCase(), v])) };
+  for (const k of ["executor", "from", "to"]) if (record[k] !== undefined) record[k] = sessionsOf(record[k]);
+  return { wrong, record };
+}
+
+// The long unattended run of a task that waits for its handoff, or null (D-291): the records of the task in
+// their order; a run of the executor of the run outstanding, which shares a session with it, takes its place;
+// a run of another executor before a handoff leaves the earlier run outstanding, never replaces it; a handoff
+// hands the run outstanding, and a later run of the executor it hands to, already started, becomes the one
+// outstanding. So a new run never erases a handoff that was due.
+export function outstandingRun(records, task) {
+  const share = (x, y) => x.some((s) => y.includes(s));
+  const of = (records ?? []).filter((r) => r.task === task && (r.kind === "unattended" || r.kind === "handoff")).sort((a, b) => a.time.localeCompare(b.time));
+  let run = null;
+  let since = [];
+  for (const r of of) {
+    if (r.kind === "unattended") {
+      if (!run || share(r.executor, run.executor)) [run, since] = [r, []];
+      else since.push(r);
+    } else if (run) [run, since] = [since.filter((x) => share(x.executor, r.to ?? [])).at(-1) ?? null, []];
+  }
+  return run;
+}
+
+// The codes of the own diagnostics of the gates of Reporting back (D-291), under mergeGate.codes of the root,
+// key enforcement-gates-reporting, printed by the writers as "ERROR · <code> · …".
+export const REPORTING_CODES = { evidence: "EVIDENCE_UNNAMED", acceptance: "ACCEPTANCE_EVIDENCE", handoff: "HANDOFF_UNRECORDED", note: "RESUME_NOTE_MISSING", paused: "TASK_PAUSED" };
+
+// The branch of Reporting back of a task (derived.task-next, D-291), or null: paused, the last pause of the task
+// with no resume after it, which needs its resume note while it has none and waits for the resume after it;
+// handoff, the long unattended run outstanding (outstandingRun), when the sessions of the executor of this step
+// share none with its executor's or are not given: the work was handed back to another executor, or the step
+// does not say who it is. Each gives the code of its own diagnostic.
+export function reportingNext({ reporting = null, task }) {
+  if (!reporting) return null;
+  const of = (k) => (reporting.records ?? []).filter((r) => r.task === task && r.kind === k).sort((a, b) => a.time.localeCompare(b.time));
+  const after = (k, t) => of(k).filter((r) => r.time > t);
+  const pause = of("pause").at(-1);
+  if (pause && !after("resume", pause.time).length) {
+    const note = after("resume-note", pause.time).at(-1);
+    return note
+      ? { branch: "paused", kind: "question", code: REPORTING_CODES.paused, say: `the task is paused by ${pause.file}, ${pause.by}; its resume note ${note.file} is on the ticket ${note.ticket}: it waits for the resume, task-record.mjs ${task} resume --by <who resumes it>` }
+      : { branch: "paused", kind: "correct", code: REPORTING_CODES.note, say: `the task is paused by ${pause.file}, ${pause.by}, with no resume note: leave it on the ticket of the task, the branch, what is done and verified, what is open and the first action on resume, and record it with task-record.mjs ${task} resume-note --ticket <ticket> --branch <branch> --done <...> --open <...> --first <...>` };
+  }
+  const run = outstandingRun(reporting.records, task);
+  const now = reporting.sessions ?? [];
+  if (run && !now.some((s) => run.executor.includes(s)))
+    return {
+      branch: "handoff",
+      kind: "correct",
+      code: REPORTING_CODES.handoff,
+      say: now.length
+        ? `the long unattended run ${run.file} of sessions ${run.executor.join(", ")} is handed to another executor, sessions ${now.join(", ")}, with no record of the handoff: attach its decision trail to the ticket ${run.ticket} and record it with task-record.mjs ${task} handoff --ticket <ticket> --branch <branch> --trail <where the trail is, in words>`
+        : `the long unattended run ${run.file} of sessions ${run.executor.join(", ")} waits for its handoff and this step names no session of its executor: give ONT_EXECUTOR_SESSIONS, its executor's to go on, or another's after the record of the handoff, task-record.mjs ${task} handoff --ticket <ticket> --branch <branch> --trail <where the trail is, in words>`,
+    };
+  return null;
+}
+// The records of reporting and the sessions of the executor of this step, as the readers pass them.
+export const reportingFrom = (records, env = process.env) => ({ records: records.reporting ?? [], sessions: sessionsOf(env.ONT_EXECUTOR_SESSIONS) });
 
 // The owner's permission to publish (ent.publish-permission, D-260): Record: approval with Kind: publish, the
 // scope, a goal of the configuration's goals or a task, By: owner, the question of the registry, the source and
@@ -893,7 +986,7 @@ export function roundWindow({ rounds, done = [], approvals = [], task }) {
 // The checks of the record of a round (rule.round-verdicts, D-187), whose verdicts the reviewer of the next
 // round gives on the rounds before it in the open window of the step.
 // The check that each finding says whom it would mislead or which check it would break joins them, so that the
-// reviewer of the next round judges the findings of the round before it (rule.findings-mislead, D-291).
+// reviewer of the next round judges the findings of the round before it (rule.findings-mislead, D-292).
 export const FINDINGS_CHECK = "check.agent-rules.findings-that-matter";
 export const ROUND_CHECKS = ["check.review-round.filed-right", "check.review-round.whole-class", FINDINGS_CHECK];
 export const CAUSE_ROUND_CHECK = CAUSE_CHECK;
@@ -917,7 +1010,7 @@ export function openWindow({ rounds, done = [], approvals = [], task, step }) {
 export const hasFindings = (r) => [...r.findings, ...(r.acceptance?.findings ?? [])].some((x) => x.ofChange);
 // The findings of the last round of a window, which no next round judges: a narrow round of the result with
 // findings, the last round of the window, gets the verdict of the check of findings that matter after its
-// record, given before the merge, on a verdict of the one issue or on its own (rule.findings-mislead, D-291).
+// record, given before the merge, on a verdict of the one issue or on its own (rule.findings-mislead, D-292).
 // A record is of that round only when it was given on the round's own diff: after the round, Base: the
 // commit the round reviewed, at the check's current stamp when it is known, and never a carry, which was
 // given on another diff; the latest such record decides, and only a pass judges the findings. A record of
@@ -1257,7 +1350,7 @@ export const NO_APPROVAL = "work is not allowed: no approval in force for the st
 // branches, in this order, which ontology.md and docs/parts/agent-rules.md list by the same names and
 // numbers. --task, --rounds, done.mjs and the check all ask it; every other line of --task and --rounds
 // says a state only.
-export const TASK_BRANCHES = ["unreadable record", "rules drift", "switch on", "done", "no command of done", "open gate", "no review", "under review", "no version", "changed", "step"];
+export const TASK_BRANCHES = ["unreadable record", "rules drift", "switch on", "done", "paused", "handoff", "no command of done", "open gate", "no review", "under review", "no version", "changed", "step"];
 // The transitions of derived.task-next (concept.transition, inv.transitions-listed): each pair of a branch and an
 // outcome it gives, with what in the records selects it, where it leads, and what holds its bypass: the codes of
 // the gates that refuse it (holds.codes), with the rulesets of the rule file that hold it (holds.rules), or a mark
@@ -1270,6 +1363,9 @@ export const TASK_TRANSITIONS = [
   { branch: "rules drift", outcome: "question", when: "--task compared the rules of main on GitHub with main's rule file, and they differ", to: "a question to the owner, who alone changes the rules", holds: { codes: ["RULES_DRIFT", "RULES_UNREAD"], rules: ["ruleset", "tagRuleset"] } },
   { branch: "switch on", outcome: "switch the gate on", when: "--task found a ruleset of main's rule file that GitHub does not have yet, which the last change of the rule file on main added", to: "merge-gate.mjs switch-on and its steps, each read back against the rule file", holds: { codes: ["RULES_DRIFT", "RULES_UNREAD"], rules: ["ruleset", "tagRuleset"] } },
   { branch: "done", outcome: "merge", when: "the last round of the result of the version in force is clean and its acceptance holds, or a record of done ends the range of fixes after the narrow round", to: "the merge of the change", holds: { codes: ["TASK_NOT_DONE", "TASK_HEAD_UNREVIEWED", "VERDICT_MISSING"] } },
+  { branch: "paused", outcome: "write the resume note", when: "the last pause of the task has no resume after it and no resume note after it", to: "the resume note on the ticket, recorded by task-record.mjs resume-note, before any step", holds: { codes: ["RESUME_NOTE_MISSING"] } },
+  { branch: "paused", outcome: "wait for the resume", when: "the last pause of the task has its resume note and no resume after it", to: "the resume, task-record.mjs resume, by the word of whoever resumes it", holds: { codes: ["TASK_PAUSED"] } },
+  { branch: "handoff", outcome: "record the handoff", when: "a long unattended run waits for its handoff and the sessions of this step share none with it", to: "the record of the handoff, task-record.mjs handoff, with the decision trail on the ticket", holds: { codes: ["HANDOFF_UNRECORDED"] } },
   { branch: "no command of done", outcome: "question", when: "the approved version of the statement has no line Done-when: with a command of done", to: "a question to the owner, with no next round", holds: MERGE_HELD },
   { branch: "open gate", outcome: "question", when: "a round after the owner's last approval has a finding not fixable that no answer of his closed", to: "a question to the owner at that gate; his answer closes it alone", holds: MERGE_HELD },
   { branch: "no review", outcome: "review of the statement", when: "no round of the review of the statement and no approval of the owner yet", to: "the one review of the statement", holds: { codes: ["WORK_BEFORE_APPROVAL"] } },
@@ -1314,7 +1410,7 @@ const doneSay = (result) => `done: ${result.fixes || result.accepted ? result.sa
 // rules: what --task found comparing the rules of main on GitHub with main's rule file, { drift: [...], switchOn: [...] },
 // or null where they were not compared (D-260). tickets: the tickets for later of the repository, which the outcome
 // merge as is reads (D-211).
-export function taskNext({ rounds, spend = [], done = [], approvals = [], task, statement = null, malformed = [], needFile = false, gatesFrom = null, forWork = false, head = null, rules = null, tickets = [], acceptTasks = null }) {
+export function taskNext({ rounds, spend = [], done = [], approvals = [], task, statement = null, malformed = [], needFile = false, gatesFrom = null, forWork = false, head = null, rules = null, tickets = [], acceptTasks = null, reporting = null }) {
   // The approved version of the file gives no command of done: no result can be recorded or accepted
   // under it, a question to the owner, the branch no command of done (D-209). Spend is no branch.
   const noDone = Boolean(statement) && !(statement.doneWhen ?? []).length && statement.hash === approvedHash(rounds, task, null, approvals);
@@ -1336,6 +1432,7 @@ export function taskNext({ rounds, spend = [], done = [], approvals = [], task, 
   // and its record of done (D-152).
   const view = taskView({ rounds, done, approvals, task });
   const window = view.window;
+  const rep = reportingNext({ reporting, task });
   const branch = {
     "unreadable record": () => malformed.length && blockedSay(malformed),
     "rules drift": () => rules?.drift?.length && `${RULES_QUESTION} (${rules.drift.join("; ")})`,
@@ -1347,6 +1444,8 @@ export function taskNext({ rounds, spend = [], done = [], approvals = [], task, 
       !forWork &&
       (window ? view.results.length && (!needFile || statement?.hash === window.hash) : rr.length) &&
       result?.next === "clean" && doneSay(result),
+    paused: () => rep?.branch === "paused" && { outcome: rep.kind === "question" ? "wait for the resume" : "write the resume note", say: rep.say },
+    handoff: () => rep?.branch === "handoff" && rep.say,
     "no command of done": () => noDone && "the approved statement has no line Done-when: with a command of done: a question to the owner, with no next round",
     "no review": () => versioned && !last && "it needs a review of the statement",
     // A round of the rule of one review that approves nothing, or an older round with findings (D-219).
@@ -1378,13 +1477,13 @@ export function taskNext({ rounds, spend = [], done = [], approvals = [], task, 
   // the records or the file given; done. Within the step, a question derived.next-round asks, as a legacy
   // finding not fixable in the last round does, is a question too.
   const kind = (name) =>
-    name === "step" ? (!result || result.next === "no-approval" ? "review" : result.next === "question" ? "question" : "work") : TASK_KINDS[name];
+    name === "step" ? (!result || result.next === "no-approval" ? "review" : result.next === "question" ? "question" : "work") : name === "paused" || name === "handoff" ? rep.kind : TASK_KINDS[name];
   for (const name of TASK_BRANCHES) {
     const got = branch[name]();
     const say = got && typeof got === "object" ? got.say : got;
     if (!say) continue;
     const outcome = checkTransition(TASK_TRANSITIONS, "derived.task-next", name, got && typeof got === "object" ? got.outcome : only(name).length === 1 ? only(name)[0] : null);
-    return { branch: name, outcome, kind: kind(name), say, approved: Boolean(approvedNow) && fileOk && Boolean(statement || !needFile), result, view };
+    return { branch: name, outcome, kind: kind(name), say, ...(name === "paused" || name === "handoff" ? { code: rep.code } : {}), approved: Boolean(approvedNow) && fileOk && Boolean(statement || !needFile), result, view };
   }
 }
 
@@ -1392,8 +1491,8 @@ export function taskNext({ rounds, spend = [], done = [], approvals = [], task, 
 // its one next action on a line of its own, NEXT; and the errors of its records that only --task can
 // see (derived.statement-state, rule.spend-reported, derived.task-next). --rounds prints the same
 // lines, given no file and needFile false (D-152).
-export function taskState({ rounds, spend, done = [], approvals = [], task, statement, malformed = [], gatesFrom = null, needFile = true, head = null, spendNow = null, rules = null, tickets = [], acceptTasks = null }) {
-  const next = taskNext({ rounds, spend, done, approvals, task, statement, malformed, needFile, gatesFrom, head, rules, tickets, acceptTasks });
+export function taskState({ rounds, spend, done = [], approvals = [], task, statement, malformed = [], gatesFrom = null, needFile = true, head = null, spendNow = null, rules = null, tickets = [], acceptTasks = null, reporting = null }) {
+  const next = taskNext({ rounds, spend, done, approvals, task, statement, malformed, needFile, gatesFrom, head, rules, tickets, acceptTasks, reporting });
   const say = (part, text) => `TASK ${task} · ${part}: ${text}`;
   const { view } = next;
   if (next.branch === "unreadable record") return { lines: [`NEXT ${task}: ${next.say}`], errors: [], approved: false, next };

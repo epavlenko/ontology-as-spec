@@ -390,7 +390,7 @@ test("[check.agent-rules.audit-rows-held] at the root, a changed section of the 
   for (const id of ["check.concept.code-from-ontology", "check.implementation-row.code-names-concepts"]) assert.ok(all(ownerless).includes(id), `${id}\n${ownerless}`);
 });
 
-// ── The events of a diff in the repository of the approach (task enforcement-review-selector-gates, D-291) ──
+// ── The events of a diff in the repository of the approach (task enforcement-review-selector-gates, D-292) ──
 // A copy of the example read as the repository of the approach: its configuration names approachIds, and its
 // agents' instructions carry the sentence of the obligation of a mechanism decided first, as the root's
 // AGENTS.md does. Each case is a diff with its one event; the old side is the commit --review is given.
@@ -712,7 +712,7 @@ test("[check.merge-gate.text-checks-held] a project's --review lists none of the
   assert.deepEqual(all.filter((id) => TEXT_CHECKS.includes(id)), [], out);
 });
 
-// The class "Review catalogue cases omit a selected usual task path" (D-291, narrow round after answer 1390): every
+// The class "Review catalogue cases omit a selected usual task path" (D-292, narrow round after answer 1390): every
 // check the root's --review lists for a change of a task under mergeGate.taskState, and not for the same change
 // without it, names that path in its case in the approach's catalogue. A reviewer reads the case to judge whether a
 // listed check concerns the change; a case that names only another path gives a reason to mark it not applicable.

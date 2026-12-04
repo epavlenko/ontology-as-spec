@@ -862,6 +862,9 @@ test("[check.task-result.evidence] done.mjs writes the evidence a statement asks
     mkdirSync(join(repo, "tasks"));
     writeFileSync(join(repo, "ont.config.json"), JSON.stringify({ classes: { ent: "Entity" }, ontology: "ontology.md", reviewRounds: { dir: "rounds" }, taskRecords: { dir: "tasks" }, ...(latinOnly ? { records: { latinOnly: true } } : {}) }));
     writeFileSync(join(repo, ".gitignore"), "rounds/\ntasks/\n");
+    // The file the evidence names, a file of the tree of the commit of done (D-291, narrow round 3).
+    mkdirSync(join(repo, "tools/ont-check"), { recursive: true });
+    writeFileSync(join(repo, "tools/ont-check/done.mjs"), "// the code\n");
     git(repo, "add", ".");
     git(repo, "commit", "-q", "-m", "first");
     const statement = join(outside, `s-${repos.length}.md`);
@@ -873,7 +876,8 @@ test("[check.task-result.evidence] done.mjs writes the evidence a statement asks
   const good = join(outside, "good.txt");
   writeFileSync(good, "check.task-result.evidence, a row changed in checks.md\n\n- the code at tools/ont-check/done.mjs\n");
   const cyrillic = join(outside, "cyrillic.txt");
-  writeFileSync(cyrillic, "check.task-result.evidence\n\u0440\u044f\u0434 \u043a\u0430\u0442\u0430\u043b\u043e\u0433\u0430\n");
+  // Each line names its evidence or a label (D-291): the second, a label.
+  writeFileSync(cyrillic, "check.task-result.evidence\ninferred: \u0440\u044f\u0434 \u043a\u0430\u0442\u0430\u043b\u043e\u0433\u0430\n");
   try {
     const english = project(true);
     // A Cyrillic line is refused, naming its letter and its line in the file, and nothing is written.
@@ -908,7 +912,7 @@ test("[check.task-result.evidence] done.mjs writes the evidence a statement asks
     const other = project(false);
     const free = other.done(cyrillic);
     assert.equal(free.status, 0, free.stdout);
-    assert.deepEqual(parseTaskRecords(join(other.repo, "tasks")).done[0].evidence, ["check.task-result.evidence", "\u0440\u044f\u0434 \u043a\u0430\u0442\u0430\u043b\u043e\u0433\u0430"]);
+    assert.deepEqual(parseTaskRecords(join(other.repo, "tasks")).done[0].evidence, ["check.task-result.evidence", "inferred: \u0440\u044f\u0434 \u043a\u0430\u0442\u0430\u043b\u043e\u0433\u0430"]);
     // A record of done made without it carries none.
     assert.deepEqual(parseTaskRecords(join(TOOLS, "../../reviews/tasks"), { latinOnly: true }).done.find((d) => d.task === "enforcement-merge-gate").evidence, []);
   } finally {

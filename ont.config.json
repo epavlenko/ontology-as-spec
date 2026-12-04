@@ -227,6 +227,25 @@
       ],
       "enforcement-verdicts-tests": ["VERDICT_MISSING", "VERDICT_FAILED", "VERDICT_UNREASONED", "VERDICT_NOT_OF_CHANGE", "ISSUE_MISSING", "FIX_UNTESTED"],
       "enforcement-tests-evidence": ["TEST_UNPROVEN", "SUITE_EMPTY", "SUITE_MISSING", "REPORT_MISSING", "MUTANT_SURVIVED"],
+      "enforcement-gates-reporting": {
+        "evidence": {
+          "codes": [
+            "EVIDENCE_UNNAMED",
+            "ACCEPTANCE_EVIDENCE"
+          ]
+        },
+        "handoff": {
+          "codes": [
+            "HANDOFF_UNRECORDED"
+          ]
+        },
+        "pause": {
+          "codes": [
+            "RESUME_NOTE_MISSING",
+            "TASK_PAUSED"
+          ]
+        }
+      },
       "enforcement-gates-catalog": ["ACTION_UNCHECKED", "CONCEPT_UNRETIRED", "CHECK_ROW_MALFORMED"],
       "enforcement-config-release": {
         "composition": {
