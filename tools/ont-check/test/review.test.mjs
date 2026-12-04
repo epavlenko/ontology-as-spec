@@ -554,6 +554,31 @@ test("[check.agent-rules.review-mechanism-events] an obligation whose sentence n
   assert.deepEqual(wrong, []);
 });
 
+// The class "the reading of diagnostics takes comments for executable events" (finding 3 of the result round 1
+// of the task enforcement-review-selector-gates): a label of a report, a code or a pattern mapped to checks
+// that only a comment, line or block, or a string, single, double or a template, holds is no diagnostic, and
+// lists no check of a mechanism; the same added as code lists it.
+test("[check.agent-rules.review-mechanism-events] a diagnostic that only a comment or a string holds, a label of a report, a code or a pattern mapped to checks, lists no check of a mechanism; the same added as code does", () => {
+  const wrong = [];
+  const cases = [
+    ["a label of a report in a line comment", '// An example of a diagnostic: report("a label explained in a comment", bad);\n', false],
+    ["a label, a code and a map in a block comment", '/* report("a label in a block comment", bad);\n   code: "E_BLOCK" and [/^a label$/, ["check.loan.x"]] */\n', false],
+    ["a code in a comment of documentation", '/**\n * Returns { code: "E_DOC" } on a bad loan.\n */\nexport const documented = 1;\n', false],
+    ["a map in a line comment", '// the map reads [/^loans out of order$/, ["check.loan.x"]]\n', false],
+    ["a label of a report in a string", "export const example = 'report(\"a label in a string\", bad)';\n", false],
+    ["a code in a template", 'export const help = `code: "E_HELP" is printed`;\n', false],
+    ["a map in a string", 'export const mapHelp = "[/^a label$/, [\\"check.loan.x\\"]]";\n', false],
+    ["a label of a report as code", 'export const audit = (report, bad) => report("loans out of order", bad);\n', true],
+    ["a code as code", 'export const failure = { code: "E_REAL" };\n', true],
+    ["a map as code", 'export const map = [[/^loans late$/, ["check.loan.late"]]];\n', true],
+  ];
+  for (const [name, text, selects] of cases) {
+    const out = approachReview({ after: (dir) => appendFileSync(join(dir, "app/library.mjs"), text) });
+    if (lists(out, MECH) !== selects) wrong.push(`${name}: ${MECH} ${selects ? "not listed" : "listed"}`);
+  }
+  assert.deepEqual(wrong, []);
+});
+
 test("[check.agent-rules.review-mechanism-events] no event, no check: a comment or spaces in a file of code, a line of the obligation's file outside its sentence, a file of code that only names the concept, a new accepted entry, and a check added to the catalogue of a project that adopts the approach", () => {
   const comment = approachReview({ after: (dir) => patch(dir, "app/library.mjs", "\n", "\n// loans are kept in the order they were made\n  \n") });
   assert.ok(!lists(comment, MECH), comment);
