@@ -1470,7 +1470,7 @@
       "concepts": [
         "action.critique-change"
       ],
-      "given": "a change to a rule of the approach",
+      "given": "a change of a task, under `mergeGate.taskState`, or a change of a rule of the approach, its definition row or a row of the catalogue",
       "when": "it is reviewed",
       "then": "the reviewer did not write it and got the diff and the IDs it touches, not the author's conclusions",
       "proof": "review"
