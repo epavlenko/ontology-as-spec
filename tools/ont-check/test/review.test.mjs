@@ -711,3 +711,20 @@ test("[check.merge-gate.text-checks-held] a project's --review lists none of the
   assert.ok(all.length, out);
   assert.deepEqual(all.filter((id) => TEXT_CHECKS.includes(id)), [], out);
 });
+
+// The class "Review catalogue cases omit a selected usual task path" (D-291, narrow round after answer 1390): every
+// check the root's --review lists for a change of a task under mergeGate.taskState, and not for the same change
+// without it, names that path in its case in the approach's catalogue. A reviewer reads the case to judge whether a
+// listed check concerns the change; a case that names only another path gives a reason to mark it not applicable.
+test("[check.agent-rules.review-step-events] each check listed for a change of a task, a change of code alone, names the change of a task in its case in the catalogue", async () => {
+  const { TASK_CHECKS } = await import("../review.mjs");
+  const { parseChecks } = await import("../lib.mjs");
+  const change = (dir) => appendFileSync(join(dir, "app/library.mjs"), "\nexport const note = 1;\n");
+  const task = approachReview({ cfg: { mergeGate: { taskState: true } }, after: change });
+  const plain = approachReview({ after: change });
+  const byTask = [...new Set([...all(task).filter((id) => !all(plain).includes(id)), ...TASK_CHECKS])];
+  for (const id of TASK_CHECKS) assert.ok(lists(task, id), `${id}\n${task}`);
+  const catalogue = parseChecks(readFileSync(join(TOOLS, "../../checks.md"), "utf8"));
+  const missing = byTask.filter((id) => !/\btask\b/i.test(catalogue.find((c) => c.id === id)?.given ?? ""));
+  assert.deepEqual(missing.map((id) => `${id}: ${catalogue.find((c) => c.id === id)?.given}`), []);
+});
