@@ -3,7 +3,7 @@
 # fetched as data, its commits by the event's own values, and nothing of it is checked out or run: the
 # guard reads the paths the diff changes and the records at the head from Git's objects. Its last step
 # compares the rules of main on GitHub with the rule file, the fields this read-only token reads, and runs
-# whatever the guard found (D-185).
+# whatever the guard found (D-260).
 # ont: field.merge-gate.guard, rule.ci-from-main, inv.rules-match-file
 name: ont-gate-guard
 

@@ -261,7 +261,6 @@ test("[check.audit-key.gates-listed] the root: each of the 284 keys has one reco
     "enforcement-decision-guard": 2,
     "enforcement-review-selector-gates": 9,
     "enforcement-gates-reporting": 3,
-    "enforcement-prose": 1,
     "enforcement-templates-e2e": 4,
     "enforcement-gates-catalog": 3,
     "enforcement-gates-workflow": 2,

@@ -68,12 +68,6 @@ test("[check.agent-rules.english-text] each key's record is a gate naming the ch
     const own = records.filter((r) => r.key === k.key);
     assert.equal(own.length, 1, k.key);
     const [r] = own;
-    // The narrowing is the check of task enforcement-config-release: until it is in the catalogue, the key waits
-    // for this task, and once it is, the record is the gate naming it.
-    if (k.checks.includes(NARROWED) && !catalogue.has(NARROWED)) {
-      assert.deepEqual([r.hold.form, r.hold.task], ["waits", "enforcement-prose"], k.key);
-      continue;
-    }
     assert.equal(r.hold.form, "gate", `${k.key}: ${r.hold.text}`);
     const held = [...r.holder.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
     for (const c of k.checks) {
@@ -81,6 +75,29 @@ test("[check.agent-rules.english-text] each key's record is a gate naming the ch
       assert.ok(held.includes(c), `${k.key}: its record does not name ${c}`);
     }
   }
+});
+
+// Item 8: the one gate of "do not weaken the configuration to make it pass" is the narrowing of task
+// enforcement-config-release, which the root turns on: a pull request that takes a path from text.latinOnly, the
+// key on which the full check failed, is a narrowing, refused as CONFIG_NARROWED unless an accepted entry with a
+// source names it on its line Narrows:; with that entry it passes.
+test("[check.check.narrowed] the key of the skill: weakening the root's configuration is a narrowing the full check refuses without an accepted entry, and passes with one", () => {
+  const raw = JSON.parse(readFileSync(join(ROOT, "ont.config.json"), "utf8"));
+  assert.equal(raw.narrowing, true, "the root does not turn the check of narrowings on");
+  const weak = structuredClone(raw);
+  weak.text.latinOnly = weak.text.latinOnly.filter((p) => p !== "docs");
+  const found = lib.configNarrowings({ baseRaw: raw, nowRaw: weak });
+  assert.deepEqual(found.map((n) => n.key), ["text.latinOnly docs"]);
+  const entry = "### D-999 \u00b7 Docs leave the check of letters\n\n- Date: 2026-12-04 \u00b7 Status: accepted\n- Source: an answer of the owner\n- Narrows: `ont.config.json#text.latinOnly docs`\n";
+  const allowed = new Set(lib.narrowsOf(entry).filter((n) => n.config === "ont.config.json").map((n) => n.key));
+  assert.deepEqual(found.filter((n) => !allowed.has(n.key)), []);
+  assert.deepEqual(found.filter((n) => !new Set().has(n.key)).length, 1);
+  // A widening, an exception kept and a path added, is no narrowing.
+  const wide = structuredClone(raw);
+  wide.text.latinOnly.push("reviews");
+  assert.deepEqual(lib.configNarrowings({ baseRaw: raw, nowRaw: wide }), []);
+  // The full check names this check by the code of the narrowing.
+  assert.match(readFileSync(join(ROOT, "tools/ont-check/ont-check.mjs"), "utf8"), /\[\/\^CONFIG_NARROWED · \/, \["check\.check\.narrowed"\]\]/);
 });
 
 // Item 3: the text of the repository in letters of the Latin script, by the full check's function on the
