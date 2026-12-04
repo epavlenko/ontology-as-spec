@@ -16,6 +16,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { listFiles as listFilesOf, loadConfig as loadConfigOf, reportTests } from "../lib.mjs";
 import { outsideRecord } from "../manual-runs.mjs";
 import { isGatePath } from "../merge-gate.mjs";
+import { TASK_CHECKS } from "../review.mjs";
 import { sealed } from "../seal.mjs";
 
 const TOP = fileURLToPath(new URL("../../../", import.meta.url));
@@ -160,9 +161,12 @@ const gitIn = async (dir, ...a) => {
   assert.equal(r.code, 0, `git ${a.join(" ")}: ${r.out}`);
   return r.out.trim();
 };
+// Each commit of a copy names the provider of its executor, as a commit of a task does, so that the guard can tell
+// the reviewer of the critique of a change from its writer (action.critique-change, D-251).
+const EXECUTOR = "Co-Authored-By: executor (Anthropic, Claude) <executor@example.org>";
 const commitIn = async (dir, msg) => {
   await gitIn(dir, "add", "-A");
-  await gitIn(dir, "commit", "-q", "--allow-empty", "-m", msg);
+  await gitIn(dir, "commit", "-q", "--allow-empty", "-m", msg, "-m", EXECUTOR);
   return gitIn(dir, "rev-parse", "HEAD");
 };
 
@@ -292,11 +296,11 @@ const guard = async (dir) => {
   return { ...r, codes: [...r.out.matchAll(/^CODE (\S+)$/gm)].map((m) => m[1]) };
 };
 // A record of a verdict written by hand with its seal, as a reviewer's would be (answer 1036 a: the gate
-// holds what it reads).
+// holds what it reads), by a reviewer of another provider than the executor of the copy's commits.
 let forged = 0;
 const forge = (dir, { check, commit, stamp, verdict }, i = 0) => {
   const t = new Date(Date.now() + 1000 + i * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
-  const fields = [`Check: ${check}`, `Time: ${t}`, `Commit: ${commit.slice(0, 7)}`, `Stamp: ${stamp}`, `Verdict: ${verdict}`, "By: reviewer (other)", "Performer: agent", `Evidence: ${verdict === "fail" ? "[a gap] " : ""}read the change`, ...(verdict === "fail" ? ["Class: a gap"] : []), "Origin: review", ""];
+  const fields = [`Check: ${check}`, `Time: ${t}`, `Commit: ${commit.slice(0, 7)}`, `Stamp: ${stamp}`, `Verdict: ${verdict}`, "By: reviewer (OpenAI, Codex)", "Performer: agent", `Evidence: ${verdict === "fail" ? "[a gap] " : ""}read the change`, ...(verdict === "fail" ? ["Class: a gap"] : []), "Origin: review", ""];
   writeFileSync(join(dir, "reviews/runs", `${t.replace(/[-:]/g, "")}-${check}-${(forged++ % 65536).toString(16).padStart(4, "0")}.md`), sealed(fields.join("\n")));
 };
 // The work of task t on a copy: the edit committed, a record of a gate change where it changes a gate path,
@@ -441,7 +445,9 @@ async function runGates(fx, steps, files, only = null) {
   const content = contentOf(fx.base, steps);
   const { list, r: listed } = asked("a") ? await listOf(dir, content) : { list: [] };
   if (!list) gates.a = { codes: ["RUN_FAILED"], ids: [], blocks: [noList(listed)] };
-  else if (list.length) gates.a = { codes: ["VERDICT_MISSING"], ids: list.map((c) => c.id), blocks: [] };
+  // The checks every change of a task lists, whatever it touches (D-251), hold no edit of their own: the guard refuses
+  // an edit for the checks it lists beyond them.
+  else if (list.some((c) => !TASK_CHECKS.includes(c.id))) gates.a = { codes: ["VERDICT_MISSING"], ids: list.filter((c) => !TASK_CHECKS.includes(c.id)).map((c) => c.id), blocks: [] };
   // Each run of a gate once for its content (D-218): runs of the gates of one content, asked by fixtures that reach
   // other configurations or ask other gates, share it.
   const checkOf = (config, args, shown = args) => once(`${content} committed · ${config} ${shown.join(" ")}`, () => (ranGate(`${content} committed`, `${config} ${shown.join(" ")}`), ontCheck(dir, config, args)));

@@ -118,7 +118,7 @@ function base({ verdicts = true, suite = false, approach = false } = {}) {
     // and the tickets are under issues/ alone, so that a file at the root is one nothing describes.
     // Where asked, the repository of the approach: its configuration names approachIds, so that --review lists
     // the checks of the steps of a diff (D-251).
-    ...(approach ? { approachIds: { out: "tools/ont-check/approach.json" } } : {}),
+    ...(approach ? { approachIds: { out: "tools/ont-check/approach.json", events: true } } : {}),
     ...(suite ? { testSuites: [{ name: "unit", dir: "app", match: "\\.test\\.mjs$", cover: [] }], tickets: { dir: "issues", match: "^\\d{4}-.*\\.md$" } } : {}),
   });
   p.put("ont.config.json", JSON.stringify(cfg, null, 2));
@@ -312,10 +312,12 @@ test("[check.merge-gate.verdicts-switch] a base without mergeGate.verdicts holds
 
 // A record of a verdict written by hand with a seal, as a forger could (answer 1036 a): the gate holds
 // what it reads, not who wrote it.
+let forgedRecords = 0;
 function forge(p, { check, commit, base = "", stamp, verdict, evidence = "", cls = "", carried = "", origin = "review", time = new Date(Date.now() + 1000), by = "reviewer (other)" }) {
   const t = time.toISOString().replace(/\.\d{3}Z$/, "Z");
   const text = sealed([`Check: ${check}`, `Time: ${t}`, `Commit: ${commit}`, ...(base ? [`Base: ${base}`] : []), `Stamp: ${stamp}`, `Verdict: ${verdict}`, `By: ${by}`, ...(verdict === "pass" || verdict === "fail" ? ["Performer: agent"] : []), ...(evidence ? [`Evidence: ${evidence}`] : []), ...(cls ? [`Class: ${cls}`] : []), ...(carried ? [`Carried: ${carried}`] : []), `Origin: ${origin}`, ""].join("\n"));
-  p.put(`reviews/runs/${t.replace(/[-:]/g, "")}-${check}-abcd.md`, text);
+  // A suffix of its own, so that two records of one check forged in the same second never share a file.
+  p.put(`reviews/runs/${t.replace(/[-:]/g, "")}-${check}-${(forgedRecords++ % 65536).toString(16).padStart(4, "0")}.md`, text);
 }
 // A pass forged on a commit for every check of the list but those given.
 // With base, each names it on Base:, as the writer does for a review of the diff from it.
