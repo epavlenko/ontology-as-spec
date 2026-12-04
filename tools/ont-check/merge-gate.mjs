@@ -857,7 +857,8 @@ function classDecision(cls, { rounds, fixes, passed, root = null, ticketed = () 
 
 // Whether a verdict of the change holds, with its code when it does not. A check of review of the text the
 // configuration names under review.textChecks takes only a pass: a not run or a not applicable of it, whatever
-// its reason, is VERDICT_SKIPPED (field.agent-rules.text-checks, D-290).
+// its reason, is VERDICT_SKIPPED, and a fail of it is VERDICT_FAILED whatever decides its class
+// (field.agent-rules.text-checks, D-290).
 // ont: field.agent-rules.text-checks
 export function verdictWhy(id, v, ctx) {
   if (!v.current) {
@@ -870,6 +871,9 @@ export function verdictWhy(id, v, ctx) {
   if ((r.verdict === "not-run" || r.verdict === "not-applicable") && ctx.strict?.has(id)) return { code: "VERDICT_SKIPPED", why: `${id}: ${r.file} is a ${r.verdict}, and a check of review of the text takes only a pass on a change of text` };
   if (r.verdict === "not-run" || r.verdict === "not-applicable") return reasonOf(r, ctx.runs ?? []) ? null : { code: "VERDICT_UNREASONED", why: `${id}: ${r.file} is a ${r.verdict} without its reason${r.carried ? `, carried from ${r.carried}, which gives none of its own` : ""}` };
   if (r.carried) return { code: "VERDICT_FAILED", why: `${id}: ${r.file} carries the fail ${r.carried}, and a carried fail needs a new pass` };
+  // A fail of a check of review of the text is never decided by its class: no round, ticket or test of a fix
+  // files it away, only a pass holds the merge.
+  if (ctx.strict?.has(id)) return { code: "VERDICT_FAILED", why: `${id}: ${r.file} is a fail, and a check of review of the text takes only a pass, whatever filed or tested its class` };
   const classes = r.class ? r.class.split(CLASS_SEP).map((x) => x.trim()).filter(Boolean) : [];
   if (!classes.length) return { code: "VERDICT_FAILED", why: `${id}: ${r.file} is a fail without a class of its findings` };
   const open = classes.map((c) => [c, classDecision(c, ctx)]).filter(([, d]) => d !== "filed" && d !== "tested");

@@ -1499,7 +1499,7 @@
           "type": "string"
         },
         "textChecks": {
-          "description": "The checks of review the configuration names under review.textChecks: --review lists each of them for every change of a file of text, whatever else the change touches, and the gate of verdicts takes only a pass of each, refusing a not run or a not applicable, whatever its reason, as VERDICT_SKIPPED. Only this repository names them, in a section of the catalogue no kind of artifact selects, so a project's --review lists none of them.",
+          "description": "The checks of review the configuration names under review.textChecks: --review lists each of them for every change of a file of text, whatever else the change touches, and the gate of verdicts takes only a pass of each, refusing a not run or a not applicable, whatever its reason, as VERDICT_SKIPPED, and a fail, whatever round, ticket or test of a fix decides its class, as VERDICT_FAILED. Only this repository names them, in a section of the catalogue no kind of artifact selects, so a project's --review lists none of them.",
           "x-ont": "field.agent-rules.text-checks",
           "type": "string"
         },

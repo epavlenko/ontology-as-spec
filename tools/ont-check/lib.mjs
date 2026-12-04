@@ -681,26 +681,65 @@ export function latinTextProblems(cfg, { read = (f) => readFileSync(f), extra = 
 // the repository, two parts or more joined by slashes, or one part ending with a slash, with no space, no
 // scheme and no part "." or "..", a line number after a colon left aside, exists from the file's directory or
 // from the root, unless it starts with a prefix agentPaths.outside names, a path of the approach outside the
-// project. A command, a pattern of names and a URL are no paths.
+// project. A span of one file name, with an extension some file of the root's tree has, is a path too: it
+// exists in the file's directory, the root, a directory a file of the instructions names with its slash, or a
+// directory of agentPaths.outside in the repository of the approach this tool runs from. The file of the releases of the
+// protocol the configuration names, which its first release writes, exists before it. A command, a pattern of
+// names, a URL and a dotted ID or key, whose last part is no extension of the tree, are no paths.
 // ont: inv.agent-rule-paths-exist
 const PATH_SPAN = /`([^`\n]+)`/g;
 const A_PATH = /^(?:[A-Za-z0-9_.@-]+\/)+(?:[A-Za-z0-9_.@-]+)?$/;
-export function agentPathProblems(cfg, { read = (f) => readFileSync(f, "utf8"), exists = existsSync } = {}) {
+const A_NAME = /^[A-Za-z0-9_@-][A-Za-z0-9_.@-]*\.([A-Za-z0-9]+)$/;
+const SKIP_DIRS = new Set([".git", "node_modules"]);
+const APPROACH_ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const treeExtensions = (root) => {
+  const out = new Set();
+  const walk = (d) => {
+    let entries = [];
+    try {
+      entries = readdirSync(d, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      if (e.isDirectory()) {
+        if (!SKIP_DIRS.has(e.name)) walk(join(d, e.name));
+      } else if (e.name.lastIndexOf(".") > 0) out.add(e.name.slice(e.name.lastIndexOf(".") + 1));
+    }
+  };
+  walk(root);
+  return out;
+};
+export function agentPathProblems(cfg, { read = (f) => readFileSync(f, "utf8"), exists = existsSync, extensions = null } = {}) {
   if (!cfg.agentPaths) return [];
+  const exts = extensions ?? treeExtensions(cfg.root);
+  // The file of the releases of the protocol, which the first release writes, is no stale path before it.
+  const named = new Set([cfg.protocolReleases?.file].filter(Boolean));
+  const spans = cfg.agentInstructions.filter((f) => exists(f)).map((f) => ({
+    f,
+    lines: read(f).split("\n").map((l) => [...l.matchAll(PATH_SPAN)].map((m) => m[1].replace(/:\d+(?:[-\u2013]\d+)?$/, ""))),
+  }));
+  const isPath = (p) => A_PATH.test(p) && !p.split("/").some((x) => x === "." || x === "..");
+  // The directories the instructions name with their slash, and those of the approach outside the project, in
+  // the repository of the approach this tool runs from.
+  const dirs = new Set();
+  for (const { f, lines } of spans)
+    for (const p of lines.flat())
+      if (isPath(p) && p.endsWith("/")) for (const d of [dirname(f), cfg.root]) if (exists(join(d, p))) dirs.add(join(d, p));
+  for (const o of cfg.agentPaths.outside) if (exists(join(APPROACH_ROOT, o))) dirs.add(join(APPROACH_ROOT, o));
   const out = [];
-  for (const f of cfg.agentInstructions) {
-    if (!exists(f)) continue;
+  for (const { f, lines } of spans) {
     const rel = relative(cfg.root, f).split(sep).join("/");
-    read(f)
-      .split("\n")
-      .forEach((l, i) => {
-        for (const m of l.matchAll(PATH_SPAN)) {
-          const p = m[1].replace(/:\d+(?:[-\u2013]\d+)?$/, "");
-          if (!A_PATH.test(p) || p.split("/").some((x) => x === "." || x === "..")) continue;
-          if (cfg.agentPaths.outside.some((o) => p.startsWith(o))) continue;
-          if (![dirname(f), cfg.root].some((d) => exists(join(d, p)))) out.push(`${rel}:${i + 1}: ${p}`);
-        }
-      });
+    lines.forEach((ps, i) => {
+      for (const p of ps) {
+        const name = !p.includes("/") && p.match(A_NAME);
+        if (name ? !exts.has(name[1]) : !isPath(p)) continue;
+        if (cfg.agentPaths.outside.some((o) => p.startsWith(o))) continue;
+        const from = name ? [dirname(f), cfg.root, ...dirs] : [dirname(f), cfg.root];
+        if (from.some((d) => named.has(join(d, p)) || exists(join(d, p)))) continue;
+        out.push(`${rel}:${i + 1}: ${p}`);
+      }
+    });
   }
   return out;
 }

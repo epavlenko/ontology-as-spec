@@ -257,12 +257,13 @@ test("[check.merge-gate.text-checks-held] the root's --review lists the checks o
   }
 });
 
-// The pairs of a breach and its fix, safe and fictional: a placeholder for the source product, an address of a
-// reserved domain and an invented name, a claim about another tool with and without its source.
+// The pairs of a breach and its fix: a placeholder for the source product, an address of a reserved domain and
+// an invented name, safe and fictional; and a real claim about another tool, without its source and then with
+// its primary source, the page of GitHub's documentation that says it, quoted word for word.
 const PAIRS = [
   { check: SOURCE, breach: "The screens follow <SOURCE-PRODUCT>'s board of loans.", fix: "The screens follow the lending library's board of loans." },
   { check: PERSONAL, breach: "Ask Jane Roe of Acme Contracting, jane.roe@example.com.", fix: "Ask the owner of the repository." },
-  { check: PRIMARY, breach: "Tool X refuses a push with a secret.", fix: "Tool X refuses a push with a secret (https://example.com/tool-x/push-protection)." },
+  { check: PRIMARY, breach: "GitHub's push protection blocks a push that contains a secret.", fix: "GitHub's push protection blocks a push that contains a secret: \"push protection blocks pushes that contain secrets\" ([GitHub Docs, push protection](https://docs.github.com/en/code-security/concepts/secret-security/push-protection))." },
   { check: ENGLISH_REVIEW, breach: "Une regle ecrite en francais.", fix: "A rule written in English." },
 ];
 
