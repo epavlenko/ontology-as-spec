@@ -1603,10 +1603,13 @@ if (flag("--gap") > 0) {
       if (of.length === 1) found.push(of[0]);
       else missing.push(of.length ? ` #${m[1]}, which ${of.length} tickets carry` : ` #${m[1]}`);
     }
-    // Each file name the section names, bare or in backticks, with or without its directory, is one reference: it
-    // resolves only to the ticket whose file has exactly that name, so a known ticket beside it never hides a name
-    // that resolves to none, and a known name inside a longer one is not that file.
-    for (const m of t.depends.matchAll(/(?<![\w.\/-])((?:[\w.-]+\/)*([\w.-]+\.md))(?![\w\/-])/g)) {
+    // Each file name the section names, bare or in backticks, with or without its directory and whatever its
+    // extension, is one reference: it resolves only to the ticket whose file, one that `tickets.match` admits, has
+    // exactly that name. So a known ticket beside it never hides a name that resolves to none, a known name inside a
+    // longer one is not that file, and the name of a file the configuration does not admit is no ticket (D-251).
+    // An abbreviation whose parts are single letters, e.g. or i.e., is no file name.
+    for (const m of t.depends.matchAll(/(?<![\w.\/-])((?:[\w.-]+\/)*([\w-]+(?:\.[\w-]+)*\.[A-Za-z]\w*))(?![\w\/-]|\.\w)/g)) {
+      if (/^(?:[A-Za-z]\.)+[A-Za-z]$/.test(m[2])) continue;
       const of = tickets.filter((x) => x.file.split(/[\\/]/).at(-1) === m[2]);
       if (of.length === 1) found.push(of[0]);
       else missing.push(of.length ? ` ${m[1]}, which ${of.length} tickets carry` : ` ${m[1]}`);
