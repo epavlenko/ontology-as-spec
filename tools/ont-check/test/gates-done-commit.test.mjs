@@ -31,14 +31,16 @@ const CODE = /DONE_NOT_COMMITTED/;
 // A project: the templates with a copy of the tool and the directories of records, in a repository whose
 // root is the project's, or one directory above it (`sub`), with one commit on main and the task's work on
 // a branch of its own.
-function project({ sub = false } = {}) {
+// pathsFrom: a UTC time; the configuration of main sets taskRecords.pathsFrom, brought in by the first commit of
+// main, committed at that time, so that a statement first approved after it must name its own paths.
+function project({ sub = false, pathsFrom = null } = {}) {
   const dir = temp("ont-gdc-");
   const rel = sub ? "sub" : "";
   const base = join(dir, rel);
   cpSync(join(TOP, "templates"), base, { recursive: true });
   cpSync(TOOLS, join(base, "tools/ont-check"), { recursive: true, filter: (src) => !src.includes(join("tools", "ont-check", "test")) });
   const cfg = JSON.parse(readFileSync(join(base, "ont.config.json"), "utf8"));
-  Object.assign(cfg, { reviewRounds: { dir: "reviews/rounds" }, taskRecords: { dir: "reviews/tasks" }, records: { latinOnly: true } });
+  Object.assign(cfg, { reviewRounds: { dir: "reviews/rounds" }, taskRecords: { dir: "reviews/tasks", ...(pathsFrom ? { pathsFrom: true } : {}) }, records: { latinOnly: true } });
   const put = (p, text) => {
     mkdirSync(dirname(join(dir, p)), { recursive: true });
     writeFileSync(join(dir, p), text);
@@ -55,7 +57,8 @@ function project({ sub = false } = {}) {
   };
   git("init", "-q", "-b", "main");
   git("add", "-A");
-  git("commit", "-q", "-m", "main");
+  const dated = pathsFrom ? { ...GIT_ENV, GIT_COMMITTER_DATE: pathsFrom, GIT_AUTHOR_DATE: pathsFrom } : GIT_ENV;
+  assert.equal(spawnSync("git", ["-C", dir, "commit", "-q", "-m", "main"], { encoding: "utf8", env: dated }).status, 0);
   git("checkout", "-q", "-b", "work");
   const commit = (msg = "step") => (git("add", "-A"), git("commit", "-q", "--allow-empty", "-m", msg), git("rev-parse", "HEAD"));
   const done = (st) => {
@@ -118,7 +121,9 @@ test("[check.task-result.uncommitted-work] done refuses work not committed in th
         });
 });
 
-// Path (b): an executor writes done after `git add -A` swept another agent's file into a commit of the task.
+// Path (b): an executor writes done after `git add -A` swept another agent's file into a commit of the task;
+// and, where the configuration of main sets
+// taskRecords.pathsFrom, a statement first approved after it that names no own paths.
 test("[check.task-result.foreign-files] done refuses a commit of the task with a path outside its own paths and gate paths, every commit counted, under a statement that names its own paths", async (t) => {
   const rows = [
     {
@@ -148,10 +153,33 @@ test("[check.task-result.foreign-files] done refuses a commit of the task with a
       refused: false,
       note: /^NOTE the statement names no line Paths:/m,
     },
+    {
+      name: "a statement with no line Paths: first approved after taskRecords.pathsFrom reached main",
+      pathsFrom: "2026-10-01T00:00:00Z",
+      st: {},
+      work: (p) => (p.put("help/page.md", "own\n"), p.commit("own")),
+      refused: true,
+      names: "Paths:",
+    },
+    {
+      name: "a statement with no line Paths: first approved before taskRecords.pathsFrom reached main, named on a line NOTE",
+      pathsFrom: "2026-11-15T00:00:00Z",
+      st: {},
+      work: (p) => (p.put("other-agent.txt", "theirs\n"), p.commit("git add -A")),
+      refused: false,
+      note: /^NOTE the statement names no line Paths:/m,
+    },
+    {
+      name: "every file within Paths: under taskRecords.pathsFrom",
+      pathsFrom: "2026-10-01T00:00:00Z",
+      st: { paths: "help/" },
+      work: (p) => (p.put("help/page.md", "own\n"), p.commit("own")),
+      refused: false,
+    },
   ];
   for (const row of rows)
     await t.test(row.name, () => {
-      const p = project();
+      const p = project({ pathsFrom: row.pathsFrom ?? null });
       const st = statement(row.st);
       approved(p, st);
       row.work(p);
