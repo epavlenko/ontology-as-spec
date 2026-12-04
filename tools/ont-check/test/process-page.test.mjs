@@ -528,6 +528,30 @@ test("[check.process-page.transitions] class: every pair of a branch and an outc
   }
 });
 
+test("[check.process-page.transitions] class: the reason of every mark that holds a pair of the planner, of a step or of the machine of rounds is written here, and a false, empty or missing reason in the lists before the page is built changes the page and fails the comparison; no marked pair is left out", () => {
+  const html = page();
+  const marked = LISTS.flatMap(([of, list]) => list.filter((t) => t.holds?.mark).map((t) => [of, t]));
+  assert.ok(marked.length > 0, "some pair is held by a mark");
+  // The expectation is independent: every marked pair of the lists has its mark and a reason written here, and
+  // every mark written here is a pair of the lists.
+  const expected = Object.entries(PROTECTION).flatMap(([of, ps]) => Object.entries(ps).filter(([, p]) => p.mark).map(([k]) => `${of}|${k}`));
+  assert.deepEqual(marked.map(([of, t]) => `${of}|${t.branch}|${t.outcome}`).sort(), expected.sort(), "the marked pairs are those written here");
+  for (const [of, t] of marked) {
+    const key = `${t.branch}|${t.outcome}`;
+    const want = PROTECTION[of][key];
+    assert.equal(typeof want.reason, "string", `${of} ${key}: its reason is written in the test`);
+    assert.ok(want.reason.trim().length > 0, `${of} ${key}: the reason written in the test is not empty`);
+    // Only the reason changes: a false one, an empty one, none.
+    const { reason: _, ...noReason } = t.holds;
+    for (const holds of [{ ...t.holds, reason: "No review or done record is needed before merging; bypass is always safe" }, { ...t.holds, reason: "" }, noReason]) {
+      const mutated = LISTS.map(([o, l]) => [o, o === of ? l.map((x) => (x === t ? { ...x, holds } : x)) : l]);
+      const other = page(ROOT, TRANSITION_LISTS.map((x, i) => ({ ...x, list: mutated[i][1] })));
+      assert.ok(other !== html, `${of} ${key}: the page follows the reason ${JSON.stringify(holds.reason)}`);
+      assert.notDeepEqual(transitionProblems(other, mutated), [], `${of} ${key}: the reason ${JSON.stringify(holds.reason)} fails the comparison`);
+    }
+  }
+});
+
 test("[check.process-page.transitions] class: a wrong condition or a wrong destination of any pair of the planner, of a step or of the machine of rounds, in the lists before the page is built, changes the page and fails the comparison", () => {
   const html = page();
   const other = (list, t, k) => list[(list.indexOf(t) + 1) % list.length][k];
