@@ -320,7 +320,8 @@ function commandStep({ cfg, value, refuse, git, task, gate, within, records }) {
 
 // The pass of the gate of the record of done (D-280): the ordinary pass of done.mjs after the merge of the task whose
 // gate it is, the first record of done of another task on main, read from main's own tree, whose commit is on main and
-// comes after a record of done of that task; Probe: step done, Head: its commit, Check: the task and the record.
+// comes after the commit of main's first-parent history that brought the task in; Probe: step done, Head: its
+// commit, Check: the task and the record.
 function doneStep({ cfg, argv, value, refuse, git }) {
   const task = argv[1];
   const [gate, kind] = [value("--gate"), value("--kind")];
@@ -332,8 +333,15 @@ function doneStep({ cfg, argv, value, refuse, git }) {
   const onMain = (c) => git("merge-base", "--is-ancestor", c, main).status === 0;
   const own = ofMain.done.filter((d) => d.task === task && onMain(d.commit));
   if (!own.length) return refuse(`the task ${task} is not merged: no record of done of it has its commit on main`);
+  // The merge of the task: the oldest commit of main's first-parent history that holds a commit of done of it, the
+  // merge commit of its pull request or, on a fast-forward, that commit itself. A done counts only when its commit
+  // comes after it, never one made on a branch before the task reached main and merged with it or after it.
+  const line = git("rev-list", "--first-parent", "--reverse", main).stdout.split("\n").filter(Boolean);
+  const isAncestor = (a, b) => git("merge-base", "--is-ancestor", a, b).status === 0;
+  const merge = line.find((c) => own.some((o) => isAncestor(o.commit, c)));
+  if (!merge) return refuse(`the task ${task} is not merged: no commit of main's first-parent history holds its record of done`);
   const after = ofMain.done
-    .filter((d) => d.task !== task && onMain(d.commit) && own.some((o) => o.commit !== d.commit && git("merge-base", "--is-ancestor", o.commit, d.commit).status === 0))
+    .filter((d) => d.task !== task && onMain(d.commit) && d.commit !== merge && isAncestor(merge, d.commit))
     .sort((a, b) => a.time.localeCompare(b.time));
   if (!after.length) return refuse(`no record of done of another task on main comes after the merge of ${task}: the pass is the next one`);
   const d = after[0];
