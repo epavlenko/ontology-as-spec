@@ -55,6 +55,10 @@ if (mode === "verify") {
   for (const file of walk(dir)) if (!(file in pin.files) && !skip.has(file)) problems.push(`not in the pin: ${file}`);
   if (problems.length) {
     console.log(`ERROR · the copy in ${relative(process.cwd(), dir) || "."} does not match its pin ${pin.protocol} (${pin.commit.slice(0, 7)}) (${problems.length}):\n  ${problems.join("\n  ")}`);
+    // The code of the gate of the copy (action.update-copy, D-296), on a line of diagnostics the writer of gate
+    // proofs reads, naming each file.
+    // ont: action.update-copy
+    console.log(`ERROR · COPY_UNPINNED · files of the copy of the tool that differ from its pin (action.update-copy): ${problems.join(", ")}`);
     console.log("Copy the tool again with pin.mjs update; a fix to the tool goes to the approach, not to the copy.");
     process.exit(1);
   }

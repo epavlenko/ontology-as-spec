@@ -3,11 +3,12 @@
 // heading, the terms with the ID and definition on hover, the entity a field or relation refers to,
 // and the entities a view shows. Nothing else: no notes, no graph, no history; the footer only says
 // what the page was built from. The page is not kept in the repository. It is written on demand with
-// --out, or by --refresh, which the post-merge hook runs, at the place a clone names in its own Git
-// configuration (ont.treeOut), from the files of HEAD when the working tree holds the same (D-137); --stale says
-// why the page at that place does not show main.
+// --out, or by --refresh, which the protocol's hooks run after each usual path that moves main, at the place a clone
+// names in its own Git configuration (ont.treeOut), from the files of HEAD when the working tree holds the same (D-137);
+// a page already built from that commit is left, and any other is refused by the line of PAGE_BEHIND_MAIN and written
+// again (D-297); --stale says why the page at that place does not show main.
 // Usage: node tools/ont-check/gen-tree.mjs [--config ont.config.json] --out tree.html [--labels labels.json]
-//        node tools/ont-check/gen-tree.mjs --refresh [--squash]   # on main, at ont.treeOut, from the root ont.config.json of HEAD
+//        node tools/ont-check/gen-tree.mjs --refresh              # on main, at ont.treeOut, from the root ont.config.json of HEAD
 //        node tools/ont-check/gen-tree.mjs --stale                # why the tree at ont.treeOut is stale, or nothing
 // ont: ent.ontology-tree, edge.ontology-tree.concepts, rule.tree-structure-only, inv.tree-complete
 // ont: field.ontology-tree.place, field.ontology-tree.built-from, derived.tree-stale, rule.tree-refreshed-after-merge
@@ -120,7 +121,7 @@ footer.built{margin-top:24px;color:var(--muted);font-size:11px}`;
 // path from the root of the repository, except outside Git; the date; and in data-page the SHA-256 of
 // the page's bytes before the footer and of those three fields (D-137). The footer is not the tree. It is the one form readMark accepts,
 // its text included, and renderTree puts it last on the page (D-137).
-const footer = (built, word, page) => {
+export const footer = (built, word, page) => {
   if (!built) return "";
   const config = built.config === null ? "" : ` data-config="${esc(built.config)}"`;
   const commit = built.commit === "no-commit" ? word("no-commit") : `<code>${esc(built.commit)}</code>`;
@@ -187,7 +188,7 @@ export function loadLabels(text, known) {
 // Git, run in a directory, without the variables a hook may have set for another repository, and with
 // local replacements off, so that a commit is the content its SHA names (lib.mjs, gitEnv; D-137).
 // Returns the output, or null when git fails, as it does outside a repository or for a path HEAD lacks.
-const git = (cwd, args, encoding = "utf8") => {
+export const git = (cwd, args, encoding = "utf8") => {
   try {
     const out = execFileSync("git", args, { cwd, encoding, env: gitEnv(), stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 28 });
     return encoding === "utf8" ? out.replace(/\n$/, "") : out;
@@ -199,7 +200,7 @@ const git = (cwd, args, encoding = "utf8") => {
 // A path as it was asked for, from the directory of whatever names it, its parts kept as they are: a
 // .. after a linked directory goes up from the link's target, as the file system takes it, which
 // resolve() would take away by hand, pointing at another file than the one read.
-const asked = (from, path) => (isAbsolute(path) ? path : `${from}${sep}${path}`);
+export const asked = (from, path) => (isAbsolute(path) ? path : `${from}${sep}${path}`);
 
 // The kind of a file that is not a regular one, in words, or null for a regular file.
 const kindOf = (st) =>
@@ -220,7 +221,7 @@ const kindOf = (st) =>
 // is opened. The file is opened without waiting and checked again once open, so that one replaced by a
 // named pipe between the two is not read either. With noFollow, a symbolic link at the path is a kind
 // of its own and is not followed, at the check or at the open.
-const readRegular = (path, { noFollow = false } = {}) => {
+export const readRegular = (path, { noFollow = false } = {}) => {
   const fail = (kind) => Object.assign(new Error(`${path} is ${kind}, not a regular file`), { kind });
   const before = kindOf((noFollow ? lstatSync : statSync)(path));
   if (before) throw fail(before);
@@ -280,6 +281,8 @@ export const workingTree = ({ cwd = process.cwd(), onRead } = {}) => {
     at: asked,
     dir: dirname,
     file: (path) => path,
+    // Whether anything is at the path, for an optional input: what is there is then read as any input is.
+    has: (path) => lstatSync(path, { throwIfNoEntry: false }) !== undefined,
     read(path) {
       const before = inputAt(path).why;
       const { bytes, st } = readRegular(path);
@@ -329,7 +332,7 @@ const inCommit = (top, sha, path) => {
 // it is the commit's by construction. A path is the commit's, from its root; an absolute one is
 // refused. inputs keeps each file read, its path as the configuration gives it and its bytes, for the
 // comparison with the working tree that the refresh makes before it writes.
-const fromCommit = (top, sha) => ({
+export const fromCommit = (top, sha) => ({
   inputs: [],
   start: "",
   at: (from, path) => {
@@ -338,6 +341,8 @@ const fromCommit = (top, sha) => ({
   },
   dir: (path) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : ""),
   file: (path) => join(top, path),
+  // Whether the commit holds anything at the path, for an optional input: what it holds is then read as any input is.
+  has: (path) => !/^the commit holds no /.test(inCommit(top, sha, path).why ?? ""),
   read(path) {
     const { bytes, why } = inCommit(top, sha, path);
     if (why) throw new Error(`${path} in commit ${sha}: ${why}`);
@@ -351,7 +356,7 @@ const fromCommit = (top, sha) => ({
 // included, is not the same whatever file it leads to; and the file a regular one, read without waiting
 // and never through a link, with the commit's bytes. A missing file, a named pipe or any other kind is
 // not the same, and is never opened.
-const sameInWorkingTree = (top, path, bytes) => {
+export const sameInWorkingTree = (top, path, bytes) => {
   const { at, why } = inputAt(asked(top, path), top);
   if (why) return false;
   try {
@@ -426,7 +431,7 @@ export function markOf(built, { onHead } = {}) {
 // of that form that no calendar has, such as February 30, is taken by Date for another day, so the
 // date is compared with what Date makes of it.
 const DATE = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/;
-const dateOf = (d) => d.toISOString().replace(/\.\d+Z$/, "Z");
+export const dateOf = (d) => d.toISOString().replace(/\.\d+Z$/, "Z");
 export const isMarkDate = (s) => DATE.test(s) && !Number.isNaN(Date.parse(s)) && dateOf(new Date(s)) === s;
 
 // The file a place names (field.ontology-tree.place, D-137): its base name in its directory as the
@@ -435,7 +440,7 @@ export const isMarkDate = (s) => DATE.test(s) && !Number.isNaN(Date.parse(s)) &&
 // own realpath does it: Node's realpathSync without .native takes a .. away by hand first. The place is
 // not an input: it is the one path the file system resolves, links and .. followed. Returns { at }, or
 // { why } no file can be named.
-const placeAt = (path) => {
+export const placeAt = (path) => {
   const name = basename(path);
   if (!name || name === "." || name === ".." || path.endsWith(sep)) return { why: "it names a directory, not a file" };
   try {
@@ -448,7 +453,7 @@ const placeAt = (path) => {
 // Why no page may be written at a file placeAt named, or null: it is a symbolic link, which is never
 // followed; it is not a regular file; or it has more than one link, so that another name of it, a file
 // of the repository perhaps, would change with it, which no check of the path can see.
-const unwritable = (at) => {
+export const unwritable = (at) => {
   const st = lstatSync(at, { throwIfNoEntry: false });
   if (!st) return null;
   if (st.isSymbolicLink()) return "it is a symbolic link; set the place to the file itself";
@@ -460,11 +465,9 @@ const unwritable = (at) => {
 // The page is written to a new file in the directory placeAt resolved and renamed over the file there,
 // never written into it: one that changed between the check and the write is replaced, not changed,
 // and whoever holds the old file keeps its bytes.
-const writePage = (at, built, mark) => {
+export const writeHtml = (at, html) => {
   const why = unwritable(at);
   if (why) throw new Error(`${at}: ${why}`);
-  const date = dateOf(new Date());
-  const html = renderTree({ title: built.title, html: built.html }, built.label, { commit: mark.commit, config: mark.config, date });
   const old = lstatSync(at, { throwIfNoEntry: false });
   const tmp = join(dirname(at), `.${basename(at)}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`);
   try {
@@ -476,14 +479,16 @@ const writePage = (at, built, mark) => {
     throw e;
   }
 };
+const renderOf = (built, mark) => renderTree({ title: built.title, html: built.html }, built.label, { commit: mark.commit, config: mark.config, date: mark.date });
+const writePage = (at, built, mark) => writeHtml(at, renderOf(built, { ...mark, date: dateOf(new Date()) }));
 
 // The clone's own place for its tree (field.ontology-tree.place): only its local Git configuration,
 // never ont.config.json; a relative path is taken from the root of the repository, its parts kept.
-const placeOf = (top) => {
-  const place = git(top, ["config", "--local", "--type=path", "--get", "ont.treeOut"]);
+export const placeOf = (top, key = "ont.treeOut") => {
+  const place = git(top, ["config", "--local", "--type=path", "--get", key]);
   return place ? asked(top, place) : null;
 };
-const ROOT_CONFIG = "ont.config.json";
+export const ROOT_CONFIG = "ont.config.json";
 
 const within = (root, path) => {
   const rel = relative(root, path);
@@ -499,7 +504,7 @@ const real = (path) => {
 // The working tree or Git directory of this repository a file placeAt named lies in, or null: the
 // clone's own, its other worktrees, listed by Git with their paths ended by NUL, so that a path with a
 // line break is one path, and the Git directory they share (field.ontology-tree.place).
-const repositoryAt = (top, at) => {
+export const repositoryAt = (top, at) => {
   const worktrees = (git(top, ["worktree", "list", "--porcelain", "-z"]) ?? "")
     .split("\0")
     .filter((l) => l.startsWith("worktree "))
@@ -509,40 +514,62 @@ const repositoryAt = (top, at) => {
 };
 const SELF = fileURLToPath(import.meta.url);
 
-// What the post-merge hook runs (rule.tree-refreshed-after-merge): on main with a place set, the tree
-// from the ont.config.json at the root as the commit of HEAD holds it, read once, written only when the
-// working tree holds the same files at the paths the configuration gives, and naming those that differ
-// when it does not (D-137). Silent
-// off main or without a place; at a place inside the repository, at one that is a symbolic link, is
-// not a regular file or has more than one link, or after a squash merge, which leaves main where it
-// was, it says why it writes nothing.
-export function refresh(cwd, { squash = false } = {}) {
+// The code of the gate of rule.tree-refreshed-after-merge: what the hooks print when the page at the place was not
+// built from the commit main now stands on, before they write it again from that commit.
+export const BEHIND = "PAGE_BEHIND_MAIN";
+// The one refresh of a page at a clone's place, the tree's and the process page's alike (rule.tree-refreshed-after-merge),
+// which the protocol's hooks run after each usual path that moves main in the clone: on main with a place set, the page
+// from the ont.config.json at the root as the commit of HEAD holds it, read once, written only when the working tree
+// holds the same files at the paths the configuration gives, and naming those that differ when it does not (D-137).
+// Silent off main or without a place; at a place inside the repository, at one that is a symbolic link, is not a
+// regular file or has more than one link, it says why it writes nothing. A page already built from that commit, the
+// generator's own output for it, is left as it is and nothing is said, so that two hooks of one path write it once;
+// any other page there is refused by the gate, a line with its code, the commit it was built from and main's, and
+// written again. what: { key, name, build(source), render(built, mark), differ(top, head), self }.
+export function refreshPage(cwd, what) {
   const top = git(cwd, ["rev-parse", "--show-toplevel"]);
   if (top === null) throw new Error("--refresh runs inside a Git repository");
-  const place = placeOf(top);
+  const place = placeOf(top, what.key);
   if (!place || git(top, ["symbolic-ref", "--quiet", "HEAD"]) !== "refs/heads/main") return [];
   const { at, why: unnamed } = placeAt(place);
-  if (unnamed) return [`tree: not written to ${place}: ${unnamed}`];
+  if (unnamed) return [`${what.name}: not written to ${place}: ${unnamed}`];
   // A wrong setting would otherwise overwrite a file of the repository, the ontology itself perhaps.
   const inside = repositoryAt(top, at);
-  if (inside)
-    return [`tree: not written to ${place}: it is inside the repository, at ${inside}, where the page would overwrite its files; set ont.treeOut to a path outside it`];
+  if (inside) return [`${what.name}: not written to ${place}: it is inside the repository, at ${inside}, where the page would overwrite its files; set ${what.key} to a path outside it`];
   const why = unwritable(at);
-  if (why) return [`tree: not written to ${place}: ${why}`];
-  if (squash)
-    return [`tree: not written to ${place}: a squash merge leaves main where it was; after committing it, run node ${relative(top, SELF)} --refresh`];
+  if (why) return [`${what.name}: not written to ${place}: ${why}`];
   const head = git(top, ["rev-parse", "--verify", "--quiet", "HEAD"]);
   if (head === null) throw new Error("main has no commit");
-  const built = buildTree(ROOT_CONFIG, null, fromCommit(top, head));
+  const built = what.build(fromCommit(top, head));
   // The page is written only when the working tree holds the files it was built from, so that a change
   // not committed is named rather than passed over, and the page there stays as it was (D-105, D-137).
-  const differ = [...new Set(built.inputs.filter(({ path, bytes }) => !sameInWorkingTree(top, path, bytes)).map(({ path }) => path))];
+  const differ = [...new Set([...built.inputs.filter(({ path, bytes }) => !sameInWorkingTree(top, path, bytes)).map(({ path }) => path), ...(what.differ?.(top, head) ?? [])])];
+  const again = `node ${relative(top, what.self)} --refresh`;
   if (differ.length)
-    return [
-      `tree: not written to ${place}: the working tree differs from commit ${head} at ${differ.join(", ")}; the page there is kept. Commit or restore ${differ.length > 1 ? "them" : "it"}, then run node ${relative(top, SELF)} --refresh`,
-    ];
-  writePage(at, built, { commit: head, config: ROOT_CONFIG });
-  return [`${place}: ${built.files.length} ${built.files.length > 1 ? "ontologies" : "ontology"}, built from ${head}`];
+    return [`${what.name}: not written to ${place}: the working tree differs from commit ${head} at ${differ.join(", ")}; the page there is kept. Commit or restore ${differ.length > 1 ? "them" : "it"}, then run ${again}`];
+  let old = null;
+  try {
+    old = readRegular(at, { noFollow: true }).bytes;
+  } catch {}
+  const mark = old ? readMark(old) : null;
+  if (mark && mark.commit === head && mark.config === ROOT_CONFIG && mark.date && isMarkDate(mark.date) && Buffer.from(what.render(built, mark), "utf8").equals(old)) return [];
+  const lines = [];
+  if (old) lines.push(`${BEHIND} ${what.name} ${place}: the page was built from ${mark?.commit ?? "no commit it names"}, but main is ${head}: refused, and written again from ${head}`);
+  writeHtml(at, what.render(built, { commit: head, config: ROOT_CONFIG, date: dateOf(new Date()) }));
+  lines.push(`${place}: ${what.says(built)}, built from ${head}`);
+  return lines;
+}
+
+// What the hooks run for the tree (rule.tree-refreshed-after-merge): its refresh at ont.treeOut.
+export function refresh(cwd) {
+  return refreshPage(cwd, {
+    key: "ont.treeOut",
+    name: "tree",
+    self: SELF,
+    build: (source) => buildTree(ROOT_CONFIG, null, source),
+    render: renderOf,
+    says: (built) => `${built.files.length} ${built.files.length > 1 ? "ontologies" : "ontology"}`,
+  });
 }
 
 // Why the tree at the clone's place does not show main (derived.tree-stale): nothing when it does, or
@@ -608,10 +635,9 @@ if (isMain) {
   if (modes.length > 1) throw new Error(`${modes.join(" and ")} cannot be given together`);
   if ((flag("--refresh") || flag("--stale")) && (args.includes("--config") || args.includes("--labels")))
     throw new Error("--refresh and --stale take the ont.config.json at the root and no labels file");
-  if (flag("--squash") && !flag("--refresh")) throw new Error("--squash is given only with --refresh, by the post-merge hook");
   if (flag("--refresh")) {
     try {
-      for (const line of refresh(process.cwd(), { squash: flag("--squash") })) console.log(line);
+      for (const line of refresh(process.cwd())) console.log(line);
     } catch (e) {
       console.error(`tree: not written: ${e.message}`);
       process.exit(1);

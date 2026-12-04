@@ -672,6 +672,16 @@
           "description": "The gate paths the task may change, in the syntax of mergeGate.paths, on one or more lines Gate-paths:, apart by commas or spaces. The approval of the version carries them: round.mjs brief of a round of the statement's review, round.mjs corrected and approve.mjs --kind approval copy them into the brief, the round, the record of corrections and the record of approval, and the guard, which reads no statement, reads them there (inv.gate-path-in-approval); a version with no line allows no gate path (D-260).",
           "x-ont": "field.task-statement.gate-paths",
           "type": "string"
+        },
+        "paths": {
+          "description": "The paths the task's own work may change, in the syntax of mergeGate.paths, on one or more lines Paths:, apart by commas or spaces. Where the statement has the line, done.mjs refuses a commit of the task that changes a path outside these and the gate paths, other than a record of the process; a statement with no line is refused where it was first approved after taskRecords.pathsFrom reached main (field.task-statement.paths-from), and one first approved before is named on a line NOTE and its commits are not checked (rule.commit-finished-work, D-280).",
+          "x-ont": "field.task-statement.paths",
+          "type": "string"
+        },
+        "pathsFrom": {
+          "description": "The key taskRecords.pathsFrom of the configuration: where the configuration of main sets it, own paths start at the committer time of the commit of main's first-parent history that brought the key in, the merge of the gate of done.mjs; a statement whose first approval is not before it and that names no line Paths: is refused by done.mjs with DONE_NOT_COMMITTED, and one first approved before it keeps its approval. Not where main does not set it (D-280).",
+          "x-ont": "field.task-statement.paths-from",
+          "type": "boolean"
         }
       },
       "required": [
@@ -1102,7 +1112,7 @@
       "type": "object",
       "properties": {
         "kind": {
-          "description": "A refusal is proven by an attack the gate refused; a pass by an ordinary merge through it, or for a step by an ordinary run of that step.",
+          "description": "A refusal is proven by an attack the gate refused; a pass by an ordinary merge through it, or for a step by an ordinary run of that step, for the gate of done.mjs the next record of done of another task on main after the merge of the task.",
           "x-ont": "field.gate-proof.kind",
           "enum": [
             "refusal",
@@ -1110,7 +1120,7 @@
           ]
         },
         "probe": {
-          "description": "pr <number> for a pull request, push <ref> for a push. step <command> for a refusal of a step of the tool outside a pull request, on a copy of main, such as judge.mjs record or release.mjs <version>, whose output the writer reads from a file; step <step>, with no Within:, for a step of the tool the writer runs itself outside a pull request, a refusal or a pass, such as step next for --next (D-270).",
+          "description": "pr <number> for a pull request, push <ref> for a push, step <step> for a step of the tool run outside a pull request: step next for --next (D-270), step <command> for a refusal of a step of the tool on a copy of main, such as judge.mjs record, release.mjs <version> or an attack on done.mjs, the command the writer ran in a temporary worktree of main (D-260, D-280), or step done for the pass of the gate of done.mjs, the next record of done of another task on main (D-280).",
           "x-ont": "field.gate-proof.probe",
           "type": "string"
         },
@@ -1160,7 +1170,7 @@
           "type": "string"
         },
         "answer": {
-          "description": "For a refusal, GitHub's answer to the attempt to merge or to push, or for a step the line of diagnostics with the code that refused it.",
+          "description": "For a refusal, GitHub's answer to the attempt to merge or to push, or for a step the line of diagnostics with the code that refused it; a refusal of a step whose answer names no code of a gate is not well formed (D-280).",
           "x-ont": "field.gate-proof.answer",
           "type": "string"
         },
@@ -1446,12 +1456,12 @@
           "type": "string"
         },
         "outOfScope": {
-          "description": "What not to build, though it is target too.",
+          "description": "What not to build, though it is target too: a section of every ticket cut from the template, which says \"Nothing\" where nothing is left out.",
           "x-ont": "field.ticket.out-of-scope",
           "type": "string"
         },
         "preAuthorized": {
-          "description": "Permissions the agent would otherwise stop and ask for.",
+          "description": "Permissions the agent would otherwise stop and ask for: a section of every ticket cut from the template, which says \"Nothing\" where the repository default holds.",
           "x-ont": "field.ticket.pre-authorized",
           "type": "string"
         },
@@ -1479,7 +1489,7 @@
           }
         },
         "dependsOn": {
-          "description": "Slices that must be done first, under the ticket's ## Depends on heading: each by the number of its heading, #<n>, or by its file name in the directory of tickets, any name the configuration admits, in any letters, in backticks when it holds a space. A section that starts with \"Nothing\" names none; one that names no ticket the configuration knows names a ticket that is not there.",
+          "description": "Slices that must be done first, under a section every ticket cut from the template has, which says \"Nothing open\" where none is: each by the number of its heading, #<n>, or by its file name in the directory of tickets, any name the configuration admits, in any letters, in backticks when it holds a space. A section that starts with \"Nothing\" names none; one that names no ticket the configuration knows names a ticket that is not there.",
           "x-ont": "edge.ticket.depends-on",
           "type": "array",
           "items": {
@@ -1490,6 +1500,8 @@
       },
       "required": [
         "whyNow",
+        "outOfScope",
+        "preAuthorized",
         "concepts"
       ]
     },
@@ -1502,6 +1514,11 @@
         "files": {
           "description": "The files that hold the agents' instructions, listed in the configuration under agentInstructions; the check reads the IDs and entries they mention.",
           "x-ont": "field.agent-rules.files",
+          "type": "string"
+        },
+        "textChecks": {
+          "description": "The checks of review the configuration names under review.textChecks: --review lists each of them for every change of a file of text, whatever else the change touches, and the gate of verdicts takes only a pass of each, refusing a not run or a not applicable, whatever its reason, as VERDICT_SKIPPED, and a fail, whatever round, ticket or test of a fix decides its class, as VERDICT_FAILED. Only this repository names them, in a section of the catalogue no kind of artifact selects, so a project's --review lists none of them.",
+          "x-ont": "field.agent-rules.text-checks",
           "type": "string"
         },
         "sources": {
@@ -1702,6 +1719,37 @@
       "required": [
         "builtFrom",
         "concepts"
+      ]
+    },
+    "process-page": {
+      "title": "Process page",
+      "description": "A page for people that shows the whole process of a task: each stage with the obligations on it and the gate or mark that holds each, as their records give them; every transition of the next action of a task, of a step and of a round, with its condition, where it leads and what holds its bypass; the records of the process with the actions that write them; the codes of the gates of the tasks; the rules of the server the rule file holds; and the inputs of other tasks the base may not hold yet, such as the rows of prose, where they are present, the page being built without them where they are not. Written by its generator from the ontology, the configuration, the lists of transitions the code takes and those inputs, on demand and by the protocol's hooks where the tree is written; never kept in the repository and never written by hand, so that a change of any of them changes the page.",
+      "x-ont": "ent.process-page",
+      "type": "object",
+      "properties": {
+        "place": {
+          "description": "Where a clone keeps its page of the process: a path in the clone's own Git configuration, ont.processOut, never in ont.config.json, resolved, refused and written as the place of the tree is (field.ontology-tree.place). Without it, no page of the process is refreshed and none is reported stale.",
+          "x-ont": "field.process-page.place",
+          "type": "string"
+        },
+        "builtFrom": {
+          "description": "What the page was written from, in its mark: the footer of the form of the tree's (field.ontology-tree.built-from), with its commit, its configuration and its date.",
+          "x-ont": "field.process-page.built-from",
+          "type": "string"
+        },
+        "obligations": {
+          "description": "The obligations the page shows, each at the stage its record of stages and gates gives, with the gate or mark that holds it, and those without a record apart.",
+          "x-ont": "edge.process-page.obligations",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-ont-ref": "ent.concept"
+          }
+        }
+      },
+      "required": [
+        "builtFrom",
+        "obligations"
       ]
     },
     "profile": {

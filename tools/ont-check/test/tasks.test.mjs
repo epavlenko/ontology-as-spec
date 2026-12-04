@@ -369,7 +369,7 @@ test("[check.review-round.malformed-blocks] a record of rounds that cannot be re
   // Each a later round of the statement with findings that the reader drops: read, it would withdraw
   // the approval of the round before; dropped, it must leave none in force.
   const kinds = {
-    language: (hash) => roundText({ step: "statement-review", number: 2, time: T(10), hash, found: 1 }).replace("class 0", "класс 0"),
+    language: (hash) => roundText({ step: "statement-review", number: 2, time: T(10), hash, found: 1 }).replace("class 0", "\u043a\u043b\u0430\u0441\u0441 0"),
     "no task": (hash) => roundText({ step: "statement-review", number: 2, time: T(10), hash, found: 1 }).replace("Task: t\n", ""),
     "another task": (hash) => roundText({ task: "u", step: "final", number: 1, time: T(10), hash, found: 1 }),
     // An important finding indented under Findings:, which a lenient reader would pass over, approving
@@ -804,8 +804,11 @@ test("[check.task-result.done-recorded] done.mjs records done only under an appr
     git(repo, "add", ".");
     git(repo, "commit", "-q", "-m", "first");
     const head = git(repo, "rev-parse", "HEAD");
-    // A file in the work tree only: the commands run on the commit, where it is not.
+    // A file of a later commit: the commands run on the commit done names, where it is not; it is committed,
+    // since done refuses work not committed (D-280).
     writeFileSync(join(repo, "uncommitted.txt"), "y");
+    git(repo, "add", "uncommitted.txt");
+    git(repo, "commit", "-q", "-m", "later");
     const pass = join(outside, "pass.md");
     writeFileSync(pass, "# A statement\n\nDone-when: test -f committed.txt\nDone-when: test ! -f uncommitted.txt\n");
     const fail = join(outside, "fail.md");
@@ -813,9 +816,9 @@ test("[check.task-result.done-recorded] done.mjs records done only under an appr
     const loose = join(outside, "loose.md");
     writeFileSync(loose, "# Not reviewed\n\nDone-when: true\n");
     const approve = (file, number, time) => writeFileSync(join(repo, "rounds", `${number}.md`), roundText({ task: "t", step: "statement-review", number, time, hash: readStatement(file).hash }));
-    const done = (file) => spawnSync("node", [join(TOOLS, "done.mjs"), "t", "--statement", file, "--config", join(repo, "ont.config.json")], { encoding: "utf8" });
+    const done = (file, more = []) => spawnSync("node", [join(TOOLS, "done.mjs"), "t", "--statement", file, "--config", join(repo, "ont.config.json"), ...more], { encoding: "utf8" });
     approve(pass, 1, T(9));
-    const ok = done(pass);
+    const ok = done(pass, ["--commit", head]);
     assert.equal(ok.status, 0, ok.stdout);
     const files = readdirSync(join(repo, "tasks"));
     assert.equal(files.length, 1);
@@ -870,13 +873,13 @@ test("[check.task-result.evidence] done.mjs writes the evidence a statement asks
   const good = join(outside, "good.txt");
   writeFileSync(good, "check.task-result.evidence, a row changed in checks.md\n\n- the code at tools/ont-check/done.mjs\n");
   const cyrillic = join(outside, "cyrillic.txt");
-  writeFileSync(cyrillic, "check.task-result.evidence\nряд каталога\n");
+  writeFileSync(cyrillic, "check.task-result.evidence\n\u0440\u044f\u0434 \u043a\u0430\u0442\u0430\u043b\u043e\u0433\u0430\n");
   try {
     const english = project(true);
     // A Cyrillic line is refused, naming its letter and its line in the file, and nothing is written.
     const refused = english.done(cyrillic);
     assert.equal(refused.status, 1, refused.stdout);
-    assert.match(refused.stdout, /no record of done written: the evidence .*line 2: the letter р is not English text/);
+    assert.match(refused.stdout, /no record of done written: the evidence .*line 2: the letter \u0440 is not English text/);
     assert.deepEqual(english.files(), []);
     // A file of evidence that is not there is refused too.
     assert.match(english.done(join(outside, "missing.txt")).stdout, /no record of done written: the evidence .* cannot be read/);
@@ -891,21 +894,21 @@ test("[check.task-result.evidence] done.mjs writes the evidence a statement asks
     assert.deepEqual(read.done[0].evidence, ["check.task-result.evidence, a row changed in checks.md", "the code at tools/ont-check/done.mjs"]);
     // The reader refuses a record of done whose evidence holds a Cyrillic word where records are English
     // only, naming its line in the record, and reads it where they are not.
-    const hand = rec.replace("- the code at", "- код at");
+    const hand = rec.replace("- the code at", "- \u043a\u043e\u0434 at");
     const dir = join(outside, "hand");
     mkdirSync(dir);
     writeFileSync(join(dir, "20261123T100000Z-t-done.md"), hand);
-    const line = hand.split("\n").findIndex((l) => l.startsWith("- код")) + 1;
+    const line = hand.split("\n").findIndex((l) => l.startsWith("- \u043a\u043e\u0434")) + 1;
     const latin = parseTaskRecords(dir, { latinOnly: true });
     assert.equal(latin.done.length, 0);
-    assert.match(latin.malformed.join("\n"), new RegExp(`20261123T100000Z-t-done\\.md: line ${line}: the letter к is not English text`));
+    assert.match(latin.malformed.join("\n"), new RegExp(`20261123T100000Z-t-done\\.md: line ${line}: the letter \u043a is not English text`));
     assert.deepEqual(parseTaskRecords(dir).malformed, []);
-    assert.equal(parseTaskRecords(dir).done[0].evidence[1], "код at tools/ont-check/done.mjs");
+    assert.equal(parseTaskRecords(dir).done[0].evidence[1], "\u043a\u043e\u0434 at tools/ont-check/done.mjs");
     // Where records are not English only, the Cyrillic evidence is written and read.
     const other = project(false);
     const free = other.done(cyrillic);
     assert.equal(free.status, 0, free.stdout);
-    assert.deepEqual(parseTaskRecords(join(other.repo, "tasks")).done[0].evidence, ["check.task-result.evidence", "ряд каталога"]);
+    assert.deepEqual(parseTaskRecords(join(other.repo, "tasks")).done[0].evidence, ["check.task-result.evidence", "\u0440\u044f\u0434 \u043a\u0430\u0442\u0430\u043b\u043e\u0433\u0430"]);
     // A record of done made without it carries none.
     assert.deepEqual(parseTaskRecords(join(TOOLS, "../../reviews/tasks"), { latinOnly: true }).done.find((d) => d.task === "enforcement-merge-gate").evidence, []);
   } finally {

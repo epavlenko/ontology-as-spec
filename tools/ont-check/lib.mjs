@@ -193,7 +193,7 @@ export const CONFIG_KEYS = [
   "decisions.file", "decisions.entry", "decisions.ref", "decisions.accepted", "decisions.supersedes", "decisions.source",
   "decisions.returnWhen", "decisions.processLayer", "decisions.extends", "decisions.overrides", "decisions.fromAcceptance",
   "code[].dir", "code[].match", "reviewPaths[].dir", "reviewPaths[].concepts",
-  "manualRuns.dir", "manualRuns.require", "verdicts.dir", "verdicts.require", "records.latinOnly", "records.sealsFrom", "spend.fromLogs", "goals", "statements.todoHeadings", "reviewRounds.dir", "reviewRounds.gatesFrom", "taskRecords.dir", "mergeGate.paths", "mergeGate.rules", "mergeGate.codes", "mergeGate.taskState", "mergeGate.verdicts", "mergeGate.releases", "mergeGate.products", "narrowing", "ci.workflow", "budget.newInput", "budget.output", "budget.reserve", "protocolReleases.file", "protocolReleases.evidence", "releases.dir", "releases.pin", "releases.tool", "releases.evidence", "codeNames.require", "codeNames.owner", "approachIds.out",
+  "manualRuns.dir", "manualRuns.require", "verdicts.dir", "verdicts.require", "records.latinOnly", "records.sealsFrom", "text.latinOnly", "text.latinExcept[].file", "text.latinExcept[].context", "text.latinExcept[].reason", "agentPaths.outside", "review.textChecks", "spend.fromLogs", "goals", "statements.todoHeadings", "reviewRounds.dir", "reviewRounds.gatesFrom", "taskRecords.dir", "taskRecords.pathsFrom", "mergeGate.paths", "mergeGate.rules", "mergeGate.codes", "mergeGate.taskState", "mergeGate.verdicts", "mergeGate.releases", "mergeGate.products", "narrowing", "ci.workflow", "budget.newInput", "budget.output", "budget.reserve", "protocolReleases.file", "protocolReleases.evidence", "releases.dir", "releases.pin", "releases.tool", "releases.evidence", "codeNames.require", "codeNames.owner", "approachIds.out",
   "contracts.out", "contracts.classes", "contracts.propertyCase", "map.file", "map.idColumn", "features.dir", "features.cover",
   "tests.dir", "tests.match", "tests.cover", "tests.checks",
   "testSuites[].name", "testSuites[].dir", "testSuites[].match", "testSuites[].cover", "testSuites[].checks", "testSuites[].screens", "testSuites[].proofByChecks", "testReport.exclude", "mutate.survivors",
@@ -319,6 +319,16 @@ export function loadConfig(configPath, text) {
     // sealsFrom: where it is set at the base of a pull request, the guard requires a seal of every record
     // of the process written after the commit that brought the key into main (D-167).
     records: { latinOnly: raw.records?.latinOnly === true, sealsFrom: raw.records?.sealsFrom === true },
+    // The text of the repository in letters of the Latin script, by the paths named and with the exceptions named,
+    // each a context of a line of a file with its reason (rule.english-only, D-290).
+    text: {
+      latinOnly: (raw.text?.latinOnly ?? []).map(at),
+      latinExcept: (raw.text?.latinExcept ?? []).map((e) => ({ file: at(e.file), context: String(e.context ?? ""), reason: String(e.reason ?? "") })),
+    },
+    // The paths the agent rules name exist, but those under the prefixes named outside the project (inv.agent-rule-paths-exist, D-290).
+    agentPaths: raw.agentPaths ? { outside: [...(raw.agentPaths.outside ?? [])] } : null,
+    // The checks of review --review lists for every change of text (field.agent-rules.text-checks, D-290).
+    review: { textChecks: [...(raw.review?.textChecks ?? [])] },
     // Spend counted from the session logs, and the goals with their tasks, the units of spend (D-169).
     spend: { fromLogs: raw.spend?.fromLogs === true },
     goals: (() => {
@@ -349,7 +359,9 @@ export function loadConfig(configPath, text) {
       })(),
     },
     // Records of a task's done and of the executor's spend, one file each (D-107, D-108).
-    taskRecords: raw.taskRecords && { dir: at(raw.taskRecords.dir) },
+    // pathsFrom: where the configuration of main sets it, a statement first approved after the commit of main that
+    // brought the key in names its own paths, or done.mjs refuses it (field.task-statement.paths-from, D-280).
+    taskRecords: raw.taskRecords && { dir: at(raw.taskRecords.dir), pathsFrom: raw.taskRecords.pathsFrom === true },
     // The merge gate on the server (D-158): the gate paths, which the guard holds, as paths from the root of
     // the repository, and the rule file of the ruleset of main and the permissions of Actions.
     // ont: field.merge-gate.gate-paths, field.merge-gate.rule-file, field.merge-gate.ci-workflow
@@ -418,7 +430,7 @@ export function loadConfig(configPath, text) {
     ),
     checks: raw.checks && {
       file: at(raw.checks.file),
-      require: raw.checks.require ?? ["inv", "rule"],
+      require: raw.checks.require ?? DEFAULT_REQUIRE,
       // Axes the catalogue must cover (D-62): "outcome" for the outcome axis of every action, or
       // { "name", "values", "each" } for an axis of the project's own.
       axes: (raw.checks.axes ?? []).map((a) => (a === "outcome" ? OUTCOME_AXIS : { name: a.name, values: a.values, each: a.each ?? [] })),
@@ -631,6 +643,157 @@ export function parseGlossary(md) {
   return { ONT, rows, notes };
 }
 
+// English only (D-03, D-290): the files under the paths text.latinOnly names, every file that is no binary one
+// (it holds no zero byte) outside .git and node_modules, hold letters of the Latin script only, outside the links
+// of the web and the contexts text.latinExcept names in their file. The configuration the check runs with is
+// read by its values, not by its bytes: a writer that rewrites it through JSON.stringify turns its \u escapes
+// into letters, so every key and string value of it is held, escaped or not, but the contexts of
+// text.latinExcept and the headings of statements.todoHeadings, which name text in another language on purpose;
+// a configuration that does not parse is read as text. That a text in Latin letters is English is the
+// reviewer's, by the check of review of English text the root lists for every change of text.
+// ont: rule.english-only
+const NOT_LATIN = /[^\P{L}\p{Script=Latin}]/u;
+const WEB_LINK = /\bhttps?:\/\/[^\s<>`"'|,;()\[\]]+/gi;
+// A destination of a Markdown link in angle brackets is read whole, to its closing bracket.
+const WEB_BRACKETED = /<https?:\/\/[^<>\s]*>/gi;
+const UNWALKED = new Set([".git", "node_modules"]);
+const ESCAPE = /\\u([0-9a-fA-F]{4})/g;
+// The values of the configuration that name text in another language on purpose, by their path of keys.
+const FOREIGN_ON_PURPOSE = [/^text\.latinExcept\.\d+\.context$/, /^statements\.todoHeadings\.\d+$/];
+const configValueProblems = (text, rel, except) => {
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const lines = text.split("\n").map((l) => l.replace(ESCAPE, (_, h) => String.fromCharCode(parseInt(h, 16))));
+  const lineOf = (s, letter) => {
+    const quoted = JSON.stringify(s).slice(1, -1);
+    const at = lines.findIndex((l) => l.includes(quoted));
+    return (at >= 0 ? at : Math.max(0, lines.findIndex((l) => l.includes(letter)))) + 1;
+  };
+  const out = [];
+  const hold = (s) => {
+    let v = s.replace(WEB_BRACKETED, " ").replace(WEB_LINK, " ");
+    for (const e of except) v = v.split(e.context).join(" ");
+    const m = v.match(NOT_LATIN);
+    if (m) out.push(`${rel}:${lineOf(s, m[0])}: the letter ${m[0]} is not Latin`);
+  };
+  const walk = (v, path) => {
+    if (typeof v === "string") {
+      if (!FOREIGN_ON_PURPOSE.some((p) => p.test(path))) hold(v);
+    } else if (v && typeof v === "object") {
+      for (const [k, x] of Object.entries(v)) {
+        hold(k);
+        walk(x, path ? `${path}.${k}` : k);
+      }
+    }
+  };
+  walk(parsed, "");
+  return out;
+};
+export function latinTextProblems(cfg, { read = (f) => readFileSync(f), extra = [] } = {}) {
+  const files = new Set(extra);
+  const walk = (p) => {
+    if (!existsSync(p)) return;
+    if (statSync(p).isDirectory()) {
+      for (const e of readdirSync(p)) if (!UNWALKED.has(e)) walk(join(p, e));
+    } else files.add(p);
+  };
+  (cfg.text?.latinOnly ?? []).forEach(walk);
+  const out = [];
+  for (const f of [...files].sort()) {
+    const raw = read(f);
+    const buf = typeof raw === "string" ? Buffer.from(raw, "utf8") : raw;
+    if (buf.includes(0)) continue;
+    const except = (cfg.text?.latinExcept ?? []).filter((e) => e.file === f && e.context);
+    const rel = relative(cfg.base, f).split(sep).join("/");
+    const byValues = f === cfg.file ? configValueProblems(buf.toString("utf8"), rel, except) : null;
+    if (byValues) {
+      out.push(...byValues);
+      continue;
+    }
+    buf
+      .toString("utf8")
+      .split("\n")
+      .forEach((l, i) => {
+        let line = l.replace(WEB_BRACKETED, " ").replace(WEB_LINK, " ");
+        for (const e of except) line = line.split(e.context).join(" ");
+        const m = line.match(NOT_LATIN);
+        if (m) out.push(`${rel}:${i + 1}: the letter ${m[0]} is not Latin`);
+      });
+  }
+  return out;
+}
+
+// The paths the agent rules name exist (D-290): a code span of a file of agentInstructions that is a path of
+// the repository, two parts or more joined by slashes, or one part ending with a slash, with no space, no
+// scheme and no part "." or "..", a line number after a colon left aside, exists from the file's directory or
+// from the root, unless it starts with a prefix agentPaths.outside names, a path of the approach outside the
+// project. A span of one file name, with an extension some file of the root's tree has, is a path too: it
+// exists in the file's directory, the root, a directory a file of the instructions names with its slash, or a
+// directory of agentPaths.outside in the repository of the approach this tool runs from. The file of the releases of the
+// protocol the configuration names, which its first release writes, exists before it. A command, a pattern of
+// names, a URL and a dotted ID or key, whose last part is no extension of the tree, are no paths.
+// ont: inv.agent-rule-paths-exist
+const PATH_SPAN = /`([^`\n]+)`/g;
+const A_PATH = /^(?:[A-Za-z0-9_.@-]+\/)+(?:[A-Za-z0-9_.@-]+)?$/;
+const A_NAME = /^[A-Za-z0-9_@-][A-Za-z0-9_.@-]*\.([A-Za-z0-9]+)$/;
+const SKIP_DIRS = new Set([".git", "node_modules"]);
+const APPROACH_ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const treeExtensions = (root) => {
+  const out = new Set();
+  const walk = (d) => {
+    let entries = [];
+    try {
+      entries = readdirSync(d, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      if (e.isDirectory()) {
+        if (!SKIP_DIRS.has(e.name)) walk(join(d, e.name));
+      } else if (e.name.lastIndexOf(".") > 0) out.add(e.name.slice(e.name.lastIndexOf(".") + 1));
+    }
+  };
+  walk(root);
+  return out;
+};
+export function agentPathProblems(cfg, { read = (f) => readFileSync(f, "utf8"), exists = existsSync, extensions = null } = {}) {
+  if (!cfg.agentPaths) return [];
+  const exts = extensions ?? treeExtensions(cfg.root);
+  // The file of the releases of the protocol, which the first release writes, is no stale path before it.
+  const named = new Set([cfg.protocolReleases?.file].filter(Boolean));
+  const spans = cfg.agentInstructions.filter((f) => exists(f)).map((f) => ({
+    f,
+    lines: read(f).split("\n").map((l) => [...l.matchAll(PATH_SPAN)].map((m) => m[1].replace(/:\d+(?:[-\u2013]\d+)?$/, ""))),
+  }));
+  const isPath = (p) => A_PATH.test(p) && !p.split("/").some((x) => x === "." || x === "..");
+  // The directories the instructions name with their slash, and those of the approach outside the project, in
+  // the repository of the approach this tool runs from.
+  const dirs = new Set();
+  for (const { f, lines } of spans)
+    for (const p of lines.flat())
+      if (isPath(p) && p.endsWith("/")) for (const d of [dirname(f), cfg.root]) if (exists(join(d, p))) dirs.add(join(d, p));
+  for (const o of cfg.agentPaths.outside) if (exists(join(APPROACH_ROOT, o))) dirs.add(join(APPROACH_ROOT, o));
+  const out = [];
+  for (const { f, lines } of spans) {
+    const rel = relative(cfg.root, f).split(sep).join("/");
+    lines.forEach((ps, i) => {
+      for (const p of ps) {
+        const name = !p.includes("/") && p.match(A_NAME);
+        if (name ? !exts.has(name[1]) : !isPath(p)) continue;
+        if (cfg.agentPaths.outside.some((o) => p.startsWith(o))) continue;
+        const from = name ? [dirname(f), cfg.root, ...dirs] : [dirname(f), cfg.root];
+        if (from.some((d) => named.has(join(d, p)) || exists(join(d, p)))) continue;
+        out.push(`${rel}:${i + 1}: ${p}`);
+      }
+    });
+  }
+  return out;
+}
+
 // The check catalogue: | `check.section.name` | `id`, `id` | GIVEN | WHEN | THEN | auto, judged, review or run |,
 // under one "## Section" per entity. A check states what must hold in product terms, for any
 // implementation; tests implement it and carry its ID in their title.
@@ -642,6 +805,10 @@ export const slug = (heading) => heading.toLowerCase().replace(/[^a-z0-9]+/g, "-
 export const keySpans = (heading) => [...heading.matchAll(/`([^`]*)`/g)].map((m) => m[1]);
 export const SECTION_KEY = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const sectionKey = (heading) => slug(keySpans(heading)[0] ?? heading);
+// The classes a check of each is required of where checks.require is not set (inv.required-concepts-checked); with no
+// key checks at all, the full check refuses rows of these classes (D-296).
+export const DEFAULT_REQUIRE = ["inv", "rule"];
+
 // Completeness axes (D-62): the forks along which behavior diverges. Every action has the outcome axis,
 // which a configuration turns on by listing "outcome"; a project may add axes of its own. A value is
 // written `axis: value`, or alone for the outcome axis.
@@ -1113,12 +1280,21 @@ export const CONFIG_COVER = {
   "verdicts.require": { kind: "gate" },
   "records.latinOnly": { kind: "gate" },
   "records.sealsFrom": { kind: "gate" },
+  // The gates of the text of this repository (D-290): a path taken from text.latinOnly, an exception added, the
+  // check of the paths of the agent rules turned off or a prefix added outside it, and a check of review of the
+  // text taken from review.textChecks, each narrows.
+  "text.latinOnly": { kind: "list" },
+  "text.latinExcept": { kind: "grow" },
+  agentPaths: { kind: "on" },
+  "agentPaths.outside": { kind: "grow" },
+  "review.textChecks": { kind: "list" },
   spend: { kind: "none", why: "how the spend of a task is read, no check of the product" },
   goals: { kind: "none", why: "which tasks a permission covers, read from the base by the guard" },
   statements: { kind: "none", why: "how the items of a statement are read, no check of the product" },
   "reviewRounds.dir": { kind: "value" },
   "reviewRounds.gatesFrom": { kind: "value" },
   "taskRecords.dir": { kind: "value" },
+  "taskRecords.pathsFrom": { kind: "gate" },
   "mergeGate.paths": { kind: "list" },
   "mergeGate.rules": { kind: "value" },
   "mergeGate.codes": { kind: "none", why: "the names of the codes of each gate, which the writer of proofs reads" },
@@ -1491,4 +1667,86 @@ if (confineAt > 0 && basename(process.argv[1] ?? "") === "ont-check.mjs") {
     process.exit(2);
   }
   confineReads(root);
+}
+
+// The entries of a decision log as the full check reads them, and as done.mjs reads a departure (D-280):
+// each entry runs to the next heading of level 1 to 3, as in the guard, so that the last entry does not take
+// in the open questions and the history after it. Supersession is written on a line of its own,
+// "- Supersedes: D-05"; every entry named there exists and is older than the entry naming it, and the line
+// takes effect when its entry is accepted (D-52): an entry that no accepted entry names there is in force.
+// ont: edge.decision.supersedes, derived.in-force, inv.supersedes-older
+export function decisionEntries(cfg, dec) {
+  const heads = [...dec.matchAll(cfg.decisions.entry)];
+  const entries = heads.map((m) => m[1]);
+  const log = heads.map((m, i) => {
+    const rest = dec.slice(m.index + m[0].length, heads[i + 1]?.index);
+    const end = rest.search(/\n#{1,3} /);
+    return {
+      id: m[1],
+      title: m[0].replace(/^#+\s*/, "").replace(m[1], "").replace(/^\s*[·:—-]?\s*/, ""),
+      body: m[0] + (end < 0 ? rest : rest.slice(0, end)),
+    };
+  });
+  const number = (id) => (/\d/.test(id) ? Number(id.replace(/\D+/g, "")) : null);
+  const refIn = (text) => [...text.matchAll(new RegExp(cfg.decisions.ref.source, "g"))].map((m) => m[0]);
+  const supersededBy = new Map();
+  const badSupersedes = [];
+  for (const e of log) {
+    // Every Supersedes: line of the entry, not only its first (inv.supersedes-older, D-270).
+    const every = new RegExp(cfg.decisions.supersedes.source, cfg.decisions.supersedes.flags.includes("g") ? cfg.decisions.supersedes.flags : `${cfg.decisions.supersedes.flags}g`);
+    for (const old of [...new Set([...e.body.matchAll(every)].flatMap((line) => refIn(line[1])))]) {
+      if (!entries.includes(old)) badSupersedes.push(`${e.id} names ${old}, which has no entry`);
+      else if (number(old) !== null && number(e.id) !== null && number(old) >= number(e.id))
+        badSupersedes.push(`${e.id} names ${old}, which is not older`);
+      else if (cfg.decisions.accepted.test(e.body)) supersededBy.set(old, [...(supersededBy.get(old) ?? []), e.id]);
+    }
+  }
+  return { entries, log, number, refIn, supersededBy, badSupersedes };
+}
+
+// A project departs from a rule of the approach only by a process entry (D-53): its Extends or Overrides
+// lines, the IDs each names by anyIds, and what is wrong with it: no Layer: process line, a line that names
+// no rule, a rule the approach has retired (allowed on a superseded entry, which is history), or an ID that
+// is no concept of the approach. The full check and done.mjs read it by this one function (D-280).
+// ont: field.decision.layer, edge.decision.extends, edge.decision.overrides, inv.departure-well-formed
+export function departureOf(cfg, e, { approach, anyIds, history = false }) {
+  const every = (re, text) => [...text.matchAll(new RegExp(re.source, re.flags.includes("g") ? re.flags : `${re.flags}g`))].map((m) => m[1] ?? "");
+  const ext = every(cfg.decisions.extends, e.body);
+  const over = every(cfg.decisions.overrides, e.body);
+  const errors = [];
+  if (!ext.length && !over.length) return { extends: [], overrides: [], errors };
+  if (!cfg.decisions.processLayer.test(e.body)) errors.push(`${e.id}: no Layer: process line`);
+  for (const line of [...ext, ...over]) {
+    const named = anyIds(line);
+    if (!named.length) errors.push(`${e.id}: an Extends or Overrides line that names no rule of the approach`);
+    for (const x of named)
+      if (approach?.retired.has(x)) {
+        if (!history) errors.push(`${e.id}: ${x} is retired, now ${approach.retired.get(x) ?? "removed"}`);
+      } else if (!approach?.ids.has(x)) errors.push(`${e.id}: ${x} is not a concept of the approach`);
+  }
+  return { extends: ext.flatMap(anyIds), overrides: over.flatMap(anyIds), errors };
+}
+
+// The entries of a project's log in force that override a rule of the approach (rule.departure-by-entry,
+// D-280): accepted, superseded by no accepted entry, with Layer: process and an Overrides line that names
+// the rule, and well formed; a superseded entry, an entry that extends the rule, a tentative one and one out
+// of form lift nothing. [] where the configuration has no log or the log cannot be read.
+// ont: rule.departure-by-entry, derived.in-force
+export function overridesInForce(cfg, rule, approach = loadApproach()) {
+  if (!cfg.decisions) return [];
+  let dec;
+  try {
+    dec = readFileSync(cfg.decisions.file, "utf8");
+  } catch {
+    return [];
+  }
+  const { log, supersededBy } = decisionEntries(cfg, dec);
+  const anyIds = (text) => backtickIds(text, approach?.classes ?? []);
+  return log
+    .filter((e) => cfg.decisions.accepted.test(e.body) && !supersededBy.has(e.id))
+    .filter((e) => {
+      const d = departureOf(cfg, e, { approach, anyIds });
+      return !d.errors.length && d.overrides.includes(rule);
+    })
+    .map((e) => e.id);
 }

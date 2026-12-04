@@ -29,6 +29,50 @@
     "skills/ontology-as-spec/SKILL.md",
     "skills/change-review/SKILL.md"
   ],
+  "agentPaths": { "outside": [] },
+  "text": {
+    "latinOnly": [
+      "AGENTS.md",
+      "CLAUDE.md",
+      "CONTRIBUTING.md",
+      "README.md",
+      "LICENSE",
+      "LICENSE-CC-BY-4.0",
+      "ontology.md",
+      "checks.md",
+      "decisions.md",
+      "package.json",
+      "ont.config.json",
+      "docs",
+      "skills",
+      "templates",
+      "example",
+      "issues",
+      "tools",
+      ".github",
+      ".githooks"
+    ],
+    "latinExcept": [
+      {
+        "file": "decisions.md",
+        "context": "\"\u0421\u043e\u0441\u0442\u043e\u044f\u043d\u0438\u0435 Loan\"",
+        "reason": "the accepted entry D-39 quotes a heading in Russian as its example, and an accepted entry is never edited"
+      },
+      {
+        "file": "decisions.md",
+        "context": "\"\u0430\", to",
+        "reason": "the accepted entry D-230 quotes the owner's answer word for word, and an accepted entry is never edited"
+      }
+    ]
+  },
+  "review": {
+    "textChecks": [
+      "check.merge-gate.text-english",
+      "check.merge-gate.text-source-product",
+      "check.merge-gate.text-personal-data",
+      "check.merge-gate.text-primary-source"
+    ]
+  },
   "approachIds": {
     "out": "tools/ont-check/approach.json"
   },
@@ -141,7 +185,8 @@
     "gatesFrom": "2026-11-21T09:35:15Z"
   },
   "taskRecords": {
-    "dir": "reviews/tasks"
+    "dir": "reviews/tasks",
+    "pathsFrom": true
   },
   "mergeGate": {
     "paths": [
@@ -251,7 +296,15 @@
           ]
         }
       },
-      "enforcement-decision-guard": ["VERDICT_MISSING", "DECISION_UNNAMED"]
+      "enforcement-prose": ["VERDICT_SKIPPED"],
+      "enforcement-templates-e2e": {
+        "axis": { "codes": ["AXIS_UNCOVERED"] },
+        "catalogue": { "codes": ["CHECKS_UNCONFIGURED"] },
+        "ticket": { "codes": ["TICKET_UNBOUNDED"] },
+        "copy": { "codes": ["COPY_UNPINNED"] }
+      },
+      "enforcement-decision-guard": ["VERDICT_MISSING", "DECISION_UNNAMED"],
+      "enforcement-gates-done-commit": ["DONE_NOT_COMMITTED"]
     },
     "taskState": true,
     "verdicts": true,

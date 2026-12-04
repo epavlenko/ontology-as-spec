@@ -29,7 +29,7 @@ test("a twin of the control test, broken", () => assert.fail("a wrong ground"));
 // A ticket in the example's form. Its slice is built and tested by default: renewal, as the cases of the
 // existing checks of tickets have it.
 const ticket = ({ n, ids = "`action.renew`, `inv.no-renew-when-held`", checks = "`check.loan.renew-while-held`", control = "the control test passes", depends = "Nothing open." }) =>
-  `# #${n} Slice ${n}\n\n## Slice\n\nIDs: ${ids}.\n\nChecks: ${checks}.\n\n${control === null ? "" : `Control test: \`control/control.test.mjs · ${control}\`\n\n`}Why now: a case of the gates of the close of a slice.\n\n## Depends on\n\n${depends}\n\n## Done when\n\n\`--gap\` prints SLICE_DONE.\n`;
+  `# #${n} Slice ${n}\n\n## Slice\n\nIDs: ${ids}.\n\nChecks: ${checks}.\n\n${control === null ? "" : `Control test: \`control/control.test.mjs · ${control}\`\n\n`}Why now: a case of the gates of the close of a slice.\n\n## Out of scope\n\nNothing.\n\n## Depends on\n\n${depends}\n\n## Pre-authorized\n\nNothing.\n\n## Done when\n\n\`--gap\` prints SLICE_DONE.\n`;
 const name = (n) => `issues/00${n}-slice-${n}.md`;
 
 // Copies the example, writes the file of control tests and the tickets given, and runs --gap with one of them.
@@ -144,14 +144,14 @@ for (const row of MATCH_ROWS)
 // directory — resolves to its ticket. An open ticket named so is waited for beside a ticket done, and a ticket done
 // named so is no refusal. The rows cross each form of a name with the two states of the ticket it names.
 const NAME_FORMS = [
-  { form: "Cyrillic letters, bare", file: "issues/0012-этап.txt", ref: "0012-этап.txt" },
-  { form: "Cyrillic letters, in backticks", file: "issues/0012-этап.txt", ref: "`0012-этап.txt`" },
+  { form: "Cyrillic letters, bare", file: "issues/0012-\u044d\u0442\u0430\u043f.txt", ref: "0012-\u044d\u0442\u0430\u043f.txt" },
+  { form: "Cyrillic letters, in backticks", file: "issues/0012-\u044d\u0442\u0430\u043f.txt", ref: "`0012-\u044d\u0442\u0430\u043f.txt`" },
   { form: "Latin letters with marks, bare", file: "issues/0012-étape-über.md", ref: "0012-étape-über.md" },
-  { form: "letters of no alphabet, in backticks", file: "issues/0012-段階.md", ref: "`0012-段階.md`" },
-  { form: "letters of no alphabet, bare", file: "issues/0012-段階.md", ref: "0012-段階.md" },
+  { form: "letters of no alphabet, in backticks", file: "issues/0012-\u6bb5\u968e.md", ref: "`0012-\u6bb5\u968e.md`" },
+  { form: "letters of no alphabet, bare", file: "issues/0012-\u6bb5\u968e.md", ref: "0012-\u6bb5\u968e.md" },
   { form: "a space, in backticks", file: "issues/0012-stage two.txt", ref: "`0012-stage two.txt`" },
   { form: "a space and its directory, in backticks", file: "issues/0012-stage two.md", ref: "`issues/0012-stage two.md`" },
-  { form: "a space and Cyrillic letters, in backticks", file: "issues/0012-этап два.md", ref: "`0012-этап два.md`" },
+  { form: "a space and Cyrillic letters, in backticks", file: "issues/0012-\u044d\u0442\u0430\u043f \u0434\u0432\u0430.md", ref: "`0012-\u044d\u0442\u0430\u043f \u0434\u0432\u0430.md`" },
 ];
 for (const f of NAME_FORMS) {
   test(`[check.ticket.order] a ticket open named by a file name with ${f.form}, beside a ticket done: SLICE_OPEN under SLICE_ORDER`, () => {
@@ -163,7 +163,7 @@ for (const f of NAME_FORMS) {
   });
 }
 test("[check.ticket.order] a file name with Cyrillic letters that names no ticket, beside a ticket done: SLICE_OPEN under SLICE_ORDER", () => {
-  open(gap([{ n: 10, depends: "#11 and `0099-нет такого.txt`." }, { n: 11 }], name(10), MATCH), "SLICE_ORDER", "  names no ticket 0099-нет такого.txt");
+  open(gap([{ n: 10, depends: "#11 and `0099-\u043d\u0435\u0442 \u0442\u0430\u043a\u043e\u0433\u043e.txt`." }, { n: 11 }], name(10), MATCH), "SLICE_ORDER", "  names no ticket 0099-\u043d\u0435\u0442 \u0442\u0430\u043a\u043e\u0433\u043e.txt");
 });
 
 test("[check.ticket.order] at the start of a slice whose ground is open, --gap shows the wait beside the concepts to build", () => {

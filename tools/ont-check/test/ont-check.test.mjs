@@ -246,7 +246,7 @@ test("[check.ticket.slice-open] --gap exits 1 for an open slice whatever the tic
 const renewal = (more = "") => (p, dir) =>
   writeFileSync(
     join(dir, "issues", "0001-renewal.md"),
-    `# #1 Renewal\n\n## Slice\n\nIDs: \`action.renew\`, \`inv.no-renew-when-held\`.\n\nChecks: \`check.loan.renew-while-held\`.\n\nControl test: \`app/library.test.mjs · renewal is refused while someone waits for the title\`\n\n## Depends on\n\nNothing open.\n${more}`,
+    `# #1 Renewal\n\n## Slice\n\nIDs: \`action.renew\`, \`inv.no-renew-when-held\`.\n\nChecks: \`check.loan.renew-while-held\`.\n\nControl test: \`app/library.test.mjs · renewal is refused while someone waits for the title\`\n${more}\n## Out of scope\n\nNothing.\n\n## Depends on\n\nNothing open.\n\n## Pre-authorized\n\nNothing.\n`,
   );
 const divergence = (line) => (p) =>
   p("ontology.md", "a new decision if the target changed.\n", `a new decision if the target changed.\n\n- ${line}`);
@@ -1403,6 +1403,11 @@ test("[check.tool-copy.error-fails-run] every ERROR of a flag or of the configur
   const dir = mkdtempSync(join(tmpdir(), "ont-check-flags-"));
   try {
     cpSync(TEMPLATES, dir, { recursive: true });
+    // A configuration without the records of a task, which the templates name since D-296, so that --task and
+    // --rounds have none to read.
+    const cfg = JSON.parse(readFileSync(join(dir, "ont.config.json"), "utf8"));
+    for (const k of ["reviewRounds", "taskRecords", "verdicts", "records", "mergeGate"]) delete cfg[k];
+    writeFileSync(join(dir, "ont.config.json"), JSON.stringify(cfg, null, 2));
     const check = (...args) => spawnSync("node", [join(TOOLS, "ont-check.mjs"), "--config", join(dir, "ont.config.json"), ...args], { encoding: "utf8" });
     const plain = check();
     assert.equal(plain.status, 0, plain.stdout);

@@ -51,6 +51,7 @@
 // ont: rule.ci-from-main, inv.gate-change-approved, rule.merge-what-was-checked, rule.main-through-gate, rule.gate-switched-on, rule.fixes-held-by-tests
 // ont: field.merge-gate.full-check
 // ont: field.merge-gate.task-state, edge.publish-permission.guard, rule.merge-by-task-state, rule.records-only-pr, derived.pr-task, inv.gate-path-in-approval, inv.rules-match-file, action.compare-rules
+// ont: rule.template-guard-from-base
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -96,7 +97,29 @@ const RELEASE_ORDER = ["RELEASE_PR_FOREIGN", "RELEASE_ENTRY_WRONG", "RELEASE_RUN
 // product (rule.intact-is-not-run), and the blind walk before any release (rule.walk-before-release).
 export const WALK_CHECK = "check.divergence.walk-blind";
 const PASS_ONLY = ["check.product-release.verified-by-reviewer", WALK_CHECK];
-export const GUARD_CODES = ["GATE_PATH_UNAPPROVED", "CONCEPT_UNRETIRED", "SEAL_MISSING", "SEAL_WRONG", "RECORD_CHANGED", "RECORD_REMOVED", ...TASK_CODES, "VERDICT_MISSING", "VERDICT_FAILED", "VERDICT_UNREASONED", "VERDICT_NOT_OF_CHANGE", "ISSUE_MISSING", "FIX_UNTESTED", ...RELEASE_CODES, ...RULES_CODES];
+export const GUARD_CODES = ["GATE_PATH_UNAPPROVED", "CONCEPT_UNRETIRED", "SEAL_MISSING", "SEAL_WRONG", "RECORD_CHANGED", "RECORD_REMOVED", ...TASK_CODES, "VERDICT_MISSING", "VERDICT_FAILED", "VERDICT_UNREASONED", "VERDICT_SKIPPED", "VERDICT_NOT_OF_CHANGE", "ISSUE_MISSING", "FIX_UNTESTED", ...RELEASE_CODES, ...RULES_CODES];
+
+// The checks a rule file may require and the event it may allow, by what the configuration turns on
+// (rule.template-guard-from-base, D-296): ont-check where the configuration names the workflow of the full check
+// under ci.workflow; ont-gate-guard, and an Actions policy that allows pull_request_target, only where it turns the
+// guard on with gate paths, the merge by the state of the task or the gate of verdicts under mergeGate; and each of
+// them required wherever it is on. A rule file of the templates copied into a project that leaves the guard off
+// would otherwise require a check that never runs, and allow an event nothing needs.
+export const FULL_CHECK = "ont-check";
+export const GUARD_CHECK = "ont-gate-guard";
+export function ruleFileProblems(cfg, rules) {
+  const required = (rules?.ruleset?.rules ?? []).find((r) => r.type === "required_status_checks")?.parameters?.required_status_checks?.map((c) => c.context) ?? [];
+  const guardOn = Boolean(cfg.mergeGate && ((cfg.mergeGate.paths ?? []).length || cfg.mergeGate.taskState || cfg.mergeGate.verdicts));
+  const fullOn = Boolean(cfg.ci?.workflow);
+  const on = [...(fullOn ? [FULL_CHECK] : []), ...(guardOn ? [GUARD_CHECK] : [])];
+  const targets = (rules?.actions?.policies ?? []).filter((p) => (p.rules ?? []).some((r) => r.type === "restrict_action_events" && (r.parameters?.allowed_events ?? []).includes("pull_request_target")));
+  return [
+    ...required.filter((c) => !on.includes(c)).map((c) => `the rule file requires ${c}, which the configuration does not turn on (${c === GUARD_CHECK ? "no gate paths, taskState or verdicts under mergeGate" : c === FULL_CHECK ? "no ci.workflow" : "no check of the approach has that name"})`),
+    ...(guardOn && !required.includes(GUARD_CHECK) ? [`the configuration turns the guard on and the rule file does not require ${GUARD_CHECK}`] : []),
+    ...(fullOn && !required.includes(FULL_CHECK) ? [`the configuration names the workflow of the full check and the rule file does not require ${FULL_CHECK}`] : []),
+    ...(!guardOn ? targets.map((p) => `the Actions policy ${p.name} allows pull_request_target, which only the guard needs, and the configuration does not turn it on`) : []),
+  ];
+}
 
 // Whether a path of the repository is a gate path: a pattern ending in "/" names everything under it,
 // and "*" any name within one part of a path; any other pattern names that path alone.
@@ -740,7 +763,7 @@ function releaseRoute({ cfg, top, b, h, mb, changed, taskPaths, at, baseCfg, bas
 // another commit than the checked one; after a narrow round with findings, no issue of verdicts or an
 // incomplete one; and a finding with no decision, or whose test the record of done does not show passed.
 // ont: field.merge-gate.verdicts, rule.verdicts-hold-merge, derived.change-list, derived.change-verdict, rule.one-issue-after-narrow, rule.round-verdicts
-export const VERDICT_CODES = ["VERDICT_MISSING", "VERDICT_FAILED", "VERDICT_UNREASONED", "VERDICT_NOT_OF_CHANGE", "ISSUE_MISSING", "FIX_UNTESTED"];
+export const VERDICT_CODES = ["VERDICT_MISSING", "VERDICT_FAILED", "VERDICT_UNREASONED", "VERDICT_SKIPPED", "VERDICT_NOT_OF_CHANGE", "ISSUE_MISSING", "FIX_UNTESTED"];
 const TOOL_DIR = dirname(fileURLToPath(import.meta.url));
 
 // The list of the change (derived.change-list): the checks `--review <from>` of the configuration gives at
@@ -855,8 +878,12 @@ function classDecision(cls, { rounds, fixes, passed, root = null, ticketed = () 
   return tests.some((t) => passed.has(`${t.file} · ${t.test}`)) ? "tested" : "untested";
 }
 
-// Whether a verdict of the change holds, with its code when it does not.
-function verdictWhy(id, v, ctx) {
+// Whether a verdict of the change holds, with its code when it does not. A check of review of the text the
+// configuration names under review.textChecks takes only a pass: a not run or a not applicable of it, whatever
+// its reason, is VERDICT_SKIPPED, and a fail of it is VERDICT_FAILED whatever decides its class
+// (field.agent-rules.text-checks, D-290).
+// ont: field.agent-rules.text-checks
+export function verdictWhy(id, v, ctx) {
   if (!v.current) {
     if (id === CODE_CHECK && v.elsewhere.length) return { code: "VERDICT_NOT_OF_CHANGE", why: `${id}: its records of the pull request, ${v.elsewhere.map((r) => `${r.file} on ${r.commit}`).join(", ")}, are not on the checked commit ${ctx.commit.slice(0, 12)}` };
     return { code: "VERDICT_MISSING", why: `${id}: no record of a verdict on the checked commit ${ctx.commit.slice(0, 12)} at its stamp ${ctx.stamp}` };
@@ -864,8 +891,12 @@ function verdictWhy(id, v, ctx) {
   const r = v.current;
   if (r.verdict === "pass") return null;
   // A carry's citation is no reason: the reason is the carried record's own (D-192).
+  if ((r.verdict === "not-run" || r.verdict === "not-applicable") && ctx.strict?.has(id)) return { code: "VERDICT_SKIPPED", why: `${id}: ${r.file} is a ${r.verdict}, and a check of review of the text takes only a pass on a change of text` };
   if (r.verdict === "not-run" || r.verdict === "not-applicable") return reasonOf(r, ctx.runs ?? []) ? null : { code: "VERDICT_UNREASONED", why: `${id}: ${r.file} is a ${r.verdict} without its reason${r.carried ? `, carried from ${r.carried}, which gives none of its own` : ""}` };
   if (r.carried) return { code: "VERDICT_FAILED", why: `${id}: ${r.file} carries the fail ${r.carried}, and a carried fail needs a new pass` };
+  // A fail of a check of review of the text is never decided by its class: no round, ticket or test of a fix
+  // files it away, only a pass holds the merge.
+  if (ctx.strict?.has(id)) return { code: "VERDICT_FAILED", why: `${id}: ${r.file} is a fail, and a check of review of the text takes only a pass, whatever filed or tested its class` };
   const classes = r.class ? r.class.split(CLASS_SEP).map((x) => x.trim()).filter(Boolean) : [];
   if (!classes.length) return { code: "VERDICT_FAILED", why: `${id}: ${r.file} is a fail without a class of its findings` };
   const open = classes.map((c) => [c, classDecision(c, ctx)]).filter(([, d]) => d !== "filed" && d !== "tested");
@@ -878,7 +909,7 @@ function verdictWhy(id, v, ctx) {
 // What the gate of verdicts refuses in a change of a task whose next action at the head is the merge
 // (rule.verdicts-hold-merge, rule.one-issue-after-narrow, rule.round-verdicts, D-187): each check of the list
 // of the change without a verdict of the change that holds, with its code.
-function verdictProblems({ cfg, top, b, h, at, task, next, end, tmp }) {
+function verdictProblems({ cfg, top, b, h, at, task, next, end, tmp, textChecks = [] }) {
   if (!cfg.manualRuns) return [{ code: "VERDICT_MISSING", why: `the configuration ${cfg.file} names no directory of verdicts` }];
   const dirs = recordDirs(cfg, top);
   const rel = relative(top, cfg.manualRuns.dir).split("\\").join("/");
@@ -907,7 +938,9 @@ function verdictProblems({ cfg, top, b, h, at, task, next, end, tmp }) {
   // Only a class the answer put off, a finding left of the round it names, is decided by a ticket; a fail of
   // any other class stays a fail, whatever ticket holds its words (D-213).
   const ticketed = (cls) => Boolean(accepted?.has(cls)) && Boolean(ticketOf(inputs.records.tickets ?? [], cls));
-  const ctxOf = (commit, stamp, ofIssue = false) => ({ commit, stamp, rounds: closing && !ofIssue ? [closing] : [], fixes, passed, root: at.root, runs, ticketed });
+  // The checks of review of the text, which take only a pass, by the configuration at the base (D-290).
+  const strict = new Set(textChecks);
+  const ctxOf = (commit, stamp, ofIssue = false) => ({ commit, stamp, rounds: closing && !ofIssue ? [closing] : [], fixes, passed, root: at.root, runs, ticketed, strict });
   const problems = [];
   // A check held on a commit; on the issue, a missing record is an incomplete issue and a class not
   // decided a finding with no decision.
@@ -1116,7 +1149,7 @@ export function guard({ cfg, base, head }) {
     // The gate of verdicts, where the configuration at the base sets its key beside mergeGate.taskState,
     // on a change of a task whose next action at the head is the merge (rule.verdicts-hold-merge, D-187).
     const verdicts = taskState && baseCfg?.mergeGate?.verdicts === true;
-    if (verdicts && ended.end) task.push(...verdictProblems({ cfg, top, b, h, at, task: ended.task, next: ended.next, end: ended.end, tmp: join(tmp, "verdicts") }));
+    if (verdicts && ended.end) task.push(...verdictProblems({ cfg, top, b, h, at, task: ended.task, next: ended.next, end: ended.end, tmp: join(tmp, "verdicts"), textChecks: Array.isArray(baseCfg?.review?.textChecks) ? baseCfg.review.textChecks : [] }));
     if (!gated.length) return { changed, gated, approved: [], refused: [], outside: [], notes: [], records, task, taskState, verdicts, removed };
     const { rounds, records: atHead, recordsPath } = at;
     // The commits of the pull request by their parents, so that the commit right after a named one is found.
@@ -1550,6 +1583,8 @@ function main(argv) {
       const rules = JSON.parse(readFileSync(cfg.mergeGate.rules, "utf8"));
       const which = argv.includes("--tags") ? "tagRuleset" : "ruleset";
       if (!rules[which]) throw new Error(`it holds no ${which}`);
+      const wrong = ruleFileProblems(cfg, rules);
+      if (wrong.length) return say(wrong.map((w) => `ERROR · ${w}`)), 1;
       return console.log(JSON.stringify(rules[which], null, 2)), 0;
     } catch (e) {
       return say([`ERROR · the rule file ${cfg.mergeGate.rules} cannot be read: ${e.message}`]), 1;
@@ -1559,7 +1594,10 @@ function main(argv) {
     if (!cfg.mergeGate?.rules) return say([`ERROR · the configuration ${cfg.file} names no mergeGate.rules`]), 1;
     const file = relative(cfg.base, cfg.mergeGate.rules).split("\\").join("/");
     try {
-      const steps = switchOnSteps(JSON.parse(readFileSync(cfg.mergeGate.rules, "utf8")), { repo: value("--repo") ?? "<owner>/<repo>", file });
+      const ruleFile = JSON.parse(readFileSync(cfg.mergeGate.rules, "utf8"));
+      const wrong = ruleFileProblems(cfg, ruleFile);
+      if (wrong.length) return say(wrong.map((w) => `ERROR · ${w}`)), 1;
+      const steps = switchOnSteps(ruleFile, { repo: value("--repo") ?? "<owner>/<repo>", file });
       const lines = [`Switch the gate on after the merge of the task that brings it: these steps, in this order, from ${file} (rule.gate-switched-on, D-163).`];
       steps.forEach((st, i) => {
         lines.push("", `${i + 1}. ${st.title}.`);
@@ -1584,6 +1622,8 @@ function main(argv) {
     } catch (e) {
       return say([`ERROR · the rule file ${cfg.mergeGate.rules} cannot be read: ${e.message}`]), 1;
     }
+    const wrong = ruleFileProblems(cfg, rules);
+    if (wrong.length) return say(wrong.map((w) => `ERROR · ${w}`)), 1;
     const r = compareRules({ rules, repo, fields, bypass: argv.includes("--bypass") });
     say(rulesLines(r, { repo, fields }));
     return r.drift.length || r.unread.length ? 1 : 0;

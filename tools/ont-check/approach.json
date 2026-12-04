@@ -41,6 +41,7 @@
     "concept.ontology-layer",
     "concept.oracle",
     "concept.product-layer",
+    "concept.transition",
     "derived.approval",
     "derived.change-list",
     "derived.change-verdict",
@@ -59,6 +60,7 @@
     "derived.next-round",
     "derived.next-slice",
     "derived.pr-task",
+    "derived.process-stale",
     "derived.readiness",
     "derived.release-evidence",
     "derived.release-pending",
@@ -105,6 +107,7 @@
     "edge.ontology-tree.concepts",
     "edge.other-word.concept",
     "edge.owner-approval.statement",
+    "edge.process-page.obligations",
     "edge.process-record.guard",
     "edge.product-release.pin",
     "edge.profile.section",
@@ -154,6 +157,7 @@
     "ent.ontology-tree",
     "ent.other-word",
     "ent.owner-approval",
+    "ent.process-page",
     "ent.process-record",
     "ent.product-release",
     "ent.profile",
@@ -176,6 +180,7 @@
     "ent.tool-copy",
     "ent.trace",
     "field.agent-rules.files",
+    "field.agent-rules.text-checks",
     "field.audit-key.decision",
     "field.audit-key.group",
     "field.audit-key.key",
@@ -272,6 +277,8 @@
     "field.owner-approval.source",
     "field.owner-approval.task",
     "field.owner-approval.time",
+    "field.process-page.built-from",
+    "field.process-page.place",
     "field.process-record.refusal-code",
     "field.process-record.seal",
     "field.process-record.seals-from",
@@ -344,6 +351,8 @@
     "field.task-statement.gate-paths",
     "field.task-statement.goal",
     "field.task-statement.not-todo",
+    "field.task-statement.paths",
+    "field.task-statement.paths-from",
     "field.task-statement.sources",
     "field.task-statement.todo",
     "field.test-report.exclude",
@@ -362,6 +371,7 @@
     "field.tool-copy.pin",
     "inv.acceptance-after-done",
     "inv.accepted-never-edited",
+    "inv.agent-rule-paths-exist",
     "inv.agent-rule-references-resolve",
     "inv.anchors-resolve",
     "inv.approach-ids-current",
@@ -465,10 +475,12 @@
     "inv.trace-per-check",
     "inv.trace-run-on-code",
     "inv.traces-pass",
+    "inv.transitions-listed",
     "inv.tree-complete",
     "inv.typed-fields",
     "inv.writes-in-type",
     "rule.acceptance-against-approved",
+    "rule.adoption-checked",
     "rule.agent-rule-source",
     "rule.agent-rules-point-at-files",
     "rule.agent-rules-short",
@@ -493,6 +505,7 @@
     "rule.divergence-becomes-work",
     "rule.divergence-contradicts",
     "rule.early-pre-commit",
+    "rule.english-only",
     "rule.executor-triage",
     "rule.findings-filed",
     "rule.findings-mislead",
@@ -516,6 +529,8 @@
     "rule.mockup-data-fictional",
     "rule.mockup-shows-target",
     "rule.narrowing-by-entry",
+    "rule.no-personal-data",
+    "rule.nothing-from-source-product",
     "rule.number-by-role",
     "rule.one-choice",
     "rule.one-issue-after-narrow",
@@ -525,6 +540,7 @@
     "rule.oracle-not-the-product",
     "rule.other-thing-new-id",
     "rule.partial-noted",
+    "rule.primary-sources-cited",
     "rule.product-decisions-only",
     "rule.profile-requires-checkable",
     "rule.question-as-tentative",
@@ -553,6 +569,7 @@
     "rule.strongest-step",
     "rule.table-with-code",
     "rule.take-ready",
+    "rule.template-guard-from-base",
     "rule.test-fails-on-mutant",
     "rule.ticket-closed-on-done",
     "rule.ticket-without-behavior",
@@ -1245,6 +1262,54 @@
       "proof": "review"
     },
     {
+      "id": "check.merge-gate.text-english",
+      "section": "Merge gate",
+      "concepts": [
+        "rule.english-only",
+        "field.agent-rules.text-checks"
+      ],
+      "given": "in the repository of the approach, a change that adds or changes text, such as a line in French in a page of `docs/` and, apart, the same line in English",
+      "when": "the reviewer reads the diff",
+      "then": "the text it adds or changes is in English: a text in another language, in Latin letters or not, fails, and its English fix passes",
+      "proof": "review"
+    },
+    {
+      "id": "check.merge-gate.text-source-product",
+      "section": "Merge gate",
+      "concepts": [
+        "rule.nothing-from-source-product",
+        "field.agent-rules.text-checks"
+      ],
+      "given": "in the repository of the approach, a change that adds or changes text, such as a page that names a placeholder for the product where the approach emerged and, apart, the same page with the fictional lending library in its place",
+      "when": "the reviewer reads the diff",
+      "then": "the change copies no content, name, concept, decision or screen of the product where the approach emerged and does not name it: the first fails, and its fix passes",
+      "proof": "review"
+    },
+    {
+      "id": "check.merge-gate.text-personal-data",
+      "section": "Merge gate",
+      "concepts": [
+        "rule.no-personal-data",
+        "field.agent-rules.text-checks"
+      ],
+      "given": "in the repository of the approach, a change that adds or changes text, such as a page with an invented contractor's name and an address of `example.com` and, apart, the same page without them",
+      "when": "the reviewer reads the diff",
+      "then": "the change brings no personal data and no name of a partner or contractor: the first fails, and its fix passes",
+      "proof": "review"
+    },
+    {
+      "id": "check.merge-gate.text-primary-source",
+      "section": "Merge gate",
+      "concepts": [
+        "rule.primary-sources-cited",
+        "field.agent-rules.text-checks"
+      ],
+      "given": "in the repository of the approach, a change that adds or changes text, such as a claim about another tool with no link and, apart, the same claim with a link to its primary source",
+      "when": "the reviewer reads the diff",
+      "then": "each claim it adds about another tool or practice links to its primary source and each quote is verbatim: the first fails, and its fix passes",
+      "proof": "review"
+    },
+    {
       "id": "check.test.does-what-it-says",
       "section": "Test",
       "concepts": [
@@ -1383,7 +1448,7 @@
       "concepts": [
         "rule.commit-finished-work"
       ],
-      "given": "an agent accepted a decision entry as part of a change",
+      "given": "an agent accepted a decision entry as part of a change made outside a task with a statement, which writes no record of done",
       "when": "the change is done",
       "then": "the change is in a commit of its own files and no one else's, so the guard protects the entry; whether the commit or a push waited for an approval is the user's choice",
       "proof": "review"
