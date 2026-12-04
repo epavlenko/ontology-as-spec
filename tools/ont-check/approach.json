@@ -359,6 +359,8 @@
     "field.task-statement.gate-paths",
     "field.task-statement.goal",
     "field.task-statement.not-todo",
+    "field.task-statement.paths",
+    "field.task-statement.paths-from",
     "field.task-statement.sources",
     "field.task-statement.todo",
     "field.test-report.exclude",
@@ -1453,7 +1455,7 @@
       "concepts": [
         "rule.commit-finished-work"
       ],
-      "given": "an agent accepted a decision entry as part of a change",
+      "given": "an agent accepted a decision entry as part of a change made outside a task with a statement, which writes no record of done",
       "when": "the change is done",
       "then": "the change is in a commit of its own files and no one else's, so the guard protects the entry; whether the commit or a push waited for an approval is the user's choice",
       "proof": "review"

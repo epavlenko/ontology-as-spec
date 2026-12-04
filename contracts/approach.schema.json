@@ -677,6 +677,16 @@
           "description": "The gate paths the task may change, in the syntax of mergeGate.paths, on one or more lines Gate-paths:, apart by commas or spaces. The approval of the version carries them: round.mjs brief of a round of the statement's review, round.mjs corrected and approve.mjs --kind approval copy them into the brief, the round, the record of corrections and the record of approval, and the guard, which reads no statement, reads them there (inv.gate-path-in-approval); a version with no line allows no gate path (D-260).",
           "x-ont": "field.task-statement.gate-paths",
           "type": "string"
+        },
+        "paths": {
+          "description": "The paths the task's own work may change, in the syntax of mergeGate.paths, on one or more lines Paths:, apart by commas or spaces. Where the statement has the line, done.mjs refuses a commit of the task that changes a path outside these and the gate paths, other than a record of the process; a statement with no line is refused where it was first approved after taskRecords.pathsFrom reached main (field.task-statement.paths-from), and one first approved before is named on a line NOTE and its commits are not checked (rule.commit-finished-work, D-280).",
+          "x-ont": "field.task-statement.paths",
+          "type": "string"
+        },
+        "pathsFrom": {
+          "description": "The key taskRecords.pathsFrom of the configuration: where the configuration of main sets it, own paths start at the committer time of the commit of main's first-parent history that brought the key in, the merge of the gate of done.mjs; a statement whose first approval is not before it and that names no line Paths: is refused by done.mjs with DONE_NOT_COMMITTED, and one first approved before it keeps its approval. Not where main does not set it (D-280).",
+          "x-ont": "field.task-statement.paths-from",
+          "type": "boolean"
         }
       },
       "required": [
@@ -1148,7 +1158,7 @@
       "type": "object",
       "properties": {
         "kind": {
-          "description": "A refusal is proven by an attack the gate refused; a pass by an ordinary merge through it, or for a step by an ordinary run of that step.",
+          "description": "A refusal is proven by an attack the gate refused; a pass by an ordinary merge through it, or for a step by an ordinary run of that step, for the gate of done.mjs the next record of done of another task on main after the merge of the task.",
           "x-ont": "field.gate-proof.kind",
           "enum": [
             "refusal",
@@ -1156,7 +1166,7 @@
           ]
         },
         "probe": {
-          "description": "pr <number> for a pull request, push <ref> for a push. step <command> for a refusal of a step of the tool outside a pull request, on a copy of main, such as judge.mjs record or release.mjs <version>, whose output the writer reads from a file; step <step>, with no Within:, for a step of the tool the writer runs itself outside a pull request, a refusal or a pass, such as step next for --next (D-270).",
+          "description": "pr <number> for a pull request, push <ref> for a push, step <step> for a step of the tool run outside a pull request: step next for --next (D-270), step <command> for a refusal of a step of the tool on a copy of main, such as judge.mjs record, release.mjs <version> or an attack on done.mjs, the command the writer ran in a temporary worktree of main (D-260, D-280), or step done for the pass of the gate of done.mjs, the next record of done of another task on main (D-280).",
           "x-ont": "field.gate-proof.probe",
           "type": "string"
         },
@@ -1206,7 +1216,7 @@
           "type": "string"
         },
         "answer": {
-          "description": "For a refusal, GitHub's answer to the attempt to merge or to push, or for a step the line of diagnostics with the code that refused it.",
+          "description": "For a refusal, GitHub's answer to the attempt to merge or to push, or for a step the line of diagnostics with the code that refused it; a refusal of a step whose answer names no code of a gate is not well formed (D-280).",
           "x-ont": "field.gate-proof.answer",
           "type": "string"
         },

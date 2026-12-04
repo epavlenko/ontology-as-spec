@@ -804,8 +804,11 @@ test("[check.task-result.done-recorded] done.mjs records done only under an appr
     git(repo, "add", ".");
     git(repo, "commit", "-q", "-m", "first");
     const head = git(repo, "rev-parse", "HEAD");
-    // A file in the work tree only: the commands run on the commit, where it is not.
+    // A file of a later commit: the commands run on the commit done names, where it is not; it is committed,
+    // since done refuses work not committed (D-280).
     writeFileSync(join(repo, "uncommitted.txt"), "y");
+    git(repo, "add", "uncommitted.txt");
+    git(repo, "commit", "-q", "-m", "later");
     const pass = join(outside, "pass.md");
     writeFileSync(pass, "# A statement\n\nDone-when: test -f committed.txt\nDone-when: test ! -f uncommitted.txt\n");
     const fail = join(outside, "fail.md");
@@ -813,9 +816,9 @@ test("[check.task-result.done-recorded] done.mjs records done only under an appr
     const loose = join(outside, "loose.md");
     writeFileSync(loose, "# Not reviewed\n\nDone-when: true\n");
     const approve = (file, number, time) => writeFileSync(join(repo, "rounds", `${number}.md`), roundText({ task: "t", step: "statement-review", number, time, hash: readStatement(file).hash }));
-    const done = (file) => spawnSync("node", [join(TOOLS, "done.mjs"), "t", "--statement", file, "--config", join(repo, "ont.config.json")], { encoding: "utf8" });
+    const done = (file, more = []) => spawnSync("node", [join(TOOLS, "done.mjs"), "t", "--statement", file, "--config", join(repo, "ont.config.json"), ...more], { encoding: "utf8" });
     approve(pass, 1, T(9));
-    const ok = done(pass);
+    const ok = done(pass, ["--commit", head]);
     assert.equal(ok.status, 0, ok.stdout);
     const files = readdirSync(join(repo, "tasks"));
     assert.equal(files.length, 1);
