@@ -1,4 +1,4 @@
-// Releases of the protocol (D-109), what a project learns of them (D-110), and releases of a product
+// Releases of the protocol (D-260), what a project learns of them (D-110), and releases of a product
 // with their deployments (D-111). Every release here is made in a temporary repository.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { blobAt, fileAt, kindAt, parseProductRecords, parseReleasesFile, productReleaseProblems, protocolReleaseProblems, releaseNews, releaseTag, repoPath, runningNow } from "../releases.mjs";
+import { sealed } from "../seal.mjs";
 import { sha256 } from "../tasks.mjs";
 
 const TOOLS = fileURLToPath(new URL("../", import.meta.url));
@@ -45,9 +46,10 @@ function approachRepo() {
   const repo = temp("approach-");
   cpSync(TEMPLATES, repo, { recursive: true });
   const cfg = JSON.parse(readFileSync(join(repo, "ont.config.json"), "utf8"));
-  writeFileSync(join(repo, "ont.config.json"), JSON.stringify({ ...cfg, protocolReleases: { file: "releases.md" } }, null, 2));
-  // The audit pass of the approach runs before a release beside the tests (D-230); here it passes.
-  writeFileSync(join(repo, "package.json"), JSON.stringify({ private: true, scripts: { test: "node t.js", "test:audit": "node a.js" } }));
+  writeFileSync(join(repo, "ont.config.json"), JSON.stringify({ ...cfg, protocolReleases: { file: "releases.md" }, taskRecords: { dir: "reviews/tasks" } }, null, 2));
+  mkdirSync(join(repo, "reviews/tasks"), { recursive: true });
+  writeFileSync(join(repo, "reviews/tasks/.keep"), "");
+  writeFileSync(join(repo, "package.json"), JSON.stringify({ private: true, scripts: { test: "node t.js", "test:audit": "node -e 0" } }));
   writeFileSync(join(repo, "t.js"), 'process.exit(require("fs").existsSync("fail") ? 1 : 0);\n');
   writeFileSync(join(repo, "a.js"), "process.exit(0);\n");
   git(repo, "init", "-q", "-b", "main");
@@ -56,6 +58,30 @@ function approachRepo() {
   return { repo, first };
 }
 const release = (repo, ...a) => node(repo, join(TOOLS, "release.mjs"), ...a);
+// The owner's permission to publish a release, as approve.mjs writes it from his answer, sealed (D-260).
+let permits = 0;
+const permitRelease = (repo, scope) => {
+  const time = `2026-11-30T10:${String(10 + (permits % 50)).padStart(2, "0")}:${String(permits++ % 60).padStart(2, "0")}Z`;
+  writeFileSync(join(repo, "reviews/tasks", `${time.replace(/[-:]/g, "")}-${scope}-publish.md`), sealed(`Record: approval\nKind: publish\nScope: ${scope}\nBy: owner\nQuestion: 70\nSource: question 70, answered 2026-11-30, option a, publish: "yes" (translated from Russian)\nTime: ${time}\n`));
+  return commitAll(repo, `the permission of ${scope}`);
+};
+// The sealed record of the run of a release's checks on its verified commit, as release.mjs <version> writes it
+// after the release commit, committed (ent.release-run, D-261).
+let runs = 0;
+const ranOn = (repo, version, verified) => {
+  const time = `2026-12-01T10:${String(10 + (runs % 50)).padStart(2, "0")}:${String(runs++ % 60).padStart(2, "0")}Z`;
+  writeFileSync(join(repo, "reviews/tasks", `${time.replace(/[-:]/g, "")}-release-run.md`), sealed(`Record: release-run\nRelease: v${version}\nCommit: ${verified}\nChecks:\n- npm test · pass\n- test:audit · pass\n- ont-check · pass\nTime: ${time}\n`));
+  return commitAll(repo, `the record of the run of v${version}`);
+};
+// A release by its whole path (D-260): release.mjs prepares the branch of its pull request, the branch merges
+// into main by a merge commit, the owner's permission of the release is recorded, and --publish tags it.
+const released = (repo, version) => {
+  const prep = release(repo, version);
+  if (prep.status !== 0) return prep;
+  git(repo, "merge", "-q", "--no-ff", "--no-edit", `release/v${version}`);
+  permitRelease(repo, `release-${version.split(".").join("-")}`);
+  return release(repo, "--publish");
+};
 const check = (repo) => node(repo, join(TOOLS, "ont-check.mjs"), "--config", join(repo, "ont.config.json"));
 const tagged = (repo, tag) => spawnSync("git", ["-C", repo, "rev-parse", "-q", "--verify", `refs/tags/${tag}`]).status === 0;
 
@@ -64,7 +90,7 @@ test("[check.protocol-release.changes-from-log] from v0.1, read as 0.1.0 with no
   assert.deepEqual(protocolReleaseProblems(repo).problems, []);
   addEntry(repo, "D-02");
   const verified = addEntry(repo, "D-03");
-  const r = release(repo, "0.2.0");
+  const r = released(repo, "0.2.0");
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const message = git(repo, "tag", "-l", "--format=%(contents)", "v0.2.0");
   assert.match(message, /- D-02 · A decision\n- D-03 · A decision/);
@@ -73,32 +99,38 @@ test("[check.protocol-release.changes-from-log] from v0.1, read as 0.1.0 with no
   assert.deepEqual(protocolReleaseProblems(repo).problems, []);
   // 0.3.0 counts from the verified commit of 0.2.0, not from v0.1.
   addEntry(repo, "D-04");
-  assert.equal(release(repo, "0.3.0").status, 0);
+  assert.equal(released(repo, "0.3.0").status, 0);
   assert.match(git(repo, "tag", "-l", "--format=%(contents)", "v0.3.0"), /^v0\.3\.0[\s\S]*- D-04 · A decision$/);
   assert.doesNotMatch(git(repo, "tag", "-l", "--format=%(contents)", "v0.3.0"), /D-03/);
   // A version not greater than the last is refused.
   assert.match(release(repo, "0.2.5").stdout, /not greater than 0\.3\.0/);
 });
 
-test("[check.protocol-release.released-on-green] on green the release commit is a child of the verified one, changes only releases.md and is tagged; on a failure nothing is written", () => {
+test("[check.protocol-release.released-on-green] on green the branch release/v<version> is on the release commit, a child of the verified one that changes only releases.md, HEAD and the other branches stay and no tag is made; on a failure nothing is written", () => {
   const { repo } = approachRepo();
   const verified = addEntry(repo, "D-02");
-  assert.equal(release(repo, "0.2.0").status, 0);
-  const commit = git(repo, "rev-parse", "v0.2.0^{commit}");
-  assert.equal(commit, git(repo, "rev-parse", "HEAD"));
+  const r = release(repo, "0.2.0");
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^PREPARED v0\.2\.0: the release commit [0-9a-f]{7}, a child of the verified [0-9a-f]{7}, [^\n]*on the branch release\/v0\.2\.0/m);
+  // The branch ends with the record of the run of the release's checks, a child of the release commit (D-261).
+  const commit = git(repo, "rev-parse", "release/v0.2.0^");
+  assert.equal(git(repo, "rev-parse", "HEAD"), verified);
+  assert.equal(git(repo, "rev-parse", "main"), verified);
   assert.equal(git(repo, "rev-parse", `${commit}^`), verified);
   assert.equal(git(repo, "diff", "--name-only", verified, commit), "releases.md");
-  assert.equal(git(repo, "cat-file", "-t", "refs/tags/v0.2.0"), "tag");
-  assert.equal(check(repo).status, 0, check(repo).stdout);
-  // A failing test: no commit, no tag.
+  assert.equal(tagged(repo, "v0.2.0"), false);
+  assert.equal(git(repo, "status", "--porcelain"), "");
+  // The same release prepared again: its branch is there already.
+  assert.match(release(repo, "0.2.0").stdout, /the branch release\/v0\.2\.0 exists already/);
+  // A failing test: no commit, no branch, no tag.
   writeFileSync(join(repo, "fail"), "");
   const head = commitAll(repo, "breaks the test");
-  const r = release(repo, "0.3.0");
-  assert.equal(r.status, 1);
-  assert.match(r.stdout, /npm test failed on [0-9a-f]{7}; nothing written/);
+  const f = release(repo, "0.3.0");
+  assert.equal(f.status, 1);
+  assert.match(f.stdout, /npm test failed on [0-9a-f]{7}; nothing written/);
   assert.equal(git(repo, "rev-parse", "HEAD"), head);
+  assert.equal(spawnSync("git", ["-C", repo, "rev-parse", "-q", "--verify", "refs/heads/release/v0.3.0"]).status, 1);
   assert.equal(tagged(repo, "v0.3.0"), false);
-  assert.equal(git(repo, "status", "--porcelain"), "");
   // A work tree that is not clean is refused before anything runs.
   rmSync(join(repo, "fail"));
   assert.match(release(repo, "0.3.0").stdout, /the work tree is not clean/);
@@ -111,19 +143,20 @@ const releaseCommitWithoutTag = (repo, version, verified) => {
   return commitAll(repo, `Release v${version}`);
 };
 
-test("[check.protocol-release.untagged] a release commit without its tag fails the check, and --resume tags it", () => {
+test("[check.protocol-release.untagged] an entry whose release commit has no tag is pending: the check passes and names it, and --resume refuses and makes no tag", () => {
   const { repo } = approachRepo();
   const verified = addEntry(repo, "D-02");
-  const commit = releaseCommitWithoutTag(repo, "0.2.0", verified);
-  assert.match(protocolReleaseProblems(repo).problems.join("\n"), /v0\.2\.0: the release commit has no tag/);
+  releaseCommitWithoutTag(repo, "0.2.0", verified);
+  const r0 = protocolReleaseProblems(repo);
+  assert.deepEqual(r0.problems, []);
+  assert.deepEqual(r0.pending.map((e) => e.version), ["0.2.0"]);
   const c = check(repo);
-  assert.equal(c.status, 1);
-  assert.match(c.stdout, /releases of the protocol that do not hold \(1\)/);
+  assert.equal(c.status, 0, c.stdout);
+  assert.match(c.stdout, new RegExp(`^info · releases of the protocol pending publication[^\\n]*\\n {2}v0\\.2\\.0 · verified ${verified.slice(0, 12)} · permission release-0-2-0$`, "m"));
   const r = release(repo, "--resume");
-  assert.equal(r.status, 0, r.stdout);
-  assert.equal(git(repo, "rev-parse", "v0.2.0^{commit}"), commit);
-  assert.deepEqual(protocolReleaseProblems(repo).problems, []);
-  assert.equal(check(repo).status, 0);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /makes no tag here: the publication workflow ont-release tags a pending release/);
+  assert.equal(tagged(repo, "v0.2.0"), false);
 });
 
 test("[check.protocol-release.tag-without-entry] a tag with no entry fails the check, v0.1 aside", () => {
@@ -134,15 +167,18 @@ test("[check.protocol-release.tag-without-entry] a tag with no entry fails the c
   assert.equal(check(repo).status, 1);
 });
 
-test("[check.protocol-release.resume-reruns] --resume refuses to tag when the tests fail again on the verified commit", () => {
+test("[check.protocol-release.resume-reruns] --publish runs the tests again on the verified commit and refuses to tag when they fail; a release commit that changes more than releases.md is no release commit", () => {
   const { repo } = approachRepo();
   writeFileSync(join(repo, "fail"), "");
   const verified = commitAll(repo, "a verified commit whose test fails");
   releaseCommitWithoutTag(repo, "0.2.0", verified);
   rmSync(join(repo, "fail"), { force: true });
-  const r = release(repo, "--resume");
+  // A sealed record of a run that passed there: the publication runs the tests again all the same.
+  ranOn(repo, "0.2.0", verified);
+  permitRelease(repo, "release-0-2-0");
+  const r = release(repo, "--publish");
   assert.equal(r.status, 1);
-  assert.match(r.stdout, /npm test failed; no tag/);
+  assert.match(r.stdout, /on the verified commit [0-9a-f]{7} npm test failed; no tag/);
   assert.equal(tagged(repo, "v0.2.0"), false);
   // A release commit that changes more than releases.md is refused too.
   const { repo: other } = approachRepo();
@@ -150,7 +186,9 @@ test("[check.protocol-release.resume-reruns] --resume refuses to tag when the te
   writeFileSync(join(other, "releases.md"), `# Releases\n\n## v0.2.0 · 2026-11-20\n\n- Verified: ${v}\n`);
   writeFileSync(join(other, "extra.txt"), "x");
   commitAll(other, "Release v0.2.0 and more");
-  assert.match(release(other, "--resume").stdout, /changes extra\.txt, releases\.md, not only releases\.md; no tag/);
+  ranOn(other, "0.2.0", v);
+  permitRelease(other, "release-0-2-0");
+  assert.match(release(other, "--publish").stdout, /v0\.2\.0: no commit of main's history is its release commit[^\n]*; no tag/);
   assert.equal(tagged(other, "v0.2.0"), false);
 });
 
@@ -165,11 +203,14 @@ test("[check.protocol-release.entry-in-commit] a tag on a commit that adds only 
   commitAll(repo, "the entry, later");
   assert.match(protocolReleaseProblems(repo).problems.join("\n"), new RegExp(`^v0\\.2\\.0: the release commit ${heading.slice(0, 7)} adds no entry, not exactly the entry of v0\\.2\\.0 verified on ${verified.slice(0, 7)}$`));
   assert.equal(check(repo).status, 1);
-  // The same commits with no tag: --resume finds no release commit of the entry and tags nothing.
+  // The same commits with no tag: the entry is pending, and --publish finds no release commit of it and tags
+  // nothing; --resume tags nothing either.
   git(repo, "tag", "-d", "v0.2.0");
-  const r = release(repo, "--resume");
+  permitRelease(repo, "release-0-2-0");
+  const r = release(repo, "--publish");
   assert.equal(r.status, 1, r.stdout);
-  assert.match(r.stdout, /v0\.2\.0: the release commit [0-9a-f]{7} adds no entry, not exactly the entry of v0\.2\.0 .*; no tag/);
+  assert.match(r.stdout, /v0\.2\.0: no commit of main's history is its release commit[^\n]*; no tag/);
+  assert.equal(release(repo, "--resume").status, 1);
   assert.equal(tagged(repo, "v0.2.0"), false);
   // A commit that adds the entry of another version, and one that changes an earlier entry.
   const { repo: other } = approachRepo();
@@ -186,20 +227,20 @@ test("[check.protocol-release.entry-in-commit] a tag on a commit that adds only 
   assert.match(p3, /v0\.3\.0: the release commit [0-9a-f]{7} changes or removes the entries of v0\.2\.0/);
 });
 
-test("[check.protocol-release.commit-returned] the release tags the commit it made, not what HEAD is after a hook moved it", () => {
+test("[check.protocol-release.commit-returned] the branch of the release is on the commit it made, by Git's plumbing, which no hook moves, and HEAD stays the verified commit", () => {
   const { repo } = approachRepo();
   const verified = addEntry(repo, "D-02");
-  // A post-commit hook that makes a commit of its own: a release that re-read HEAD would tag that one.
+  // A post-commit hook that makes a commit of its own: a release that re-read HEAD would take that one.
   mkdirSync(join(repo, "hooks"));
   writeFileSync(join(repo, "hooks", "post-commit"), "#!/bin/sh\n[ -f hooked ] && exit 0\necho x > hooked && git add hooked && git commit -q -m hooked\n", { mode: 0o755 });
   const verifiedNow = commitAll(repo, "the hook");
   git(repo, "config", "core.hooksPath", "hooks");
   const r = release(repo, "0.2.0");
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  const commit = git(repo, "rev-parse", "v0.2.0^{commit}");
+  const commit = git(repo, "rev-parse", "release/v0.2.0^");
   assert.equal(git(repo, "rev-parse", `${commit}^`), verifiedNow);
   assert.equal(git(repo, "diff", "--name-only", verifiedNow, commit), "releases.md");
-  assert.equal(git(repo, "rev-parse", "HEAD"), commit);
+  assert.equal(git(repo, "rev-parse", "HEAD"), verifiedNow);
   assert.equal(git(repo, "status", "--porcelain"), "");
   assert.deepEqual(protocolReleaseProblems(repo).problems, []);
   assert.notEqual(verified, verifiedNow);
@@ -223,7 +264,7 @@ test("[check.protocol-release.news-unreadable] a tag of the approach clone with 
 test("[check.protocol-release.lightweight-tag] a lightweight tag on a valid release commit is no release, for the check of the approach and for the news of a project alike", () => {
   const { repo, first } = approachRepo();
   addEntry(repo, "D-02");
-  assert.equal(release(repo, "0.2.0").status, 0);
+  assert.equal(released(repo, "0.2.0").status, 0);
   const commit = git(repo, "rev-parse", "v0.2.0^{commit}");
   assert.equal(releaseNews({ clone: repo, pinCommit: first, used: new Set() }).length, 1);
   git(repo, "tag", "-d", "v0.2.0");
@@ -244,11 +285,11 @@ test("[check.protocol-release.news] a project learns of newer releases from its 
   git(repo, "clone", "-q", repo, clone);
   // D-02 names a rule of the approach that the templates' agent instructions use.
   addEntry(repo, "D-02", "rule.start-from-ids");
-  const r2 = release(repo, "0.2.0");
+  const r2 = released(repo, "0.2.0");
   assert.equal(r2.status, 0, r2.stdout);
   const between = addEntry(repo, "D-03", "ent.thing");
   addEntry(repo, "D-04", "action.close");
-  assert.equal(release(repo, "0.3.0").status, 0);
+  assert.equal(released(repo, "0.3.0").status, 0);
   const used = new Set(["action.close", "rule.start-from-ids"]);
   // Pinned before v0.2.0: both releases, with the changes that alter the project's rules.
   const before = releaseNews({ clone: repo, pinCommit: first, used });
@@ -314,7 +355,9 @@ test("[check.product-release.released-intact] a release written by the action on
   const r = product(repo, "--product", "1.0.0");
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const text = readFileSync(join(repo, "releases", "1.0.0.md"), "utf8");
-  assert.match(text, new RegExp(`^Version: 1\\.0\\.0\\nCommit: ${first}\\nPin: ${sha256(readFileSync(join(repo, "tools", "ont-check", "upstream.json")))}\\nTool: ${"c".repeat(40)}\\nDate: \\d{4}-\\d{2}-\\d{2}\\nChecks:\\n- ont-check · pass\\n- suite unit · pass\\n$`));
+  // The action seals the record on its first line once the checks passed (D-261); the fields follow it.
+  assert.match(text, /^Seal: v1 [0-9a-f]{64}\n/);
+  assert.match(text.split("\n").slice(1).join("\n"), new RegExp(`^Version: 1\\.0\\.0\\nCommit: ${first}\\nPin: ${sha256(readFileSync(join(repo, "tools", "ont-check", "upstream.json")))}\\nTool: ${"c".repeat(40)}\\nDate: \\d{4}-\\d{2}-\\d{2}\\nChecks:\\n- ont-check · pass\\n- suite unit · pass\\n$`));
   commitAll(repo, "the release 1.0.0");
   assert.deepEqual(problems(repo), []);
   assert.equal(checkProduct(repo).status, 0, checkProduct(repo).stdout);
@@ -537,7 +580,7 @@ test("[check.protocol-release.docs-not-open] the limitations do not keep version
 test("[check.protocol-release.entry-counted] a release commit that adds its entry and a second copy of an earlier one is refused by the check and by the news alike", () => {
   const { repo, first } = approachRepo();
   addEntry(repo, "D-02");
-  assert.equal(release(repo, "0.2.0").status, 0);
+  assert.equal(released(repo, "0.2.0").status, 0);
   const v3 = addEntry(repo, "D-03");
   const log = readFileSync(join(repo, "releases.md"), "utf8");
   const v2entry = log.slice(log.indexOf("## v0.2.0"));
@@ -598,7 +641,7 @@ test("[check.product-release.never-overwritten] a deployment in a file named as 
 test("[check.protocol-release.entry-strict] a release commit that adds a second line Verified: to an earlier entry is refused by the check and the news, and an entry is read strictly", () => {
   const { repo, first } = approachRepo();
   addEntry(repo, "D-02");
-  assert.equal(release(repo, "0.2.0").status, 0);
+  assert.equal(released(repo, "0.2.0").status, 0);
   assert.deepEqual(protocolReleaseProblems(repo).problems, []);
   const v3 = addEntry(repo, "D-03");
   const log = readFileSync(join(repo, "releases.md"), "utf8");

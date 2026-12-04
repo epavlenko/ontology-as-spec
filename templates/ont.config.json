@@ -24,6 +24,7 @@
     "entry": "^### (D-\\d+) \u00b7 .+$",
     "ref": "\\bD-\\d+\\b"
   },
+  "narrowing": true,
   "glossaryOut": "mockup/ontology.js",
   "contracts": {
     "out": "contracts/ontology.schema.json",
