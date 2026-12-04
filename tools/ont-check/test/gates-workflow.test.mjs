@@ -155,7 +155,7 @@ test("[check.ticket.control-test] [check.ticket.order] both gates at once count 
 
 // The kinds of tickets: the approach's form ("Nothing." or a task in prose), the example's own tickets, the template.
 test("[check.ticket.order] a ticket in the approach's form whose Depends on says Nothing: is done with its control test passed", () => {
-  const text = ticket({ n: 10, depends: "Nothing: D-131 is accepted." }).replace("# #10 Slice 10", "# #10 A finding filed of a task of the approach");
+  const text = ticket({ n: 10, depends: "Nothing: D-11 is accepted." }).replace("# #10 Slice 10", "# #10 A finding filed of a task of the approach");
   done(gap([{ n: 10, text }], name(10)));
 });
 
