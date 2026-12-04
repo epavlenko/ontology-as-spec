@@ -1742,7 +1742,7 @@ test("[check.agent-rules.audit-rows-held] the table of the audit rows: its IDs a
   const ids = ticketIds();
   assert.equal(ids.length, 105);
   assert.deepEqual(AUDIT.rows.map((r) => r.id).sort(), [...ids].sort());
-  assert.deepEqual(AUDIT.rows.flatMap(rowProblems), []);
+  assert.deepEqual(AUDIT.rows.flatMap((row) => rowProblems(row)), []);
   // A row whose usual trigger, an edit of a diff, has a mark and no fixture is refused, as the write out of
   // type and the shipped vocabulary were before (D-202); so are a fixture of b that names the label of its
   // error, not its check, and a mark of a trigger that has fixtures.
@@ -1823,7 +1823,11 @@ test("[check.agent-rules.audit-rows-held] the marks at the place of fixtures of 
   const of = (id) => placeMarks.find((m) => m.row.id === id);
   const review = of("rule.cite-decisions");
   const rare = of("rule.reread-then-stamp");
-  const waits = AUDIT.rows.find((r) => r.id === "rule.run-settles-question");
+  // A row whose record waits for the task of its gate is a row and a record of the test's own, never one of the root,
+  // whose waits the tasks of the goal turn into gates; the class test below holds every refusal on both states.
+  const quote = "An agent merges the work of the row inv.fixture-waits";
+  const waits = { id: "inv.fixture-waits", gap: `${quote}.`, triggers: [{ quote }] };
+  const records = new Map([...RECORDS, [waits.id, { key: waits.id, stage: "merge", hold: { form: "waits", task: "task-fixture", text: "waits for task-fixture" }, holder: "", reason: "" }]]);
   const REFUSED = [
     ["a check the catalogue does not hold", review, { heldBy: [...review.mark.heldBy, "check.decision.no-such-check"] }, /check\.decision\.no-such-check is no check of the catalogue/],
     ["a test its file does not hold", review, { heldBy: ["tools/ont-check/test/docs-anchors.test.mjs :: no test of this name"] }, /is no test of its file/],
@@ -1832,17 +1836,54 @@ test("[check.agent-rules.audit-rows-held] the marks at the place of fixtures of 
     ["a check of kind auto as held by a verdict", review, { verdicts: ["check.merge-gate.verdict-missing"] }, /a check of kind auto as held by its verdict/],
     ["a kind other than the record's", review, { kind: "proved by a test of the tool" }, /not the kind of the record of its row, caught by other gates/],
     ["a holder the record does not name", review, { heldBy: [...review.mark.heldBy, "check.decision.has-reason"] }, /names the holder check\.decision\.has-reason, which the record of its row does not name/],
-    ["a mark where the record waits for the task of its gate", { row: waits, trigger: waits.triggers[0] }, { quote: waits.triggers[0].quote, kind: "caught by other gates", heldBy: ["check.decision.one-choice"] }, /stands where the record of its row is waits for enforcement-review-selector-gates/],
+    ["a mark where the record waits for the task of its gate", { row: waits, trigger: waits.triggers[0] }, { quote: waits.triggers[0].quote, kind: "caught by other gates", heldBy: ["check.decision.one-choice"] }, /stands where the record of its row is waits for task-fixture/],
     ["a mark with no holder", review, { heldBy: [] }, /names no holder/],
     ["a mark with no quote", review, { quote: "" }, /does not quote its part of the gap/],
     ["a mark whose quote is no part of the gap", review, { quote: "a quote of no gap" }, /does not quote its part of the gap/],
   ];
-  for (const [what, base, change, refusal] of REFUSED) assert.match(markProblems(base.row, base.trigger, { ...(base.mark ?? {}), ...change }).join("\n"), refusal, what);
+  for (const [what, base, change, refusal] of REFUSED) assert.match(markProblems(base.row, base.trigger, { ...(base.mark ?? {}), ...change }, records).join("\n"), refusal, what);
   // A trigger with neither a fixture nor a mark, and an arm with neither, are refused (D-271).
   const row = of("rule.ticket-without-behavior").row;
   const trigger = row.triggers[0];
   assert.match(rowProblems({ ...row, triggers: [{ ...trigger, marks: [] }] }).join("\n"), /the trigger has no fixture and no mark at the place of one/);
   assert.match(rowProblems({ ...row, triggers: [{ ...trigger, marks: trigger.marks.slice(1) }] }).join("\n"), /has no fixture or mark of its own/);
+});
+
+// The test of the class "Audit rejection fixtures depend on the current completion state of the root" (D-292): each
+// refusal of a mark at the place of a fixture holds on the records of the root as they are and on the same records
+// once every gate of the goal is written, every wait a gate. A refusal whose row the state of the root decides holds
+// on a row and a record of its own, a wait and a gate, which no task of the goal changes.
+test("[check.agent-rules.audit-rows-held] the class \"Audit rejection fixtures depend on the current completion state of the root\": each refusal of a mark at the place of a fixture holds on the records of the root and on them with every wait a gate, a mark where its record waits or is a gate refused on a row of its own", () => {
+  const finished = new Map([...RECORDS].map(([k, r]) => [k, r.hold.form === "waits" ? { ...r, hold: { form: "gate", text: "gate" } } : r]));
+  assert.equal([...finished.values()].filter((r) => r.hold.form === "waits").length, 0);
+  const of = (id) => placeMarks.find((m) => m.row.id === id);
+  const review = of("rule.cite-decisions");
+  const rare = of("rule.reread-then-stamp");
+  const own = (id, hold) => {
+    const quote = `An agent merges the work of the row ${id}`;
+    return { row: { id, gap: `${quote}.`, triggers: [{ quote }] }, record: { key: id, stage: "merge", hold, holder: "", reason: "" }, quote };
+  };
+  const waiting = own("inv.fixture-waits", { form: "waits", task: "task-fixture", text: "waits for task-fixture" });
+  const gated = own("inv.fixture-gate", { form: "gate", text: "gate" });
+  for (const [state, root] of [["the root as it is", RECORDS], ["the root with every gate written", finished]]) {
+    const records = new Map([...root, [waiting.row.id, waiting.record], [gated.row.id, gated.record]]);
+    for (const { row, trigger, mark } of placeMarks) assert.deepEqual(markProblems(row, trigger, mark, records), [], `${state}: ${row.id}: ${mark.quote}`);
+    const REFUSED = [
+      ["a check the catalogue does not hold", review, { heldBy: [...review.mark.heldBy, "check.decision.no-such-check"] }, /check\.decision\.no-such-check is no check of the catalogue/],
+      ["a test its file does not hold", review, { heldBy: ["tools/ont-check/test/docs-anchors.test.mjs :: no test of this name"] }, /is no test of its file/],
+      ["a section of the limitations that is not there", rare, { heldBy: ["docs/limitations.md#no-such-section"] }, /is no section of its page/],
+      ["a check of kind auto as held by a verdict", review, { verdicts: ["check.merge-gate.verdict-missing"] }, /a check of kind auto as held by its verdict/],
+      ["a kind other than the record's", review, { kind: "proved by a test of the tool" }, /not the kind of the record of its row, caught by other gates/],
+      ["a holder the record does not name", review, { heldBy: [...review.mark.heldBy, "check.decision.has-reason"] }, /names the holder check\.decision\.has-reason, which the record of its row does not name/],
+      ["a mark where the record waits for the task of its gate", { row: waiting.row, trigger: waiting.row.triggers[0] }, { quote: waiting.quote, kind: "caught by other gates", heldBy: ["check.decision.one-choice"] }, /stands where the record of its row is waits for task-fixture/],
+      ["a mark where the record is a gate", { row: gated.row, trigger: gated.row.triggers[0] }, { quote: gated.quote, kind: "caught by other gates", heldBy: ["check.decision.one-choice"] }, /stands where the record of its row is gate/],
+      ["a mark with no holder", review, { heldBy: [] }, /names no holder/],
+      ["a mark with no quote", review, { quote: "" }, /does not quote its part of the gap/],
+    ];
+    for (const [what, base, change, refusal] of REFUSED) assert.match(markProblems(base.row, base.trigger, { ...(base.mark ?? {}), ...change }, records).join("\n"), refusal, `${state}: ${what}`);
+    // The same refusal through the check of a row, which reads the records it is given.
+    assert.match(rowProblems({ ...waiting.row, triggers: [{ ...waiting.row.triggers[0], marks: [{ quote: waiting.quote, kind: "caught by other gates", heldBy: ["check.decision.one-choice"] }] }] }, records).join("\n"), /stands where the record of its row is waits for task-fixture/, `${state}: through the check of a row`);
+  }
 });
 
 // The test of the class "Audit fixtures miss required edits" (D-273), part a: the runs given as text to the one evaluator

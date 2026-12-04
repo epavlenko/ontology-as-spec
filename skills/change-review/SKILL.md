@@ -4,22 +4,22 @@ description: Reviews a change before it is merged, in a project that uses the On
 license: MIT
 ---
 
-<!-- ont: rule.reviewed-before-merge@8f811c, derived.review-checks@b26387, rule.run-recorded@23e83d, rule.value-checked-against-source@ed85e0, rule.code-reviewed-for-errors@e80716 -->
+<!-- ont: rule.reviewed-before-merge@8f811c, derived.review-checks@7d7f08, rule.run-recorded@23e83d, rule.value-checked-against-source@ed85e0, rule.code-reviewed-for-errors@e80716 -->
 
 # Change review
 
-You review a change you did not write, before it is merged. The approach behind it is https://github.com/epavlenko/ontology-as-spec; its rule is that the reviewer is an agent of another provider than the author's, so that the two do not share blind spots. If you wrote the change, or your provider is the author's, even with another model, say so and stop. If you do not know the author's provider, say so in the answer and go on.
+You review a change you did not write, before it is merged. The approach behind it is https://github.com/epavlenko/ontology-as-spec; its rule is that the reviewer is an agent of another provider than the author's, so that the two do not share blind spots. If you wrote the change, or your provider is the author's, even with another model, say so and stop. If you do not know the author's provider, say so in the answer and go on. Where the guard holds the merge by verdicts, it takes your pass of `check.agent-rules.critique-change` only when your `By:` line names a provider other than the one the first commit of the change names by its author or a `Co-Authored-By:` trailer, and only while no commit of the change names your provider: an edit you commit to the change makes your verdict no verdict of the change (D-292).
 
 You read and report. You do not edit files, commit, push or merge, and you do not message anyone on the author's behalf. The one exception is the records of step 4.
 
-<!-- ont: derived.review-checks@b26387 -->
+<!-- ont: derived.review-checks@7d7f08 -->
 ## What you get
 
 - The base of the change: a branch, a tag or a commit, such as `main`.
 - The change itself: the working tree or the branch checked out against that base.
 - The IDs the change claims to touch, if the author gave them. Do not ask for the author's summary or conclusions, and do not rely on one if it is in front of you: a reviewer handed the author's conclusions tends to confirm them.
 
-<!-- ont: derived.review-checks@b26387 -->
+<!-- ont: derived.review-checks@7d7f08 -->
 ## 1. List the checks
 
 From the directory with `ont.config.json`:

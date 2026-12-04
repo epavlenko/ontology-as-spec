@@ -15,6 +15,8 @@ import { MARK_KINDS, STAGES, loadConfig, parseObligationRecords, readAuditKeys }
 const TOOLS = fileURLToPath(new URL("../", import.meta.url));
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const EXAMPLE = join(ROOT, "example");
+// The tasks of goal enforcement that have written their gates: their keys hold the record gate, no wait.
+const GATES_WRITTEN = new Set(["enforcement-review-selector-gates", "enforcement-review-run-wording"]);
 const judgedRecord = (src) => src.endsWith(".md") && src.includes(join("verify", "runs")) && /^Origin: judged$/m.test(readFileSync(src, "utf8"));
 
 // The keys of the fixture: one ID of each class of obligations, a retired ID, a key of text, and a key whose
@@ -228,10 +230,12 @@ test("[check.audit-key.gates-listed] --gates fails on a list or a section it can
   }
 });
 
-// The tasks of the goal that have written their gates (D-250): each key the list decides `gate` for such a task has
-// its record `gate`, held by checks of the catalogue, and its reason names its test of the attack and its test of
-// the usual path, each as `file` :: "title", a title the file holds; a key of another task still waits for it.
-const GATES_WRITTEN = new Set(["enforcement-review-run-wording"]);
+// The tasks of the goal that have written their gates (D-250), GATES_WRITTEN above: each key the list decides `gate`
+// for such a task has its record `gate`, held by checks of the catalogue, and its reason names its test of the attack
+// and its test of the usual path, each as `file` :: "title", a title the file holds; a key of another task still waits for it.
+// The tasks whose records name those tests: task enforcement-review-selector-gates wrote its gates before this
+// form and names its tests in its decision entry, D-292.
+const GATES_NAMING_TESTS = new Set(["enforcement-review-run-wording"]);
 
 test("[check.audit-key.gates-listed] the root: each of the 284 keys has one record, of its decision, and 40 wait by the tasks of their gates or are gates those tasks switched on", () => {
   const cfg = loadConfig(join(ROOT, "ont.config.json"));
@@ -263,7 +267,8 @@ test("[check.audit-key.gates-listed] the root: each of the 284 keys has one reco
     assert.equal(byKey.get(key)?.length, 1, key);
     const [r] = byKey.get(key);
     assert.equal(r.stage, k.stage, key);
-    if (k.decision === "gate" && SWITCHED_ON[k.task]?.includes(key)) assert.deepEqual([r.hold.form, r.holder.length > 0], ["gate", true], key);
+    if (k.decision === "gate" && GATES_WRITTEN.has(k.task)) assert.equal(r.hold.form, "gate", key);
+    else if (k.decision === "gate" && SWITCHED_ON[k.task]?.includes(key)) assert.deepEqual([r.hold.form, r.holder.length > 0], ["gate", true], key);
     else if (k.decision === "gate") assert.deepEqual([r.hold.form, r.hold.task], ["waits", k.task], key);
     else assert.deepEqual([r.hold.form, r.hold.kind], ["mark", k.decision], key);
   }
@@ -277,7 +282,6 @@ test("[check.audit-key.gates-listed] the root: each of the 284 keys has one reco
   assert.deepEqual(waits, {
     "enforcement-config-release": 6,
     "enforcement-decision-guard": 2,
-    "enforcement-review-selector-gates": 9,
     "enforcement-gates-workflow": 2,
   });
 });
@@ -293,7 +297,7 @@ test("[check.audit-key.gates-listed] the root: a key whose task wrote its gate h
   const list = readAuditKeys(cfg.auditKeys);
   const records = parseObligationRecords(readFileSync(cfg.ontology, "utf8"), cfg.headings.gates);
   const catalogue = new Set([...readFileSync(join(ROOT, "checks.md"), "utf8").matchAll(/^\| `(check\.[^`]+)`/gm)].map((m) => m[1]));
-  const written = [...list].filter(([, k]) => k.decision === "gate" && GATES_WRITTEN.has(k.task)).map(([key, k]) => ({ ...k, key }));
+  const written = [...list].filter(([, k]) => k.decision === "gate" && GATES_NAMING_TESTS.has(k.task)).map(([key, k]) => ({ ...k, key }));
   assert.ok(written.length >= 2, "no key of a written gate");
   for (const k of written) {
     const [r] = records.filter((x) => x.key === k.key);

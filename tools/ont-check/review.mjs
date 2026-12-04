@@ -15,7 +15,7 @@ import { existsSync, lstatSync, readFileSync, readlinkSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { pendingBriefs } from "./briefs.mjs";
 import { parseAnchors } from "./docs.mjs";
-import { APPROACH_FILE, backtickIds, codeNames, gitEnv, loadConfig, parseChecks, parseGlossary, parseImplemented, readApproach, untested } from "./lib.mjs";
+import { APPROACH_FILE, TEXT_KEY, backtickIds, codeNames, gitEnv, loadConfig, parseChecks, parseGlossary, parseImplemented, parseObligationRecords, readApproach, untested } from "./lib.mjs";
 
 // Sections of the approach's catalogue whose checks of review and run concern each kind of artifact.
 export const KIND_SECTIONS = {
@@ -72,6 +72,136 @@ const WALK_CHECKS = ["check.divergence.walk-blind"];
 const CODE_FILE = /\.(?:[cm]?[jt]sx?|py|rb|go|rs|java|kt|sh)$/;
 // The check whose verdict the reviewer of a round briefed after stagnation gives on the analysis (D-184).
 export const CAUSE_CHECK = "check.review-round.redesign-after-stagnation";
+// The checks of review the repository of the approach lists by the step a change takes, an event of its diff,
+// beside the concepts it touches (D-292): a new mechanism, a deferral, a question for the owner, a value with
+// its source, and a change of a task, whose reviewer is not its writer.
+// ont: rule.mechanism-decided, rule.deferral-returns, rule.question-as-tentative, rule.run-settles-question, rule.value-checked-against-source, rule.start-from-ids, action.critique-change
+export const MECHANISM_CHECK = "check.merge-gate.mechanism-decided";
+const DEFERRAL_CHECK = "check.decision.deferral-returns";
+const QUESTION_CHECK = "check.decision.question-as-tentative";
+const RUN_CHECK = "check.decision.run-settles-question";
+export const CRITIQUE_CHECK = "check.agent-rules.critique-change";
+export const TASK_CHECKS = ["check.agent-rules.start-from-ids", CRITIQUE_CHECK];
+const DEFER_HEADING = /\b(?:out of scope|limitations?|deferred|put off)\b/i;
+const QUESTION_HEADING = /\bopen questions?\b/i;
+const SOURCED = /^\s*(?:[-*]\s*)?Source:|\]\(https?:\/\/|<https?:\/\//;
+const RULE_CLASSES = /^(?:rule|inv|action)\./;
+// The code of a source file as its tokens, its comments taken out and each string literal replaced by "S<n>",
+// with the strings by n (D-292, result rounds 1 and 2): a diagnostic is read from the code alone, so that a
+// comment, or a string that only shows an example, adds none; and from its tokens, joined by one space, so that
+// spaces, line breaks or comments between them change none. A token is a run of letters, digits, _ and $, a
+// string, a regular expression literal of JavaScript, whole, or any other character. Comments are // and /* */
+// in a file of JavaScript and its kin, # in one of Python, Ruby or the shell.
+const HASH_COMMENTS = /\.(?:py|rb|sh)$/;
+export function sourceCode(text, file = "") {
+  const hash = HASH_COMMENTS.test(file);
+  const strings = [];
+  const tokens = [];
+  let i = 0;
+  // The last character of the code before a slash, which tells a regular expression from a division.
+  let prev = "";
+  const n = text.length;
+  while (i < n) {
+    const c = text[i];
+    const next = text[i + 1];
+    if (!hash && c === "/" && next === "/") {
+      while (i < n && text[i] !== "\n") i++;
+      continue;
+    }
+    if (!hash && c === "/" && next === "*") {
+      const end = text.indexOf("*/", i + 2);
+      i = end < 0 ? n : end + 2;
+      continue;
+    }
+    if (hash && c === "#") {
+      while (i < n && text[i] !== "\n") i++;
+      continue;
+    }
+    if (/\s/.test(c)) {
+      i++;
+      continue;
+    }
+    if (c === '"' || c === "'" || c === "`") {
+      const triple = hash && text.startsWith(c.repeat(3), i);
+      const close = triple ? c.repeat(3) : c;
+      let j = i + close.length;
+      let body = "";
+      while (j < n && !text.startsWith(close, j) && (c === "`" || triple || text[j] !== "\n")) {
+        if (text[j] === "\\" && j + 1 < n) {
+          body += text.slice(j, j + 2);
+          j += 2;
+        } else body += text[j++];
+      }
+      strings.push(body);
+      tokens.push(`"S${strings.length - 1}"`);
+      i = j + close.length;
+      prev = '"';
+      continue;
+    }
+    if (!hash && c === "/" && (prev === "" || /[(,=:[!&|?{};+\-*%<>~^]/.test(prev))) {
+      let j = i + 1;
+      let inClass = false;
+      while (j < n && text[j] !== "\n") {
+        if (text[j] === "\\") j += 2;
+        else {
+          if (text[j] === "[") inClass = true;
+          else if (text[j] === "]") inClass = false;
+          else if (text[j] === "/" && !inClass) break;
+          j++;
+        }
+      }
+      if (text[j] === "/") {
+        j++;
+        while (j < n && /[a-z]/i.test(text[j])) j++;
+        tokens.push(text.slice(i, j));
+        i = j;
+        prev = "/";
+        continue;
+      }
+    }
+    const word = text.slice(i).match(/^[\w$]+/)?.[0];
+    const token = word ?? c;
+    tokens.push(token);
+    prev = token.at(-1);
+    i += token.length;
+  }
+  return { code: tokens.join(" "), strings };
+}
+// The diagnostics a file of the checker prints or maps to a check, read from its code (sourceCode): the label of
+// a report, the pattern of a label mapped to its checks, and a code, each matched on the tokens of the code.
+// A comment, a space or a string that only shows one changes none of them.
+const diagnostics = (t, file = "") => {
+  const { code, strings } = sourceCode(t, file);
+  return new Set([
+    ...[...code.matchAll(/(?<![^ ])report \( "S(\d+)"/g)].map((m) => `report ${strings[Number(m[1])]}`),
+    ...[...code.matchAll(/(?<![^ ])\[ \/\^(.+?)\$\/[a-z]* , \[/g)].map((m) => `map ${m[1]}`),
+    ...[...code.matchAll(/(?<![^ ])code : "S(\d+)"/g)].map((m) => strings[Number(m[1])]).filter((x) => /^[A-Z][A-Z0-9_]+$/.test(x)).map((x) => `code ${x}`),
+  ]);
+};
+// Each line of a markdown text that is no heading, with the headings above it, nearest last.
+const headed = (text) => {
+  const stack = [];
+  const out = [];
+  for (const l of text.split("\n")) {
+    const h = l.match(/^(#+)\s+(.*)$/);
+    if (h) {
+      while (stack.length && stack.at(-1).level >= h[1].length) stack.pop();
+      stack.push({ level: h[1].length, text: h[2] });
+    } else if (l.trim()) out.push({ line: l.trim(), chain: stack.map((x) => x.text) });
+  }
+  return out;
+};
+// Whether text after has a line under a heading the test takes that text before has not there.
+const addedUnder = (was, is, take) => {
+  const old = new Set(headed(was).filter((x) => take(x.chain)).map((x) => x.line));
+  return headed(is).some((x) => take(x.chain) && !old.has(x.line));
+};
+// The entries of a decision log by their number, each with its text.
+const entries = (text, pattern) => {
+  const re = new RegExp(pattern.source, "gm");
+  const at = [...text.matchAll(re)];
+  return new Map(at.map((m, i) => [m[1], text.slice(m.index, at[i + 1]?.index)]));
+};
 
 const git = (cwd, ...args) => {
   const r = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8", env: gitEnv(), maxBuffer: 1 << 26 });
@@ -125,6 +255,22 @@ const docSections = (text) => {
   );
 };
 
+// The words of a line, for the place of an obligation whose text changed on the base since the audit.
+const words = (l) => new Set(l.toLowerCase().match(/[a-z0-9]+/g) ?? []);
+const likeness = (a, b) => {
+  const [x, y] = [words(a), words(b)];
+  const both = [...x].filter((w) => y.has(w)).length;
+  return both / (x.size + y.size - both || 1);
+};
+// The line of a text that is an obligation's, by its text: the same line, or else the most like it, at least
+// two thirds of their words shared; null when the text holds none.
+export function obligationPlace(text, obligation) {
+  const ls = text.split("\n").map((l) => l.trim()).filter(Boolean);
+  if (ls.includes(obligation)) return obligation;
+  const best = ls.map((l) => [l, likeness(l, obligation)]).sort((a, b) => b[1] - a[1])[0];
+  return best && best[1] >= 2 / 3 ? best[0] : null;
+}
+
 export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids, approachFile = APPROACH_FILE, briefs = pendingBriefs(cfg.base), within = null }) {
   const top = git(cfg.base, "rev-parse", "--show-toplevel")?.trim();
   if (!top) return { error: "--review needs a git repository" };
@@ -160,6 +306,50 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
   // The checks listed by name for the part of an artifact the change touches (D-202).
   const named = new Set();
   const nameAll = (xs) => xs.forEach((x) => named.add(x));
+  // The repository of the approach, the one whose configuration generates its IDs, read by its own
+  // configuration (D-292).
+  // Only where its configuration sets approachIds.events: a tree checked before the selection by events, by its
+  // own configuration, lists what it listed then.
+  const approachRoot = Boolean(cfg.approachIds?.events) && !within;
+  // The concepts a changed sentence of the agents' instructions names.
+  const sentence = new Set();
+  // The obligations of the prose that a record of stages and gates holds by checks, by the file of their key
+  // (D-292, result round 1): the key, file:line#n, names a row of the file at the commit of the audit that the
+  // list of the audit's keys names, so its text is read there, and its place in the snapshot of the base is
+  // found by that text, never by the line of the key. The records are those of the base and of the head, so
+  // that records written at the head alone still find an obligation the base holds.
+  const obligations = new Map();
+  // The checks the records of the obligations removed or changed name, the project's own among them.
+  const held = new Set();
+  if (approachRoot && cfg.headings?.gates) {
+    const rel = (f) => relative(top, f).split(sep).join("/");
+    const rows = [before(cfg.ontology), now(cfg.ontology)].flatMap((t) => {
+      try {
+        return t.includes(cfg.headings.gates) ? parseObligationRecords(t, cfg.headings.gates) : [];
+      } catch {
+        return [];
+      }
+    });
+    let audit = null;
+    for (const t of cfg.auditKeys ? [now(cfg.auditKeys), before(cfg.auditKeys)] : []) {
+      try {
+        audit ??= JSON.parse(t).audit ?? null;
+      } catch {}
+    }
+    const all = [...checks, ...(approachChecks ?? [])];
+    for (const r of rows) {
+      if (r.hold.form !== "gate" || !TEXT_KEY.test(r.key) || !audit) continue;
+      const [, file, line] = r.key.match(/^(.*):(\d+)#\d+$/);
+      const path = rel(resolve(cfg.root, file));
+      const text = (git(top, "show", `${audit}:${path}`) ?? "").split("\n")[Number(line) - 1]?.trim();
+      // The checks of review or run that hold it; a test holds it by its own run, never by a verdict.
+      const holders = [...r.holder.matchAll(/`([^`]+)`/g)].map((m) => m[1]).filter((id) => all.some((c) => c.id === id && untested(c.proof)));
+      if (!text || !holders.length) continue;
+      const of = obligations.get(path) ?? [];
+      if (!of.some((o) => o.text === text && o.holders.join() === holders.join())) of.push({ key: r.key, text, holders });
+      obligations.set(path, of);
+    }
+  }
   for (const f of changed) {
     const known =
       own.has(f) ||
@@ -258,6 +448,50 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
       // A section of the page of profiles, each of whose sections is a profile (edge.profile.section).
       if (keys.length && [before(f), now(f)].some((t) => parseAnchors(t).some((x) => x.refs.some((r) => r.id === "ent.profile")))) nameAll(PROFILE_CHECKS);
     }
+    // In the repository of the approach, the events of the diff that select a check by the step they take
+    // (D-292). The old side is the snapshot of the base of the review, read from Git's objects of that commit;
+    // the new side the checked tree.
+    if (approachRoot) {
+      const [was, is] = [before(f), now(f)];
+      const rel = relative(top, f).split(sep).join("/");
+      const fresh = git(top, "cat-file", "-e", `${base}:${rel}`) === null;
+      const added = (fresh ? is.split("\n").map((l) => `+${l}`) : diffLines(f).split("\n").filter((l) => l.startsWith("+"))).join("\n");
+      // A new mechanism: a check added to the catalogue, a definition row added to the ontology, a file of
+      // code added anywhere, a diagnostic added to a file of code that was there.
+      if (f === cfg.checks?.file && parseChecks(is).some((c) => !parseChecks(was).some((x) => x.id === c.id))) nameAll([MECHANISM_CHECK]);
+      if (f === cfg.ontology && [...signatures(is).keys()].some((k) => !signatures(was).has(k))) nameAll([MECHANISM_CHECK]);
+      if (CODE_FILE.test(f) && fresh && (existsSync(f) || isLink(f))) nameAll([MECHANISM_CHECK]);
+      else if (CODE_FILE.test(f) && [...diagnostics(is, f)].some((d) => !diagnostics(was, f).has(d))) nameAll([MECHANISM_CHECK]);
+      // The sentence of an obligation: a line of the agents' instructions, removed from the base or added,
+      // touches the concepts it names, so the checks of their rules are listed.
+      if (cfg.agentInstructions.includes(f)) ids(diffLines(f)).forEach((x) => sentence.add(x));
+      // An obligation a record holds, found in the snapshot of the base by its text, removed or changed: the
+      // checks its record names, and the concepts its line names on either side (D-292, result round 1).
+      for (const o of obligations.get(rel) ?? []) {
+        const place = obligationPlace(was, o.text);
+        if (!place || is.split("\n").some((l) => l.trim() === place)) continue;
+        nameAll(o.holders);
+        o.holders.forEach((x) => held.add(x));
+        ids(place).forEach((x) => sentence.add(x));
+      }
+      // A rule of the approach changed: its definition row or a row of the catalogue (action.critique-change).
+      if (f === cfg.ontology && changedKeys(signatures(was), signatures(is)).some((k) => RULE_CLASSES.test(k))) nameAll([CRITIQUE_CHECK]);
+      if (f === cfg.checks?.file && was !== is) nameAll([CRITIQUE_CHECK]);
+      if (/\.md$/.test(f)) {
+        // Work put off: a line under a heading of what is out of scope or limited, at any level above it.
+        if (addedUnder(was, is, (chain) => chain.some((h) => DEFER_HEADING.test(h)))) nameAll([DEFERRAL_CHECK]);
+        // A question for the owner: a line under open questions, the heading nearest to it.
+        if (addedUnder(was, is, (chain) => QUESTION_HEADING.test(chain.at(-1) ?? ""))) nameAll([QUESTION_CHECK, RUN_CHECK]);
+      }
+      // A new tentative entry of the log: a question with its options, waiting for the owner.
+      if (f === cfg.decisions?.file) {
+        const old = entries(was, cfg.decisions.entry);
+        const accepted = new RegExp(cfg.decisions.accepted.source, "im");
+        if ([...entries(is, cfg.decisions.entry)].some(([n, t]) => !old.has(n) && !accepted.test(t))) nameAll([QUESTION_CHECK, RUN_CHECK]);
+      }
+      // A value with its source, where no reviewPaths names the files of sourced values.
+      if (!cfg.reviewPaths.length && added.split("\n").some((l) => SOURCED.test(l.slice(1)))) nameAll(VALUE_CHECKS);
+    }
     if (own.has(f) || docDir) continue;
     const rel = relative(cfg.root, f);
     const rows = implRows.filter(([, files]) => files.includes(rel));
@@ -272,8 +506,17 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
       add(names);
     }
   }
+  // A change of a task: under mergeGate.taskState, a change of any file that is no record (D-260); its
+  // reviewer judges that the task started from the IDs it touches and that the reviewer did not write it (D-292).
+  if (approachRoot && cfg.mergeGate?.taskState && changed.length) nameAll(TASK_CHECKS);
+  // A changed sentence of an obligation lists the checks of review of the rules it names (D-292).
+  add([...sentence]);
+  nameAll((approachChecks ?? []).filter((c) => c.concepts.some((x) => sentence.has(x))).map((c) => c.id));
   // A changed section of a run guide lists the checks of run its anchor names.
-  const project = checks.filter((c) => untested(c.proof) && (c.concepts.some((x) => touched.has(x)) || (c.proof === "run" && inGuide.has(c.id))));
+  // In the repository of the approach the check of a mechanism decided first is listed only by its events, in the
+  // project's own catalogue as in the approach's, never by a concept the change touches (D-292, result round 2).
+  const byConcepts = (c) => (approachRoot && c.id === MECHANISM_CHECK ? named.has(c.id) : c.concepts.some((x) => touched.has(x)));
+  const project = checks.filter((c) => untested(c.proof) && (byConcepts(c) || held.has(c.id) || (c.proof === "run" && inGuide.has(c.id))));
   const sections = new Set([...kinds].flatMap((k) => KIND_SECTIONS[k]));
   const taken = new Set(project.map((c) => c.id));
   if ([...touched].some((x) => x.startsWith("view."))) screens = true;
@@ -283,7 +526,8 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
     (c) =>
       !taken.has(c.id) &&
       relevant(c) &&
-      (sections.has(c.section) ||
+      // The check of a mechanism decided first is listed only by its events, never with its section (D-292).
+      ((sections.has(c.section) && c.id !== MECHANISM_CHECK) ||
         guideChanged.has(c.id) ||
         (kinds.has("code") && CODE_CONCEPT_CHECKS.includes(c.id)) ||
         (JUDGE_CHECKS.includes(c.id) && judged) ||

@@ -283,10 +283,17 @@ function approvedTask(listed) {
   cpSync(approvedOnce[listed].dir, dir, { recursive: true });
   return { p: helpers(dir), st: approvedOnce[listed].st };
 }
+// A clean acceptance or a confirmed condition names its evidence (D-291): the commit of the brief, the last of its
+// line Commits:, and the file of the work read at it.
+const withEvidence = (brief, rest) => {
+  if (!/^(Acceptance: (clean|pass)|Condition: holds)\s*$/m.test(rest) || /^Evidence:/m.test(rest)) return rest;
+  const commit = (brief.match(/^Commits: (.+)$/m)?.[1] ?? "").trim().split(/\.{2,3}/).pop();
+  return `${rest}\nEvidence:\n- commit ${commit}\n- read app/work.mjs:1`;
+};
 function round(p, st, step, rest) {
   const b = p.tool("round.mjs", ["brief", "t", "--step", step, "--statement", st]);
   assert.equal(b.code, 0, b.out);
-  const r = p.tool("round.mjs", ["record", "t", "--from", writeFile(`${briefLines(b.out)}\n${rest}\n`)]);
+  const r = p.tool("round.mjs", ["record", "t", "--from", writeFile(`${briefLines(b.out)}\n${withEvidence(b.out, rest)}\n`)]);
   assert.equal(r.code, 0, r.out);
 }
 function reviewedTask({ listed = true, run = runRow("product", WEB) } = {}) {
