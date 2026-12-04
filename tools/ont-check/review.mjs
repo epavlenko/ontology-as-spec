@@ -9,7 +9,7 @@
 // A project the configuration names under external with its own configuration beside its ontology, as the
 // example and the templates in the approach, has its changed files read by that configuration too, and some
 // checks are listed by name for the part of an artifact they concern (D-202).
-// ont: derived.review-checks
+// ont: derived.review-checks, field.agent-rules.text-checks
 import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, readlinkSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -326,6 +326,18 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
     if (own) project.push(own);
     else if (theirs) approach.push(theirs);
   }
+  // The checks of review of the text (field.agent-rules.text-checks, D-290): where the configuration names them,
+  // every change of a file of text, one that holds no zero byte before or now, lists each, the project's or
+  // else the approach's, whatever the change touches; a project read for another lists none of them.
+  const text = (t) => t !== "" && !t.includes("\0");
+  if (!within && changed.some((f) => text(now(f)) || text(before(f))))
+    for (const id of cfg.review?.textChecks ?? []) {
+      if (project.some((c) => c.id === id) || approach.some((c) => c.id === id)) continue;
+      const own = checks.find((c) => c.id === id && untested(c.proof));
+      const theirs = (approachChecks ?? []).find((c) => c.id === id);
+      if (own) project.push(own);
+      else if (theirs) approach.push(theirs);
+    }
   return { changed, touched: [...touched].sort(), kinds: [...kinds], project, approach, cause };
 }
 

@@ -102,7 +102,7 @@ node tools/ont-check/guard-decisions.mjs --config ont.config.json    # GUARD_OK,
 
 When the ontology has formal forms, set `"oracle": true`: the check then refuses a form it cannot run and a check with neither a trace nor a reason, and `ont-check.mjs --run` runs every trace on the oracle (`docs/parts/oracle.md`).
 
-Fix every line the check prints; do not weaken the configuration to make it pass. Add the section from `templates/agents-section.md` to the project's agent instructions: it tells every later agent what else to update after each kind of change.
+Fix every line the check prints; do not weaken the configuration to make it pass (`rule.narrowing-by-entry`). Add the section from `templates/agents-section.md` to the project's agent instructions: it tells every later agent what else to update after each kind of change.
 
 <!-- ont: ent.check@d0dcbc, ent.test@af89b6, ent.trace@eb1f36 -->
 ## 5. Write the checks and tag the tests

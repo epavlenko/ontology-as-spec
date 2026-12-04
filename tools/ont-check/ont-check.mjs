@@ -25,6 +25,7 @@ import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import {
   DEFAULT_REQUIRE,
+  agentPathProblems,
   backtickIds,
   codeNames,
   decisionEntries,
@@ -32,6 +33,7 @@ import {
   idPattern,
   listFiles,
   loadApproach,
+  latinTextProblems,
   loadConfig,
   axisValue,
   parseCannotOccur,
@@ -268,6 +270,9 @@ const HELD_BY = [
   [/^concepts that need a check, and no catalogue under checks in the configuration/, ["check.check.catalogue-configured"]],
   [/^concepts under reviewPaths without a check of review or run/, ["check.agent-rules.review-path-unchecked"]],
   [/^tests of systemTests registered twice under one title/, ["check.test-report.custom-not-trace"]],
+  // The gates of the text of this repository (D-290): the letters of its text and the paths its agent rules name.
+  [/^text in letters other than Latin /, ["check.agent-rules.english-text"]],
+  [/^paths the agent instructions name that do not exist/, ["check.agent-rules.paths-exist"]],
 ];
 // The codes of the gates an error of the full check holds (D-251), each printed on a line of diagnostics
 // "ERROR · <code> · …" after the error, which the writer of gate proofs reads (diagnosticCodes): an action
@@ -714,6 +719,17 @@ if (cfg.agentInstructions.length) {
   report("decision entries the agent instructions cite that the log does not have", missingEntries);
   report("superseded decision entries the agent instructions cite (cite the entry in force)", supersededEntries);
 }
+
+// English only (D-03, D-290): the text under the paths text.latinOnly names, in letters of the Latin script.
+// ont: rule.english-only
+if (cfg.text.latinOnly.length) {
+  report("text in letters other than Latin in the files text.latinOnly names (rule.english-only)", latinTextProblems(cfg));
+  report("files and directories text.latinOnly names that do not exist", cfg.text.latinOnly.filter((p) => !existsSync(p)).map((p) => relative(cfg.base, p)));
+  report("exceptions of text.latinExcept with no context, no reason or no file", cfg.text.latinExcept.filter((e) => !e.context || !e.reason || !existsSync(e.file)).map((e) => relative(cfg.base, e.file)));
+}
+// The paths the agent rules name exist (D-290), where the configuration sets agentPaths.
+// ont: inv.agent-rule-paths-exist
+report("paths the agent instructions name that do not exist (inv.agent-rule-paths-exist)", agentPathProblems(cfg));
 
 // Check catalogue: what must hold, in product terms, for any implementation. One row per check,
 // under the section of the entity it belongs to; every concept of a required class has a check.
