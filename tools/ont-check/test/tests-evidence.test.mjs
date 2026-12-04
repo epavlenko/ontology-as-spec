@@ -1727,12 +1727,13 @@ test("[check.agent-rules.audit-rows-held] the table of the audit rows: its IDs a
 // edited, and those whose code names an edited file as a module, imported or run; a name in a comment, or in a text the
 // test compares, runs nothing of the file, and so does not select it (the bound of npm test, statement of task
 // enforcement-tests-evidence-rest).
-// The one common test of the marks at the place of fixtures (D-271): 95 marks where fixtures stood, 39 fixtures left, each
+// The one common test of the marks at the place of fixtures (D-271): 95 marks where fixtures stood, 41 fixtures left (39,
+// and the two of a project made from the templates that took the place of the waits for task 7, D-296), each
 // mark with the kind and holders of the record of its row, each holder found on the result of the branch; a table of
 // the refusals, each a mark broken on purpose.
 test("[check.agent-rules.audit-rows-held] the marks at the place of fixtures of the table of the audit rows: each names the kind and holders of the record of its row, each holder found on the branch, a check, a test or a line of docs/limitations.md that names the key; a holder that is none, a check of kind auto held by a verdict, a kind or a holder other than the record's, a mark where the record waits, and a mark with no holder or no quote are refused", () => {
   assert.equal(placeMarks.length, 95);
-  assert.equal(fixtures.length, 39);
+  assert.equal(fixtures.length, 41);
   for (const { row, trigger, mark } of placeMarks) assert.deepEqual(markProblems(row, trigger, mark), [], `${row.id}: ${mark.quote}`);
   // Each kind of the marks of the table is the kind of a record of a mark, never of a wait or a gate.
   assert.deepEqual([...new Set(placeMarks.map((m) => RECORDS.get(m.row.id).hold.form))], ["mark"]);
@@ -1925,7 +1926,9 @@ test(CLASS_TITLE, () => {
 
 test("the narrowed report of an edit of the tool selects the files of its suite whose code names the edited file as a module, never by a comment or a text that holds its name", () => {
   const T = (f) => `tools/ont-check/test/${f}`;
-  assert.deepEqual(narrowedFiles(["tools/ont-check/gen-tree.mjs"]), [T("ont-check.test.mjs"), T("tree-refresh.test.mjs")]);
+  // The test of the process page imports the sources of gen-tree.mjs, workingTree and fromCommit, as a module (task
+  // enforcement-process-page): an edit of gen-tree.mjs runs it too.
+  assert.deepEqual(narrowedFiles(["tools/ont-check/gen-tree.mjs"]), [T("ont-check.test.mjs"), T("process-page.test.mjs"), T("tree-refresh.test.mjs")]);
   assert.deepEqual(narrowedFiles(["tools/ont-check/judge.mjs"]), [T("config-release.test.mjs"), T("judge.test.mjs"), T("review.test.mjs")]);
   assert.deepEqual(narrowedFiles([T("docs-anchors.test.mjs")]), [T("docs-anchors.test.mjs")]);
   const suite = narrowedFiles([], () => "").length === 0 && readdirSync(join(TOP, "tools/ont-check/test")).filter((f) => f.endsWith(".test.mjs") && f !== "tests-evidence.test.mjs").map(T);

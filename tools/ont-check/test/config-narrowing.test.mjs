@@ -411,7 +411,7 @@ const LOADER_TYPES = {
   "decisions.fromAcceptance": "flag",
   code: ["list", [{ dir: "a", match: "x" }, { dir: "b", match: "y" }]], reviewPaths: ["list", [{ dir: "a", concepts: ["ent.a"] }, { dir: "b", concepts: ["ent.b"] }]],
   "manualRuns.dir": "value", "manualRuns.require": "flag", "verdicts.dir": "value", "verdicts.require": "flag",
-  "records.latinOnly": "flag", "records.sealsFrom": "flag", spend: "none", goals: "none", statements: "none",
+  "records.latinOnly": "flag", "records.sealsFrom": "flag", "text.latinOnly": "paths", "text.latinExcept": "grow", agentPaths: ["on", { outside: [] }], "agentPaths.outside": "grow", "review.textChecks": ["list", ["check.a.one", "check.a.two"]], spend: "none", goals: "none", statements: "none",
   "reviewRounds.dir": "value", "reviewRounds.gatesFrom": ["value", "2026-11-21T09:35:15Z", "2026-11-22T09:35:15Z"], "taskRecords.dir": "value",
   "mergeGate.paths": ["list", ["a/", "b/"]], "mergeGate.rules": "value", "mergeGate.codes": "none", "mergeGate.taskState": "flag", "mergeGate.verdicts": "flag",
   "mergeGate.releases": "flag", "mergeGate.products": "paths", narrowing: "flag", "ci.workflow": "path", budget: "none",

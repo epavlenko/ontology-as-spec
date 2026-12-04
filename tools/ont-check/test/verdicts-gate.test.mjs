@@ -1875,7 +1875,7 @@ const STEPS = [
   ["check.decision.run-settles-question", (p) => p.put("decisions.md", readFileSync(join(p.dir, "decisions.md"), "utf8").replace("## Tentative\n", "## Tentative\n\n### D-02 · A hold waits three days\n\n- Date: 2026-12-03 · Status: tentative\n- Decision: three days.\n- Rejected: five days (members asked for less).\n"))],
   ["check.agent-rules.value-checked-against-source", (p) => p.add("docs/page.md", "\nThe period follows the lending rules.\nSource: https://example.org/lending-rules\n")],
   ["check.agent-rules.start-from-ids", () => {}],
-  ["check.decision.mechanism-decided", (p) => p.put("scripts/gen-index.mjs", "import { writeFileSync } from 'node:fs';\nwriteFileSync('index.md', '# Index\\n');\n")],
+  ["check.merge-gate.mechanism-decided", (p) => p.put("scripts/gen-index.mjs", "import { writeFileSync } from 'node:fs';\nwriteFileSync('index.md', '# Index\\n');\n")],
 ];
 
 test("[check.merge-gate.step-verdicts-held] in the repository of the approach, a change of a task with the event of each step lists the check of the step, refused without its verdict and passed with it", () => {

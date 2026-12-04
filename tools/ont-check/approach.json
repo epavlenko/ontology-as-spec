@@ -41,6 +41,7 @@
     "concept.ontology-layer",
     "concept.oracle",
     "concept.product-layer",
+    "concept.transition",
     "derived.approval",
     "derived.change-list",
     "derived.change-verdict",
@@ -59,6 +60,7 @@
     "derived.next-round",
     "derived.next-slice",
     "derived.pr-task",
+    "derived.process-stale",
     "derived.readiness",
     "derived.release-evidence",
     "derived.release-pending",
@@ -105,6 +107,7 @@
     "edge.ontology-tree.concepts",
     "edge.other-word.concept",
     "edge.owner-approval.statement",
+    "edge.process-page.obligations",
     "edge.process-record.guard",
     "edge.product-release.pin",
     "edge.profile.section",
@@ -154,6 +157,7 @@
     "ent.ontology-tree",
     "ent.other-word",
     "ent.owner-approval",
+    "ent.process-page",
     "ent.process-record",
     "ent.product-release",
     "ent.profile",
@@ -176,6 +180,7 @@
     "ent.tool-copy",
     "ent.trace",
     "field.agent-rules.files",
+    "field.agent-rules.text-checks",
     "field.audit-key.decision",
     "field.audit-key.group",
     "field.audit-key.key",
@@ -272,6 +277,8 @@
     "field.owner-approval.source",
     "field.owner-approval.task",
     "field.owner-approval.time",
+    "field.process-page.built-from",
+    "field.process-page.place",
     "field.process-record.refusal-code",
     "field.process-record.seal",
     "field.process-record.seals-from",
@@ -361,6 +368,7 @@
     "field.tool-copy.pin",
     "inv.acceptance-after-done",
     "inv.accepted-never-edited",
+    "inv.agent-rule-paths-exist",
     "inv.agent-rule-references-resolve",
     "inv.anchors-resolve",
     "inv.approach-ids-current",
@@ -464,10 +472,12 @@
     "inv.trace-per-check",
     "inv.trace-run-on-code",
     "inv.traces-pass",
+    "inv.transitions-listed",
     "inv.tree-complete",
     "inv.typed-fields",
     "inv.writes-in-type",
     "rule.acceptance-against-approved",
+    "rule.adoption-checked",
     "rule.agent-rule-source",
     "rule.agent-rules-point-at-files",
     "rule.agent-rules-short",
@@ -492,6 +502,7 @@
     "rule.divergence-becomes-work",
     "rule.divergence-contradicts",
     "rule.early-pre-commit",
+    "rule.english-only",
     "rule.executor-triage",
     "rule.findings-filed",
     "rule.findings-mislead",
@@ -516,6 +527,8 @@
     "rule.mockup-data-fictional",
     "rule.mockup-shows-target",
     "rule.narrowing-by-entry",
+    "rule.no-personal-data",
+    "rule.nothing-from-source-product",
     "rule.number-by-role",
     "rule.one-choice",
     "rule.one-issue-after-narrow",
@@ -525,6 +538,7 @@
     "rule.oracle-not-the-product",
     "rule.other-thing-new-id",
     "rule.partial-noted",
+    "rule.primary-sources-cited",
     "rule.product-decisions-only",
     "rule.profile-requires-checkable",
     "rule.question-as-tentative",
@@ -553,6 +567,7 @@
     "rule.strongest-step",
     "rule.table-with-code",
     "rule.take-ready",
+    "rule.template-guard-from-base",
     "rule.test-fails-on-mutant",
     "rule.ticket-closed-on-done",
     "rule.ticket-without-behavior",
@@ -803,17 +818,6 @@
       "proof": "review"
     },
     {
-      "id": "check.decision.mechanism-decided",
-      "section": "Decision",
-      "concepts": [
-        "rule.mechanism-decided"
-      ],
-      "given": "in the repository of the approach, a change that adds a check to the catalogue, a rule to the ontology, a file of code or a diagnostic of the checker, or that changes the sentence of the obligation",
-      "when": "a reviewer reads it and the history of its branch",
-      "then": "each new check, generator or format rule it brings is decided by an entry of the log committed no later than the first commit that implements it, and the sentence still says so",
-      "proof": "review"
-    },
-    {
       "id": "check.decision.number-by-role",
       "section": "Decision",
       "concepts": [
@@ -886,7 +890,7 @@
       "concepts": [
         "rule.question-as-tentative"
       ],
-      "given": "in the repository of the approach, a change that adds a line under open questions or a new tentative entry to the log: a question with options and a recommendation",
+      "given": "a question with options and a recommendation",
       "when": "it is written down",
       "then": "it is a tentative entry whose decision is the recommendation and whose rejected alternatives are the other options, not a line under open questions",
       "proof": "review"
@@ -897,7 +901,7 @@
       "concepts": [
         "rule.run-settles-question"
       ],
-      "given": "in the repository of the approach, a change that adds a line under open questions or a new tentative entry to the log: a tentative entry or an open question waits for the owner",
+      "given": "a tentative entry or an open question waits for the owner",
       "when": "a reviewer reads it",
       "then": "it asks what no run can settle; a question about speed, fit or behavior carries the result of a prototype instead of waiting",
       "proof": "review"
@@ -919,7 +923,7 @@
       "concepts": [
         "rule.deferral-returns"
       ],
-      "given": "in the repository of the approach, a change that adds a line under a heading of what is out of scope or limited, changes the ontology or a ticket: something is put off, a target concept or an item out of scope",
+      "given": "something is put off: a target concept or an item out of scope",
       "when": "a reviewer reads the change",
       "then": "an entry defers it with a `Return when:` line",
       "proof": "review"
@@ -1256,6 +1260,65 @@
       "proof": "review"
     },
     {
+      "id": "check.merge-gate.mechanism-decided",
+      "section": "Merge gate",
+      "concepts": [
+        "rule.mechanism-decided"
+      ],
+      "given": "in the repository of the approach, a change that adds a check to the catalogue, a rule to the ontology, a file of code or a diagnostic of the checker, or that changes the sentence of the obligation",
+      "when": "a reviewer reads it and the history of its branch",
+      "then": "each new check, generator or format rule it brings is decided by an entry of the log committed no later than the first commit that implements it, and the sentence still says so",
+      "proof": "review"
+    },
+    {
+      "id": "check.merge-gate.text-english",
+      "section": "Merge gate",
+      "concepts": [
+        "rule.english-only",
+        "field.agent-rules.text-checks"
+      ],
+      "given": "in the repository of the approach, a change that adds or changes text, such as a line in French in a page of `docs/` and, apart, the same line in English",
+      "when": "the reviewer reads the diff",
+      "then": "the text it adds or changes is in English: a text in another language, in Latin letters or not, fails, and its English fix passes",
+      "proof": "review"
+    },
+    {
+      "id": "check.merge-gate.text-source-product",
+      "section": "Merge gate",
+      "concepts": [
+        "rule.nothing-from-source-product",
+        "field.agent-rules.text-checks"
+      ],
+      "given": "in the repository of the approach, a change that adds or changes text, such as a page that names a placeholder for the product where the approach emerged and, apart, the same page with the fictional lending library in its place",
+      "when": "the reviewer reads the diff",
+      "then": "the change copies no content, name, concept, decision or screen of the product where the approach emerged and does not name it: the first fails, and its fix passes",
+      "proof": "review"
+    },
+    {
+      "id": "check.merge-gate.text-personal-data",
+      "section": "Merge gate",
+      "concepts": [
+        "rule.no-personal-data",
+        "field.agent-rules.text-checks"
+      ],
+      "given": "in the repository of the approach, a change that adds or changes text, such as a page with an invented contractor's name and an address of `example.com` and, apart, the same page without them",
+      "when": "the reviewer reads the diff",
+      "then": "the change brings no personal data and no name of a partner or contractor: the first fails, and its fix passes",
+      "proof": "review"
+    },
+    {
+      "id": "check.merge-gate.text-primary-source",
+      "section": "Merge gate",
+      "concepts": [
+        "rule.primary-sources-cited",
+        "field.agent-rules.text-checks"
+      ],
+      "given": "in the repository of the approach, a change that adds or changes text, such as a claim about another tool with no link and, apart, the same claim with a link to its primary source",
+      "when": "the reviewer reads the diff",
+      "then": "each claim it adds about another tool or practice links to its primary source and each quote is verbatim: the first fails, and its fix passes",
+      "proof": "review"
+    },
+    {
       "id": "check.test.does-what-it-says",
       "section": "Test",
       "concepts": [
@@ -1372,7 +1435,7 @@
       "concepts": [
         "rule.start-from-ids"
       ],
-      "given": "in the repository of the approach, a change of a task, under `mergeGate.taskState`: a task for an agent",
+      "given": "a task for an agent",
       "when": "the agent starts",
       "then": "it names the IDs the task touches before writing code",
       "proof": "review"
@@ -1405,7 +1468,7 @@
       "concepts": [
         "action.critique-change"
       ],
-      "given": "in the repository of the approach, a change of a task, under `mergeGate.taskState`, or a change of a rule of the approach, its definition row or a row of the catalogue",
+      "given": "a change to a rule of the approach",
       "when": "it is reviewed",
       "then": "the reviewer did not write it and got the diff and the IDs it touches, not the author's conclusions",
       "proof": "review"
@@ -1439,7 +1502,7 @@
       "concepts": [
         "rule.value-checked-against-source"
       ],
-      "given": "a change that adds or alters a value with a source: a file under `reviewPaths`, or, in the repository of the approach with none, an added line with a link or a `Source:`",
+      "given": "a change that adds or alters a value with a source",
       "when": "a reviewer reads its review",
       "then": "the reviewer opened the source of each such value, gave the project's check of values against their source a verdict, and recorded it; a source it could not open is not-run with the reason",
       "proof": "review"
