@@ -108,12 +108,14 @@ Order the slices by what everything else depends on, and close each with a test 
 
 This is how the approach meets the objection that full specifications ignore what you learn during implementation. The ontology is complete enough to work from, and implementation still teaches things. When a slice teaches something, it goes into the decision log, and the ontology changes before the next slice.
 
-<!-- ont: -->
+<!-- ont: field.task-result.evidence@8abfa7, field.review-round.acceptance-evidence@b5337d, ent.reporting-record@35c9e9, field.reporting-record.kind@3285a1, field.reporting-record.executor@f6a344, field.reporting-record.ticket@469437, field.reporting-record.note@d45b55, action.record-reporting@724972 -->
 ## Reporting back
 
 - Claims carry evidence or a label: measured, inferred or guessed.
 - Long unattended runs keep a decision trail (one line per decision, with a pointer to the evidence) outside the repository, attached to the ticket when the work is handed back.
 - A paused task leaves a resume note on the ticket: branch, what is done and verified, what is open, the first action on resume.
+
+Where the configuration keeps records of tasks, the tool holds these three on their own step. `done.mjs --evidence` refuses a line that names no path, check, command with its result or label, and `round.mjs record` an acceptance clean or a confirmed condition whose reply names no commit of the brief with what the reviewer ran, the executor's run on that commit or a place read, and a refused finding of acceptance with no evidence or label. A long unattended run is recorded at its start with `task-record.mjs <task> unattended`; when another executor, by its sessions, or a step that names no sessions, takes the next step, `--task` names the record of handoff, `task-record.mjs <task> handoff`, and `done.mjs`, `round.mjs brief` and a new long run of another executor refuse until it is written. A task paused by `task-record.mjs <task> pause` stays paused, with done and rounds refused, until its resume note is recorded, `resume-note`, and the task is resumed, `resume`. Each refusal gives the code of its gate first, `ERROR · <code> · …`. The trail and the note stay on the ticket; the tool reads only the record that names where they are (D-291).
 
 <!-- ont: inv.ticket-has-ids@679ecd, inv.ticket-checks-related@4a64b7 -->
 ## Reference

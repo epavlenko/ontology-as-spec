@@ -123,12 +123,19 @@ const compared = (api) => {
   return rulesInput(compareRules({ rules: force.rules, repo: "o/r", fields: "token", api, pending: force.pending }));
 };
 
+// A record of reporting as the reader of task records gives it.
+const rep = (kind, time) => ({ file: `p${++n}.md`, task: "t", kind, time, by: "the owner", ticket: "issues/0007-t.md", executor: ["s1"] });
 // Each transition of the planner, with the history of records on which it gives it.
 const TASK_HISTORIES = {
   "unreadable record|correct the records": () => next({}, { malformed: ["r9.md: a line that cannot be read"] }),
   "rules drift|question": () => next({ rounds: [approvedA()] }, { rules: compared(answers({ tags: true, enforcement: "disabled" })) }),
   "switch on|switch the gate on": () => next({ rounds: [approvedA()] }, { rules: compared(answers()) }),
   "done|merge": () => next({ rounds: [approvedA(), round({ time: T(11), commits: CA.slice(0, 7), acceptance: [] })], done: [doneRec({ time: T(10) })] }),
+  // A pause with no resume note, then with its note, and a long unattended run of other sessions with no handoff
+  // (task enforcement-gates-reporting, D-291).
+  "paused|write the resume note": () => next({ rounds: [approvedA()] }, { reporting: { records: [rep("pause", T(10))], sessions: ["s1"] } }),
+  "paused|wait for the resume": () => next({ rounds: [approvedA()] }, { reporting: { records: [rep("pause", T(10)), rep("resume-note", T(11))], sessions: ["s1"] } }),
+  "handoff|record the handoff": () => next({ rounds: [approvedA()] }, { reporting: { records: [rep("unattended", T(10))], sessions: ["s2"] } }),
   "no command of done|question": () => next({ rounds: [approvedA()] }, { statement: statement(A, []), needFile: true }),
   "open gate|question": () => next({ rounds: [approvedA(), round({ time: T(11), found: ["a:not"] })], done: [doneRec({ time: T(10) })] }),
   "no review|review of the statement": () => next({}),
@@ -222,6 +229,9 @@ const PROTECTION = {
     "rules drift|question": RULES_HELD,
     "switch on|switch the gate on": RULES_HELD,
     "done|merge": { codes: ["TASK_NOT_DONE", "TASK_HEAD_UNREVIEWED", "VERDICT_MISSING"] },
+    "paused|write the resume note": { codes: ["RESUME_NOTE_MISSING"] },
+    "paused|wait for the resume": { codes: ["TASK_PAUSED"] },
+    "handoff|record the handoff": { codes: ["HANDOFF_UNRECORDED"] },
     "no command of done|question": DONE_HELD,
     "open gate|question": DONE_HELD,
     "no review|review of the statement": { codes: ["WORK_BEFORE_APPROVAL"] },
@@ -277,6 +287,9 @@ const MEANING = {
       "a record of rounds or of tasks cannot be read, or a late record of another version",
       "the records corrected first, before any step, round or record of done",
     ],
+    "paused|write the resume note": ["the last pause of the task has no resume after it and no resume note after it", "the resume note on the ticket, recorded by task-record.mjs resume-note, before any step"],
+    "paused|wait for the resume": ["the last pause of the task has its resume note and no resume after it", "the resume, task-record.mjs resume, by the word of whoever resumes it"],
+    "handoff|record the handoff": ["a long unattended run waits for its handoff and the sessions of this step share none with it", "the record of the handoff, task-record.mjs handoff, with the decision trail on the ticket"],
     "rules drift|question": [
       "--task compared the rules of main on GitHub with main's rule file, and they differ",
       "a question to the owner, who alone changes the rules",

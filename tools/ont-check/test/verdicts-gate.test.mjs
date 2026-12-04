@@ -140,7 +140,16 @@ const copy = (p) => {
 };
 
 const briefLines = (out) => out.split("\n").filter((l) => /^(Task|Step|Narrow|Number|Statement-hash|Goal|Budget-new-input|Budget-output|Budget-reserve|Gate-paths|Commits|Done|Cause|Round-checks|Brief-time): /.test(l)).join("\n");
-const reply = (lines, rest) => writeFile(`${lines}\n${rest}\n`);
+// The evidence of acceptance a reply names since D-291, which the tests of task enforcement-gates-reporting
+// prove: the commit of the brief and a place read for a verdict clean or a confirmed condition, and a label for
+// a finding of a refused acceptance.
+const withEvidence = (lines, rest) => {
+  const commit = String(lines).match(/^Commits: (\S+)/m)?.[1];
+  let out = String(rest).replace(/^(- [^·\n|]+ · (?:important|nit) · (?:change|before))$/gm, "$1 · inferred: the reviewer read the diff");
+  if (commit && /^(Acceptance: (clean|pass)|Condition: holds)\s*$/m.test(out) && !/^Evidence:/m.test(out)) out += `\nEvidence:\n- commit ${commit}\n- read tools/ont-check/tasks.mjs:1`;
+  return out;
+};
+const reply = (lines, rest) => writeFile(`${lines}\n${withEvidence(lines, rest)}\n`);
 // A round by round.mjs; where its brief names the checks of the record of a round, the reviewer's table of
 // verdicts, every check of the list a pass but those given, is recorded after the brief and before the round.
 function round(p, st, step, rest, triage = null, extra = [], { given = {}, verdicts = true } = {}) {

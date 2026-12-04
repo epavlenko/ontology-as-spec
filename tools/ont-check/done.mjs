@@ -25,25 +25,23 @@ import { join, relative } from "node:path";
 import { fixTestState, loadConfig, overridesInForce, reportTests } from "./lib.mjs";
 import { isGatePath, isRecordPath, mainRef, recordDirs, workCommit } from "./merge-gate.mjs";
 import { outsideRecord } from "./manual-runs.mjs";
-import { TASK_NAME } from "./review-rounds.mjs";
+import { TASK_NAME, evidenceNamed, filesAtCommit } from "./review-rounds.mjs";
 import { sealed, timeAfter } from "./seal.mjs";
 import { keyStart } from "./releases.mjs";
-import { approvalEvents, approvedHash, fixesRange, gitEnv, readStatement, readTaskInputs, runAtCommit, spendOf, taskNext } from "./tasks.mjs";
+import { REPORTING_CODES, approvalEvents, approvedHash, fixesRange, gitEnv, readStatement, readTaskInputs, reportingFrom, runAtCommit, spendOf, taskNext } from "./tasks.mjs";
 
 // The code of the gate of rule.commit-finished-work (D-280).
 const NOT_COMMITTED = "DONE_NOT_COMMITTED";
 const argv = process.argv.slice(2);
 const value = (flag) => (argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : undefined);
-const refuse = (why) => {
-  console.log(`ERROR · no record of done written: ${why}`);
+// A refusal of a gate gives its code first, "ERROR · <code> · …", the line the writer of gate proofs reads (D-202, D-291).
+const refuse = (why, code = null) => {
+  console.log(`ERROR · ${code ? `${code} · ` : ""}no record of done written: ${why}`);
   process.exit(1);
 };
 // The refusal of the gate of rule.commit-finished-work, on a line of diagnostics, ERROR · <code> · …, which
 // the writer of gate proofs reads its code by (D-280).
-const refuseGate = (why) => {
-  console.log(`ERROR · ${NOT_COMMITTED} · no record of done written: ${why}`);
-  process.exit(1);
-};
+const refuseGate = (why) => refuse(why, NOT_COMMITTED);
 const task = argv[0];
 if (!task || task.startsWith("--")) refuse("give the task first: done.mjs <task> --statement FILE");
 // The task names the record's file, so it is only what TASK_NAME allows (D-115): never a path.
@@ -71,10 +69,10 @@ if (spendNow?.missing?.length) refuse(`the spend cannot be counted: the environm
 // unreadable record, a statement with no command of done, an open gate, the question of the outcomes after
 // the ceiling of rounds (D-210), a statement under review or changed. Done is recorded
 // only when it is a step of the work on the result; a task done already does not stand for new work.
-const next = taskNext({ rounds, spend: records.spend, done: records.done, approvals, task, statement, malformed, needFile: true, gatesFrom: cfg.reviewRounds.gatesFrom, forWork: true, tickets: records.tickets, acceptTasks: records.acceptTasks });
+const next = taskNext({ rounds, spend: records.spend, done: records.done, approvals, task, statement, malformed, needFile: true, gatesFrom: cfg.reviewRounds.gatesFrom, forWork: true, tickets: records.tickets, acceptTasks: records.acceptTasks, reporting: reportingFrom(records) });
 // Done is recorded only on an action of kind work, never by the name of a branch (D-152).
 if (next.kind === "correct" && malformed.length) refuse(`${next.say}: ${malformed.join("; ")}`);
-if (next.kind !== "work") refuse(`the task's next action is not work on the result: ${next.say}`);
+if (next.kind !== "work") refuse(`the task's next action is not work on the result: ${next.say}`, next.code);
 // Safety nets after the action, which refuses both first: a statement with no command of done, and a line
 // of it the tool cannot read.
 if (!statement.doneWhen.length) refuse("the statement has no line Done-when: with a command of done");
@@ -109,6 +107,11 @@ const top = git("rev-parse", "--show-toplevel").stdout.trim();
 // alone, the one the writer of verdicts and the guard name too (derived.change-verdict, D-187).
 const commit = value("--commit") ? git("rev-parse", "--verify", `${value("--commit")}^{commit}`).stdout.trim() : workCommit(cfg) ?? "";
 if (!commit) refuse(`no commit ${value("--commit") ?? "HEAD"}`);
+// Each claim names its evidence or a label (docs/parts/agent-workflow.md:109, D-291); a path is evidence when it
+// is a file of the repository at the commit of done.
+const isRepoFile = filesAtCommit({ run: (...a) => spawnSync("git", ["-C", cfg.base, ...a], { encoding: "utf8", env: gitEnv(), maxBuffer: 1 << 26 }), top, base: cfg.base, commit });
+const bare = evidence.filter((l) => !evidenceNamed(l, isRepoFile));
+if (bare.length) refuse(`a line of evidence names no file of the repository at ${commit.slice(0, 7)}, check of the catalogue, command with its result or label measured, inferred or guessed: ${bare.join("; ")}`, REPORTING_CODES.evidence);
 // The range of fixes ends at the commit done is recorded on, by the one function that gives it: a record of
 // done after the narrow round is of a commit after the one that round reviewed.
 const range = fixesRange({ rounds, done: records.done, approvals, task, head: commit, statement });

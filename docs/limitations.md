@@ -5,6 +5,11 @@ What the approach does not do, what a user of the approach meets in its usual wo
 <!-- ont: -->
 ## Weaknesses
 
+<!-- ont: ent.reporting-record@35c9e9, field.reporting-record.ticket@469437 -->
+### Reporting back is held by its records, not by the ticket
+
+The gates of Reporting back (D-291) read only the records the tool writes: that a long unattended run started, that it was handed off with its decision trail on the ticket, that a paused task has its resume note on the ticket and was resumed. The trail and the note live on the ticket, outside the repository, and the tool never reads them; the executor is known by the sessions `ONT_EXECUTOR_SESSIONS` lists, so a false list of sessions, a false label `measured`, `inferred` or `guessed`, or evidence that names a real path for a false claim passes (the owner's answer 1036 a).
+
 <!-- ont: rule.code-names-concepts@701aa5, derived.named-in-code@5e7772 -->
 ### The check reads names in code, not what code does
 
@@ -194,7 +199,7 @@ After the narrow round, the acceptance of the result is the narrow round's verdi
 
 Where a project sets `verdicts.require`, a fix after the narrow round that changes the stamp of a check can be refused by the pre-commit check before the fix is in the range of fixes the exception covers (class "required verdicts still block the first fix commit"). This repository does not set `verdicts.require`; a project that does commits such a fix with the check of required verdicts reported and not refused, or gives the one verdict pass first.
 
-<!-- ont: rule.fixes-held-by-tests@3e5d61, field.task-result.evidence@a73249 -->
+<!-- ont: rule.fixes-held-by-tests@3e5d61, field.task-result.evidence@8abfa7 -->
 ### Three rare cases of the path after the narrow round
 
 When a narrow round has findings but no verdict of acceptance and the acceptance is given again on the same result, the reader takes the new record as the last round and can lose the narrow round's findings from the next action (class "reissued acceptance drops the narrow-round findings"); it needs a reviewer who leaves the verdict of acceptance out, and the executor reads the narrow round's findings from its record. Where `verdicts.require` is set, a clean update with main after the record of done compares the head with that record's commit directly and reports a verdict of the one issue as missing (class "clean update from main invalidates verdicts in the fix range"); this repository reports it as information. The record of done named its commands and their results, not the rows of the catalogue a task changed (class "done omits the catalogue changes required for acceptance"); since D-166 it carries them, and whatever else the statement asks it to name, under `Evidence:`, which `done.mjs --evidence` writes (`field.task-result.evidence`). The faults of the tool among these cases are filed in [ticket 16](../issues/0016-faults-of-the-range-of-fixes.md), as `rule.findings-filed` routes a fault of the tool, rather than kept here (class "tool faults filed as limitations"). A record of a round of the review of a result says which of its findings the executor holds of the usual path, but the step each breaks only where its notes say it (class "usual-path triage without the step in the round record"); the record of done can name them in its evidence.
