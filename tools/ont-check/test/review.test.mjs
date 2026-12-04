@@ -393,7 +393,7 @@ test("[check.agent-rules.audit-rows-held] at the root, a changed section of the 
 const OBLIGATION = "- **New mechanisms need a decision.** A new check, generator or format rule is recorded in `decisions.md` before it is implemented (`rule.mechanism-decided`, D-56).\n";
 const asApproach = (dir, extra = {}) => {
   const cfg = JSON.parse(readFileSync(join(dir, "ont.config.json"), "utf8"));
-  Object.assign(cfg, { approachIds: { out: "approach.json" } }, extra);
+  Object.assign(cfg, { approachIds: { out: "approach.json", events: true } }, extra);
   writeFileSync(join(dir, "ont.config.json"), JSON.stringify(cfg, null, 2));
   appendFileSync(join(dir, "AGENTS.md"), `\n## Process\n\n${OBLIGATION}- **Commit every change.** Every change ends with a commit of its own files.\n`);
 };
@@ -500,7 +500,7 @@ const bareHistory = ({ records = "base", advance = false, branch }) => {
   try {
     cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     const cfg = JSON.parse(readFileSync(join(dir, "ont.config.json"), "utf8"));
-    Object.assign(cfg, { approachIds: { out: "approach.json" }, headings: { ...cfg.headings, gates: "## Stages and gates" }, auditKeys: "audit-keys.json" });
+    Object.assign(cfg, { approachIds: { out: "approach.json", events: true }, headings: { ...cfg.headings, gates: "## Stages and gates" }, auditKeys: "audit-keys.json" });
     writeFileSync(join(dir, "ont.config.json"), JSON.stringify(cfg, null, 2));
     appendFileSync(join(dir, "AGENTS.md"), `\n## Process\n\n${BARE}- **Commit every change.** Every change ends with a commit of its own files.\n`);
     mkdirSync(join(dir, "process"), { recursive: true });
@@ -577,6 +577,15 @@ test("[check.agent-rules.review-mechanism-events] a diagnostic that only a comme
     if (lists(out, MECH) !== selects) wrong.push(`${name}: ${MECH} ${selects ? "not listed" : "listed"}`);
   }
   assert.deepEqual(wrong, []);
+});
+
+// A tree checked before the selection by events, by its own configuration of the repository of the approach
+// without approachIds.events, as the real sequence of an earlier task replayed by the guard: no event lists a check.
+test("[check.agent-rules.review-mechanism-events] a configuration of the approach without approachIds.events lists no check by the events of a diff, as before them", () => {
+  const out = approachReview({ cfg: { approachIds: { out: "approach.json" } }, after: (dir) => patch(dir, "checks.md", "| `check.loan.overdue-in-real-time`", NEW_CHECK + "| `check.loan.overdue-in-real-time`") });
+  assert.ok(!lists(out, MECH), out);
+  const on = approachReview({ after: (dir) => patch(dir, "checks.md", "| `check.loan.overdue-in-real-time`", NEW_CHECK + "| `check.loan.overdue-in-real-time`") });
+  assert.ok(lists(on, MECH), on);
 });
 
 test("[check.agent-rules.review-mechanism-events] no event, no check: a comment or spaces in a file of code, a line of the obligation's file outside its sentence, a file of code that only names the concept, a new accepted entry, and a check added to the catalogue of a project that adopts the approach", () => {

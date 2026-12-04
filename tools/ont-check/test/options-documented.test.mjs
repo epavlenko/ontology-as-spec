@@ -123,7 +123,7 @@ test("[check.tool-copy.options-documented] a configuration with every key of the
       releases: { dir: "releases", pin: "tools/ontology-as-spec/upstream.json", tool: "tools/ontology-as-spec" },
       budget: { newInput: 1000, output: 500, reserve: 1.5 },
       codeNames: { require: true, owner: true },
-      approachIds: { out: "a.json" },
+      approachIds: { out: "a.json", events: true },
       contracts: { out: "c.json", classes: ["field"], propertyCase: "camel" },
       map: { file: "map.md", idColumn: 2 },
       features: { dir: "f", cover: ["rule"] },

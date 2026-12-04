@@ -63,7 +63,7 @@ const DEFERRAL_CHECK = "check.decision.deferral-returns";
 const QUESTION_CHECK = "check.decision.question-as-tentative";
 const RUN_CHECK = "check.decision.run-settles-question";
 export const CRITIQUE_CHECK = "check.agent-rules.critique-change";
-const TASK_CHECKS = ["check.agent-rules.start-from-ids", CRITIQUE_CHECK];
+export const TASK_CHECKS = ["check.agent-rules.start-from-ids", CRITIQUE_CHECK];
 const DEFER_HEADING = /\b(?:out of scope|limitations?|deferred|put off)\b/i;
 const QUESTION_HEADING = /\bopen questions?\b/i;
 const SOURCED = /^\s*(?:[-*]\s*)?Source:|\]\(https?:\/\/|<https?:\/\//;
@@ -284,7 +284,9 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
   const nameAll = (xs) => xs.forEach((x) => named.add(x));
   // The repository of the approach, the one whose configuration generates its IDs, read by its own
   // configuration (D-251).
-  const approachRoot = Boolean(cfg.approachIds) && !within;
+  // Only where its configuration sets approachIds.events: a tree checked before the selection by events, by its
+  // own configuration, lists what it listed then.
+  const approachRoot = Boolean(cfg.approachIds?.events) && !within;
   // The concepts a changed sentence of the agents' instructions names.
   const sentence = new Set();
   // The obligations of the prose that a record of stages and gates holds by checks, by the file of their key
