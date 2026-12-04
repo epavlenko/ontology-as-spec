@@ -654,11 +654,14 @@ export function goalProofLacks({ task, expected, proofs, done = [], rawAt, isAnc
   const what = (p) => [p.kind, p.within && `of the gate ${p.within}`, p.kind === "refusal" ? `refused by ${p.check}` : `through ${p.check}`, p.code && `with ${p.code}`, p.probe && `by ${p.probe}`, p.head && `on ${short(p.head)}`, p.about && `(${p.about})`].filter(Boolean).join(" ");
   const named = (line) => String(line ?? "").split(" · ")[0];
   // A gate in force on a base: its codes, or those of its gate within, under mergeGate.codes of the configuration
-  // there, and for the gate of rule.gates-required, gatesRequired there too.
+  // there, and for the gate of rule.gates-required, gatesRequired there too. Where that configuration names no code
+  // of the task at all, as for the gates of the first tasks of goal enforcement, switched on by their merge before
+  // mergeGate.codes named them, the gate is in force on a base the commit of a record of done of the task is an
+  // ancestor of; so the merge that switches a gate on is still never its own proof.
   const inForceAt = (within, commit) => {
     const raw = rawAt(commit);
     const codes = raw?.mergeGate?.codes?.[task];
-    if (!codes) return false;
+    if (!codes) return Boolean(commit) && done.some((d) => d.task === task && isAncestor(d.commit, commit));
     const gates = Array.isArray(codes) ? [{ gate: null, codes }] : Object.entries(codes).map(([k, v]) => ({ gate: k, codes: Array.isArray(v) ? v : (v?.codes ?? []) }));
     const of = within ? gates.find((x) => x.gate === within) : gates[0] && { codes: gates.flatMap((x) => x.codes) };
     if (!of?.codes.length) return false;
