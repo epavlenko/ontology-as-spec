@@ -257,6 +257,37 @@ test("[check.ticket.order] the class of quoted references: the exact name of a t
   done(gap([{ n: 10, depends: "`0012-cafe\u0301 deux.md`, `0011-slice-11.md`." }, { n: 11 }, { n: 12, file: "issues/0012-caf\u00e9 deux.md" }], name(10), ANY));
 });
 
+// The class of quoted references with the directory of tickets at the root of the configuration (finding of narrow
+// round 6): the directory's path from there is empty, so every path in backticks is inside it and is matched whole by
+// `tickets.match`, as the loader matches. A quoted path to a ticket loaded in a subdirectory is a reference, open or
+// done; a path the pattern admits that is no ticket loaded names no ticket; a path to code the pattern does not admit is
+// an explanation. The same cases with the directory `issues` keep their outcomes.
+const ROOT_DIRS = [
+  { form: "the root of the configuration, \".\"", dir: "." },
+  { form: "the root of the configuration, \"./\"", dir: "./" },
+  { form: "issues", dir: "issues" },
+];
+const ROOT_CASES = [
+  { state: "a quoted path to a ticket loaded, built with no control test", depends: "#11 and `issues/0012-slice-12.md`.", tickets: [{ n: 11 }, { n: 12, control: null }], line: "  waits for the control test of #12 (issues/0012-slice-12.md)" },
+  { state: "a quoted path to a ticket loaded whose control test failed", depends: "`issues/0012-slice-12.md` and #11.", tickets: [{ n: 11 }, { n: 12, control: "the control test fails" }], line: "  waits for the control test of #12 (issues/0012-slice-12.md)" },
+  { state: "a quoted path to a ticket loaded, a slice done", depends: "#11 and `issues/0012-slice-12.md`.", tickets: [{ n: 11 }, { n: 12 }], line: null },
+  { state: "a quoted path the pattern admits that is no ticket loaded", depends: "#11 and `issues/0099-missing.md`.", tickets: [{ n: 11 }], line: "  names no ticket issues/0099-missing.md" },
+  { state: "a quoted path to code the pattern does not admit", depends: "#11 — its parser is `tools/ont-check/ont-check.mjs`.", tickets: [{ n: 11 }], line: null },
+];
+for (const d of ROOT_DIRS) {
+  const pattern = d.dir === "issues" ? "\\\\.md$" : "^issues/.*\\\\.md$";
+  const edit = (dir) => {
+    const f = join(dir, "ont.config.json");
+    writeFileSync(f, readFileSync(f, "utf8").replace('"dir": "issues"', `"dir": "${d.dir}", "match": "${pattern}"`));
+  };
+  for (const c of ROOT_CASES)
+    test(`[check.ticket.order] the class of quoted references, the directory of tickets ${d.form}: ${c.state}: ${c.line ? "SLICE_OPEN under SLICE_ORDER" : "SLICE_DONE"}`, () => {
+      const r = gap([{ n: 10, depends: c.depends }, ...c.tickets], name(10), edit);
+      if (c.line) open(r, "SLICE_ORDER", c.line);
+      else done(r);
+    });
+}
+
 test("[check.ticket.order] at the start of a slice whose ground is open, --gap shows the wait beside the concepts to build", () => {
   const r = gap([{ n: 10, ids: "`inv.borrower-renews`", checks: "`check.loan.renew-only-borrower`", depends: "#11." }, { n: 11, control: "the control test fails" }], name(10));
   assert.equal(r.code, 1, r.out);
