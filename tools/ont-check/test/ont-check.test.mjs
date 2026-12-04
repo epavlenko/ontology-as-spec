@@ -219,7 +219,7 @@ test("[check.check.section-key-unmatched] --gap still counts a waiting check who
 const ownControl = (p, file = "issues/0003-serve-the-hold-queue.md") => p(file, "`app/oracle.test.mjs · the code agrees with the oracle`", "`app/library.test.mjs · a loan is due 21 days after checkout`");
 
 test("[check.ticket.slice-open] --gap with a ticket reports the open slice and exits 1", () => {
-  const r = run(ownControl, "--gap", "$DIR/issues/0003-serve-the-hold-queue.md");
+  const r = run((p) => ownControl(p), "--gap", "$DIR/issues/0003-serve-the-hold-queue.md");
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /concept\.reservation {2}target · checks: check\.hold\.reserve-on-return/);
   assert.match(r.out, /GAP · known divergences\n {2}- \*\*Hold\.\*\*/);

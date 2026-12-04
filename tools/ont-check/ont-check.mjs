@@ -1556,9 +1556,13 @@ if (flag("--gap") > 0) {
       if (of.length === 1) found.push(of[0]);
       else missing.push(of.length ? ` #${m[1]}, which ${of.length} tickets carry` : ` #${m[1]}`);
     }
-    for (const x of tickets) {
-      const base = x.file.split(/[\\/]/).at(-1);
-      if (t.depends.includes(base)) found.push(x);
+    // Each file name the section names, bare or in backticks, with or without its directory, is one reference: it
+    // resolves only to the ticket whose file has exactly that name, so a known ticket beside it never hides a name
+    // that resolves to none, and a known name inside a longer one is not that file.
+    for (const m of t.depends.matchAll(/(?<![\w.\/-])((?:[\w.-]+\/)*([\w.-]+\.md))(?![\w\/-])/g)) {
+      const of = tickets.filter((x) => x.file.split(/[\\/]/).at(-1) === m[2]);
+      if (of.length === 1) found.push(of[0]);
+      else missing.push(of.length ? ` ${m[1]}, which ${of.length} tickets carry` : ` ${m[1]}`);
     }
     const unique = [...new Set(found)];
     if (!unique.length && !missing.length) missing.push(`: ${t.depends.split("\n")[0]}`);
