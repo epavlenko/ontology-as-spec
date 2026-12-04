@@ -1097,3 +1097,210 @@ test("[rule.check-in-product-terms] the automatic checks of the tree say their c
     assert.doesNotMatch(cases, /`git [a-z]|(^|[\s`(])--[a-z]|\.mjs\b/, id);
   }
 });
+
+// ── Every usual path that moves main in the clone of the pages (rule.tree-refreshed-after-merge) ─────────────────
+// The table of the paths of item 5 of the statement of task enforcement-process-page, each a variant of the one step
+// of the usual work, an agent bringing main in in the clone that serves the pages: a remote, a clone of it with the
+// protocol's hooks and both places set, the pages built from the clone's main, then the path, which moves main.
+const PATHS = {
+  "a pull that only fast-forwards": (c, o) => {
+    o.advance("there");
+    return [c.git("pull", "-q", "--ff-only")];
+  },
+  "a branch merged into main by fast-forward": (c) => {
+    branch(c, "b");
+    return [c.git("merge", "-q", "b")];
+  },
+  "a branch merged into main by a merge commit": (c) => {
+    branch(c, "b");
+    return [c.git("merge", "-q", "--no-ff", "--no-edit", "b")];
+  },
+  "a pull --rebase with no commit of its own": (c, o) => {
+    o.advance("there");
+    return [c.git("pull", "-q", "--rebase")];
+  },
+  "a pull --rebase that rewrites a commit of its own": (c, o) => {
+    c.local("here");
+    o.advance("there");
+    return [c.git("pull", "-q", "--rebase")];
+  },
+  "a rebase on main that only moves it forward": (c, o) => {
+    o.advance("there");
+    c.git("fetch", "-q");
+    return [c.git("rebase", "-q", "origin/main")];
+  },
+  "a rebase on main that rewrites a commit of its own": (c, o) => {
+    c.local("here");
+    o.advance("there");
+    c.git("fetch", "-q");
+    return [c.git("rebase", "-q", "origin/main")];
+  },
+  "a merge ended after a conflict": (c, o) => {
+    c.local("here", "README.md");
+    o.advance("there", "README.md");
+    const p = c.git("pull", "-q", "--no-rebase");
+    assert.notEqual(p.code, 0, `the pull stops on the conflict: ${p.out}`);
+    writeFileSync(join(c.dir, "README.md"), readFileSync(join(c.dir, "README.md"), "utf8").replace(/<<<<<<<[\s\S]*?>>>>>>> [^\n]*\n/, "both\n"));
+    c.git("add", "README.md");
+    return [p, c.git("merge", "--continue")];
+  },
+  "a squash merge, then its commit": (c, o) => {
+    o.advance("there");
+    c.git("fetch", "-q");
+    return [c.git("merge", "-q", "--squash", "origin/main"), c.git("commit", "-q", "-m", "squashed")];
+  },
+  "a merge stopped before its commit, then its commit": (c, o) => {
+    c.local("here");
+    o.advance("there");
+    c.git("fetch", "-q");
+    return [c.git("merge", "-q", "--no-commit", "origin/main"), c.git("commit", "-q", "--no-edit")];
+  },
+};
+// The remote and its clone with both places: the remote a copy of this repository, the clone with the hooks.
+const pagesClone = (hooks = ".githooks") => {
+  const o = repo("ont-paths-origin-");
+  let n = 0;
+  o.advance = (word, file = `notes-${++n}.md`) => {
+    writeFileSync(join(o.dir, file), `${word} ${n}\n`);
+    o.git("add", file);
+    o.git("commit", "-q", "-m", `${word} ${n}`);
+  };
+  const c = clone(temp("ont-paths-clone-"));
+  assert.equal(sh(c.dir, "git", ["clone", "-q", o.dir, "."]).code, 0);
+  c.git("config", "core.hooksPath", hooks);
+  c.setPlace();
+  c.process = join(dirname(c.place), "process.html");
+  c.git("config", "--local", "ont.processOut", c.process);
+  c.proc = (...args) => sh(c.dir, "node", [join(c.dir, "tools/ont-check/gen-process.mjs"), ...args]);
+  c.local = (word, file = `local-${++n}.md`) => {
+    writeFileSync(join(c.dir, file), `${word} ${n}\n`);
+    c.git("add", file);
+    c.git("commit", "-q", "-m", `${word} ${n}`);
+  };
+  // Back to the remote's main and both pages built from it, by hand, before each path.
+  c.reset = () => {
+    c.git("checkout", "-q", "main");
+    c.git("fetch", "-q");
+    c.git("reset", "-q", "--hard", "origin/main");
+    for (const b of ["b"]) sh(c.dir, "git", ["branch", "-q", "-D", b]);
+    assert.equal(c.gen("--refresh").code, 0);
+    assert.equal(c.proc("--refresh").code, 0);
+  };
+  const footerCommit = (file) => (existsSync(file) ? (readFileSync(file, "utf8").match(/<footer class="built" data-commit="([^"]*)"/) ?? [])[1] ?? null : null);
+  c.pages = () => ({ tree: footerCommit(c.place), process: footerCommit(c.process) });
+  return { o, c };
+};
+// Runs each path of the table and gives, for each, what it printed, the commit main moved from and to, and the
+// commits the pages are built from after it, with what the stale reports say.
+function runPaths(hooks) {
+  const { o, c } = pagesClone(hooks);
+  const out = {};
+  for (const [name, path] of Object.entries(PATHS)) {
+    c.reset();
+    const before = c.sha("refs/heads/main");
+    assert.deepEqual(c.pages(), { tree: before, process: before }, `${name}: the pages are built from main before the path`);
+    const runs = path(c, o);
+    const main = c.sha("refs/heads/main");
+    out[name] = { runs, before, main, head: c.git("symbolic-ref", "-q", "HEAD").out.trim(), pages: c.pages(), stale: { tree: c.gen("--stale").out, process: c.proc("--stale").out }, places: { tree: c.place, process: c.process } };
+  }
+  return out;
+}
+
+// The table run once with the protocol's hooks, for the tests of the attack and of the usual path alike.
+let ran = null;
+const pathsRun = () => (ran ??= runPaths(".githooks"));
+
+test("[check.ontology-tree.main-moved] class: after every usual path that moves main in the clone of the pages, the tree and the page of the process are built from the new commit of main, the stale reports say nothing, and the hook printed the gate's refusal of each old page", () => {
+  for (const [name, r] of Object.entries(pathsRun())) {
+    assert.notEqual(r.main, r.before, `${name}: the path moves main`);
+    assert.equal(r.head, "refs/heads/main", `${name}: the clone is on main after it`);
+    for (const run of r.runs.slice(-1)) assert.equal(run.code, 0, `${name}: ${run.out}`);
+    assert.deepEqual(r.pages, { tree: r.main, process: r.main }, `${name}: the pages are built from the new commit of main`);
+    assert.deepEqual(r.stale, { tree: "", process: "" }, `${name}: the stale reports say nothing`);
+    const printed = r.runs.map((x) => x.out).join("");
+    for (const [page, place] of Object.entries(r.places))
+      assert.ok(printed.includes(`PAGE_BEHIND_MAIN ${page === "tree" ? "tree" : "process page"} ${place}: the page was built from `) && printed.includes(`, but main is ${r.main}: refused, and written again from ${r.main}\n`), `${name}: the refusal of the old ${page} page:\n${printed}`);
+  }
+});
+
+test("[check.ontology-tree.main-moved] without the hooks of the gate, with post-merge alone, the paths it does not see leave both pages behind and the stale reports name them", () => {
+  const only = temp("ont-hooks-");
+  cpSync(join(REPO, ".githooks/post-merge"), join(only, "post-merge"));
+  const got = runPaths(only);
+  const missed = Object.entries(got).filter(([, r]) => r.pages.tree !== r.main || r.pages.process !== r.main).map(([name]) => name);
+  assert.deepEqual(missed, ["a pull --rebase that rewrites a commit of its own", "a rebase on main that only moves it forward", "a rebase on main that rewrites a commit of its own", "a merge ended after a conflict", "a squash merge, then its commit", "a merge stopped before its commit, then its commit"]);
+  for (const name of missed) {
+    assert.match(got[name].stale.tree, /^TREE_STALE .*: built from [0-9a-f]{40}, but main is [0-9a-f]{40}\n/, name);
+    assert.match(got[name].stale.process, /^PROCESS_STALE .*: built from [0-9a-f]{40}, but main is [0-9a-f]{40}\n/, name);
+  }
+});
+
+test("[check.ontology-tree.main-moved] the usual path: every path of the table ends as Git ends it, on main, and writes each page once; off main, or with no place, nothing is written and nothing is said", () => {
+  for (const [name, r] of Object.entries(pathsRun())) {
+    assert.equal(r.runs.at(-1).code, 0, `${name}: ${r.runs.at(-1).out}`);
+    const printed = r.runs.map((x) => x.out).join("");
+    for (const [page, place] of Object.entries(r.places)) {
+      const written = printed.split("\n").filter((l) => l.startsWith(`${place}: `) && l.endsWith(`built from ${r.main}`));
+      assert.equal(written.length, 1, `${name}: the ${page} page written once:\n${printed}`);
+    }
+  }
+  // Off main: a rebase of another branch, a commit on it and a merge into it, with both places set.
+  const { o, c } = pagesClone();
+  c.reset();
+  const pages = c.pages();
+  c.git("checkout", "-q", "-b", "x");
+  const quiet = (run, what) => {
+    assert.equal(run.code, 0, `${what}: ${run.out}`);
+    assert.equal(run.out, "", `${what}: nothing said`);
+  };
+  writeFileSync(join(c.dir, "off.md"), "off\n");
+  c.git("add", "off.md");
+  quiet(c.git("commit", "-q", "-m", "off main"), "a commit off main");
+  o.advance("there");
+  c.git("fetch", "-q");
+  quiet(c.git("rebase", "-q", "origin/main"), "a rebase of another branch");
+  quiet(c.git("merge", "-q", "--no-edit", "main"), "a merge into another branch");
+  assert.deepEqual(c.pages(), pages, "the pages are as they were");
+  // No place: the pull on main writes nothing and says nothing.
+  c.git("checkout", "-q", "main");
+  c.git("config", "--local", "--unset", "ont.treeOut");
+  c.git("config", "--local", "--unset", "ont.processOut");
+  o.advance("there");
+  quiet(c.git("pull", "-q", "--ff-only"), "a pull with no place");
+  assert.deepEqual(c.pages(), pages, "the pages are as they were");
+});
+
+test("[check.process-page.fresh] the page of the process written at its place is the generator's output on demand from the same commit but for its date; its stale report names a page of an older commit of main and a body that is not main's under a mark that is, and says nothing of a fresh page", () => {
+  const r = repo("ont-process-fresh-");
+  const place = join(dirname(r.place), "process.html");
+  r.git("config", "--local", "ont.processOut", place);
+  const proc = (...args) => sh(r.dir, "node", [join(r.dir, "tools/ont-check/gen-process.mjs"), ...args]);
+  const f = proc("--refresh");
+  assert.equal(f.code, 0, f.out);
+  assert.equal(f.out, `${place}: the process, built from ${r.sha("refs/heads/main")}\n`);
+  assert.equal(proc("--stale").out, "");
+  // The same page on demand from the clean working tree: the same bytes but the footer's date and hash.
+  const out = join(temp("ont-process-out-"), "p.html");
+  const o = proc("--out", out);
+  assert.equal(o.code, 0, o.out);
+  const body = (file) => readFileSync(file, "utf8").replace(/<footer class="built"[^\n]*<\/footer>/, "");
+  assert.equal(body(out), body(place));
+  // A body that is not main's under a mark that is: a transition led elsewhere, the footer given the hash of what
+  // is before it, as whoever forges a mark would.
+  const page = readFileSync(place, "utf8");
+  const led = page.replace(/(data-transition="derived\.task-next\|done\|merge" data-to=")[^"]*"/, '$1the owner"');
+  assert.notEqual(led, page);
+  writeFileSync(place, rehashed(led));
+  const s = proc("--stale");
+  assert.equal(s.code, 0, s.out);
+  assert.match(s.out, new RegExp(`^PROCESS_STALE ${place.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}: its body is not what the generator writes from main ${r.sha("refs/heads/main")}\n`));
+  // A page of an older commit of main: main moves by a commit the hooks do not see.
+  writeFileSync(place, page);
+  const old = r.sha("refs/heads/main");
+  writeFileSync(join(r.dir, "notes.md"), "a note\n");
+  r.git("add", "notes.md");
+  r.git("-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "a note");
+  assert.match(proc("--stale").out, new RegExp(`built from ${old}, but main is ${r.sha("refs/heads/main")}\n`));
+  assert.equal(proc("--refresh").code, 0);
+  assert.equal(proc("--stale").out, "");
+});
