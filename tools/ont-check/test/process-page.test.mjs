@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { TRANSITION_LISTS, buildProcess, renderProcess, transitionKey } from "../gen-process.mjs";
-import { workingTree } from "../gen-tree.mjs";
+import { fromCommit, workingTree } from "../gen-tree.mjs";
 import { STAGES, loadConfig, parseGlossary, parseObligationRecords } from "../lib.mjs";
 import { compareRules, rulesInForce } from "../merge-gate.mjs";
 import { ROUND_TRANSITIONS, nextRound } from "../review-rounds.mjs";
@@ -471,4 +471,64 @@ test("[check.process-page.complete] the usual path: a new obligation with its re
   const html = page(join(dir, "ont.config.json"));
   assert.match(html, /<li class="ob" data-key="rule\.page-shown" data-stage="after-merge" data-hold="mark: proved by a test of the tool" title="rule\.page-shown — Every obligation is on the page\.">/);
   assert.deepEqual(pageProblems(html, join(dir, "ont.config.json")), []);
+});
+
+// ── Inputs of other tasks that the base may not hold yet ─────────────────────────────────────────────────────────
+// The table of rows of prose of task enforcement-prose, or any other input of a task not merged yet, is optional:
+// absent, the page is built without it; present, the page shows it, from the working tree and from a commit alike.
+const PROSE = "tools/ont-check/test/prose-rows.json";
+const PROSE_ROWS = [
+  { row: "rule.english-only", file: "AGENTS.md", gate: "check.merge-gate.text-english" },
+  { row: "rule.source-product-absent", file: "docs/parts/documentation.md", gate: "mark: caught by other gates" },
+];
+// A copy of this repository's configuration, ontology and rule file, with the files given, as one commit.
+const optionalCopy = (files = {}) => {
+  const dir = temp("ont-process-optional-");
+  const base = JSON.parse(readFileSync(ROOT, "utf8"));
+  writeFileSync(join(dir, "ont.config.json"), JSON.stringify(base, null, 2));
+  writeFileSync(join(dir, "ontology.md"), readFileSync(join(REPO, "ontology.md")));
+  mkdirSync(join(dir, ".github"));
+  writeFileSync(join(dir, ".github/merge-gate.json"), readFileSync(join(REPO, ".github/merge-gate.json")));
+  for (const f of [base.checks?.file, base.decisions?.file].filter(Boolean)) writeFileSync(join(dir, f), readFileSync(join(REPO, f)));
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(join(dir, path, ".."), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  }
+  const g = (...args) => assert.equal(spawnSync("git", args, { cwd: dir, env: GIT_ENV, encoding: "utf8" }).status, 0, `git ${args.join(" ")}`);
+  g("init", "-q", "-b", "main");
+  g("add", "-A");
+  g("commit", "-q", "-m", "the copy");
+  const head = spawnSync("git", ["rev-parse", "HEAD"], { cwd: dir, env: GIT_ENV, encoding: "utf8" }).stdout.trim();
+  return { dir, config: join(dir, "ont.config.json"), head };
+};
+const html = (built) => renderProcess(built, null);
+const shows = (h, path, rows) => {
+  assert.ok(h.includes(esc(path)), `the page names ${path}`);
+  for (const r of rows) for (const v of Object.values(r)) assert.ok(h.includes(esc(v)), `the page shows ${v} of ${path}`);
+};
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+test("[check.process-page.complete] class: an optional input of another task, the rows of prose among them, is absent on the base and the page is built without it; present, from the working tree or from a commit, the page shows it; and any other optional input given is shown the same way", () => {
+  // Absent: the page is the base's, and names no such input.
+  const without = optionalCopy();
+  const absent = html(buildProcess(without.config, workingTree()));
+  assert.ok(!absent.includes("prose-rows.json"), "no rows of prose where there are none");
+  assert.ok(!html(buildProcess("ont.config.json", fromCommit(without.dir, without.head))).includes("prose-rows.json"), "nor from a commit that holds none");
+  // Present: shown from the working tree and from the commit.
+  const withProse = optionalCopy({ [PROSE]: JSON.stringify(PROSE_ROWS, null, 2) });
+  const present = html(buildProcess(withProse.config, workingTree()));
+  shows(present, PROSE, PROSE_ROWS);
+  assert.notEqual(present, absent, "the rows of prose change the page");
+  shows(html(buildProcess("ont.config.json", fromCommit(withProse.dir, withProse.head))), PROSE, PROSE_ROWS);
+  // A change of a row changes the page: the page is made of the file, not of a copy of it.
+  const changed = optionalCopy({ [PROSE]: JSON.stringify([{ ...PROSE_ROWS[0], gate: "check.merge-gate.text-other" }], null, 2) });
+  shows(html(buildProcess(changed.config, workingTree())), PROSE, [{ gate: "check.merge-gate.text-other" }]);
+  // Any other optional input, given to the generator as data: absent, nothing; present, shown.
+  const OTHER = { task: "enforcement-other", path: "tools/other-rows.json", title: "Rows of another task" };
+  const otherRows = [{ row: "rule.other", gate: "check.other" }];
+  const lists = TRANSITION_LISTS;
+  assert.equal(html(buildProcess(without.config, workingTree(), lists, [OTHER])), absent, "an optional input absent changes nothing");
+  const withOther = optionalCopy({ [OTHER.path]: JSON.stringify(otherRows) });
+  shows(html(buildProcess(withOther.config, workingTree(), lists, [OTHER])), OTHER.path, otherRows);
+  shows(html(buildProcess("ont.config.json", fromCommit(withOther.dir, withOther.head), lists, [OTHER])), OTHER.path, otherRows);
 });
