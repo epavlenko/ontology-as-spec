@@ -545,18 +545,18 @@
           "fixtures": [
             {
               "command": "a",
-              "exercises": "Adds to a ticket an Out of scope bullet that puts off work with no entry and no Return when line.",
+              "exercises": "Adds to a ticket an Out of scope bullet that puts off work with no entry and no Return when line, the ticket keeping the sections of the template.",
               "edit": [
                 {
                   "file": "issues/0021-reviewer-session-missed-by-the-count.md",
-                  "append": "\n## Out of scope\n\n- the count of sessions of other providers.\n"
+                  "append": "\n## Out of scope\n\n- the count of sessions of other providers.\n\n## Pre-authorized\n\nNothing.\n"
                 }
               ],
               "diagnostic": "check.decision.deferral-returns",
               "usual": [
                 {
                   "file": "issues/0021-reviewer-session-missed-by-the-count.md",
-                  "append": "\n## Out of scope\n\n- the count of sessions of other providers, put off by D-195 with its `Return when:` line.\n"
+                  "append": "\n## Out of scope\n\n- the count of sessions of other providers, put off by D-195 with its `Return when:` line.\n\n## Pre-authorized\n\nNothing.\n"
                 },
                 {
                   "file": "decisions.md",
@@ -3421,7 +3421,7 @@
               "usual": [
                 {
                   "file": "issues/0021-reviewer-session-missed-by-the-count.md",
-                  "append": "\nThe count is read from the logs of both providers.\n"
+                  "append": "\nThe count is read from the logs of both providers.\n\n## Out of scope\n\nNothing.\n\n## Pre-authorized\n\nNothing.\n"
                 }
               ]
             }
@@ -3617,7 +3617,7 @@
               "edit": [
                 {
                   "file": "example/issues/0007-the-due-reminder.md",
-                  "write": "# #7 The due reminder\n\n## Slice\n\nIDs: `hook.due-reminder`, `field.loan.reminded`.\n\nChecks: `check.loan.due-reminder`.\n\nWhy now: cut on this branch by its own agent, which builds it.\n"
+                  "write": "# #7 The due reminder\n\n## Slice\n\nIDs: `hook.due-reminder`, `field.loan.reminded`.\n\nChecks: `check.loan.due-reminder`.\n\nWhy now: cut on this branch by its own agent, which builds it.\n\n## Out of scope\n\nNothing.\n\n## Depends on\n\nNothing open.\n\n## Pre-authorized\n\nNothing.\n"
                 },
                 {
                   "file": "example/app/library.mjs",
@@ -3634,7 +3634,7 @@
               "base": [
                 {
                   "file": "example/issues/0006-remind-before-the-due-date.md",
-                  "write": "# #6 Remind before the due date\n\n## Slice\n\nIDs: `hook.due-reminder`, `field.loan.reminded`.\n\nChecks: `check.loan.due-reminder`.\n\nWhy now: the coordinator cut this slice on the main branch when the work on it started.\n"
+                  "write": "# #6 Remind before the due date\n\n## Slice\n\nIDs: `hook.due-reminder`, `field.loan.reminded`.\n\nChecks: `check.loan.due-reminder`.\n\nWhy now: the coordinator cut this slice on the main branch when the work on it started.\n\n## Out of scope\n\nNothing.\n\n## Depends on\n\nNothing open.\n\n## Pre-authorized\n\nNothing.\n"
                 }
               ]
             }
@@ -3868,6 +3868,9 @@
                 "check.check.axis-value-uncovered",
                 "action.close: refusal"
               ],
+              "also": {
+                "a": "check.check.product-terms"
+              },
               "usual": [
                 {
                   "file": "templates/checks.md",
