@@ -249,3 +249,123 @@ test("[check.reporting-record.resume-note] the records of reporting are sealed, 
   assert.match(p.next(), /correct|cannot be read|unreadable|resume-note/i);
   assert.ok(existsSync(join(p.dir, "reviews/tasks", f)));
 });
+
+// ── Result round 1: the classes its findings named, each held whole ────────────────────────────────
+
+// Class "valid evidence forms rejected": a file at the root, with or without its line, a test's file alone, and
+// the evidence of a finding of a refused acceptance, are evidence as a nested path is; a claim with none is not.
+test("[check.task-result.evidence-named] every form of a path names evidence, at the root or nested, with or without a line, a test's file alone, in done and in a refused finding", async () => {
+  const { evidenceNamed } = await import("../review-rounds.mjs");
+  const named = [
+    "ontology.md:12",
+    "README.md",
+    "ontology.md defines the field",
+    "the row at checks.md:40 holds it",
+    "`ontology.md:12`",
+    "gates-reporting.test.mjs · passed",
+    "the test gates-reporting.test.mjs covers it",
+    "tools/ont-check/tasks.mjs",
+    "tools/ont-check/tasks.mjs:284",
+    "package.json names the script",
+  ];
+  for (const line of named) assert.equal(evidenceNamed(line), true, line);
+  for (const line of ["all checks pass", "works fine.", "version 1.2 is good", "e.g. the reader keeps it", "it is done"]) assert.equal(evidenceNamed(line), false, line);
+  for (const line of ["ontology.md:12", "README.md", "gates-reporting.test.mjs · passed"]) {
+    const p = approved();
+    const r = p.tool("done.mjs", ["t", "--statement", p.st, "--evidence", writeFile(`${line}\n`)]);
+    assert.equal(r.code, 0, `${line}: ${r.out}`);
+    assert.equal(doneOf(p).length, 1, line);
+  }
+  const a = briefed();
+  const r = a.record("By: m (p)\n\nCondition: not yet\nAcceptance: refused. Item 1 is not done.\n- item one unmet · important · change · ontology.md:397 defines no such field", "item one unmet · usual path: the executor records done\n");
+  assert.equal(r.code, 0, r.out);
+});
+
+// Class "missing handoff identity permits work": with a long unattended run outstanding, a step that names no
+// session of its executor does not pass for the same executor; with no run outstanding, work goes as before.
+test("[check.reporting-record.handoff-required] an outstanding long unattended run and no sessions of the executor of the step: --task names the handoff, done refuses; with no run, no sessions are needed", () => {
+  const p = approved();
+  assert.equal(p.tool("task-record.mjs", ["t", "unattended", "--ticket", "issues/0007-t.md"], { ONT_EXECUTOR_SESSIONS: "sess-a" }).code, 0);
+  p.commit("unattended");
+  assert.match(p.next(), /handoff/);
+  assert.doesNotMatch(p.next(), /executor works/);
+  const d = p.tool("done.mjs", ["t", "--statement", p.st]);
+  assert.notEqual(d.code, 0, d.out);
+  assert.deepEqual(doneOf(p), []);
+  const q = approved();
+  assert.match(q.next(), /executor works/);
+  assert.equal(q.tool("done.mjs", ["t", "--statement", q.st]).code, 0);
+});
+
+// Class "new unattended record supersedes an unfulfilled handoff": a new long run of another executor is refused
+// while the run before it is not handed off, the next action stays the handoff, and the reader keeps the earlier
+// run outstanding whatever later runs follow it.
+test("[check.reporting-record.handoff-required] a new long unattended run of another executor before the handoff is refused, the next action stays the handoff, and the reader keeps the earlier run outstanding", async () => {
+  const p = approved();
+  const a = { ONT_EXECUTOR_SESSIONS: "sess-a" };
+  const b = { ONT_EXECUTOR_SESSIONS: "sess-b" };
+  assert.equal(p.tool("task-record.mjs", ["t", "unattended", "--ticket", "issues/0007-t.md"], a).code, 0);
+  p.commit("unattended");
+  assert.match(p.next(b), /handoff/);
+  const u = p.tool("task-record.mjs", ["t", "unattended", "--ticket", "issues/0007-t.md"], b);
+  assert.notEqual(u.code, 0, u.out);
+  assert.equal(p.files("reviews/tasks").filter((f) => f.endsWith("-t-unattended.md")).length, 1);
+  p.commit("after the attempt");
+  assert.match(p.next(b), /handoff/);
+  assert.notEqual(p.tool("done.mjs", ["t", "--statement", p.st], b).code, 0);
+  // The same executor starts its next run, and after the handoff the recipient starts its own.
+  assert.equal(p.tool("task-record.mjs", ["t", "unattended", "--ticket", "issues/0007-t.md"], { ONT_EXECUTOR_SESSIONS: "sess-a, sess-a2" }).code, 0);
+  assert.equal(p.tool("task-record.mjs", ["t", "handoff", "--ticket", "issues/0007-t.md", "--branch", "protocol/t", "--trail", "a comment on the ticket"], b).code, 0);
+  assert.equal(p.tool("task-record.mjs", ["t", "unattended", "--ticket", "issues/0007-t.md"], b).code, 0);
+  p.commit("handed off");
+  assert.match(p.next(b), /executor works/);
+  assert.match(p.next(a), /handoff/);
+  // The reader: two runs of different executors with no handoff between them leave the first outstanding.
+  const { reportingNext } = await import("../tasks.mjs");
+  const run = (t, ex) => ({ kind: "unattended", task: "t", time: t, file: `${t}-t-unattended.md`, executor: ex, ticket: "issues/0007-t.md" });
+  const records = [run("2026-11-01T10:00:00Z", ["sess-a"]), run("2026-11-01T11:00:00Z", ["sess-b"])];
+  assert.equal(reportingNext({ reporting: { records, sessions: ["sess-b"] }, task: "t" })?.branch, "handoff");
+});
+
+// Class "refusal diagnostics incompatible with step proofs": the refusal of each gate of Reporting back, as its
+// writer prints it, is read by the reader of the writer of gate proofs as the own diagnostic of that gate, with
+// the codes the configuration gives the task.
+test("[check.task-result.evidence-named] each refusal of the gates of Reporting back gives the own diagnostic of its gate, as the reader of gate proofs reads it", async () => {
+  const { loadConfig } = await import("../lib.mjs");
+  const { withinWrong, diagnostics } = await import("../gate-record.mjs");
+  const cfg = loadConfig(join(TOP, "ont.config.json"));
+  const gates = cfg.mergeGate.gates["enforcement-gates-reporting"] ?? [];
+  const allCodes = [...new Set(Object.values(cfg.mergeGate.codes).flat())];
+  const outputs = [];
+  {
+    const p = approved();
+    outputs.push(["evidence", "done with a bare claim", p.tool("done.mjs", ["t", "--statement", p.st, "--evidence", writeFile("all checks pass\n")])]);
+    const a = briefed();
+    outputs.push(["evidence", "an acceptance clean with no evidence", a.record("By: m (p)\n\nCondition: not yet\nAcceptance: clean")]);
+    outputs.push(["evidence", "a refused finding with no evidence", a.record("By: m (p)\n\nCondition: not yet\nAcceptance: refused. Item 1 is not done.\n- item one unmet · important · change", "item one unmet · usual path: the executor records done\n")]);
+  }
+  {
+    const p = approved();
+    const b = { ONT_EXECUTOR_SESSIONS: "sess-b" };
+    p.tool("task-record.mjs", ["t", "unattended", "--ticket", "issues/0007-t.md"], { ONT_EXECUTOR_SESSIONS: "sess-a" });
+    p.commit("unattended");
+    outputs.push(["handoff", "done of another executor", p.tool("done.mjs", ["t", "--statement", p.st], b)]);
+    outputs.push(["handoff", "a brief of another executor", p.tool("round.mjs", ["brief", "t", "--step", "result", "--statement", p.st], b)]);
+    outputs.push(["handoff", "a new run of another executor", p.tool("task-record.mjs", ["t", "unattended", "--ticket", "issues/0007-t.md"], b)]);
+  }
+  {
+    const p = approved();
+    p.tool("task-record.mjs", ["t", "pause", "--by", "the owner", "--source", "a stop"]);
+    p.commit("pause");
+    outputs.push(["pause", "done of a task paused with no note", p.tool("done.mjs", ["t", "--statement", p.st])]);
+    outputs.push(["pause", "a brief of a task paused with no note", p.tool("round.mjs", ["brief", "t", "--step", "result", "--statement", p.st])]);
+    p.tool("task-record.mjs", ["t", "resume-note", ...NOTE]);
+    p.commit("note");
+    outputs.push(["pause", "done of a task paused with its note", p.tool("done.mjs", ["t", "--statement", p.st])]);
+  }
+  for (const [within, what, r] of outputs) {
+    assert.notEqual(r.code, 0, `${what}: ${r.out}`);
+    assert.equal(withinWrong({ log: r.out, gates, within, allCodes, what }), null, `${what}: ${r.out}`);
+    assert.ok(diagnostics(r.out, allCodes).length, `${what}: ${r.out}`);
+  }
+});
