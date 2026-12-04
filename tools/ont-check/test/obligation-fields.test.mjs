@@ -238,6 +238,7 @@ test("[check.audit-key.gates-listed] the root: each of the 284 keys has one reco
   // a key of the list not turned, fails (task enforcement-gates-catalog, D-251).
   const SWITCHED_ON = {
     "enforcement-gates-catalog": ["action.add-concept", "action.remove-concept", "inv.check-well-formed"],
+    "enforcement-templates-e2e": ["inv.required-concepts-checked", "inv.axis-values-covered", "action.cut-slice", "action.update-copy"],
     "enforcement-gates-done-commit": ["rule.commit-finished-work"],
   };
   for (const [task, keys] of Object.entries(SWITCHED_ON)) for (const key of keys) assert.equal(list.get(key)?.task, task, key);
@@ -270,7 +271,6 @@ test("[check.audit-key.gates-listed] the root: each of the 284 keys has one reco
     "enforcement-review-selector-gates": 9,
     "enforcement-gates-reporting": 3,
     "enforcement-prose": 7,
-    "enforcement-templates-e2e": 4,
     "enforcement-gates-workflow": 2,
     "enforcement-process-page": 1,
   });

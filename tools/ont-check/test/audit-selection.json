@@ -545,18 +545,18 @@
           "fixtures": [
             {
               "command": "a",
-              "exercises": "Adds to a ticket an Out of scope bullet that puts off work with no entry and no Return when line.",
+              "exercises": "Adds to a ticket an Out of scope bullet that puts off work with no entry and no Return when line, the ticket keeping the sections of the template.",
               "edit": [
                 {
                   "file": "issues/0021-reviewer-session-missed-by-the-count.md",
-                  "append": "\n## Out of scope\n\n- the count of sessions of other providers.\n"
+                  "append": "\n## Out of scope\n\n- the count of sessions of other providers.\n\n## Pre-authorized\n\nNothing.\n"
                 }
               ],
               "diagnostic": "check.decision.deferral-returns",
               "usual": [
                 {
                   "file": "issues/0021-reviewer-session-missed-by-the-count.md",
-                  "append": "\n## Out of scope\n\n- the count of sessions of other providers, put off by D-195 with its `Return when:` line.\n"
+                  "append": "\n## Out of scope\n\n- the count of sessions of other providers, put off by D-195 with its `Return when:` line.\n\n## Pre-authorized\n\nNothing.\n"
                 },
                 {
                   "file": "decisions.md",
@@ -3002,14 +3002,38 @@
       "id": "inv.required-concepts-checked",
       "group": "H",
       "gap": "A new project follows templates/README.md:22 and starts with a configuration that has no `checks` key, so no concept needs a check. Removing classes from `require` also passes (X6).",
-      "waits": {
-        "status": "waits for task 7",
-        "task": 7,
-        "part": "A new project follows templates/README.md:22 and starts with a configuration that has no `checks` key",
-        "heldNow": "Nothing yet for a project made from the templates (task 7); removing classes from `require` is a change of the configuration, a gate path that needs an item of an approved statement, and what the configuration may say is a setting, task 5.",
-        "noEdit": "a project made from the templates, which task 7 makes"
-      },
       "triggers": [
+        {
+          "quote": "starts with a configuration that has no `checks` key",
+          "fixtures": [
+            {
+              "command": "b",
+              "exercises": "Removes the whole section checks from the templates' configuration, as a new project that starts without it would, while the templates' ontology has an invariant.",
+              "config": "templates/ont.config.json",
+              "edit": [
+                {
+                  "file": "templates/ont.config.json",
+                  "replace": "  \"checks\": {\n    \"file\": \"checks.md\",\n    \"require\": [\n      \"inv\",\n      \"rule\",\n      \"hook\",\n      \"action\"\n    ],\n    \"axes\": [\n      \"outcome\"\n    ]\n  },\n",
+                  "with": ""
+                }
+              ],
+              "diagnostic": [
+                "check.check.catalogue-configured",
+                "inv.closed-is-final"
+              ],
+              "also": {
+                "a": "check.concept.code-from-ontology"
+              },
+              "usual": [
+                {
+                  "file": "templates/checks.md",
+                  "replace": "| its state is closed ",
+                  "with": "| its state is then closed "
+                }
+              ]
+            }
+          ]
+        },
         {
           "quote": "Removing classes from `require` also passes",
           "fixtures": [
@@ -3051,7 +3075,7 @@
               "edit": [
                 {
                   "file": "templates/ont.config.json",
-                  "replace": "  \"checks\": {\n    \"file\": \"checks.md\",\n    \"require\": [\n      \"inv\",\n      \"rule\",\n      \"hook\",\n      \"action\"\n    ]\n  },\n",
+                  "replace": "  \"checks\": {\n    \"file\": \"checks.md\",\n    \"require\": [\n      \"inv\",\n      \"rule\",\n      \"hook\",\n      \"action\"\n    ],\n    \"axes\": [\n      \"outcome\"\n    ]\n  },\n",
                   "with": ""
                 }
               ],
@@ -3397,7 +3421,7 @@
               "usual": [
                 {
                   "file": "issues/0021-reviewer-session-missed-by-the-count.md",
-                  "append": "\nThe count is read from the logs of both providers.\n"
+                  "append": "\nThe count is read from the logs of both providers.\n\n## Out of scope\n\nNothing.\n\n## Pre-authorized\n\nNothing.\n"
                 }
               ]
             }
@@ -3593,7 +3617,7 @@
               "edit": [
                 {
                   "file": "example/issues/0007-the-due-reminder.md",
-                  "write": "# #7 The due reminder\n\n## Slice\n\nIDs: `hook.due-reminder`, `field.loan.reminded`.\n\nChecks: `check.loan.due-reminder`.\n\nWhy now: cut on this branch by its own agent, which builds it.\n"
+                  "write": "# #7 The due reminder\n\n## Slice\n\nIDs: `hook.due-reminder`, `field.loan.reminded`.\n\nChecks: `check.loan.due-reminder`.\n\nWhy now: cut on this branch by its own agent, which builds it.\n\n## Out of scope\n\nNothing.\n\n## Depends on\n\nNothing open.\n\n## Pre-authorized\n\nNothing.\n"
                 },
                 {
                   "file": "example/app/library.mjs",
@@ -3610,7 +3634,7 @@
               "base": [
                 {
                   "file": "example/issues/0006-remind-before-the-due-date.md",
-                  "write": "# #6 Remind before the due date\n\n## Slice\n\nIDs: `hook.due-reminder`, `field.loan.reminded`.\n\nChecks: `check.loan.due-reminder`.\n\nWhy now: the coordinator cut this slice on the main branch when the work on it started.\n"
+                  "write": "# #6 Remind before the due date\n\n## Slice\n\nIDs: `hook.due-reminder`, `field.loan.reminded`.\n\nChecks: `check.loan.due-reminder`.\n\nWhy now: the coordinator cut this slice on the main branch when the work on it started.\n\n## Out of scope\n\nNothing.\n\n## Depends on\n\nNothing open.\n\n## Pre-authorized\n\nNothing.\n"
                 }
               ]
             }
@@ -3828,17 +3852,36 @@
                   "with": "| she checks out one more item "
                 }
               ]
+            },
+            {
+              "command": "b",
+              "exercises": "Takes the outcome refusal out of the Covers column of the templates' check of a closed thing, so the action of a project made from the templates has a check of success alone.",
+              "config": "templates/ont.config.json",
+              "edit": [
+                {
+                  "file": "templates/checks.md",
+                  "replace": "| auto   | refusal |",
+                  "with": "| auto   |         |"
+                }
+              ],
+              "diagnostic": [
+                "check.check.axis-value-uncovered",
+                "action.close: refusal"
+              ],
+              "also": {
+                "a": "check.check.product-terms"
+              },
+              "usual": [
+                {
+                  "file": "templates/checks.md",
+                  "replace": "| auto   | refusal |",
+                  "with": "| auto   | refusal, empty |"
+                }
+              ]
             }
           ]
         }
-      ],
-      "waits": {
-        "status": "waits for task 7",
-        "task": 7,
-        "part": "A project made from the templates, or the approach itself with its 16 actions",
-        "heldNow": "The example lists the outcome axis, and its required full check holds an action whose checks miss an outcome; a project made from the templates is task 7, and the approach's own axes are a setting.",
-        "noEdit": "a project made from the templates, which task 7 makes"
-      }
+      ]
     },
     {
       "id": "action.walk-blind",
