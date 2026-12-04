@@ -415,13 +415,23 @@ const ranOn = (p, version, verified = p.git("rev-parse", "main")) => {
   return p.commit("the record of the run of its checks");
 };
 // The verdicts of the change from main to HEAD by the writer, `--review main --record`: each listed check a
-// pass but those given.
+// pass but those given. A pass or a fail of a check of run shows its run: its way, product, and by default the
+// place of its evidence outside the repository (D-240).
 function verdicts(p, given = {}) {
   const r = p.tool("ont-check.mjs", ["--review", "main", "--json"]);
-  const listed = JSON.parse(r.out.split("\n").find((l) => l.startsWith("REVIEW_JSON ")).slice(12)).checks.map((c) => c.id);
+  const checks = JSON.parse(r.out.split("\n").find((l) => l.startsWith("REVIEW_JSON ")).slice(12)).checks;
+  const listed = checks.map((c) => c.id);
   if (!listed.length) return listed;
+  const ofRun = new Set(checks.filter((c) => c.proof === "run").map((c) => c.id));
   // A check given null has no row: its verdict is missing.
-  const rows = listed.filter((id) => given[id] !== null).map((id) => `| ${id} | ${given[id]?.[0] ?? "pass"} | ${given[id]?.[1] ?? "read the change, ran --verify"} |`);
+  const rows = listed
+    .filter((id) => given[id] !== null)
+    .map((id) => {
+      const verdict = given[id]?.[0] ?? "pass";
+      if (!ofRun.has(id)) return `| ${id} | ${verdict} | ${given[id]?.[1] ?? "read the change, ran --verify"} |`;
+      const shown = verdict === "pass" || verdict === "fail";
+      return `| ${id} | ${verdict} | ${given[id]?.[1] ?? `the run log of ${id}, 2026-12-03, kept outside`} |${shown ? " | product |" : ""}`;
+    });
   // With every listed check given null, there is no table to write.
   if (!rows.length) return listed;
   // The writer writes the verdicts whatever the full check after it says of the record by hand.
@@ -561,7 +571,7 @@ test("[check.merge-gate.release-record-verdicts] a record of a product's release
   };
   const VR = "check.product-release.verified-by-reviewer";
   assert.ok(of(undefined).gate().codes.includes("VERDICT_MISSING"));
-  assert.ok(of({ [VR]: ["fail", "[release not verified] --verify failed on the suite"] }).gate().codes.includes("VERDICT_FAILED"));
+  assert.ok(of({ [VR]: ["fail", `[release not verified] --verify failed on the suite, the run log of ${VR}, 2026-12-03, kept outside`] }).gate().codes.includes("VERDICT_FAILED"));
   const notRun = of({ [VR]: ["not run", "no time to run --verify"] }).gate();
   assert.ok(notRun.codes.includes("RELEASE_UNVERIFIED"), notRun.out);
   // A pass of an earlier commit: the record changed after it.
@@ -798,6 +808,9 @@ function evidenceRepo({ example = false, cfg = () => {} } = {}) {
   p.commit("main");
   return p;
 }
+// A pass of a listed check by the writer's table: a check of run shows its run, its way, product, and the place of
+// its evidence outside the repository (D-240); any other check is read.
+const passRow = (c) => (c.proof === "run" ? `| ${c.id} | pass | the run log of ${c.id}, 2026-12-03, kept outside | | product |` : `| ${c.id} | pass | read the change |`);
 // The check of run of action.close put off: a change of its definition, regenerated, and the writer's table of
 // the change with the check given not run, then committed.
 function putOff(p) {
@@ -809,9 +822,10 @@ function putOff(p) {
   }
   p.commit("the definition of the action");
   const r = p.tool("ont-check.mjs", ["--review", from, "--json"]);
-  const listed = JSON.parse(r.out.split("\n").find((l) => l.startsWith("REVIEW_JSON ")).slice(12)).checks.map((c) => c.id);
+  const checks = JSON.parse(r.out.split("\n").find((l) => l.startsWith("REVIEW_JSON ")).slice(12)).checks;
+  const listed = checks.map((c) => c.id);
   assert.ok(listed.includes(RUN_CHECK), listed.join(", "));
-  const rows = listed.map((id) => `| ${id} | ${id === RUN_CHECK ? "not run" : "pass"} | ${id === RUN_CHECK ? "no product to run it on yet" : "read the change"} |`);
+  const rows = checks.map((c) => (c.id === RUN_CHECK ? `| ${c.id} | not run | no product to run it on yet |` : passRow(c)));
   const w = p.tool("ont-check.mjs", ["--review", from, "--record", writeFile(`By: reviewer (other)\n\n${rows.join("\n")}\n`, "table.md")]);
   assert.match(w.out, /^RECORDED /m, w.out);
   return p.commit("the check of run put off");
@@ -932,8 +946,8 @@ test("[check.protocol-release.publish-current-debt] --publish refuses a pending 
   // The verified commit itself owes nothing: the full check names the entry pending.
   assert.match(q.tool("ont-check.mjs", []).out, /pending publication/);
   // A not-applicable with its reason clears the check of run.
-  const listed = JSON.parse(q.tool("ont-check.mjs", ["--review", from, "--json"]).out.split("\n").find((l) => l.startsWith("REVIEW_JSON ")).slice(12)).checks.map((c) => c.id);
-  const rows = listed.map((id) => `| ${id} | ${id === RUN_CHECK ? "not applicable" : "pass"} | ${id === RUN_CHECK ? "the wording changed, not the behaviour" : "read the change"} |`);
+  const checks = JSON.parse(q.tool("ont-check.mjs", ["--review", from, "--json"]).out.split("\n").find((l) => l.startsWith("REVIEW_JSON ")).slice(12)).checks;
+  const rows = checks.map((c) => (c.id === RUN_CHECK ? `| ${c.id} | not applicable | the wording changed, not the behaviour |` : passRow(c)));
   const w = q.tool("ont-check.mjs", ["--review", from, "--record", writeFile(`By: reviewer (other)\n\n${rows.join("\n")}\n`, "table.md")]);
   assert.match(w.out, /^RECORDED /m, w.out);
   q.commit("the check of run not applicable");
@@ -1106,8 +1120,8 @@ test("[check.product-release.evidence-consumed] a release whose judged suite is 
   q.put("src/thing.mjs", `${q.read("src/thing.mjs")}// closed things stay closed\n`);
   q.commit("a change of the code of the action");
   const table = (rows) => q.tool("ont-check.mjs", ["--review", due, "--record", writeFile(`By: reviewer (other)\n\n${rows}\n`, "table.md")]);
-  const listed = (from) => JSON.parse(q.tool("ont-check.mjs", ["--review", from, "--json"]).out.split("\n").find((l) => l.startsWith("REVIEW_JSON ")).slice(12)).checks.map((c) => c.id);
-  const rowsOf = (from, verdict, evidence) => listed(from).map((id) => (id === RUN_CHECK ? `| ${id} | ${verdict} | ${evidence} |` : `| ${id} | pass | read the change |`)).join("\n");
+  const listed = (from) => JSON.parse(q.tool("ont-check.mjs", ["--review", from, "--json"]).out.split("\n").find((l) => l.startsWith("REVIEW_JSON ")).slice(12)).checks;
+  const rowsOf = (from, verdict, evidence) => listed(from).map((c) => (c.id === RUN_CHECK ? `| ${c.id} | ${verdict} | ${evidence} |` : passRow(c))).join("\n");
   // A carry of the record put off, by the writer, on the change after it: the check stays due.
   const carried = table(rowsOf(due, "carried", `${notRun} · ontology.md`));
   assert.match(carried.out, /^RECORDED [^\n]*1 carried/m, carried.out);
@@ -1117,7 +1131,7 @@ test("[check.product-release.evidence-consumed] a release whose judged suite is 
   const head = q.git("rev-parse", "HEAD");
   q.put("src/thing.mjs", `${q.read("src/thing.mjs")}// and stay so\n`);
   q.commit("another change of the code of the action");
-  assert.ok(listed(head).includes(RUN_CHECK), listed(head).join(", "));
+  assert.ok(listed(head).some((c) => c.id === RUN_CHECK), listed(head).map((c) => c.id).join(", "));
   const na = q.tool("ont-check.mjs", ["--review", head, "--record", writeFile(`By: reviewer (other)\n\n${rowsOf(head, "not applicable", "the product has no screen of closing yet")}\n`, "table.md")]);
   assert.match(na.out, /^RECORDED \d+ verdicts/m, na.out);
   q.commit("not applicable");

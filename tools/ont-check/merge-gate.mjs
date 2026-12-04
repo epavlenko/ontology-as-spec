@@ -58,7 +58,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { OUTSIDE_EXIT, OUTSIDE_LINE, gitEnv, loadConfig, outsideOf, parseGlossary, parseRetired } from "./lib.mjs";
-import { CLASS_SEP, CODE_CHECK, NEVER_CARRIED, parseRuns, reasonOf } from "./manual-runs.mjs";
+import { CLASS_SEP, CODE_CHECK, NEVER_CARRIED, originOf, parseRuns, reasonOf, runHeld, runShownWhy } from "./manual-runs.mjs";
 import { LATER_DIR, LIMITATIONS_FILE, parseRounds, ticketOf } from "./review-rounds.mjs";
 import { RELEASE_RUN_FILE, RELEASE_SCOPE, START_VERSION, appendEntry, compareVersions, fileAt, parseReleasesFile, protocolChecks, releaseCommitOf, releaseFileName, releaseHold, releaseRunsAt, releaseScope, repoPath, runProofWrong } from "./releases.mjs";
 import { recordTime, sealState, sealsStart } from "./seal.mjs";
@@ -98,7 +98,7 @@ const RELEASE_ORDER = ["RELEASE_PR_FOREIGN", "RELEASE_ENTRY_WRONG", "RELEASE_RUN
 // product (rule.intact-is-not-run), and the blind walk before any release (rule.walk-before-release).
 export const WALK_CHECK = "check.divergence.walk-blind";
 const PASS_ONLY = ["check.product-release.verified-by-reviewer", WALK_CHECK];
-export const GUARD_CODES = ["GATE_PATH_UNAPPROVED", "CONCEPT_UNRETIRED", "SEAL_MISSING", "SEAL_WRONG", "RECORD_CHANGED", "RECORD_REMOVED", ...TASK_CODES, "VERDICT_MISSING", "VERDICT_FAILED", "VERDICT_UNREASONED", "VERDICT_SKIPPED", "VERDICT_NOT_OF_CHANGE", "ISSUE_MISSING", "FIX_UNTESTED", ...RELEASE_CODES, ...RULES_CODES];
+export const GUARD_CODES = ["GATE_PATH_UNAPPROVED", "CONCEPT_UNRETIRED", "SEAL_MISSING", "SEAL_WRONG", "RECORD_CHANGED", "RECORD_REMOVED", ...TASK_CODES, "VERDICT_MISSING", "VERDICT_FAILED", "VERDICT_UNREASONED", "VERDICT_RUN_UNSHOWN", "VERDICT_SKIPPED", "VERDICT_NOT_OF_CHANGE", "ISSUE_MISSING", "FIX_UNTESTED", ...RELEASE_CODES, ...RULES_CODES];
 
 // The checks a rule file may require and the event it may allow, by what the configuration turns on
 // (rule.template-guard-from-base, D-296): ont-check where the configuration names the workflow of the full check
@@ -764,7 +764,7 @@ function releaseRoute({ cfg, top, b, h, mb, changed, taskPaths, at, baseCfg, bas
 // another commit than the checked one; after a narrow round with findings, no issue of verdicts or an
 // incomplete one; and a finding with no decision, or whose test the record of done does not show passed.
 // ont: field.merge-gate.verdicts, rule.verdicts-hold-merge, derived.change-list, derived.change-verdict, rule.one-issue-after-narrow, rule.round-verdicts
-export const VERDICT_CODES = ["VERDICT_MISSING", "VERDICT_FAILED", "VERDICT_UNREASONED", "VERDICT_SKIPPED", "VERDICT_NOT_OF_CHANGE", "ISSUE_MISSING", "FIX_UNTESTED"];
+export const VERDICT_CODES = ["VERDICT_MISSING", "VERDICT_FAILED", "VERDICT_UNREASONED", "VERDICT_RUN_UNSHOWN", "VERDICT_SKIPPED", "VERDICT_NOT_OF_CHANGE", "ISSUE_MISSING", "FIX_UNTESTED"];
 const TOOL_DIR = dirname(fileURLToPath(import.meta.url));
 
 // The list of the change (derived.change-list): the checks `--review <from>` of the configuration gives at
@@ -934,6 +934,9 @@ export function verdictWhy(id, v, ctx) {
     return { code: "VERDICT_MISSING", why: `${id}: no record of a verdict on the checked commit ${ctx.commit.slice(0, 12)} at its stamp ${ctx.stamp}` };
   }
   const r = v.current;
+  // A pass or a fail of a check of run that does not show its run (inv.run-verdict-shows-run, D-240).
+  const unshown = (r.verdict === "pass" || r.verdict === "fail") && ctx.shown ? ctx.shown(id, r) : null;
+  if (unshown) return { code: "VERDICT_RUN_UNSHOWN", why: unshown };
   if (r.verdict === "pass") return null;
   // A carry's citation is no reason: the reason is the carried record's own (D-192).
   if ((r.verdict === "not-run" || r.verdict === "not-applicable") && ctx.strict?.has(id)) return { code: "VERDICT_SKIPPED", why: `${id}: ${r.file} is a ${r.verdict}, and a check of review of the text takes only a pass on a change of text` };
@@ -954,7 +957,7 @@ export function verdictWhy(id, v, ctx) {
 // What the gate of verdicts refuses in a change of a task whose next action at the head is the merge
 // (rule.verdicts-hold-merge, rule.one-issue-after-narrow, rule.round-verdicts, D-187): each check of the list
 // of the change without a verdict of the change that holds, with its code.
-function verdictProblems({ cfg, top, b, h, at, task, next, end, tmp, textChecks = [] }) {
+function verdictProblems({ cfg, top, b, h, at, task, next, end, tmp, runShown = false, textChecks = [] }) {
   if (!cfg.manualRuns) return [{ code: "VERDICT_MISSING", why: `the configuration ${cfg.file} names no directory of verdicts` }];
   const dirs = recordDirs(cfg, top);
   const rel = relative(top, cfg.manualRuns.dir).split("\\").join("/");
@@ -983,16 +986,33 @@ function verdictProblems({ cfg, top, b, h, at, task, next, end, tmp, textChecks 
   // Only a class the answer put off, a finding left of the round it names, is decided by a ticket; a fail of
   // any other class stays a fail, whatever ticket holds its words (D-213).
   const ticketed = (cls) => Boolean(accepted?.has(cls)) && Boolean(ticketOf(inputs.records.tickets ?? [], cls));
-  // The checks of review of the text, which take only a pass, by the configuration at the base (D-290).
+  // Where the configuration at the base lists VERDICT_RUN_UNSHOWN, a pass or a fail of a check of run of the
+  // list, of a record the pull request adds, shows its run; a carry by the record it rests on, and one the
+  // base holds without a way is read as before, as is every record the base holds (inv.run-verdict-shows-run,
+  // inv.records-immutable, D-240).
+  // ont: inv.run-verdict-shows-run
+  const proofs = new Map();
+  const baseRuns = runShown ? filesAt(top, b, rel, join(tmp, "base-runs")) : null;
+  const atBase = new Set(baseRuns && existsSync(baseRuns) ? readdirSync(baseRuns) : []);
+  const shown = (id, r) => {
+    const check = { id, proof: proofs.get(id) };
+    if (!runHeld(check) || atBase.has(r.file)) return null;
+    const o = originOf(r, runs);
+    if (o !== r && !o.way && atBase.has(o.file)) return null;
+    const why = runShownWhy({ check, verdict: r.verdict, way: o.way, evidence: o.evidence });
+    return why && `${id}: ${r.file}${o !== r ? `, carrying ${o.file},` : ""} does not show its run: ${why}`;
+  };
+    // The checks of review of the text, which take only a pass, by the configuration at the base (D-290).
   const strict = new Set(textChecks);
-  const ctxOf = (commit, stamp, ofIssue = false) => ({ commit, stamp, rounds: closing && !ofIssue ? [closing] : [], fixes, passed, root: at.root, runs, ticketed, strict });
+  const ctxOf = (commit, stamp, ofIssue = false) => ({ commit, stamp, rounds: closing && !ofIssue ? [closing] : [], fixes, passed, root: at.root, runs, ticketed, strict, shown: runShown ? shown : null });
   const problems = [];
   // A check held on a commit; on the issue, a missing record is an incomplete issue and a class not
   // decided a finding with no decision.
   const fails = new Set();
   // The base of the list of the change, from which the commits of its writers are read.
   let from = null;
-  const hold = (id, stamp, commit, ofIssue = false) => {
+  const hold = (id, stamp, commit, ofIssue = false, proof = undefined) => {
+    if (proof !== undefined) proofs.set(id, proof);
     // The issue is held only by verdicts given on its own diff, whose Base: is the narrow round's commit; a
     // record of a run outside a review names no base, and holds no issue.
     const of = ofIssue ? runs.filter((r) => r.base && resolve(r.base) === resolve(range.from)) : runs;
@@ -1015,7 +1035,7 @@ function verdictProblems({ cfg, top, b, h, at, task, next, end, tmp, textChecks 
   const list = changeList({ cfg, top, commit: end, from, tmp: join(tmp, "lists") });
   problems.push(...findingsProblems({ w, runs, stamp: list.findingsStamp ?? null, resolve }));
   if (!range) {
-    for (const x of list) hold(x.id, x.stamp, end);
+    for (const x of list) hold(x.id, x.stamp, end, false, x.proof);
     return problems;
   }
   return problems.concat(issueProblems({ cfg, top, b, list, range, fixes, end, tmp, hold, resolve }));
@@ -1095,7 +1115,7 @@ function issueProblems({ cfg, top, b, list, range, fixes, end, tmp, hold, resolv
     return [{ code: "ISSUE_MISSING", why: `the issue ${named.issue} that ${named.file} names is not a commit of the range of fixes after ${range.narrow.file}` }];
   const problems = [];
   const issueList = changeList({ cfg, top, commit: issue, from: narrow, tmp: join(tmp, "lists") });
-  for (const x of issueList) hold(x.id, x.stamp, issue, true);
+  for (const x of issueList) hold(x.id, x.stamp, issue, true, x.proof);
   const inIssue = new Set(issueList.map((x) => x.id));
   const nb = mergeBase(top, b, narrow);
   const narrowList = nb ? new Map(changeList({ cfg, top, commit: narrow, from: nb, tmp: join(tmp, "lists") }).map((x) => [x.id, x])) : new Map();
@@ -1103,7 +1123,7 @@ function issueProblems({ cfg, top, b, list, range, fixes, end, tmp, hold, resolv
   for (const x of list) {
     if (inIssue.has(x.id)) continue;
     const n = narrowList.get(x.id);
-    if (n) hold(x.id, n.stamp, narrow);
+    if (n) hold(x.id, n.stamp, narrow, false, x.proof);
   }
   // The findings to decide: the rows of the issue's table of findings and the findings of the usual path
   // of the narrow round; the classes of the issue's fails are decided where its records are held.
@@ -1211,7 +1231,9 @@ export function guard({ cfg, base, head }) {
     // The gate of verdicts, where the configuration at the base sets its key beside mergeGate.taskState,
     // on a change of a task whose next action at the head is the merge (rule.verdicts-hold-merge, D-187).
     const verdicts = taskState && baseCfg?.mergeGate?.verdicts === true;
-    if (verdicts && ended.end) task.push(...verdictProblems({ cfg, top, b, h, at, task: ended.task, next: ended.next, end: ended.end, tmp: join(tmp, "verdicts"), textChecks: Array.isArray(baseCfg?.review?.textChecks) ? baseCfg.review.textChecks : [] }));
+    // A pass or a fail of a check of run shows its run, where the configuration at the base lists the code (D-240).
+    const runShown = Object.values(baseCfg?.mergeGate?.codes ?? {}).flat().includes("VERDICT_RUN_UNSHOWN");
+    if (verdicts && ended.end) task.push(...verdictProblems({ cfg, top, b, h, at, task: ended.task, next: ended.next, end: ended.end, tmp: join(tmp, "verdicts"), runShown, textChecks: Array.isArray(baseCfg?.review?.textChecks) ? baseCfg.review.textChecks : [] }));
     if (!gated.length) return { changed, gated, approved: [], refused: [], outside: [], notes: [], records, task, taskState, verdicts, removed };
     const { rounds, records: atHead, recordsPath } = at;
     // The commits of the pull request by their parents, so that the commit right after a named one is found.

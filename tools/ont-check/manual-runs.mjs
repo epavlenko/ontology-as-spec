@@ -6,7 +6,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
 import { basename } from "node:path";
-import { listFiles, read } from "./lib.mjs";
+import { listFiles, OLD_PROOF, read } from "./lib.mjs";
 import { stampOf } from "./docs.mjs";
 import { sealed } from "./seal.mjs";
 
@@ -132,7 +132,7 @@ export function parseRunTexts(entries, known, opts = {}) {
   for (const { name: f, text } of entries) {
     const pairs = text
       .split("\n")
-      .map((l) => l.match(/^(Seal|Check|Time|Commit|Base|Stamp|Verdict|By|Performer|Evidence|Class|Carried|Origin):\s*(.*?)\s*$/))
+      .map((l) => l.match(/^(Seal|Check|Time|Commit|Base|Stamp|Verdict|By|Performer|Way|Evidence|Class|Carried|Origin):\s*(.*?)\s*$/))
       .filter(Boolean)
       .map((m) => [m[1].toLowerCase(), m[2].replace(/^`|`$/g, "")]);
     const fields = Object.fromEntries(pairs);
@@ -152,6 +152,10 @@ export function parseRunTexts(entries, known, opts = {}) {
       // ont: inv.manual-runs-well-formed
       fields.performer !== undefined && VERDICTS.includes(fields.verdict) && fields.verdict !== "pass" && fields.verdict !== "fail" && `a performer is given on a pass or a fail only, not on ${fields.verdict}`,
       fields.performer === "person" && !fields.evidence && "performer person without the evidence that names the person",
+      // The way of a run, on a pass or a fail only (D-240).
+      // ont: field.manual-run.way
+      fields.way !== undefined && !WAYS.includes(fields.way) && `way ${fields.way || "(none)"} is not one of ${WAYS.join(", ")}`,
+      fields.way !== undefined && WAYS.includes(fields.way) && VERDICTS.includes(fields.verdict) && fields.verdict !== "pass" && fields.verdict !== "fail" && `a way is given on a pass or a fail only, not on ${fields.verdict}`,
       fields.origin !== undefined && !ORIGINS.includes(fields.origin) && `origin ${fields.origin || "(none)"} is not review, run or judged`,
       fields.origin === "judged" && !/^[0-9a-f]{40}$/.test(fields.commit ?? "") && `a record of a judged run names the commit ${fields.commit ?? "(none)"}, not a full commit: a judged run is made on a committed state`,
       fields.origin === "run" && !/^[0-9a-f]{7,40}$/.test(fields.commit ?? "") && `a record of a run outside a review names the commit ${fields.commit ?? "(none)"}, not a commit: a run is made on a committed state`,
@@ -243,6 +247,54 @@ export function reasonOf(run, runs, depth = 0) {
   return reasonOf(runs.find((x) => x.file === run.carried), runs, depth + 1);
 }
 const abstains = (v) => v === "not-run" || v === "not-applicable";
+
+// How a check of run was carried out, on a pass or a fail of one (D-240): on the working product, in the
+// mockup, or blind, by a fresh reader without context.
+// ont: field.manual-run.way
+export const WAYS = ["product", "mockup", "blind"];
+// A check of run, and one of the earlier proof, which the rule holds as one of run (D-240).
+export const runHeld = (check) => check?.proof === "run" || check?.proof === OLD_PROOF;
+// Evidence that speaks of a reading of the code, the diff, the source or the repository, or of a part not
+// touched: no run, whatever else it names (rule.unreachable-reported). The words are a second signal beside
+// the form, the way and the place of the evidence, which hold it.
+const READING = /\b(?:read|reading|re-read|reread)\b[^.;]*?\b(?:code|diff|source|repository|repo|change|changes|files?)\b|\bnot\s+touched\b|\buntouched\b/i;
+// A path of the repository, relative, by a folder or by the extension of a file of text or code.
+const REPO_PATH = /(?<![\w/:.~-])(?:[\w.-]+\/)+[\w.-]*\w|(?<![\w/.-])[\w-]+\.(?:md|mjs|cjs|js|json|ts|tsx|html|css|yml|yaml)\b/;
+// The date of a run, by its day or by the compact UTC time of a record.
+const RUN_DATE = /\b\d{4}-\d{2}-\d{2}\b|\b\d{8}T\d{6}Z\b/;
+const WEB = /\bhttps?:\/\/[^\s<>`"'|,;()\[\]]+/gi;
+// Why a verdict does not show its run, or null (inv.run-verdict-shows-run, D-240): the one function the
+// writer of the table, --run-record and the guard read. A way is given on a pass or a fail of a check of run
+// only, and is one of WAYS; a pass or a fail of a check of run names its way, and its
+// evidence, after the classes of a fail, names the place outside the repository where the evidence of the run
+// is kept, a URL of the web or words with the check's ID and the date, and speaks of no reading and no part
+// not touched (rule.manual-evidence-kept, rule.unreachable-reported). The writers hold it on every record they
+// write; only the guard reads the configuration at the base, to read the records of a base before the rule as before.
+// ont: inv.run-verdict-shows-run, rule.unreachable-reported, rule.manual-evidence-kept
+export function runShownWhy({ check, verdict, way, evidence }) {
+  const held = runHeld(check);
+  const judged = verdict === "pass" || verdict === "fail";
+  if (way) {
+    if (!WAYS.includes(way)) return `way ${way} is not one of ${WAYS.join(", ")}`;
+    if (!held || !judged) return "a way is given on a pass or a fail of a check of run only";
+  }
+  if (!held || !judged) return null;
+  if (!way) return `a ${verdict} of a check of run with no way of its run: give one of ${WAYS.join(", ")}, for a run on the working product, in the mockup or blind; a check of run not carried out again is carried, or given not-run with its reason`;
+  const text = String(evidence ?? "").replace(/^(?:\s*\[[^\]]*\])+/, "").trim();
+  if (!text) return `a ${verdict} of a check of run with no evidence of its run: name where it is kept outside the repository`;
+  if (READING.test(text)) return "its evidence speaks of a reading of the code, the diff or the repository, or of a part not touched, which is no run: carry a record that shows its run, or give not-run with its reason";
+  const urls = text.match(WEB) ?? [];
+  const rest = text.replace(WEB, " ");
+  if (REPO_PATH.test(rest)) return "its evidence names a path of the repository, which is no place of the evidence of a run: name where it is kept outside the repository";
+  if (!urls.length && !(rest.includes(check.id) && RUN_DATE.test(rest))) return "its evidence names no place of the evidence of its run outside the repository: a URL of the web, or words that hold the check's ID and the date of the run";
+  return null;
+}
+// The record a carry rests on, followed through carries (D-240), as reasonOf follows the reason (D-192).
+export function originOf(run, runs, depth = 0) {
+  if (!run?.carried || depth > 40) return run;
+  const of = runs.find((x) => x.file === run.carried);
+  return of ? originOf(of, runs, depth + 1) : run;
+}
 // A cell of a row: anything but a pipe, an escaped one included; read without its escapes and backticks.
 const CELL = String.raw`(?:\\.|[^|\\])*?`;
 const cell = (x) => (x ?? "").replace(/\\\|/g, "|").replace(/^`|`$/g, "");
@@ -255,9 +307,10 @@ export function recordVerdicts({ text, listed, runs, base = null, stamp, commit,
   const by = text.match(/^By:[ \t]*(\S.*?)[ \t]*$/m)?.[1];
   const lines = text.split("\n");
   const rows = lines
-    .map((l) => l.match(new RegExp(`^\\|\\s*\`?(check\\.[a-z0-9.-]+)\`?\\s*\\|\\s*([a-z]+(?:[ -][a-z]+)?)\\s*\\|\\s*(${CELL})\\s*\\|(?:\\s*(${CELL})\\s*\\|)?\\s*$`)))
+    .map((l) => l.match(new RegExp(`^\\|\\s*\`?(check\\.[a-z0-9.-]+)\`?\\s*\\|\\s*([a-z]+(?:[ -][a-z]+)?)\\s*\\|\\s*(${CELL})\\s*\\|(?:\\s*(${CELL})\\s*\\|(?:\\s*(${CELL})\\s*\\|)?)?\\s*$`)))
     .filter(Boolean)
-    .map((m) => ({ check: m[1], verdict: m[2].replace(" ", "-"), evidence: cell(m[3]), performer: cell(m[4]) }));
+    // The fifth cell, after the performer, which may be empty, is the way of a run (D-240).
+    .map((m) => ({ check: m[1], verdict: m[2].replace(" ", "-"), evidence: cell(m[3]), performer: cell(m[4]), way: cell(m[5]) }));
   const problems = [];
   if (!by) problems.push("no By: line naming the reviewer");
   // What the records would hold, the By: line and the rows, is read as a record is (D-151).
@@ -288,6 +341,10 @@ export function recordVerdicts({ text, listed, runs, base = null, stamp, commit,
       // again, with its reason (D-192).
       else if (abstains(run.verdict) && !reasonOf(run, runs)) problems.push(`${r.check}: carries ${file}, a ${run.verdict} without its reason of its own, which a carry cannot give: give the verdict again with its reason`);
       else if (run.stamp !== stamp(c)) problems.push(`${r.check}: carries ${file}, given at stamp ${run.stamp}, and the check's stamp is now ${stamp(c)}`);
+      // A carry shows its run by the record it rests on; one written without a way, before the rule, is read
+      // as before (D-240).
+      else if (r.way) problems.push(`${r.check}: a carry gives no way of its own: it has the way of the record it carries`);
+      else if (originOf(run, runs).way && runShownWhy({ check: c, verdict: run.verdict, way: originOf(run, runs).way, evidence: originOf(run, runs).evidence })) problems.push(`${r.check}: carries ${file}, whose run is not shown: ${runShownWhy({ check: c, verdict: run.verdict, way: originOf(run, runs).way, evidence: originOf(run, runs).evidence })}`);
       else if (run.origin === "run") {
         const why = runFresh(run);
         if (why) problems.push(`${r.check}: carries ${file}, a run outside a review, and ${why}`);
@@ -302,6 +359,10 @@ export function recordVerdicts({ text, listed, runs, base = null, stamp, commit,
     } else if (!VERDICTS.includes(r.verdict)) problems.push(`${r.check}: verdict ${r.verdict} is not one of ${[...VERDICTS, "carried"].join(", ")}`);
     else if (r.verdict === "fail" && !classesOf(r.evidence).length) problems.push(`${r.check}: a fail names no class of its findings: begin its evidence with each class in square brackets, such as [missing test]`);
     else if (abstains(r.verdict) && !r.evidence.trim()) problems.push(`${r.check}: a ${r.verdict} without its reason in the evidence`);
+    if (r.verdict !== "carried" && VERDICTS.includes(r.verdict)) {
+      const why = runShownWhy({ check: c, verdict: r.verdict, way: r.way, evidence: r.evidence });
+      if (why) problems.push(`${r.check}: ${why}`);
+    }
   }
   for (const id of listed.keys()) if (!seen.has(id)) problems.push(`${id}: listed, with neither a new verdict nor a carried one`);
   if (problems.length) return { problems, records: [], carried: 0 };
@@ -312,11 +373,12 @@ export function recordVerdicts({ text, listed, runs, base = null, stamp, commit,
     const of = r.verdict === "carried" ? runs.find((x) => x.file === r.evidence.split("·")[0].trim()) : null;
     const verdict = of ? of.verdict : r.verdict;
     const performer = of ? of.performer : r.performer;
+    const way = of ? of.way : r.way;
     const cls = of ? (of.class ? of.class.split(CLASS_SEP) : []) : verdict === "fail" ? classesOf(r.evidence) : [];
     return {
       file: `${compact(time)}-${r.check}-${tail}.md`,
       // Written with its seal and Origin: review (D-167, D-171).
-      text: sealed([`Check: ${r.check}`, `Time: ${time}`, `Commit: ${commit}`, ...(base ? [`Base: ${base}`] : []), `Stamp: ${stamp(listed.get(r.check))}`, `Verdict: ${verdict}`, `By: ${by}`, ...(verdict === "pass" || verdict === "fail" ? [`Performer: ${performer || "agent"}`] : []), ...(r.evidence ? [`Evidence: ${r.evidence}`] : []), ...(cls.length ? [`Class: ${cls.join(CLASS_SEP)}`] : []), ...(of ? [`Carried: ${of.file}`] : []), "Origin: review", ""].join("\n")),
+      text: sealed([`Check: ${r.check}`, `Time: ${time}`, `Commit: ${commit}`, ...(base ? [`Base: ${base}`] : []), `Stamp: ${stamp(listed.get(r.check))}`, `Verdict: ${verdict}`, `By: ${by}`, ...(verdict === "pass" || verdict === "fail" ? [`Performer: ${performer || "agent"}`] : []), ...(way && (verdict === "pass" || verdict === "fail") ? [`Way: ${way}`] : []), ...(r.evidence ? [`Evidence: ${r.evidence}`] : []), ...(cls.length ? [`Class: ${cls.join(CLASS_SEP)}`] : []), ...(of ? [`Carried: ${of.file}`] : []), "Origin: review", ""].join("\n")),
     };
   });
   return { problems, records, carried: rows.filter((r) => r.verdict === "carried").length };

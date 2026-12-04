@@ -1,6 +1,6 @@
 # Run guide: <the check of run>
 
-> A run guide: how an agent carries out a check of run of the catalogue on the working product or the mockup. What must hold is in `../checks.md`; a section says only where to start, the steps and what shows after each, what to keep as evidence and where a run gets lost. It names its check in the anchor and does not restate the case.
+> A run guide: how an agent carries out a check of run of the catalogue on the working product, in the mockup or blind, by a fresh reader without context. What must hold is in `../checks.md`; a section says only where to start, the steps and what shows after each, what to keep as evidence and where a run gets lost. It names its check in the anchor and does not restate the case.
 
 <!-- ont: check.thing.close-is-clear@d08cf9 -->
 ## A first-time user can tell how to close a thing

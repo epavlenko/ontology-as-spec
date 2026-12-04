@@ -256,6 +256,7 @@
     "field.manual-run.stamp",
     "field.manual-run.time",
     "field.manual-run.verdict",
+    "field.manual-run.way",
     "field.map-row.shows",
     "field.merge-gate.ci-workflow",
     "field.merge-gate.drift-workflow",
@@ -463,6 +464,7 @@
     "inv.review-paths-known",
     "inv.review-rounds-well-formed",
     "inv.rules-match-file",
+    "inv.run-verdict-shows-run",
     "inv.section-declared",
     "inv.section-keys-match",
     "inv.sourced-since-first",
@@ -1021,7 +1023,7 @@
       "guide": {
         "path": "docs/run-guide.md",
         "anchor": "one-mockup-that-runs-without-a-build",
-        "hash": "91c402c16ac9"
+        "hash": "edd472e35e65"
       }
     },
     {
@@ -1048,7 +1050,7 @@
       "guide": {
         "path": "docs/run-guide.md",
         "anchor": "an-element-does-what-its-label-says",
-        "hash": "0ed033ef5aa8"
+        "hash": "f798e2d1be62"
       }
     },
     {
@@ -1093,7 +1095,7 @@
       ],
       "given": "a check of review or run that could not be carried out",
       "when": "its verdict is given",
-      "then": "it says not run, and the evidence of the checks that ran is kept by check and date",
+      "then": "it says not run, and the evidence of the checks that ran is kept by check and date; of a check of run, beyond the form of its record, which `check.merge-gate.verdict-run-unshown` holds: the run its way and its evidence name took place, and a not-applicable of an applicable check rests on its guide's section, never on a run that could not be made",
       "proof": "review"
     },
     {
@@ -1186,7 +1188,7 @@
       "guide": {
         "path": "docs/run-guide.md",
         "anchor": "deriving-a-case-blind",
-        "hash": "c597c9369823"
+        "hash": "399dbe246e42"
       }
     },
     {
@@ -1565,7 +1567,7 @@
       "guide": {
         "path": "docs/run-guide.md",
         "anchor": "a-section-of-a-run-guide-lets-a-fresh-reader-run-its-check",
-        "hash": "7ac97c091f47"
+        "hash": "377310702423"
       }
     },
     {
@@ -1614,7 +1616,7 @@
       "guide": {
         "path": "docs/run-guide.md",
         "anchor": "a-release-verified-before-it-is-trusted",
-        "hash": "7434cb48adfa"
+        "hash": "35ed016967d9"
       }
     },
     {
