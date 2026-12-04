@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { diagnosticCodes } from "../gate-record.mjs";
 import { loadConfig, parseObligationRecords } from "../lib.mjs";
 import { isGatePath } from "../merge-gate.mjs";
-import { gateProofOf } from "../tasks.mjs";
+import { gateProofOf, goalProofLacks, parseTaskRecords } from "../tasks.mjs";
 
 const TOP = fileURLToPath(new URL("../../../", import.meta.url));
 const TOOLS = join(TOP, "tools/ont-check");
@@ -329,6 +329,57 @@ test("[check.goal-end.lacks-named] each probe whose record is missing, or does n
     assert.equal(named.length, 1, `${what}\n${r.out}`);
     assert.ok(named[0].includes(`(${about})`), `${what}\n${named[0]}`);
   }
+});
+
+// A record of done of the task t on a commit, as done.mjs writes it.
+const doneText = (commit) =>
+  ["Record: done", "Task: t", `Commit: ${commit}`, `Statement-hash: ${"a".repeat(64)}`, "Time: 2026-11-30T00:00:00Z", "Checks:", "- npm test · pass", ""].join("\n");
+
+// The class: a gate switched on before mergeGate.codes named it. The gates of the first tasks of a goal were in
+// force by their merge, the commit of their record of done, while the configuration at the base of their pass
+// named no code of theirs; a pass on such a base counts, and one on a base the merge of the gate's task is not in
+// does not.
+test("[check.goal-end.lacks-named] a pass counts on a base the gate's task was merged into by its record of done, though the configuration there names no code of it", () => {
+  const none = {};
+  const counted = goalRepo({ codes: none, records: ({ before, gateOn }) => [doneText(before), ...FULL({ before, gateOn })] });
+  assert.equal(counted.code, 0, counted.out);
+  const after = goalRepo({ codes: none, records: ({ before, gateOn }) => [doneText(gateOn), ...FULL({ before, gateOn }).map((f, i) => (i === 1 ? { ...f, Base: before } : f))] });
+  assert.equal(after.code, 1, after.out);
+  assert.deepEqual(lacks(after.out).filter((l) => l.startsWith("t: no record of a gate proof")).map((l) => l.includes("(the next pull request)")), [true], after.out);
+  const neither = goalRepo({ codes: none, records: FULL });
+  assert.deepEqual(lacks(neither.out).filter((l) => l.startsWith("t: no record of a gate proof")).map((l) => l.includes("(the next pull request)")), [true], neither.out);
+});
+
+// The class on the approach's own records: no expected probe of the goal enforcement that names its pull request
+// is named missing while the tree holds a record of a gate proof of that gate, kind and pull request, required and
+// passing through the check it names or refused by it with the code it expects; the configuration and the ancestry
+// of each base are read from the repository, as --goal reads them.
+test("[check.goal-end.lacks-named] on the root, no expected probe is named missing while a record of its gate, kind, pull request and check is in the tree", () => {
+  const git = (...a) => spawnSync("git", ["-C", TOP, ...a], { encoding: "utf8", env: GIT_ENV, maxBuffer: 1 << 28 });
+  const rawAt = (c) => {
+    const r = git("show", `${c}:ont.config.json`);
+    return r.status === 0 ? JSON.parse(r.stdout) : null;
+  };
+  const isAncestor = (a, b) => Boolean(a && b) && git("merge-base", "--is-ancestor", a, b).status === 0;
+  const records = parseTaskRecords(join(TOP, rootCfg.taskRecords.dir), { latinOnly: rootCfg.records?.latinOnly === true });
+  const named = (line) => String(line ?? "").split(" · ")[0];
+  const held = (task, p) =>
+    records.gateProofs.some(
+      (x) =>
+        x.gate === task &&
+        x.kind === p.kind &&
+        x.probe === p.probe &&
+        (p.within ?? null) === (x.within ?? null) &&
+        named(x.required) === p.check &&
+        (p.kind === "pass" ? / · success$/.test(x.required ?? "") : named(x.refusedBy) === p.check && (!p.code || (x.codes ?? []).includes(p.code))),
+    );
+  const wrong = [];
+  for (const [task, ps] of Object.entries(rootCfg.goalEnd.enforcement.proofs)) {
+    const lacking = goalProofLacks({ task, expected: ps, proofs: records.gateProofs, done: records.done, rawAt, isAncestor, head: "HEAD" });
+    for (const p of ps.filter((p) => /^pr \d+$/.test(p.probe ?? "") && held(task, p)))
+      wrong.push(...lacking.filter((l) => l.startsWith(`${task}: no record of a gate proof`) && l.includes(` by ${p.probe} `)));
+  }
+  assert.deepEqual(wrong, []);
 });
 
 test("[check.goal-end.lacks-named] one record counts for one probe, and two probes no field tells apart are named", () => {

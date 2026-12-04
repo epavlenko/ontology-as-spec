@@ -642,6 +642,65 @@ export function gateChangeOf(text, name, { latinOnly = false } = {}) {
   return { wrong, record: { file: name, task, statementHash: hash, item, paths, commit, time } };
 }
 
+// The lacks of the expected probes of one gate's task at the end of a goal (derived.goal-done, D-298): two expected
+// probes no field of a record tells apart, and each expected probe no record of a gate proof of its own meets, one
+// record counting for one probe. rawAt(commit) is the configuration in the tree of a commit, or null;
+// isAncestor(a, b) whether commit a is an ancestor of commit b; done the records of done of the tree.
+// ont: derived.goal-done, field.goal-end.proofs, edge.goal-end.gate-proofs, field.gate-proof.codes
+export function goalProofLacks({ task, expected, proofs, done = [], rawAt, isAncestor, head }) {
+  const lacks = [];
+  const short = (c) => String(c ?? "").slice(0, 12);
+  const sig = (p) => JSON.stringify([p.kind, p.check, p.within ?? null, p.code ?? null, p.probe ?? null, p.head ?? null]);
+  const what = (p) => [p.kind, p.within && `of the gate ${p.within}`, p.kind === "refusal" ? `refused by ${p.check}` : `through ${p.check}`, p.code && `with ${p.code}`, p.probe && `by ${p.probe}`, p.head && `on ${short(p.head)}`, p.about && `(${p.about})`].filter(Boolean).join(" ");
+  const named = (line) => String(line ?? "").split(" · ")[0];
+  // A gate in force on a base: its codes, or those of its gate within, under mergeGate.codes of the configuration
+  // there, and for the gate of rule.gates-required, gatesRequired there too.
+  const inForceAt = (within, commit) => {
+    const raw = rawAt(commit);
+    const codes = raw?.mergeGate?.codes?.[task];
+    if (!codes) return false;
+    const gates = Array.isArray(codes) ? [{ gate: null, codes }] : Object.entries(codes).map(([k, v]) => ({ gate: k, codes: Array.isArray(v) ? v : (v?.codes ?? []) }));
+    const of = within ? gates.find((x) => x.gate === within) : gates[0] && { codes: gates.flatMap((x) => x.codes) };
+    if (!of?.codes.length) return false;
+    return !of.codes.includes("AUDIT_KEY_OPEN") || raw.gatesRequired === true;
+  };
+  const checks = [...new Set(expected.map((p) => p.check))];
+  // A probe of a step or of a push names its command or its rule in full, and the expected probe a part of it: the
+  // record counts only for the longest check of its task's expected probes it names, so that a refusal of
+  // "ont-check --next" never stands for one of "ont-check".
+  const meets = (p) => (r) => {
+    if (r.gate !== task || r.kind !== p.kind || (p.within ?? null) !== (r.within ?? null)) return false;
+    if (p.probe && r.probe !== p.probe) return false;
+    const longest = (line) => checks.filter((c) => String(line ?? "").includes(c)).sort((a, b) => b.length - a.length)[0];
+    const by = (line) => (/^pr \d+$/.test(r.probe ?? "") ? named(line) === p.check : longest(line) === p.check);
+    if (p.head && r.head !== p.head) return false;
+    const pr = /^pr \d+$/.test(r.probe ?? "");
+    if (p.kind === "refusal") {
+      if (!by(r.refusedBy)) return false;
+      // A refusal by a check that ran on the head counts only when the record names it required, so that a refusal
+      // by a check that is not required does not count (decision 1343 of the goal's thread); a refusal by a rule of
+      // the server, as the branch behind main, names no check of its own.
+      if (pr && named(r.check) === p.check && named(r.required) !== p.check) return false;
+      return !p.code || (r.codes ?? []).includes(p.code);
+    }
+    if (pr) return named(r.required) === p.check && /· success$/.test(r.required ?? "") && inForceAt(p.within, r.base);
+    if (/^step /.test(r.probe ?? "")) return by(named(r.check)) && /· success$/.test(r.check ?? "") && inForceAt(p.within, r.head);
+    return false;
+  };
+  const seen = new Set();
+  for (const p of expected) {
+    if (seen.has(sig(p))) lacks.push(`${task}: two expected probes that no field of a record tells apart: ${what(p)}`);
+    seen.add(sig(p));
+  }
+  const left = proofs.filter((r) => r.gate === task);
+  for (const p of expected) {
+    const i = left.findIndex(meets(p));
+    if (i < 0) lacks.push(`${task}: no record of a gate proof in the tree of ${short(head)} for the probe ${what(p)}`);
+    else left.splice(i, 1);
+  }
+  return lacks;
+}
+
 // A record of a gate proof (D-158): a live probe of a gate on GitHub, a refusal or a pass, of a pull
 // request or of a push; the file is <time>-<task>-gate-proof.md, by the task whose gate it probes. The
 // result agrees with the kind: a refusal, of a pull request or of a push, was refused, and a pass is an

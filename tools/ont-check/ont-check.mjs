@@ -86,7 +86,7 @@ import { parseAnchors, renderReference, stampOf, undeclaredSections } from "./do
 import { CAUSE_CHECK, renderReview, reviewChange } from "./review.mjs";
 import { currentRun, latestRecordTime, parseRunTexts, parseRuns, recordVerdicts, runShownWhy, runStamp, runsDue, WAYS } from "./manual-runs.mjs";
 import { LATER_DIR, LIMITATIONS_FILE, renderRounds } from "./review-rounds.mjs";
-import { FINDINGS_CHECK, acceptanceProblems, failedCause, fixesRange, gitEnv, heldByFixes, openWindow, overlaps, parseTaskRecords, approvedHash, readStatement, readTaskInputs, reportingFrom, taskNext, taskView, resolveRecords, rulesInput, spendOf, roundWindow, taskIds, taskState, unjudgedFindings } from "./tasks.mjs";
+import { FINDINGS_CHECK, acceptanceProblems, goalProofLacks, failedCause, fixesRange, gitEnv, heldByFixes, openWindow, overlaps, parseTaskRecords, approvedHash, readStatement, readTaskInputs, reportingFrom, taskNext, taskView, resolveRecords, rulesInput, spendOf, roundWindow, taskIds, taskState, unjudgedFindings } from "./tasks.mjs";
 import { goalLineProblem } from "./spend.mjs";
 import { compareRules, configAt, githubRepo, localRecordNotes, mainRef, recordDirs, rulesInForce, workCommit } from "./merge-gate.mjs";
 import { briefsDir, pendingBriefs } from "./briefs.mjs";
@@ -2669,57 +2669,10 @@ if (flag("--goal") > 0) {
       else if (!main || g("merge-base", "--is-ancestor", done.commit, main).status !== 0) lacks.push(`${task}: the commit ${short(done.commit)} of ${done.file} is not merged into ${main ?? "origin/main"}`);
     }
     // The probes of gates the goal expects (field.goal-end.proofs, derived.goal-done), each met by one record of its own.
-    const proofs = records.gateProofs ?? [];
-    const sig = (p) => JSON.stringify([p.kind, p.check, p.within ?? null, p.code ?? null, p.probe ?? null, p.head ?? null]);
-    const what = (p) => [p.kind, p.within && `of the gate ${p.within}`, p.kind === "refusal" ? `refused by ${p.check}` : `through ${p.check}`, p.code && `with ${p.code}`, p.probe && `by ${p.probe}`, p.head && `on ${short(p.head)}`, p.about && `(${p.about})`].filter(Boolean).join(" ");
-    const named = (line) => String(line ?? "").split(" · ")[0];
-    // A gate in force on a base: its codes, or those of its gate within, under mergeGate.codes of the configuration
-    // there, and for the gate of rule.gates-required, gatesRequired there too.
-    const inForceAt = (task, within, commit) => {
-      const raw = rawOf(commit);
-      const codes = raw?.mergeGate?.codes?.[task];
-      if (!codes) return false;
-      const gates = Array.isArray(codes) ? [{ gate: null, codes }] : Object.entries(codes).map(([k, v]) => ({ gate: k, codes: Array.isArray(v) ? v : (v?.codes ?? []) }));
-      const of = within ? gates.find((x) => x.gate === within) : gates[0] && { codes: gates.flatMap((x) => x.codes) };
-      if (!of?.codes.length) return false;
-      return !of.codes.includes("AUDIT_KEY_OPEN") || raw.gatesRequired === true;
-    };
-    // A probe of a step or of a push names its command or its rule in full, and the expected probe a part of it: the
-    // record counts only for the longest check of its task's expected probes it names, so that a refusal of
-    // "ont-check --next" never stands for one of "ont-check".
-    const meets = (task, p, checks) => (r) => {
-      if (r.gate !== task || r.kind !== p.kind || (p.within ?? null) !== (r.within ?? null)) return false;
-      if (p.probe && r.probe !== p.probe) return false;
-      const longest = (line) => checks.filter((c) => String(line ?? "").includes(c)).sort((a, b) => b.length - a.length)[0];
-      const by = (line) => (/^pr \d+$/.test(r.probe ?? "") ? named(line) === p.check : longest(line) === p.check);
-      if (p.head && r.head !== p.head) return false;
-      const pr = /^pr \d+$/.test(r.probe ?? "");
-      if (p.kind === "refusal") {
-        if (!by(r.refusedBy)) return false;
-        // A refusal by a check that ran on the head counts only when the record names it required, so that a refusal
-        // by a check that is not required does not count (decision 1343 of the goal's thread); a refusal by a rule of
-        // the server, as the branch behind main, names no check of its own.
-        if (pr && named(r.check) === p.check && named(r.required) !== p.check) return false;
-        return !p.code || (r.codes ?? []).includes(p.code);
-      }
-      if (pr) return named(r.required) === p.check && /· success$/.test(r.required ?? "") && inForceAt(task, p.within, r.base);
-      if (/^step /.test(r.probe ?? "")) return by(named(r.check)) && /· success$/.test(r.check ?? "") && inForceAt(task, p.within, r.head);
-      return false;
-    };
+    const isAncestor = (a, b) => Boolean(a && b) && g("merge-base", "--is-ancestor", a, b).status === 0;
     for (const [task, ps] of Object.entries(end.proofs)) {
       if (!tasks.includes(task)) lacks.push(`${task}: probes expected of a task the goal ${goal} does not list`);
-      const seen = new Set();
-      for (const p of ps) {
-        if (seen.has(sig(p))) lacks.push(`${task}: two expected probes that no field of a record tells apart: ${what(p)}`);
-        seen.add(sig(p));
-      }
-      const left = proofs.filter((r) => r.gate === task);
-      const checks = [...new Set(ps.map((p) => p.check))];
-      for (const p of ps) {
-        const i = left.findIndex(meets(task, p, checks));
-        if (i < 0) lacks.push(`${task}: no record of a gate proof in the tree of ${short(head)} for the probe ${what(p)}`);
-        else left.splice(i, 1);
-      }
+      lacks.push(...goalProofLacks({ task, expected: ps, proofs: records.gateProofs ?? [], done: records.done ?? [], rawAt: rawOf, isAncestor, head }));
     }
     console.log(`GOAL ${goal} · ${tasks.length} tasks${end.taskRecords ? " read by their records" : ", not read by their records"} · ${Object.values(end.proofs).reduce((n, ps) => n + ps.length, 0)} probes expected of ${Object.keys(end.proofs).length} gates`);
   } finally {
