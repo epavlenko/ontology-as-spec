@@ -220,8 +220,12 @@ function applyEdit(dir, steps) {
 // example's records of releases left out of its configuration, since they name commits of this history; the
 // root's configuration names a task t of a goal g, published, and on the branch task its statement is
 // approved by a clean round, as verdicts-gate.test.mjs builds it with the writers.
+// The statement names its own paths on a line Paths: (field.task-statement.paths, D-280), since the copy's main sets
+// taskRecords.pathsFrom before the statement is approved: the work of task t is a fixture's edit, which may touch any
+// file of the repository, so its paths are each directory at the top of the repository and its files at the top.
+const OWN_PATHS = [...new Set(spawnSync("git", ["-C", TOP, "ls-files", "--cached", "--others", "--exclude-standard"], { encoding: "utf8", env: GIT_ENV, maxBuffer: 1 << 26 }).stdout.split("\n").filter((f) => f && !f.startsWith("reviews/")).map((f) => (f.includes("/") ? `${f.split("/")[0]}/` : "*")))];
 const STATEMENT = join(temp("ont-audit-statement-"), "statement.md");
-writeFileSync(STATEMENT, `# A statement\n\n## What to do\n\n1. one\n\nGate-paths: ${ROOT_PATHS.join(", ")}\nDone-when: true\nGoal: g\nBudget-new-input: 100000000\nBudget-output: 100000000\nBudget-reserve: 1.5\n`);
+writeFileSync(STATEMENT, `# A statement\n\n## What to do\n\n1. one\n\nGate-paths: ${ROOT_PATHS.join(", ")}\nPaths: ${OWN_PATHS.join(", ")}\nDone-when: true\nGoal: g\nBudget-new-input: 100000000\nBudget-output: 100000000\nBudget-reserve: 1.5\n`);
 const toolIn = (dir, script, args, env = {}) => run(process.execPath, [join(dir, "tools/ont-check", script), ...args, "--config", join(dir, "ont.config.json")], { cwd: dir, env });
 const briefOf = (out) => out.split("\n").filter((l) => /^(Task|Step|Narrow|Number|Statement-hash|Goal|Budget-new-input|Budget-output|Budget-reserve|Gate-paths|Commits|Done|Cause|Round-checks|Brief-time): /.test(l)).join("\n");
 const fileWith = (text) => {
