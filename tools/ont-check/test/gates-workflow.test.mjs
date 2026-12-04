@@ -202,6 +202,33 @@ test("[check.ticket.order] the class of names: a name with a decomposed accent t
   open(gap([{ n: 10, depends: "#11 and 0099-cafe\u0301.md." }, { n: 11 }], name(10), ANY), "SLICE_ORDER", "  names no ticket 0099-caf");
 });
 
+// The class of quoted references (finding of narrow round 4): the text in backticks is one reference, compared whole,
+// after Unicode normalization (NFC), with the names of the tickets loaded. A quoted text that is not, whole, the name of
+// a ticket names no ticket, even when the name of another ticket, a done one, stands inside it after a space, a plus, a
+// parenthesis, a dot, a hyphen or an underscore, or before such a sign, with an extension or without; the exact name in
+// backticks resolves to its ticket.
+const QUOTED_SIGNS = [" ", "+", "(", ".", "-", "_"];
+for (const sign of QUOTED_SIGNS) {
+  const before = `old${sign}0011-slice-11.md`;
+  test(`[check.ticket.order] the class of quoted references: \`${before}\`, which holds the name of a ticket done after «${sign}»: SLICE_OPEN under SLICE_ORDER`, () => {
+    open(gap([{ n: 10, depends: `\`${before}\`.` }, { n: 11 }], name(10)), "SLICE_ORDER", `  names no ticket ${before}`);
+  });
+  const after = `0011-slice-11.md${sign}old`;
+  test(`[check.ticket.order] the class of quoted references: \`${after}\`, which holds the name of a ticket done before «${sign}»: SLICE_OPEN under SLICE_ORDER`, () => {
+    open(gap([{ n: 10, depends: `#11 and \`${after}\`.` }, { n: 11 }], name(10)), "SLICE_ORDER", `  names no ticket ${after}`);
+  });
+  const bare = `old${sign}0012-etape`;
+  test(`[check.ticket.order] the class of quoted references: \`${bare}\`, which holds the name of a ticket done with no extension after «${sign}»: SLICE_OPEN under SLICE_ORDER`, () => {
+    open(gap([{ n: 10, depends: `#11 and \`${bare}\`.` }, { n: 11 }, { n: 12, file: "issues/0012-etape" }], name(10), ANY), "SLICE_ORDER", `  names no ticket ${bare}`);
+  });
+}
+test("[check.ticket.order] the class of quoted references: the exact name of a ticket done with no extension, in backticks: SLICE_DONE", () => {
+  done(gap([{ n: 10, depends: "#11 and `0012-etape`." }, { n: 11 }, { n: 12, file: "issues/0012-etape" }], name(10), ANY));
+});
+test("[check.ticket.order] the class of quoted references: the exact name of a ticket done, decomposed in the text, in backticks: SLICE_DONE", () => {
+  done(gap([{ n: 10, depends: "`0012-cafe\u0301 deux.md`, `0011-slice-11.md`." }, { n: 11 }, { n: 12, file: "issues/0012-caf\u00e9 deux.md" }], name(10), ANY));
+});
+
 test("[check.ticket.order] at the start of a slice whose ground is open, --gap shows the wait beside the concepts to build", () => {
   const r = gap([{ n: 10, ids: "`inv.borrower-renews`", checks: "`check.loan.renew-only-borrower`", depends: "#11." }, { n: 11, control: "the control test fails" }], name(10));
   assert.equal(r.code, 1, r.out);
