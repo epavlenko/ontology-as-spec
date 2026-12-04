@@ -57,10 +57,10 @@ A gate is proven on GitHub after the merge of the task that brings it: the probe
 
 `npm install` sets the clone's hooks to `.githooks/`; its pre-commit hook runs the check and the guard of decisions on the content of the commit, its index, whatever paths it changes. It is an early signal, not a gate: `--no-verify` and a clone without hooks skip it, and only the checks on the server hold a merge.
 
-<!-- ont: rule.tree-after-server-merge@2794d3 -->
+<!-- ont: rule.tree-after-server-merge@c62677 -->
 ### The tree after a merge on the server
 
-A merge made on GitHub runs no hook in any clone, so the executor brings the clone that serves the ontology tree to it: in that clone, on main, or in a temporary worktree of main when the clone is on another branch, it confirms that `git config --path ont.treeOut` gives an absolute path, runs `git pull --ff-only`, confirms that HEAD is the merge commit on `origin/main`, runs `node tools/ont-check/gen-tree.mjs --stale`, and when the tree is stale `--refresh` and `--stale` again. Since `--stale` says nothing of a fresh tree, it then confirms that the page's footer, `built from`, names the merge commit.
+A merge made on GitHub runs no hook in any clone, so the executor brings the clone that serves the ontology tree to it: in that clone, on main, or in a temporary worktree of main when the clone is on another branch, it confirms that `git config --path ont.treeOut` gives an absolute path, runs `git pull --ff-only`, confirms that HEAD is the merge commit on `origin/main`, runs `node tools/ont-check/gen-tree.mjs --stale`, and when the tree is stale `--refresh` and `--stale` again. Since `--stale` says nothing of a fresh tree, it then confirms that the page's footer, `built from`, names the merge commit. Where the clone also keeps the page of the process, at `ont.processOut`, the pull writes it too, and the executor does the same with `node tools/ont-check/gen-process.mjs`, whose `--stale` also compares the page's body with what the generator writes from main (D-297).
 
 <!-- ont: rule.copy-verified-in-ci@1eddb8, inv.ci-workflow-present@9cc80d, rule.template-guard-from-base, rule.adoption-checked -->
 ### A project's CI
