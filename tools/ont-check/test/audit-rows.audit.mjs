@@ -223,6 +223,15 @@ function applyEdit(dir, steps) {
 const STATEMENT = join(temp("ont-audit-statement-"), "statement.md");
 const toolIn = (dir, script, args, env = {}) => run(process.execPath, [join(dir, "tools/ont-check", script), ...args, "--config", join(dir, "ont.config.json")], { cwd: dir, env });
 const briefOf = (out) => out.split("\n").filter((l) => /^(Task|Step|Narrow|Number|Statement-hash|Goal|Budget-new-input|Budget-output|Budget-reserve|Gate-paths|Commits|Done|Cause|Round-checks|Brief-time): /.test(l)).join("\n");
+// The evidence of acceptance a reply names since D-291, which the tests of task enforcement-gates-reporting
+// prove: the commit of the brief and a place read for a verdict clean or a confirmed condition, and a label for
+// a finding of a refused acceptance.
+const withEvidence = (lines, rest) => {
+  const commit = String(lines).match(/^Commits: (\S+)/m)?.[1];
+  let out = String(rest).replace(/^(- [^·\n|]+ · (?:important|nit) · (?:change|before))$/gm, "$1 · inferred: the reviewer read the diff");
+  if (commit && /^(Acceptance: (clean|pass)|Condition: holds)\s*$/m.test(out) && !/^Evidence:/m.test(out)) out += `\nEvidence:\n- commit ${commit}\n- read tools/ont-check/tasks.mjs:1`;
+  return out;
+};
 const fileWith = (text) => {
   const f = join(temp("ont-audit-file-"), "file.txt");
   writeFileSync(f, text);
@@ -231,7 +240,7 @@ const fileWith = (text) => {
 async function roundIn(dir, step, rest) {
   const b = await toolIn(dir, "round.mjs", ["brief", "t", "--step", step, "--statement", STATEMENT]);
   assert.equal(b.code, 0, b.out);
-  const r = await toolIn(dir, "round.mjs", ["record", "t", "--from", fileWith(`${briefOf(b.out)}\n${rest}\n`)]);
+  const r = await toolIn(dir, "round.mjs", ["record", "t", "--from", fileWith(`${briefOf(b.out)}\n${withEvidence(briefOf(b.out), rest)}\n`)]);
   assert.equal(r.code, 0, r.out);
 }
 let rootOnce = null;
