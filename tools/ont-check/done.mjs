@@ -18,7 +18,7 @@ import { join, relative } from "node:path";
 import { fixTestState, loadConfig, reportTests } from "./lib.mjs";
 import { workCommit } from "./merge-gate.mjs";
 import { outsideRecord } from "./manual-runs.mjs";
-import { TASK_NAME, evidenceNamed } from "./review-rounds.mjs";
+import { TASK_NAME, evidenceNamed, filesAtCommit } from "./review-rounds.mjs";
 import { sealed, timeAfter } from "./seal.mjs";
 import { REPORTING_CODES, approvedHash, fixesRange, gitEnv, readStatement, readTaskInputs, reportingFrom, runAtCommit, spendOf, taskNext } from "./tasks.mjs";
 
@@ -87,9 +87,6 @@ if (argv.includes("--evidence")) {
   if (outside.length) refuse(`the evidence ${evidenceFile} holds what a record here may not: ${outside.join("; ")}`);
   evidence = text.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => (/^-\s/.test(l) ? l : `- ${l}`));
   if (!evidence.length) refuse(`the evidence ${evidenceFile} has no line that is not blank`);
-  // Each claim names its evidence or a label (docs/parts/agent-workflow.md:109, D-291).
-  const bare = evidence.filter((l) => !evidenceNamed(l));
-  if (bare.length) refuse(`a line of evidence names no path of the repository, check of the catalogue, command with its result or label measured, inferred or guessed: ${bare.join("; ")}`, REPORTING_CODES.evidence);
 }
 const git = (...a) => spawnSync("git", ["-C", cfg.base, ...a], { encoding: "utf8", env: gitEnv() });
 const top = git("rev-parse", "--show-toplevel").stdout.trim();
@@ -97,6 +94,11 @@ const top = git("rev-parse", "--show-toplevel").stdout.trim();
 // alone, the one the writer of verdicts and the guard name too (derived.change-verdict, D-187).
 const commit = value("--commit") ? git("rev-parse", "--verify", `${value("--commit")}^{commit}`).stdout.trim() : workCommit(cfg) ?? "";
 if (!commit) refuse(`no commit ${value("--commit") ?? "HEAD"}`);
+// Each claim names its evidence or a label (docs/parts/agent-workflow.md:109, D-291); a path is evidence when it
+// is a file of the repository at the commit of done.
+const isRepoFile = filesAtCommit({ run: (...a) => spawnSync("git", ["-C", cfg.base, ...a], { encoding: "utf8", env: gitEnv(), maxBuffer: 1 << 26 }), top, base: cfg.base, commit });
+const bare = evidence.filter((l) => !evidenceNamed(l, isRepoFile));
+if (bare.length) refuse(`a line of evidence names no file of the repository at ${commit.slice(0, 7)}, check of the catalogue, command with its result or label measured, inferred or guessed: ${bare.join("; ")}`, REPORTING_CODES.evidence);
 // The range of fixes ends at the commit done is recorded on, by the one function that gives it: a record of
 // done after the narrow round is of a commit after the one that round reviewed.
 const range = fixesRange({ rounds, done: records.done, approvals, task, head: commit, statement });

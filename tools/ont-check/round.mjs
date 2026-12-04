@@ -38,7 +38,7 @@ import { pathToFileURL } from "node:url";
 import { briefText, readBrief, removeBrief, writeBrief } from "./briefs.mjs";
 import { gitEnv, loadConfig } from "./lib.mjs";
 import { CLASS_SEP, NEVER_CARRIED, latestRecordTime, outsideRecord, parseRuns } from "./manual-runs.mjs";
-import { APPROVAL_RULES, CAUSE, GOAL_REVIEW, LATER_DIR, LIMITATIONS_FILE, ONE_REVIEW, TASK_NAME, evidenceNamed, isClean } from "./review-rounds.mjs";
+import { APPROVAL_RULES, CAUSE, GOAL_REVIEW, LATER_DIR, LIMITATIONS_FILE, ONE_REVIEW, TASK_NAME, evidenceNamed, filesAtCommit, isClean } from "./review-rounds.mjs";
 import { timeAfter, writeSealed } from "./seal.mjs";
 import { roundSpend, snapshotLines } from "./spend.mjs";
 import { CAUSE_ROUND_CHECK, ROUND_CHECKS, answeredRounds, corrections, failedCause, fullBefore, goalKind, hasFindings, holdingFixes, oneReview, openWindow, ownerApprovals, questionsOf, readStatement, readTaskInputs, reportingFrom, reviewedCommit, roundApproves, sha256, spendOf, stepNext, taskNext } from "./tasks.mjs";
@@ -141,7 +141,7 @@ const ORIGIN = { change: "change", "of this change": "change", before: "before",
 // which the executor's triage carries (D-219); fixable and not fixable read the same.
 const KIND = { fix: "fixable", fixable: "fixable", suggestion: "suggestion", question: "not fixable", "not fixable": "not fixable" };
 const cellsOf = (l) => l.trim().replace(/^\|/, "").replace(/\|$/, "").split(/(?<!\\)\|/).map((c) => c.trim());
-export function parseReply(text, brief, step) {
+export function parseReply(text, brief, step, isFile = null) {
   const lines = text.replace(/\r\n/g, "\n").split("\n");
   const want = briefText(brief).split("\n");
   const wrong = [];
@@ -178,7 +178,7 @@ export function parseReply(text, brief, step) {
       if (ev.wrong) wrong.push(`ACCEPTANCE_EVIDENCE · ${ev.wrong}`);
       else acceptEvidence.push(...ev.lines);
     }
-    for (const f of acceptFindings) if (acceptance === "fail" && !evidenceNamed(f.evidence)) wrong.push(`ACCEPTANCE_EVIDENCE · the finding of acceptance ${f.cls} names no evidence or label after its origin: "- <class> · <weight> · <origin> · <path:line, check, command with its result, or measured, inferred or guessed: …>"`);
+    for (const f of acceptFindings) if (acceptance === "fail" && !evidenceNamed(f.evidence, isFile)) wrong.push(`ACCEPTANCE_EVIDENCE · the finding of acceptance ${f.cls} names no evidence or label after its origin: "- <class> · <weight> · <origin> · <path:line, check, command with its result, or measured, inferred or guessed: …>"`);
     if (acceptance === "fail" && !acceptFindings.length) wrong.push("Acceptance: refused with no finding under it: give a line \"- <class> · important or nit · change or before\" under it for each item not met");
     if (acceptance === "pass" && acceptFindings.length) wrong.push("Acceptance: clean with findings under it");
   } else if (field("Acceptance").length || field("Condition").length) wrong.push("a reply to a round of the statement gives no Acceptance: and no Condition:");
@@ -449,7 +449,10 @@ function main(argv) {
   const step = brief.Step;
   const from = value("--from");
   if (!from || !existsSync(from)) return refuse("give the reviewer's reply with --from FILE");
-  const reply = parseReply(readFileSync(from, "utf8"), brief, step);
+  // A path in the evidence of a finding of acceptance is a file of the repository at the first commit the brief names.
+  const briefCommit = String(brief.Commits ?? "").split(/\s+/)[0];
+  const isRepoFile = filesAtCommit({ run, top, base: cfg.base, commit: briefCommit && run("rev-parse", "--verify", "--quiet", `${briefCommit}^{commit}`).stdout?.trim() });
+  const reply = parseReply(readFileSync(from, "utf8"), brief, step, isRepoFile);
   // The verdicts of the record of a round its brief names, given for it after its brief (rule.round-verdicts).
   const asked = String(brief["Round-checks"] ?? "").split(/[\s,]+/).filter(Boolean);
   if (asked.length) {

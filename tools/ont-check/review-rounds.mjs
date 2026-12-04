@@ -82,16 +82,37 @@ export const SHA256 = /^[0-9a-f]{64}$/;
 // A task's name: lower-case letters, digits and hyphens, since it names files of records (D-115).
 export const TASK_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 // A claim names its evidence or a label (docs/parts/agent-workflow.md:109, D-291): a label measured, inferred
-// or guessed first; or a path of the repository, with or without its line: nested, with any extension, or a
-// file at the root or a test's file alone, whose extension is one of a file of a repository, so that "e.g." or
-// "1.2" names no file; an ID of a check of the catalogue, which names its test too; or a command with its result
-// after " · ". A line with none of them is a claim with no evidence.
+// or guessed first; or a path of the repository, with or without its line; an ID of a check of the catalogue,
+// which names its test too; or a command with its result after " · ". A line with none of them is a claim with
+// no evidence. A path of the repository is known by what it is, not by its shape: given isFile, a word of the
+// line, its quotes and a line ":N" taken off, that is a file of the repository at the commit of the record, of
+// any extension or none, at the root or nested (round 2 of the task: a list of extensions held its examples and
+// not the class). The shapes below are kept for what no lookup reaches, a test's file named alone or a call with
+// no repository: a nested path with an extension, or a file at the root whose extension is one of a file of a
+// repository, so that "e.g." or "1.2" names no file.
 // ont: field.task-result.evidence, field.review-round.acceptance-evidence
 const ROOT_FILE = /(^|[\s`'"(])[\w-][\w.-]*\.(?:md|mjs|cjs|js|jsx|ts|tsx|json|ya?ml|toml|txt|sh|py|html|css|svg|csv)(?::\d+)?(?=$|[\s`'"),;:.])/;
 export const EVIDENCE_LABEL = /^(measured|inferred|guessed)\b/i;
-export const evidenceNamed = (line) => {
+export const evidenceNamed = (line, isFile = null) => {
   const l = String(line ?? "").replace(/^-\s*/, "").trim();
+  if (isFile && l.split(/\s+/).some((w) => {
+    const p = w.replace(/^[`'"(]+/, "").replace(/[`'"),;.]+$/, "").replace(/:\d+(?:-\d+)?$/, "").replace(/^\.\//, "");
+    return p && !p.startsWith("-") && isFile(p);
+  })) return true;
   return EVIDENCE_LABEL.test(l) || /(^|[\s`'"(])(?:[\w.-]+\/)+[\w.-]+\.[a-z0-9]+(?::\d+)?(?=$|[\s`'"),;:.])/i.test(l) || ROOT_FILE.test(l) || /\bcheck\.[a-z0-9-]+\.[a-z0-9.-]+/.test(l) || / · (pass|passed|fail|failed|refused|success|failure|ok)$/i.test(l);
+};
+// The files of the repository at a commit, as a test of a path for evidenceNamed: a path relative to the top of
+// the repository or to the base of the configuration, with no ".." and not absolute; null with no commit.
+export const filesAtCommit = ({ run, top, base, commit }) => {
+  if (!commit) return null;
+  const r = run("ls-tree", "-r", "--full-tree", "--name-only", "-z", commit);
+  if (r.status !== 0) return null;
+  const files = new Set(r.stdout.split("\0").filter(Boolean));
+  let sub = "";
+  try {
+    sub = relative(realpathSync(top), realpathSync(base)).split(sep).join("/");
+  } catch {}
+  return (p) => !isAbsolute(p) && !p.split("/").includes("..") && (files.has(p) || (!!sub && files.has(`${sub}/${p}`)));
 };
 // The lines of a block: after a line "Name:" alone, the lines "- …" up to the first other line.
 export const blockLines = (text, name) => blockAt(text, name)?.map((b) => b.line) ?? null;
