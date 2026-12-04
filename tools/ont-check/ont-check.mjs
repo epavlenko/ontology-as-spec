@@ -86,7 +86,7 @@ import { parseAnchors, renderReference, stampOf, undeclaredSections } from "./do
 import { CAUSE_CHECK, renderReview, reviewChange } from "./review.mjs";
 import { currentRun, latestRecordTime, parseRunTexts, parseRuns, recordVerdicts, runShownWhy, runStamp, runsDue, WAYS } from "./manual-runs.mjs";
 import { LATER_DIR, LIMITATIONS_FILE, renderRounds } from "./review-rounds.mjs";
-import { FINDINGS_CHECK, acceptanceProblems, goalProofLacks, failedCause, fixesRange, gitEnv, heldByFixes, openWindow, overlaps, parseTaskRecords, approvedHash, readStatement, readTaskInputs, reportingFrom, taskNext, taskView, resolveRecords, rulesInput, spendOf, roundWindow, taskIds, taskState, unjudgedFindings } from "./tasks.mjs";
+import { FINDINGS_CHECK, acceptanceProblems, goalProofLacks, goalTaskLack, failedCause, fixesRange, gitEnv, heldByFixes, openWindow, overlaps, parseTaskRecords, approvedHash, readStatement, readTaskInputs, reportingFrom, taskNext, taskView, resolveRecords, rulesInput, spendOf, roundWindow, taskIds, taskState, unjudgedFindings } from "./tasks.mjs";
 import { goalLineProblem } from "./spend.mjs";
 import { compareRules, configAt, githubRepo, localRecordNotes, mainRef, recordDirs, rulesInForce, workCommit } from "./merge-gate.mjs";
 import { briefsDir, pendingBriefs } from "./briefs.mjs";
@@ -2662,11 +2662,9 @@ if (flag("--goal") > 0) {
       const approved = approvedHash(rounds, task, null, records.approvals);
       const last = view.results.at(-1);
       const done = view.done.at(-1);
-      if (next?.branch !== "done") lacks.push(`${task}: the next action is not done: ${next?.say ?? "no record of it"}`);
-      else if (!approved) lacks.push(`${task}: no version of its statement is approved`);
-      else if (last?.statementHash && last.statementHash !== approved) lacks.push(`${task}: its result was accepted under version ${short(last.statementHash)}, not the approved ${short(approved)} (${last.file})`);
-      else if (!done) lacks.push(`${task}: no record of done of the approved version`);
-      else if (!main || g("merge-base", "--is-ancestor", done.commit, main).status !== 0) lacks.push(`${task}: the commit ${short(done.commit)} of ${done.file} is not merged into ${main ?? "origin/main"}`);
+      const merged = Boolean(main && done) && g("merge-base", "--is-ancestor", done.commit, main).status === 0;
+      const lack = goalTaskLack({ task, next, approved, last, done, merged, main });
+      if (lack) lacks.push(lack);
     }
     // The probes of gates the goal expects (field.goal-end.proofs, derived.goal-done), each met by one record of its own.
     const isAncestor = (a, b) => Boolean(a && b) && g("merge-base", "--is-ancestor", a, b).status === 0;

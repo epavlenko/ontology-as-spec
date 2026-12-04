@@ -642,6 +642,21 @@ export function gateChangeOf(text, name, { latinOnly = false } = {}) {
   return { wrong, record: { file: name, task, statementHash: hash, item, paths, commit, time } };
 }
 
+// The lack of one task of a goal read by its records at the end of the goal (derived.goal-done, D-298), or null: its
+// next action not done, no approved version, its result accepted under another version, no record of done, or the
+// commit of that record not merged into main, the first of them that holds. merged says whether the commit of done
+// is an ancestor of main, the ref origin has, or null where there is none.
+// ont: derived.goal-done
+export function goalTaskLack({ task, next, approved, last, done, merged, main }) {
+  const short = (c) => String(c ?? "").slice(0, 12);
+  if (next?.branch !== "done") return `${task}: the next action is not done: ${next?.say ?? "no record of it"}`;
+  if (!approved) return `${task}: no version of its statement is approved`;
+  if (last?.statementHash && last.statementHash !== approved) return `${task}: its result was accepted under version ${short(last.statementHash)}, not the approved ${short(approved)} (${last.file})`;
+  if (!done) return `${task}: no record of done of the approved version`;
+  if (!main || !merged) return `${task}: the commit ${short(done.commit)} of ${done.file} is not merged into ${main ?? "origin/main"}`;
+  return null;
+}
+
 // The lacks of the expected probes of one gate's task at the end of a goal (derived.goal-done, D-298): two expected
 // probes no field of a record tells apart, and each expected probe no record of a gate proof of its own meets, one
 // record counting for one probe. rawAt(commit) is the configuration in the tree of a commit, or null;

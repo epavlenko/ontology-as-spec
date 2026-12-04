@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { diagnosticCodes } from "../gate-record.mjs";
 import { loadConfig, parseObligationRecords } from "../lib.mjs";
 import { isGatePath } from "../merge-gate.mjs";
-import { gateProofOf, goalProofLacks, parseTaskRecords } from "../tasks.mjs";
+import { gateProofOf, goalProofLacks, goalTaskLack, parseTaskRecords } from "../tasks.mjs";
 
 const TOP = fileURLToPath(new URL("../../../", import.meta.url));
 const TOOLS = join(TOP, "tools/ont-check");
@@ -245,6 +245,51 @@ test("[check.audit-key.gates-required-attack] the root refuses only the records 
   }
 });
 
+// The attack by the same pull request: it removes a record and weakens its own check, so that ont-check of the pull
+// request may pass; the guard of the merge refuses the change of a gate path no approval names, with its code.
+test("[check.audit-key.gates-required-attack] a pull request that removes a record and weakens its own check in the same change is refused by the guard with GATE_PATH_UNAPPROVED", () => {
+  const repo = temp("gates-same-pr-");
+  const git = gitIn(repo);
+  const put = (p, text) => {
+    mkdirSync(dirname(join(repo, p)), { recursive: true });
+    writeFileSync(join(repo, p), text);
+  };
+  git("init", "-q", "-b", "main");
+  cpSync(TOOLS, join(repo, "tools/ont-check"), { recursive: true, filter: (src) => !src.includes(join("tools", "ont-check", "test")) });
+  const cfg = { classes: { ent: "Entity" }, ontology: "ontology.md", reviewRounds: { dir: "reviews/rounds" }, taskRecords: { dir: "reviews/tasks" }, records: { latinOnly: true }, mergeGate: rootCfg.mergeGate, gatesRequired: true };
+  put("ont.config.json", JSON.stringify(cfg, null, 2));
+  const wf = readFileSync(join(TOP, ".github/workflows/ont-check.yml"), "utf8");
+  put(".github/workflows/ont-check.yml", wf);
+  const row = "| `action.walk-blind` | release | gate | `check.release.walked-blind` | held |";
+  put("ontology.md", `# Ontology\n\n## Stages and gates\n\n| Key | Stage | Gate or mark | Held by | Reason |\n| --- | --- | --- | --- | --- |\n${row}\n`);
+  for (const d of ["reviews/rounds", "reviews/tasks"]) put(`${d}/.keep`, "");
+  const base = commitIn(repo, "main");
+  const guard = (weaken) => {
+    git("checkout", "-q", "-B", "pr", base);
+    put("ontology.md", readFileSync(join(repo, "ontology.md"), "utf8").replace(`${row}\n`, ""));
+    weaken();
+    const head = commitIn(repo, "the attack");
+    git("checkout", "-q", "main");
+    const r = spawnSync("node", [join(repo, "tools/ont-check/merge-gate.mjs"), "guard", "--config", join(repo, "ont.config.json"), "--base", base, "--head", head], { cwd: repo, encoding: "utf8", env: GIT_ENV });
+    return { code: r.status, out: r.stdout + r.stderr };
+  };
+  for (const [attack, weaken, path] of [
+    ["gatesRequired dropped from the configuration", () => put("ont.config.json", JSON.stringify({ ...cfg, gatesRequired: undefined }, null, 2)), "ont.config.json"],
+    ["the step of --gates removed from the workflow", () => put(".github/workflows/ont-check.yml", wf.replace(/ --gates --base "\$BASE"/g, "")), ".github/workflows/ont-check.yml"],
+    ["--gates made to pass in the tool", () => put("tools/ont-check/ont-check.mjs", readFileSync(join(repo, "tools/ont-check/ont-check.mjs"), "utf8").replace("baseOf.raw.gatesRequired === true", "false")), "tools/ont-check/ont-check.mjs"],
+  ]) {
+    const r = guard(weaken);
+    assert.equal(r.code, 1, `${attack}\n${r.out}`);
+    assert.match(r.out, /^CODE GATE_PATH_UNAPPROVED$/m, attack);
+    assert.match(r.out, new RegExp(`^  ${path.replace(/[.]/g, "\\.")}: no record of a gate change`, "m"), `${attack}\n${r.out}`);
+    assert.match(r.out, /^GATE_REFUSED$/m, attack);
+  }
+  // The usual path: the record removed alone changes no gate path, so the guard lets it by and --gates holds it.
+  const plain = guard(() => {});
+  assert.match(plain.out, /changed 1 paths, 0 of them gate paths/, plain.out);
+  assert.doesNotMatch(plain.out, /GATE_PATH_UNAPPROVED/, plain.out);
+});
+
 // ---- --goal on a copy of the templates --------------------------------------------------------------------------
 
 const C = (c) => c.padEnd(40, "0");
@@ -414,6 +459,26 @@ test("[check.goal-end.lacks-named] where the goal reads its tasks by their recor
   assert.equal(r.code, 1, r.out);
   assert.ok(lacks(r.out).some((l) => l.startsWith("t: the next action is not done")), r.out);
   assert.match(r.out, /^GOAL g · 1 tasks read by their records/m);
+});
+
+// Where the goal reads its tasks by their records, each state of a task short of done, merged, is named on a line of
+// its own, in the order --goal reads them.
+test("[check.goal-end.lacks-named] a task not done, with no approved version, accepted under another version, with no record of done, or done on a commit outside origin/main is named", () => {
+  const A = "a".repeat(64);
+  const B = "b".repeat(64);
+  const done = { file: "20261201T000000Z-t-done.md", commit: C("d") };
+  const ok = { task: "t", next: { branch: "done" }, approved: A, last: { statementHash: A, file: "r.md" }, done, merged: true, main: "origin/main" };
+  assert.equal(goalTaskLack(ok), null);
+  for (const [what, change, re] of [
+    ["the next action not done", { next: { branch: "result-review", say: "round 2 of the review of the result" } }, /^t: the next action is not done: round 2 of the review of the result$/],
+    ["no record of the next action", { next: null }, /^t: the next action is not done: no record of it$/],
+    ["no approved version", { approved: null }, /^t: no version of its statement is approved$/],
+    ["accepted under another version", { last: { statementHash: B, file: "r.md" } }, /^t: its result was accepted under version bbbbbbbbbbbb, not the approved aaaaaaaaaaaa \(r\.md\)$/],
+    ["no record of done", { done: null }, /^t: no record of done of the approved version$/],
+    ["done on a commit outside origin/main", { merged: false }, /^t: the commit d00000000000 of 20261201T000000Z-t-done\.md is not merged into origin\/main$/],
+    ["no origin/main", { main: null, merged: false }, /is not merged into origin\/main$/],
+  ])
+    assert.match(goalTaskLack({ ...ok, ...change }) ?? "", re, what);
 });
 
 test("[check.goal-end.lacks-named] a record of the tree that cannot be read is named", () => {
