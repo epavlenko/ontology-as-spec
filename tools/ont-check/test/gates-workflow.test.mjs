@@ -116,6 +116,29 @@ for (const row of ORDER_ROWS)
     else done(r);
   });
 
+// The domain of file names is the configuration's, not one extension (finding of round 2): with `tickets.match`
+// admitting more than `.md`, each file name the section names, whatever its extension, resolves to the ticket whose
+// file it is or is a ticket that is not there, and a known ticket beside it hides neither. A file the configuration
+// does not admit is no ticket, so a name of it is refused, not passed over: --gap cannot weigh it as a slice.
+const MATCH = (dir) => {
+  const f = join(dir, "ont.config.json");
+  writeFileSync(f, readFileSync(f, "utf8").replace('"dir": "issues"', '"dir": "issues", "match": "\\\\.(md|txt)$"'));
+};
+const MATCH_ROWS = [
+  { state: "a .txt ticket done beside a .md ticket done", tickets: [{ n: 10, depends: "`0011-slice-11.md`, `0012-slice-12.txt`." }, { n: 11 }, { n: 12, file: "issues/0012-slice-12.txt" }], line: null },
+  { state: "a .txt ticket built with no control test beside a .md ticket done", tickets: [{ n: 10, depends: "`0011-slice-11.md`, `0012-slice-12.txt`." }, { n: 11 }, { n: 12, file: "issues/0012-slice-12.txt", control: null }], line: "  waits for the control test of #12 (issues/0012-slice-12.txt)" },
+  { state: "a bare .txt name of a ticket open beside a number done", tickets: [{ n: 10, depends: "#11 and 0012-slice-12.txt." }, { n: 11 }, { n: 12, file: "issues/0012-slice-12.txt", control: "the control test fails" }], line: "  waits for the control test of #12 (issues/0012-slice-12.txt)" },
+  { state: "an admitted extension that names no ticket beside a ticket done", tickets: [{ n: 10, depends: "#11 and `0099-missing.txt`." }, { n: 11 }], line: "  names no ticket 0099-missing.txt" },
+  { state: "a file the configuration does not admit beside a ticket done", tickets: [{ n: 10, depends: "#11 and `0013-slice-13.rst`." }, { n: 11 }, { n: 13, file: "issues/0013-slice-13.rst" }], line: "  names no ticket 0013-slice-13.rst" },
+  { state: "a ticket done and an abbreviation in its prose", tickets: [{ n: 10, depends: "#11, e.g. its parser, i.e. the reader." }, { n: 11 }], line: null },
+];
+for (const row of MATCH_ROWS)
+  test(`[check.ticket.order] with tickets of more than one extension, a built slice that depends on ${row.state}: ${row.line ? "SLICE_OPEN under SLICE_ORDER" : "SLICE_DONE"}`, () => {
+    const r = gap(row.tickets, name(10), MATCH);
+    if (row.line) open(r, "SLICE_ORDER", row.line);
+    else done(r);
+  });
+
 test("[check.ticket.order] at the start of a slice whose ground is open, --gap shows the wait beside the concepts to build", () => {
   const r = gap([{ n: 10, ids: "`inv.borrower-renews`", checks: "`check.loan.renew-only-borrower`", depends: "#11." }, { n: 11, control: "the control test fails" }], name(10));
   assert.equal(r.code, 1, r.out);
