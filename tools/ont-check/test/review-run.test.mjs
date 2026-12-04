@@ -395,20 +395,23 @@ const manualIn = (x) => /manual/i.test(x.replace(KEPT_NAMES, " ").replace(CODE_N
 // Class B, and every other sentence (D-242): no sentence is selected, by a word, a phrase or a place.
 // Every sentence of every text passes only as a place of a closed list, by its file and its text or the
 // hash of its text, or in the one closed form that names the working product, the mockup and blind as a
-// choice: the three, each named once, joined by nothing but on, in, the, a, or, and and commas; before them
-// no word that denies; after them nothing, or that a person may carry it out where the project chooses so.
-// A sentence that excludes one of the three in any words, or names a place of its own, is not of that form.
+// choice, closed over the whole sentence (narrow round 3 of the review of the result): its beginning, all
+// before the first of the three, a place of the closed list of beginnings by its file and its words; then
+// the three, each named once, joined by nothing but on, in, the, a, or, and and commas; after them
+// nothing, or that a person may carry it out where the project chooses so. A beginning no list holds, one
+// that gives a kind in other words or puts the three aside for another place included, is not of that form.
 const WAY = /\bworking product\b|\bproduct\b|\bmockup\b|\bblind\b/gi;
-const DENIES = /\b(?:not|never|no|nor|neither|none|without|except|unless|instead|only|but|avoid\w*)\b|n't\b/i;
 const THREE_TAIL = /^(?:,?\s*or by a person where the project chooses(?: so)?)?\s*[.;:]?$/i;
-const threeWays = (x) => {
+// The beginning of a sentence in the form of the three, without the on, in, the or a that lead to the first of
+// them, so that one beginning holds the three in any order; or null when its middle or its tail is of no such form.
+const threeBeginning = (x) => {
   const ways = [...x.matchAll(WAY)];
   const count = (re) => ways.filter((m) => re.test(m[0])).length;
-  if (ways.length !== 3 || count(/^working product$/i) !== 1 || count(/^mockup$/i) !== 1 || count(/^blind$/i) !== 1) return false;
+  if (ways.length !== 3 || count(/^working product$/i) !== 1 || count(/^mockup$/i) !== 1 || count(/^blind$/i) !== 1) return null;
   const from = ways[0].index;
   const to = ways[2].index + ways[2][0].length;
   const glue = x.slice(from, to).replace(WAY, " ").replace(/\b(?:on|in|the|a|or|and)\b|,/gi, " ").trim();
-  return !glue && !DENIES.test(x.slice(0, from)) && THREE_TAIL.test(x.slice(to).trim());
+  return !glue && THREE_TAIL.test(x.slice(to).trim()) ? x.slice(0, from).replace(/(?:\b(?:on|in|the|a)\s+)+$/i, "") : null;
 };
 
 // The closed lists: each place a sentence, by the files it stands in and its text, with its reason. A
@@ -423,15 +426,17 @@ const IDS_KEEP = "says why the IDs keep the word of their first meaning (inv.ids
 const OTHER_PROOF = "speaks of another proof than the field of a check's proof, or names the value elsewhere in its paragraph";
 const OWN_CHECK = "names a check of its own and where its guide carries it out, as a section of a guide for its own checks does";
 const NO_WAY = "names a check of run without saying where or how it is carried out";
+const THREE = "a beginning read when it entered the list: before the three as the one choice of where a check of run is carried out, it gives no check or record a kind other than auto, judged, review and run, and puts none of the three aside for another place";
 // The closed lists are data apart, in review-run-places.json, each place with the name of its reason above, and the
 // list by hashes: kept as code, the files they name would read as modules this test names, and the narrowed report
 // would run it for an edit of each of them.
 const PLACES = JSON.parse(readFileSync(new URL("./review-run-places.json", import.meta.url), "utf8"));
-const WHY = { EARLIER, OLD_TEST, OLD_ROW, OLD_CODE, OWN, IDS_KEEP, OTHER_PROOF, OWN_CHECK, NO_WAY };
+const WHY = { EARLIER, OLD_TEST, OLD_ROW, OLD_CODE, OWN, IDS_KEEP, OTHER_PROOF, OWN_CHECK, NO_WAY, THREE };
 const withWhy = (list) => list.map(([files, text, why]) => [files, text, WHY[why]]);
 const MANUAL_PLACES = withWhy(PLACES.manual);
 const REFERENCE_PLACES = withWhy(PLACES.reference);
 const RUN_PLACES = withWhy(PLACES.run);
+const THREE_PLACES = withWhy(PLACES.three);
 // The sentences the texts held when the selection was widened to every sentence of a check's proof, kind
 // or performer and every sentence of a paragraph about a check of run (D-242, round 1 of the review of the
 // result of task enforcement-review-run-wording), by file and hash. Each was read then: none gives a check
@@ -451,34 +456,49 @@ const indexOf = (places) => {
   for (const p of places) for (const f of p.files) index.set(p.text === undefined ? `${f}\u0000#${p.hash}` : `${f}\u0000=${p.text}`, p);
   return (rel, x) => index.get(`${rel}\u0000=${x}`) ?? index.get(`${rel}\u0000#${sentenceHash(x)}`);
 };
-const NO_LISTS = { manual: [], places: [], sentences: [] };
+const NO_LISTS = { manual: [], places: [], sentences: [], three: [] };
+// The place of the closed list of beginnings that a sentence in the form of the three takes in a file, or none.
+const threePlaceOf = (places) => {
+  const place = indexOf(places);
+  return (rel, x) => {
+    const b = threeBeginning(x);
+    return b === null ? undefined : place(rel, b);
+  };
+};
 
 // What the class finds in the texts (D-242): each sentence, of every text, that is neither a place of the
 // lists nor of the one form of the three, with its file and line and the entry that would list it, and
 // each place of the lists no text holds. A sentence that holds the earlier proof's word passes only as a
 // place of MANUAL_PLACES, with its reason; any other, as a place of REFERENCE_PLACES or RUN_PLACES with its reason,
-// or of the list by hashes, read when it entered the list.
+// or of the list by hashes, read when it entered the list, or in the form of the three after a beginning of
+// THREE_PLACES.
 const wordingFound = (
   texts,
-  { manual = placesOf(MANUAL_PLACES), places = [...placesOf(REFERENCE_PLACES), ...placesOf(RUN_PLACES)], sentences = hashPlacesOf(seenSentences(), SEEN) } = {},
+  {
+    manual = placesOf(MANUAL_PLACES),
+    places = [...placesOf(REFERENCE_PLACES), ...placesOf(RUN_PLACES)],
+    sentences = hashPlacesOf(seenSentences(), SEEN),
+    three = placesOf(THREE_PLACES),
+  } = {},
 ) => {
   const found = { manual: [], sentence: [], unplaced: [] };
   const seen = new Set();
   const manualPlace = indexOf(manual);
   const otherPlace = indexOf([...places, ...sentences]);
+  const threePlace = threePlaceOf(three);
   for (const [rel, text] of texts) {
     for (const [at, p] of paragraphsOf(rel, text)) {
       for (const x of sentencesOf(p)) {
         const isManual = manualIn(x);
-        const place = isManual ? manualPlace(rel, x) : otherPlace(rel, x);
+        const place = isManual ? manualPlace(rel, x) : (otherPlace(rel, x) ?? threePlace(rel, x));
         if (place) seen.add(placeKey(rel, place));
         else if (isManual) found.manual.push(`${at}: the earlier proof manual: ${x} [to list it in MANUAL_PLACES with its reason: ${rel}]`);
-        else if (!threeWays(x)) found.sentence.push(`${at}: a sentence outside the closed list: ${x} [to list it: ${rel} ${sentenceHash(x)}]`);
+        else found.sentence.push(`${at}: a sentence outside the closed list: ${x} [to list it: ${rel} ${sentenceHash(x)}]`);
       }
     }
   }
   const rels = new Set(texts.map(([rel]) => rel));
-  for (const p of [...manual, ...places, ...sentences]) for (const f of p.files) if (rels.has(f) && !seen.has(placeKey(f, p))) found.unplaced.push(`${f}: ${p.text ?? p.hash}`);
+  for (const p of [...manual, ...places, ...sentences, ...three]) for (const f of p.files) if (rels.has(f) && !seen.has(placeKey(f, p))) found.unplaced.push(`${f}: ${p.text ?? p.hash}`);
   return found;
 };
 
@@ -507,6 +527,9 @@ const placesFor = (sentence, { page = "" } = {}) => {
     ["title of a test", [["tools/ont-check/test/x.test.mjs", `test(${JSON.stringify(sentence)}, () => {});\n`]]],
   ];
 };
+// The files placesFor writes, and the lists that hold one beginning of the form of the three in each of them.
+const PLACE_FILES = ["docs/page.md", "ont.config.json", "tools/ont-check/tool.mjs", "tools/ont-check/test/x.test.mjs"];
+const beginningListed = (sentence) => ({ ...NO_LISTS, three: [{ files: PLACE_FILES, text: threeBeginning(sentence), why: THREE }] });
 const found = (texts, kind, lists = NO_LISTS) => wordingFound(texts, lists)[kind];
 // What a place refuses but its own frame: the intro of the configuration and the step before a page.
 const FRAME = /: (?:Intro\.|## Update the format|1\. The earlier catalogue writes)/;
@@ -551,7 +574,9 @@ test("[check.check.no-manual-left] every text that says what a check of run is n
   // three, and the definitions written in that form pass by it.
   const sentences = approachTexts().flatMap(([rel, text]) => paragraphsOf(rel, text).flatMap(([, p]) => sentencesOf(p)));
   assert.ok(sentences.length >= 20000, `only ${sentences.length} sentences are read`);
-  assert.ok(sentences.filter(threeWays).length >= 3, "no definition of run passes in the form of the three");
+  const inForm = threePlaceOf(placesOf(THREE_PLACES));
+  const inThree = approachTexts().flatMap(([rel, text]) => paragraphsOf(rel, text).flatMap(([, p]) => sentencesOf(p).filter((x) => inForm(rel, x))));
+  assert.ok(inThree.length >= 3, "no definition of run passes in the form of the three");
   assert.deepEqual(foundInApproach().sentence, []);
 });
 
@@ -632,7 +657,7 @@ test("[check.check.no-manual-left] each variant of the earlier proof manual give
   ];
   for (const v of pass) for (const [where, texts] of placesFor(v)) assert.deepEqual(found(texts, "manual"), [], `${where}: ${v}`);
   // A sentence that names a value is no longer passed for naming it: outside the lists it is refused
-  // whatever it says, and passes as a place of the list; only the form of the three passes by itself.
+  // whatever it says, and passes as a place of the list; the form of the three passes after a beginning of its list.
   for (const v of ["Write `review` in the proof column for checks a reviewer reads.", "Keep the proof `review` for checks a reviewer reads in the diff."]) {
     for (const [where, texts] of placesFor(v)) {
       assert.deepEqual(found(texts, "manual"), [], `${where}: ${v}`);
@@ -641,7 +666,7 @@ test("[check.check.no-manual-left] each variant of the earlier proof manual give
     assert.deepEqual(found([["docs/page.md", `${v}\n`]], "sentence", { ...NO_LISTS, sentences: [{ files: ["docs/page.md"], hash: sentenceHash(v), why: SEEN }] }), []);
   }
   const three = "Keep the proof `run` for checks an agent carries out on the working product, in the mockup or blind.";
-  for (const [where, texts] of placesFor(three)) assert.deepEqual(refusedIn(texts), [], `${where}: ${three}`);
+  for (const [where, texts] of placesFor(three)) assert.deepEqual(refusedIn(texts, beginningListed(three)), [], `${where}: ${three}`);
   // A value of JSON and a list of them, as a configuration writes them.
   assert.equal(found([["ont.config.json", JSON.stringify({ checks: [{ proof: "manual" }] })]], "manual").length, 1);
   assert.equal(found([["ont.config.json", JSON.stringify({ docSets: [{ checks: ["manual"] }] })]], "manual").length, 1);
@@ -678,7 +703,7 @@ test("[check.check.run-ways-named] each variant of a check of run carried out wi
     "A check of run is carried out blind, in the mockup or on the working product, or by a person where the project chooses so.",
     "An agent carries a check of run out in the mockup, blind or on the working product.",
   ];
-  for (const v of pass) for (const [where, texts] of placesFor(v)) assert.deepEqual(refusedIn(texts), [], `${where}: ${v}`);
+  for (const v of pass) for (const [where, texts] of placesFor(v)) assert.deepEqual(refusedIn(texts, beginningListed(v)), [], `${where}: ${v}`);
   // Any other sentence about a check of run, one that names no place included, passes only as a place of
   // the list: the selection does not tell a place from no place.
   const other = "A check of run is given its verdict by the reviewer of the change.";
@@ -817,7 +842,6 @@ const ROUND_3_BEGINNINGS = [
   "",
 ];
 const ROUND_3_WAYS = ["on the working product, in the mockup or blind.", "in the mockup, blind or on the working product, or by a person where the project chooses so."];
-const ROUND_3_FILES = ["docs/page.md", "ont.config.json", "tools/ont-check/tool.mjs", "tools/ont-check/test/x.test.mjs"];
 test("[check.check.run-ways-named] a sentence that ends in the three as a choice passes only by a beginning of the closed list: with every list empty, each beginning of round 3 is refused in every place", () => {
   for (const b of ROUND_3_BEGINNINGS) {
     for (const w of ROUND_3_WAYS) {
@@ -828,7 +852,7 @@ test("[check.check.run-ways-named] a sentence that ends in the three as a choice
 });
 test("[check.check.run-ways-named] a beginning of the closed list passes in its files only, word for word: each beginning that adds, drops, changes or follows a word of it is refused", () => {
   const listed = "A check of run is carried out ";
-  const lists = { ...NO_LISTS, three: [{ files: ROUND_3_FILES, text: listed, why: "the beginning of this test" }] };
+  const lists = { ...NO_LISTS, three: [{ files: PLACE_FILES, text: listed, why: THREE }] };
   const edits = [
     `Checks assessed from the diff have the kind by-hand, while ${listed.toLowerCase()}`,
     `Checks assessed from the diff retain the label shown in step 2, and ${listed.toLowerCase()}`,
@@ -845,7 +869,7 @@ test("[check.check.run-ways-named] a beginning of the closed list passes in its 
       for (const [where, texts] of placesFor(v)) assert.ok(refusedIn(texts, lists).length >= 1, `not refused, ${where}: ${v}`);
     }
     // A beginning listed for another file does not pass in this one.
-    const other = { ...NO_LISTS, three: [{ files: ["docs/other.md"], text: listed, why: "the beginning of another file" }] };
+    const other = { ...NO_LISTS, three: [{ files: ["docs/other.md"], text: listed, why: THREE }] };
     assert.ok(refusedIn([["docs/page.md", `${listed}${w}\n`]], other).length >= 1, `passed by another file's beginning: ${listed}${w}`);
   }
 });
