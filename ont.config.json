@@ -22,6 +22,7 @@
     "gates": "## Stages and gates"
   },
   "auditKeys": "tools/ont-check/test/audit-keys.json",
+  "gatesRequired": true,
   "root": ".",
   "agentInstructions": [
     "AGENTS.md",
@@ -29,7 +30,9 @@
     "skills/ontology-as-spec/SKILL.md",
     "skills/change-review/SKILL.md"
   ],
-  "agentPaths": { "outside": [] },
+  "agentPaths": {
+    "outside": []
+  },
   "text": {
     "latinOnly": [
       "AGENTS.md",
@@ -55,12 +58,12 @@
     "latinExcept": [
       {
         "file": "decisions.md",
-        "context": "\"\u0421\u043e\u0441\u0442\u043e\u044f\u043d\u0438\u0435 Loan\"",
+        "context": "\"Состояние Loan\"",
         "reason": "the accepted entry D-39 quotes a heading in Russian as its example, and an accepted entry is never edited"
       },
       {
         "file": "decisions.md",
-        "context": "\"\u0430\", to",
+        "context": "\"а\", to",
         "reason": "the accepted entry D-230 quotes the owner's answer word for word, and an accepted entry is never edited"
       }
     ]
@@ -225,9 +228,24 @@
         "RULES_DRIFT",
         "RULES_UNREAD"
       ],
-      "enforcement-verdicts-tests": ["VERDICT_MISSING", "VERDICT_FAILED", "VERDICT_UNREASONED", "VERDICT_NOT_OF_CHANGE", "ISSUE_MISSING", "FIX_UNTESTED"],
-      "enforcement-tests-evidence": ["TEST_UNPROVEN", "SUITE_EMPTY", "SUITE_MISSING", "REPORT_MISSING", "MUTANT_SURVIVED"],
-      "enforcement-review-run-wording": ["VERDICT_RUN_UNSHOWN"],
+      "enforcement-verdicts-tests": [
+        "VERDICT_MISSING",
+        "VERDICT_FAILED",
+        "VERDICT_UNREASONED",
+        "VERDICT_NOT_OF_CHANGE",
+        "ISSUE_MISSING",
+        "FIX_UNTESTED"
+      ],
+      "enforcement-tests-evidence": [
+        "TEST_UNPROVEN",
+        "SUITE_EMPTY",
+        "SUITE_MISSING",
+        "REPORT_MISSING",
+        "MUTANT_SURVIVED"
+      ],
+      "enforcement-review-run-wording": [
+        "VERDICT_RUN_UNSHOWN"
+      ],
       "enforcement-gates-reporting": {
         "evidence": {
           "codes": [
@@ -247,7 +265,11 @@
           ]
         }
       },
-      "enforcement-gates-catalog": ["ACTION_UNCHECKED", "CONCEPT_UNRETIRED", "CHECK_ROW_MALFORMED"],
+      "enforcement-gates-catalog": [
+        "ACTION_UNCHECKED",
+        "CONCEPT_UNRETIRED",
+        "CHECK_ROW_MALFORMED"
+      ],
       "enforcement-config-release": {
         "composition": {
           "codes": [
@@ -317,27 +339,58 @@
           ]
         }
       },
-      "enforcement-prose": ["VERDICT_SKIPPED"],
+      "enforcement-prose": [
+        "VERDICT_SKIPPED"
+      ],
       "enforcement-templates-e2e": {
-        "axis": { "codes": ["AXIS_UNCOVERED"] },
-        "catalogue": { "codes": ["CHECKS_UNCONFIGURED"] },
-        "ticket": { "codes": ["TICKET_UNBOUNDED"] },
-        "copy": { "codes": ["COPY_UNPINNED"] }
+        "axis": {
+          "codes": [
+            "AXIS_UNCOVERED"
+          ]
+        },
+        "catalogue": {
+          "codes": [
+            "CHECKS_UNCONFIGURED"
+          ]
+        },
+        "ticket": {
+          "codes": [
+            "TICKET_UNBOUNDED"
+          ]
+        },
+        "copy": {
+          "codes": [
+            "COPY_UNPINNED"
+          ]
+        }
       },
-      "enforcement-decision-guard": ["VERDICT_MISSING", "DECISION_UNNAMED"],
-      "enforcement-gates-done-commit": ["DONE_NOT_COMMITTED"]
+      "enforcement-decision-guard": [
+        "VERDICT_MISSING",
+        "DECISION_UNNAMED"
+      ],
+      "enforcement-gates-done-commit": [
+        "DONE_NOT_COMMITTED"
+      ],
+      "enforcement-goal-check": [
+        "AUDIT_KEY_OPEN"
+      ]
     },
     "taskState": true,
     "verdicts": true,
     "releases": true,
-    "products": ["example/ont.config.json"]
+    "products": [
+      "example/ont.config.json"
+    ]
   },
   "ci": {
     "workflow": ".github/workflows/ont-check.yml"
   },
   "protocolReleases": {
     "file": "releases.md",
-    "evidence": ["ont.config.json", "example/ont.config.json"]
+    "evidence": [
+      "ont.config.json",
+      "example/ont.config.json"
+    ]
   },
   "narrowing": true,
   "records": {
@@ -376,10 +429,124 @@
       "enforcement-goal-check"
     ]
   },
+  "goalEnd": {
+    "enforcement": {
+      "taskRecords": false,
+      "gatesByTests": [
+        "enforcement-config-release",
+        "enforcement-decision-guard",
+        "enforcement-review-selector-gates",
+        "enforcement-prose",
+        "enforcement-templates-e2e",
+        "enforcement-gates-catalog",
+        "enforcement-gates-workflow",
+        "enforcement-gates-done-commit",
+        "enforcement-gates-reporting",
+        "enforcement-process-page",
+        "enforcement-goal-check"
+      ],
+      "proofs": {
+        "enforcement-merge-gate": [
+          {
+            "kind": "refusal",
+            "check": "ont-check",
+            "probe": "pr 4",
+            "about": "a broken check is refused by the required ont-check"
+          },
+          {
+            "kind": "refusal",
+            "check": "ont-gate-guard",
+            "probe": "pr 5",
+            "about": "a gate path changed without approval"
+          },
+          {
+            "kind": "refusal",
+            "check": "the branch up to date with main",
+            "probe": "pr 6",
+            "about": "a green PR behind main is refused"
+          },
+          {
+            "kind": "pass",
+            "check": "ont-gate-guard",
+            "probe": "pr 8",
+            "about": "merge of enforcement-tool-records"
+          }
+        ],
+        "enforcement-tool-records": [
+          {
+            "kind": "refusal",
+            "check": "ont-gate-guard",
+            "probe": "pr 10",
+            "about": "a hand-written round record without a seal"
+          },
+          {
+            "kind": "pass",
+            "check": "ont-gate-guard",
+            "probe": "pr 13",
+            "about": "merge of enforcement-task-state"
+          }
+        ],
+        "enforcement-task-state": [
+          {
+            "kind": "refusal",
+            "check": "ont-gate-guard",
+            "probe": "pr 14",
+            "about": "a change with no task record"
+          },
+          {
+            "kind": "pass",
+            "check": "ont-gate-guard",
+            "probe": "pr 17",
+            "about": "merge of enforcement-verdicts-tests"
+          }
+        ],
+        "enforcement-verdicts-tests": [
+          {
+            "kind": "refusal",
+            "check": "ont-gate-guard",
+            "probe": "pr 18",
+            "about": "a clean narrow round with no verdicts of the change"
+          },
+          {
+            "kind": "pass",
+            "check": "ont-gate-guard",
+            "probe": "pr 20",
+            "about": "merge of enforcement-tests-evidence"
+          }
+        ],
+        "enforcement-tests-evidence": [
+          {
+            "kind": "refusal",
+            "check": "ont-check",
+            "probe": "pr 21",
+            "about": "a tagged test that fails"
+          },
+          {
+            "kind": "refusal",
+            "check": "ont-check",
+            "probe": "pr 22",
+            "about": "the end-to-end suite removed from the example"
+          },
+          {
+            "kind": "refusal",
+            "check": "ont-check",
+            "probe": "pr 23",
+            "about": "a mutation survivor beyond the baseline"
+          },
+          {
+            "kind": "pass",
+            "check": "ont-check",
+            "probe": "pr 26",
+            "about": "merge of enforcement-tests-evidence-rest (PR 26)"
+          }
+        ]
+      }
+    }
+  },
   "statements": {
     "todoHeadings": [
       "What to do",
-      "\u0427\u0442\u043e \u0441\u0434\u0435\u043b\u0430\u0442\u044c"
+      "Что сделать"
     ]
   }
 }

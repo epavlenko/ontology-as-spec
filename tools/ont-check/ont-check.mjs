@@ -11,8 +11,10 @@
 // --decisions also prints every entry of the decision log: in force, tentative or superseded by what,
 //   and the later entries that name it.
 // --run also runs every trace of the catalogue on the oracle (D-93) and prints each check's result.
-// --gates also names, as information, each key of the list of the audit's keys with no record of stages and gates
-//   and each with two or more, the records of a key neither listed nor an obligation, and the waits by task (D-250).
+// --gates also names each key of the list of the audit's keys with no record of stages and gates and each with two
+//   or more, the records of a key neither listed nor an obligation, and the waits by task (D-250): as information,
+//   or as a refusal AUDIT_KEY_OPEN where the configuration at --base, or else this one, sets gatesRequired (D-298).
+// --goal <goal> reads the end of a goal from the records and the configuration of HEAD (derived.goal-done, D-298).
 // --confine <root>, with --review <base> --json alone, is the guard's run of the list of the change: every read
 //   of a file passes the boundary of lib.mjs, and one outside root ends the run with READ_OUTSIDE (D-190).
 // Exit code 1 on any error. Prints ONT_OK when everything is consistent.
@@ -84,8 +86,8 @@ import { REF_TYPE, buildContracts, parseShows, renderContracts } from "./contrac
 import { parseAnchors, renderReference, stampOf, undeclaredSections } from "./docs.mjs";
 import { CAUSE_CHECK, renderReview, reviewChange } from "./review.mjs";
 import { currentRun, latestRecordTime, parseRunTexts, parseRuns, recordVerdicts, runShownWhy, runStamp, runsDue, WAYS } from "./manual-runs.mjs";
-import { renderRounds } from "./review-rounds.mjs";
-import { FINDINGS_CHECK, acceptanceProblems, failedCause, fixesRange, gitEnv, heldByFixes, openWindow, overlaps, parseTaskRecords, readStatement, readTaskInputs, reportingFrom, resolveRecords, rulesInput, spendOf, roundWindow, taskIds, taskState, unjudgedFindings } from "./tasks.mjs";
+import { LATER_DIR, LIMITATIONS_FILE, renderRounds } from "./review-rounds.mjs";
+import { FINDINGS_CHECK, acceptanceProblems, goalProofLacks, goalTaskLack, failedCause, fixesRange, gitEnv, heldByFixes, openWindow, overlaps, parseTaskRecords, approvedHash, readStatement, readTaskInputs, reportingFrom, taskNext, taskView, resolveRecords, rulesInput, spendOf, roundWindow, taskIds, taskState, unjudgedFindings } from "./tasks.mjs";
 import { goalLineProblem } from "./spend.mjs";
 import { compareRules, configAt, githubRepo, localRecordNotes, mainRef, recordDirs, rulesInForce, workCommit } from "./merge-gate.mjs";
 import { briefsDir, pendingBriefs } from "./briefs.mjs";
@@ -2744,11 +2746,95 @@ if (flag("--report") > 0) {
 
 }
 
-// --gates (D-250): what the records of stages and gates hold, as information; exit 0 when its inputs read. With a
-// list of the audit's keys, its keys; without one, the obligations of the ontology; with neither a list nor a
-// heading, one line. Task enforcement-goal-check makes it required.
-// ont: action.check-gates
+// --goal <goal> (D-298): the end of a goal read from the tree of the commit the check runs on, HEAD, never the
+// working copy or a later main: its records of rounds and of tasks, and its configuration, which gives the goal's
+// tasks and, under goalEnd, whether they are read by their records and the probes of gates it expects. Each lack is
+// a line, and the run fails while one is there: the commit off the first-parent line of origin/main; a task not done
+// by its records, where they are read; an expected probe no record of a gate proof of its own meets; two expected
+// probes of one gate no field tells apart; a record that cannot be read.
+// A task whose gate the goal holds by the tests of its attack and its usual path alone, under gatesByTests, expects no
+// probe and is named as information; one the goal does not list is a lack (the owner's answer 1400 b).
+// ont: action.check-goal, derived.goal-done, field.goal-end.task-records, field.goal-end.proofs, field.goal-end.gates-by-tests, edge.goal-end.gate-proofs, field.gate-proof.codes
+if (flag("--goal") > 0) {
+  const goal = process.argv[flag("--goal") + 1];
+  if (!goal || goal.startsWith("--")) fail("--goal needs the name of a goal of the configuration", 2);
+  if (!cfg.reviewRounds || !cfg.taskRecords) fail("--goal needs reviewRounds and taskRecords in the configuration: the records it reads", 2);
+  const top = spawnSync("git", ["-C", cfg.base, "rev-parse", "--show-toplevel"], { encoding: "utf8", env: gitEnv() }).stdout?.trim();
+  if (!top) fail("--goal needs a Git repository", 2);
+  const g = (...a) => spawnSync("git", ["-C", top, ...a], { encoding: "utf8", env: gitEnv(), maxBuffer: 1 << 28 });
+  const head = g("rev-parse", "HEAD").stdout.trim();
+  const short = (c) => String(c ?? "").slice(0, 12);
+  const lacks = [];
+  // Main is origin's alone: a local branch main may be behind or ahead of it.
+  const ref = mainRef(cfg, top);
+  const main = ref?.startsWith("origin/") ? ref : null;
+  if (!main) lacks.push(`no origin/main to compare with: --goal reads main as origin has it, never a local main${ref ? ` (${ref} is local)` : ""}`);
+  else if (!g("rev-list", "--first-parent", main).stdout.split("\n").includes(head)) lacks.push(`the commit ${short(head)} is not on the first-parent line of ${main}: --goal runs on a commit of main`);
+  // The configuration of the commit: the goal's tasks, whether they are read by their records, the probes expected.
+  const cfgPath = relative(top, cfg.file).split("\\").join("/");
+  const rawAt = configAt(top, head, cfgPath);
+  if (!rawAt) lacks.push(`the configuration ${cfgPath} cannot be read in the tree of ${short(head)}`);
+  const tasksAt = rawAt?.goals?.[goal];
+  if (rawAt && !Array.isArray(tasksAt)) lacks.push(`the configuration in the tree of ${short(head)} lists no goal ${goal} under goals`);
+  let end = { taskRecords: true, gatesByTests: [], proofs: {} };
+  try {
+    end = rawAt ? (loadConfig(cfg.file, JSON.stringify({ ...rawAt, goalEnd: { [goal]: rawAt.goalEnd?.[goal] ?? {} } })).goalEnd[goal] ?? end) : end;
+  } catch (e) {
+    lacks.push(`the configuration in the tree of ${short(head)}: ${e.message}`);
+  }
+  const tasks = Array.isArray(tasksAt) ? tasksAt : [];
+  // The configuration at a commit, read once: a pass counts only on a base where its gate is already in force.
+  const atCommit = new Map();
+  const rawOf = (c) => (atCommit.has(c) ? atCommit.get(c) : (atCommit.set(c, c ? configAt(top, c, cfgPath) : null), atCommit.get(c)));
+  const tmp = mkdtempSync(join(tmpdir(), "ont-goal-"));
+  try {
+    const rel = (d) => relative(top, d).split("\\").join("/");
+    for (const path of [rel(cfg.reviewRounds.dir), rel(cfg.taskRecords.dir), LIMITATIONS_FILE, LATER_DIR.replace(/\/$/, "")])
+      for (const f of g("ls-tree", "-r", "-z", "--name-only", head, "--", path).stdout.split("\0").filter(Boolean)) {
+        mkdirSync(dirname(join(tmp, f)), { recursive: true });
+        writeFileSync(join(tmp, f), g("show", `${head}:${f}`).stdout);
+      }
+    const at = (d) => (existsSync(join(tmp, rel(d))) ? join(tmp, rel(d)) : join(tmp, "absent"));
+    const inputs = readTaskInputs(cfg, { roundsDir: at(cfg.reviewRounds.dir), tasksDir: at(cfg.taskRecords.dir), root: tmp, top });
+    const { rounds, records } = inputs;
+    for (const m of [...inputs.malformed, ...(records.malformed ?? [])]) lacks.push(`a record of the tree of ${short(head)} cannot be read: ${m}`);
+    // The tasks, by their records where the goal reads them so (field.goal-end.task-records).
+    if (!end.taskRecords && tasks.length) console.log(`info · the tasks of the goal ${goal} are not read by their records (goalEnd.${goal}.taskRecords is false): ${tasks.join(", ")}`);
+    for (const task of end.taskRecords ? tasks : []) {
+      const next = taskNext({ rounds, spend: records.spend, done: records.done, approvals: records.approvals, task, gatesFrom: cfg.reviewRounds.gatesFrom, head, tickets: records.tickets, acceptTasks: records.acceptTasks });
+      const view = taskView({ rounds, done: records.done, approvals: records.approvals, task });
+      const approved = approvedHash(rounds, task, null, records.approvals);
+      const last = view.results.at(-1);
+      const done = view.done.at(-1);
+      const merged = Boolean(main && done) && g("merge-base", "--is-ancestor", done.commit, main).status === 0;
+      const lack = goalTaskLack({ task, next, approved, last, done, merged, main });
+      if (lack) lacks.push(lack);
+    }
+    // The probes of gates the goal expects (field.goal-end.proofs, derived.goal-done), each met by one record of its own.
+    const isAncestor = (a, b) => Boolean(a && b) && g("merge-base", "--is-ancestor", a, b).status === 0;
+    if (end.gatesByTests.length) console.log(`info · the gates of these tasks of the goal ${goal} are held by the tests of their attack and their usual path, with no records of gate proofs expected (goalEnd.${goal}.gatesByTests): ${end.gatesByTests.join(", ")}`);
+    for (const task of end.gatesByTests) if (!tasks.includes(task)) lacks.push(`${task}: a gate held by its tests of a task the goal ${goal} does not list`);
+    for (const [task, ps] of Object.entries(end.proofs)) {
+      if (!tasks.includes(task)) lacks.push(`${task}: probes expected of a task the goal ${goal} does not list`);
+      lacks.push(...goalProofLacks({ task, expected: ps, proofs: records.gateProofs ?? [], done: records.done ?? [], rawAt: rawOf, isAncestor, head }));
+    }
+    console.log(`GOAL ${goal} · ${tasks.length} tasks${end.taskRecords ? " read by their records" : ", not read by their records"} · ${Object.values(end.proofs).reduce((n, ps) => n + ps.length, 0)} probes expected of ${Object.keys(end.proofs).length} gates`);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+  report(`the goal ${goal} is not done at ${short(head)}: what it lacks (derived.goal-done)`, lacks);
+  if (!lacks.length) console.log(`GOAL ${goal}: done at ${head}`);
+}
+
+// --gates (D-250): what the records of stages and gates hold. With a list of the audit's keys, its keys; without
+// one, the obligations of the ontology; with neither a list nor a heading, one line. Where the configuration at the
+// base, --base, or else this one, sets gatesRequired, what it names is a refusal with the code AUDIT_KEY_OPEN and
+// exit 1 (rule.gates-required, D-298); before that, information with no code and exit 0, so that the pull request
+// that brings the key passes on its base.
+// ont: action.check-gates, rule.gates-required
 if (flag("--gates") > 0) {
+  const required = baseOf ? baseOf.raw.gatesRequired === true : cfg.gatesRequired === true;
+  const say = (label, items) => (required ? report(`AUDIT_KEY_OPEN · ${label}`, items) : report(label, items, false));
   if (!cfg.headings.gates && !cfg.auditKeys) {
     console.log("info · no obligations listed: the configuration names neither a list of the audit's keys (auditKeys) nor a heading of stages and gates (headings.gates)");
   } else if (gateRecords.read) {
@@ -2760,14 +2846,15 @@ if (flag("--gates") > 0) {
     const what = listed ? "keys of the audit" : "obligations of the ontology";
     const none = keys.filter((k) => !of.has(k));
     const twice = keys.filter((k) => (of.get(k)?.length ?? 0) > 1);
-    report(`${what} with no record`, none, false);
-    report(`${what} with two records or more`, twice.map((k) => `${k}: ${of.get(k).map(at).join(", ")}`), false);
+    say(`${what} with no record`, none);
+    say(`${what} with two records or more`, twice.map((k) => `${k}: ${of.get(k).map(at).join(", ")}`));
     const known = new Set([...keys, ...obligations]);
-    report(listed ? "records of a key neither in the list of the audit's keys nor an obligation of the ontology" : "records of a key that is no obligation of the ontology", [...of].filter(([k]) => !known.has(k)).map(([k, rs]) => `${k}: ${rs.map(at).join(", ")}`), false);
+    say(listed ? "records of a key neither in the list of the audit's keys nor an obligation of the ontology" : "records of a key that is no obligation of the ontology", [...of].filter(([k]) => !known.has(k)).map(([k, rs]) => `${k}: ${rs.map(at).join(", ")}`));
     const waits = groupBy([...of].filter(([k]) => keys.includes(k)).flatMap(([k, rs]) => rs.filter((r) => r.hold.form === "waits").slice(0, 1).map((r) => [k, r.hold.task])), ([, t]) => t);
-    report("records that wait for the gate of their task", [...waits].map(([t, ks]) => `${t} (${ks.length}): ${ks.map(([k]) => k).join(", ")}`), false);
+    say("records that wait for the gate of their task", [...waits].map(([t, ks]) => `${t} (${ks.length}): ${ks.map(([k]) => k).join(", ")}`));
     const waiting = [...waits.values()].reduce((n, ks) => n + ks.length, 0);
     console.log(`GATES · ${keys.length} ${listed ? "keys" : "obligations"} · ${none.length} with no record · ${twice.length} with two records or more · ${waiting} waiting${waiting ? `: ${[...waits].map(([t, ks]) => `${t} ${ks.length}`).join(", ")}` : ""}`);
+    if (!required) console.log(`info · --gates is information: ${baseOf ? `the configuration at the base ${baseOf.ref}` : "the configuration"} does not set gatesRequired (rule.gates-required)`);
   }
 }
 
