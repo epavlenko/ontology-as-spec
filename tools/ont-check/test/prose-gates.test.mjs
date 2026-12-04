@@ -178,6 +178,36 @@ test("[check.agent-rules.paths-exist] a path the agent rules name that is gone i
   assert.deepEqual(paths(lib.loadConfig(join(ROOT, "templates/ont.config.json"))), []);
 });
 
+// The class "Bare filenames evade the path gate": a code span of one file name with an extension, with or
+// without its line, is a path too (item 7: a slash or an extension). One that names no file is refused; the
+// file renamed without its line is refused and with it passes; a name of a file deeper in the tree, or of a
+// tool of the approach outside the project, passes; a command, a pattern of names, a URL, a dotted ID and a
+// key of the configuration are no paths.
+test("[check.agent-rules.paths-exist] a bare file name with an extension is a path: gone, it is refused; renamed with its line, it passes", () => {
+  const example = lib.loadConfig(join(ROOT, "example/ont.config.json"));
+  const root = readFileSync(join(ROOT, "AGENTS.md"), "utf8");
+  for (const span of ["missing-guide.md", "missing-guide.md:12", "missing-tool.mjs", "missing-config.json"]) {
+    const found = paths(cfg, { "AGENTS.md": `${root}\nRead \`${span}\` before work.\n` });
+    assert.ok(found.some((x) => x.startsWith("AGENTS.md:") && x.endsWith(`: ${span.replace(/:\d+$/, "")}`)), `${span}: ${JSON.stringify(found)}`);
+  }
+  // The root's AGENTS.md names done.mjs, a file of tools/ont-check/, which its Layout names: renamed without
+  // the lines that name it, refused; with them, in every file of the instructions, it passes.
+  assert.ok(root.includes("`done.mjs`"));
+  const gone = paths(cfg, {}, ["tools/ont-check/done.mjs"]);
+  assert.ok(gone.some((x) => x.startsWith("AGENTS.md:") && x.endsWith(": done.mjs")), JSON.stringify(gone));
+  const renamed = Object.fromEntries(cfg.agentInstructions.filter((f) => existsSync(f)).map((f) => [relative(ROOT, f).split("\\").join("/"), readFileSync(f, "utf8").replaceAll("`done.mjs`", "`record-done.mjs`")]));
+  assert.deepEqual(paths(cfg, renamed, ["tools/ont-check/done.mjs"], ["tools/ont-check/record-done.mjs"]), []);
+  // The example's table names checks.md, its own file.
+  const table = readFileSync(join(ROOT, "example/AGENTS.md"), "utf8");
+  const exGone = paths(example, {}, ["checks.md"]);
+  assert.ok(exGone.some((x) => x.startsWith("AGENTS.md:") && x.endsWith(": checks.md")), JSON.stringify(exGone));
+  assert.deepEqual(paths(example, { "AGENTS.md": table.replaceAll("`checks.md`", "`catalogue.md`") }, ["checks.md"], ["catalogue.md"]), []);
+  // Spans that are no paths, and names of files deeper in the tree or of the approach's tools.
+  const odd = `${root}\nRun \`npm run check\`, see \`*.test.mjs\`, \`<task>-done.md\`, \`https://example.com/x.md\`, \`ent.loan\`, \`mergeGate.paths\`, \`core.hooksPath\`, \`done.mjs\`, \`agents-section.md:3\`.\n`;
+  assert.deepEqual(paths(cfg, { "AGENTS.md": odd }), []);
+  assert.deepEqual(paths(example, { "AGENTS.md": `${table}\nRun \`format-ontology.mjs\` and \`stamp-docs.mjs\`.\n` }), []);
+});
+
 // Items 4 to 6, and the review of item 3: the checks of review of the text, listed by the root's --review for
 // every change of text, and the gate of verdicts that holds the merge by them.
 const TEXT_CHECKS = [ENGLISH_REVIEW, SOURCE, PERSONAL, PRIMARY];
@@ -245,9 +275,9 @@ test("[check.merge-gate.text-checks-held] a breach of each check of review is a 
 
 // The gate of verdicts on one check of review of the text: no verdict, a fail, a not run and a not applicable,
 // each with its reason, are refused by codes that name the check; a pass passes.
-const verdict = (id, current) => {
+const verdict = (id, current, more = {}) => {
   assert.equal(typeof gate.verdictWhy, "function", "merge-gate.mjs gives no function of the verdict of one check");
-  const ctx = { commit: "a".repeat(40), stamp: "s", rounds: [], fixes: [], passed: new Set(), runs: [], ticketed: () => false, strict: new Set(cfg.review?.textChecks ?? []) };
+  const ctx = { commit: "a".repeat(40), stamp: "s", rounds: [], fixes: [], passed: new Set(), runs: [], ticketed: () => false, strict: new Set(cfg.review?.textChecks ?? []), ...more };
   return gate.verdictWhy(id, { current, elsewhere: [] }, ctx);
 };
 
@@ -266,4 +296,27 @@ test("[check.merge-gate.text-checks-held] the gate of verdicts refuses a check o
   }
   // Another check keeps its not run with a reason.
   assert.equal(verdict("check.agent-rules.code-reviewed-for-errors", { verdict: "not-run", reason: "no time", evidence: "no time", file: "r.md" })?.code, undefined);
+});
+
+// The class "Strict text failures can be filed away": a fail of a check of review of the text is refused
+// whatever decides its class, a round or its acceptance that filed it, a ticket, or a
+// test of a fix that passed, for each of the four checks; another check keeps its fail decided by its class.
+test("[check.merge-gate.text-checks-held] a fail of a check of review of the text is refused whatever decides its class: filed by a round, by its acceptance or by a ticket, or tested by a fix", () => {
+  const cls = "Private content";
+  const fail = { verdict: "fail", class: cls, file: "r.md" };
+  const decided = [
+    { name: "filed by a round", more: { rounds: [{ findings: [{ cls, filed: true }] }] } },
+    { name: "filed by the acceptance of a round", more: { rounds: [{ findings: [], acceptance: { findings: [{ cls, filed: true }] } }] } },
+    { name: "filed by a ticket", more: { ticketed: (c) => c === cls } },
+    { name: "tested by a fix whose test passed", more: { fixes: [{ tests: [{ cls, file: "t.test.mjs", test: "the class" }], filed: [] }], passed: new Set(["t.test.mjs · the class"]) } },
+  ];
+  for (const d of decided) {
+    const other = verdict("check.agent-rules.code-reviewed-for-errors", fail, d.more);
+    assert.equal(other, null, `${d.name}: the case does not decide the class of another check`);
+    for (const id of TEXT_CHECKS) {
+      const r = verdict(id, fail, d.more);
+      assert.equal(r?.code, "VERDICT_FAILED", `${id}, ${d.name}: ${JSON.stringify(r)}`);
+      assert.match(r.why, new RegExp(id.replaceAll(".", "\\.")));
+    }
+  }
 });
