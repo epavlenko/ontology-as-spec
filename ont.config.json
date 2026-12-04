@@ -33,7 +33,8 @@
     "out": "tools/ont-check/approach.json"
   },
   "decisions": {
-    "file": "decisions.md"
+    "file": "decisions.md",
+    "fromAcceptance": true
   },
   "contracts": {
     "out": "contracts/approach.schema.json",
@@ -249,7 +250,8 @@
             "CONFIG_NARROWED"
           ]
         }
-      }
+      },
+      "enforcement-decision-guard": ["VERDICT_MISSING", "DECISION_UNNAMED"]
     },
     "taskState": true,
     "verdicts": true,
