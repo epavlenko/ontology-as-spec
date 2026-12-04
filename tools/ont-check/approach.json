@@ -390,6 +390,8 @@
     "inv.doc-set-covers",
     "inv.doc-set-names-unique",
     "inv.dynamic-ids-declared",
+    "inv.entry-form-read",
+    "inv.entry-names-concept",
     "inv.error-fails-run",
     "inv.field-in-its-entity",
     "inv.form-names-defined",
@@ -500,6 +502,7 @@
     "rule.form-follows-rows",
     "rule.gate-switched-on",
     "rule.guard-from-acceptance",
+    "rule.guard-reads-base",
     "rule.guide-runs-check",
     "rule.intact-is-not-run",
     "rule.judge-sees-the-check",
@@ -831,8 +834,8 @@
       "concepts": [
         "inv.meaning-change-decided"
       ],
-      "given": "a change to the ontology that rests on a choice",
-      "when": "a reviewer reads the change",
+      "given": "an agent changes a definition, a note under a table of the glossary or a row of the catalogue by a choice of their own, and adds only a line of the history",
+      "when": "a reviewer reads the change, which `--review` lists this check for",
       "then": "a decision entry records the choice",
       "proof": "review"
     },

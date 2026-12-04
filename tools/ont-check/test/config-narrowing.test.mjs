@@ -408,6 +408,7 @@ const LOADER_TYPES = {
   "headings.gates": "value", auditKeys: "path",
   "decisions.file": "value", "decisions.entry": "value", "decisions.ref": "value", "decisions.accepted": "value", "decisions.supersedes": "value",
   "decisions.source": "value", "decisions.returnWhen": "value", "decisions.processLayer": "value", "decisions.extends": "value", "decisions.overrides": "value",
+  "decisions.fromAcceptance": "flag",
   code: ["list", [{ dir: "a", match: "x" }, { dir: "b", match: "y" }]], reviewPaths: ["list", [{ dir: "a", concepts: ["ent.a"] }, { dir: "b", concepts: ["ent.b"] }]],
   "manualRuns.dir": "value", "manualRuns.require": "flag", "verdicts.dir": "value", "verdicts.require": "flag",
   "records.latinOnly": "flag", "records.sealsFrom": "flag", "text.latinOnly": "paths", "text.latinExcept": "grow", agentPaths: ["on", { outside: [] }], "agentPaths.outside": "grow", "review.textChecks": ["list", ["check.a.one", "check.a.two"]], spend: "none", goals: "none", statements: "none",

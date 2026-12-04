@@ -1,0 +1,177 @@
+// A gate proof of a step of the tool outside a pull request (D-270): after the merge of a task whose gate refuses
+// at --next, gate-record.mjs proof --step next runs the step on main and records a refusal only with a code of that
+// gate's and none of another's on a line of diagnostics, and a pass only on an ordinary run of the step; the reader
+// of the records takes `step next` as it takes `pr N` and `push <ref>`. The variants are rows of one table.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { gateProofOf, parseTaskRecords, sha256 } from "../tasks.mjs";
+
+const TOP = fileURLToPath(new URL("../../../", import.meta.url));
+const TOOLS = join(TOP, "tools/ont-check");
+const RULES = JSON.parse(readFileSync(join(TOP, ".github/merge-gate.json"), "utf8"));
+const GIT_ENV = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.org", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.org" };
+for (const k of ["ONT_CLAUDE_LOGS", "ONT_CODEX_LOGS", "ONT_EXECUTOR_SESSIONS", "ONT_GOAL_STATEMENT", "NODE_TEST_CONTEXT"]) delete GIT_ENV[k];
+
+const temps = [];
+after(() => temps.forEach((d) => rmSync(d, { recursive: true, force: true })));
+const temp = (name) => {
+  const d = mkdtempSync(join(tmpdir(), name));
+  temps.push(d);
+  return d;
+};
+const writeFile = (text) => {
+  const f = join(temp("ont-file-"), "file.txt");
+  writeFileSync(f, text);
+  return f;
+};
+
+function helpers(dir) {
+  const put = (p, text) => {
+    mkdirSync(dirname(join(dir, p)), { recursive: true });
+    writeFileSync(join(dir, p), text);
+  };
+  const edit = (p, from, to) => {
+    const text = readFileSync(join(dir, p), "utf8");
+    assert.ok(text.includes(from), `${p}: ${from}`);
+    put(p, text.replace(from, to));
+  };
+  const git = (...a) => {
+    const r = spawnSync("git", ["-C", dir, ...a], { encoding: "utf8", env: GIT_ENV });
+    assert.equal(r.status, 0, `git ${a.join(" ")}: ${r.stderr}`);
+    return r.stdout.trim();
+  };
+  const commit = (msg = "step") => {
+    git("add", "-A");
+    const r = spawnSync("git", ["-C", dir, "commit", "-q", "--allow-empty", "-m", msg], { encoding: "utf8", env: GIT_ENV });
+    assert.equal(r.status, 0, r.stderr);
+    return git("rev-parse", "HEAD");
+  };
+  const tool = (script, args, env = {}) => {
+    const r = spawnSync(process.execPath, [join(dir, "tools/ont-check", script), ...args, "--config", join(dir, "ont.config.json")], { cwd: dir, encoding: "utf8", env: { ...GIT_ENV, ...env } });
+    return { code: r.status, out: `${r.stdout}${r.stderr}` };
+  };
+  const config = (change) => {
+    const cfg = JSON.parse(readFileSync(join(dir, "ont.config.json"), "utf8"));
+    change(cfg);
+    put("ont.config.json", JSON.stringify(cfg, null, 2));
+  };
+  return { dir, put, edit, git, commit, tool, config };
+}
+
+const briefLines = (out) => out.split("\n").filter((l) => /^(Task|Step|Narrow|Number|Statement-hash|Goal|Budget-new-input|Budget-output|Budget-reserve|Gate-paths|Commits|Done|Cause|Round-checks|Brief-time): /.test(l)).join("\n");
+// The templates with the tool, task t approved, done and merged into main.
+let mergedOnce = null;
+function merged() {
+  if (!mergedOnce) {
+    const dir = temp("ont-step-proof-");
+    cpSync(join(TOP, "templates"), dir, { recursive: true });
+    cpSync(TOOLS, join(dir, "tools/ont-check"), { recursive: true, filter: (src) => !src.includes(join("tools", "ont-check", "test")) });
+    const p = helpers(dir);
+    p.config((cfg) =>
+      Object.assign(cfg, {
+        reviewRounds: { dir: "reviews/rounds" },
+        taskRecords: { dir: "reviews/tasks" },
+        records: { latinOnly: true, sealsFrom: true },
+        mergeGate: { paths: ["tools/ont-check/"], codes: { t: ["DECISION_UNNAMED"], u: ["VERDICT_MISSING"] }, rules: ".github/merge-gate.json" },
+        spend: { fromLogs: false },
+        goals: { g: ["t", "u"] },
+        statements: { todoHeadings: ["What to do"] },
+      }),
+    );
+    p.put(".github/merge-gate.json", JSON.stringify(RULES, null, 2));
+    for (const d of ["reviews/rounds", "reviews/tasks"]) p.put(`${d}/.keep`, "");
+    p.git("init", "-q", "-b", "main");
+    p.commit("main");
+    p.git("checkout", "-q", "-b", "task");
+    const st = join(temp("ont-statement-"), "statement.md");
+    writeFileSync(st, "# A statement\n\n## What to do\n\n1. one\n\nGate-paths: tools/ont-check/\nDone-when: true\nGoal: g\nBudget-new-input: 100000000\nBudget-output: 100000000\nBudget-reserve: 1.5\n");
+    assert.ok(sha256(readFileSync(st)));
+    const brief = p.tool("round.mjs", ["brief", "t", "--step", "statement", "--statement", st]);
+    assert.equal(brief.code, 0, brief.out);
+    const rec = p.tool("round.mjs", ["record", "t", "--from", writeFile(`${briefLines(brief.out)}\nBy: m (p)\n`)]);
+    assert.equal(rec.code, 0, rec.out);
+    p.commit("a round of the statement");
+    p.put("docs/work.md", "# Work\n");
+    p.commit("the work");
+    const d = p.tool("done.mjs", ["t", "--statement", st]);
+    assert.equal(d.code, 0, d.out);
+    p.commit("done");
+    p.git("checkout", "-q", "main");
+    p.git("merge", "-q", "--no-ff", "--no-edit", "task");
+    mergedOnce = p;
+  }
+  const dir = temp("ont-step-copy-");
+  cpSync(mergedOnce.dir, dir, { recursive: true });
+  return helpers(dir);
+}
+
+const WORDS = "### D-02 · Things can be put away\n\n- Date: 2026-12-03 · Status: tentative\n- Decision: a thing can be put away and found again later.\n\n";
+const proofs = (p) => readdirSync(join(p.dir, "reviews/tasks")).filter((f) => f.endsWith("-gate-proof.md"));
+const proof = (p, gate, kind) => p.tool("gate-record.mjs", ["proof", gate, "--gate", gate, "--step", "next", "--kind", kind]);
+
+// [row, what is done on the copy of main, gate, kind, recorded: the result, or null for a refusal of the writer]
+const ROWS = [
+  ["a refusal of --next with the code of the gate", (p) => (p.edit("decisions.md", "## Tentative\n\n", `## Tentative\n\n${WORDS}`), p.commit("the attack: an entry in words")), "t", "refusal", "refused"],
+  ["an ordinary run of --next", () => {}, "t", "pass", "passed"],
+  ["a run of --next with no code of the gate", () => {}, "t", "refusal", null],
+  ["a refusal of --next whose code is another gate's", (p) => (p.edit("decisions.md", "## Tentative\n\n", `## Tentative\n\n${WORDS}`), p.commit("the attack")), "foreign", "refusal", null],
+  ["an ordinary run claimed while the step refuses", (p) => (p.edit("decisions.md", "## Tentative\n\n", `## Tentative\n\n${WORDS}`), p.commit("the attack")), "t", "pass", null],
+];
+
+for (const [row, prepare, gate, kind, result] of ROWS)
+  test(`[check.gate-proof.step-probe] ${row}: ${result ? `recorded ${result} and read` : "refused, nothing written"}`, () => {
+    const p = merged();
+    if (gate === "foreign") {
+      // The code the step gives, DECISION_UNNAMED, belongs to the gate u, and none of t's is in the output.
+      p.config((cfg) => (cfg.mergeGate.codes = { t: ["VERDICT_MISSING"], u: ["DECISION_UNNAMED"] }));
+      p.commit("the codes of the gates");
+    }
+    prepare(p);
+    const before = proofs(p);
+    const r = proof(p, gate === "foreign" ? "t" : gate, kind);
+    const written = proofs(p).filter((f) => !before.includes(f));
+    if (!result) {
+      assert.notEqual(r.code, 0, r.out);
+      assert.match(r.out, /^ERROR · no record written: /m);
+      assert.deepEqual(written, [], r.out);
+      return;
+    }
+    assert.equal(r.code, 0, r.out);
+    assert.equal(written.length, 1, r.out);
+    const text = readFileSync(join(p.dir, "reviews/tasks", written[0]), "utf8");
+    assert.match(text, /^Probe: step next$/m);
+    assert.match(text, new RegExp(`^Result: ${result}$`, "m"));
+    assert.match(text, new RegExp(`^Head: ${p.git("rev-parse", "HEAD")}$`, "m"));
+    if (kind === "refusal") assert.match(text, /^Answer: ERROR · DECISION_UNNAMED · D-02\b/m);
+    const { wrong, record } = gateProofOf(text, written[0]);
+    assert.deepEqual(wrong, [], text);
+    assert.equal(record.probe, "step next");
+    const read = parseTaskRecords(join(p.dir, "reviews/tasks"), { latinOnly: true });
+    assert.deepEqual(read.malformed, []);
+    assert.ok(read.gateProofs.some((g) => g.file === written[0] && g.result === result));
+  });
+
+// The reader takes the records of a pull request and of a push as before, and a step's only as a step's.
+test("[check.gate-proof.step-probe] the reader takes a step's records, and those of a pull request and of a push as before", () => {
+  const C = "a".repeat(40);
+  const name = "20261203T120000Z-t-gate-proof.md";
+  const rec = (lines) => `Record: gate-proof\nGate: t\n${lines.join("\n")}\nTime: 2026-12-03T12:00:00Z\n`;
+  const rows = [
+    [["Kind: refusal", "Probe: step next", "Result: refused", "Refused-by: ont-check --next", `Head: ${C}`, "Check: ont-check --next · failure", "Answer: ERROR · DECISION_UNNAMED · D-02: names no concept"], []],
+    [["Kind: pass", "Probe: step next", "Result: passed", `Head: ${C}`, "Check: ont-check --next · success"], []],
+    [["Kind: pass", "Probe: step next", "Result: merged", `Head: ${C}`, "Check: ont-check --next · success"], [/disagrees with the kind/]],
+    [["Kind: pass", "Probe: pr 7", "Result: passed", `Head: ${C}`, `Base: ${C}`, "Check: ont-check · success", "Run: 1 · https://example.org/1", "Required: ont-check · success", `Merge: ${C}`], [/disagrees with the kind/]],
+    [["Kind: refusal", "Probe: pr 7", "Result: refused", "Refused-by: ont-check", `Head: ${C}`, `Base: ${C}`, "Check: ont-check · failure", "Run: 1 · https://example.org/1", "Required: ont-check · failure", "Answer: refused"], []],
+    [["Kind: refusal", "Probe: push main", "Result: refused", "Refused-by: the ruleset", "Answer: refused"], []],
+  ];
+  for (const [lines, expected] of rows) {
+    const { wrong } = gateProofOf(rec(lines), name);
+    if (!expected.length) assert.deepEqual(wrong, [], lines.join("\n"));
+    else for (const re of expected) assert.ok(wrong.some((w) => re.test(w)), `${lines.join("\n")}\n${wrong.join("\n")}`);
+  }
+});

@@ -68,6 +68,8 @@ test("[check.agent-rules.review-definition-changed] lists the check of review of
   assert.match(out, /Touched concepts \(1\): action\.renew\n/);
   assert.deepEqual(listed(out, "project"), ["check.loan.renew-explained"]);
   assert.ok(listed(out, "approach").includes("check.concept.definition-says-what"), out);
+  // A changed definition is a change of meaning: whether it is decided is a check of review (D-270).
+  assert.ok(listed(out, "approach").includes("check.decision.meaning-change-decided"), out);
 });
 
 test("[check.agent-rules.review-code-changed] lists the checks of review and of run of the concepts a changed code file names, here one of run", () => {
@@ -105,12 +107,14 @@ test("[check.agent-rules.review-catalogue-changed] lists the approach's checks o
   assert.ok(listed(out, "approach").includes("check.check.product-terms"), out);
   assert.deepEqual(listed(out, "approach", "run"), ["check.check.blind-derivation"]);
   assert.ok(!listed(out, "approach").includes("check.check.blind-derivation"), out);
+  assert.ok(listed(out, "approach").includes("check.decision.meaning-change-decided"), out);
 });
 
 test("[check.agent-rules.review-ticket-changed] lists the approach's checks of tickets when a ticket changes", () => {
   const out = review({ after: (dir) => appendFileSync(join(dir, "issues/0003-serve-the-hold-queue.md"), "\nA note.\n") });
   assert.match(out, /Kinds of artifact: tickets\n/);
   assert.ok(listed(out, "approach").includes("check.ticket.no-behavior"), out);
+  assert.ok(!listed(out, "approach").includes("check.decision.meaning-change-decided"), out);
 });
 
 test("[check.agent-rules.review-doc-changed] counts a changed section as touched when another section of its page has the same anchor", () => {
