@@ -25,6 +25,7 @@ const temp = (name) => {
   temps.push(d);
   return d;
 };
+const APPROACH_RETIRED = Object.keys(JSON.parse(readFileSync(join(TOOLS, "approach.json"), "utf8")).retired)[0];
 const judgedRecord = (src) => src.endsWith(".md") && src.includes(join("verify", "runs")) && /^Origin: judged$/m.test(readFileSync(src, "utf8"));
 
 // The full check of a copy of the example, one edit applied; the example requires the class action, as the root
@@ -143,7 +144,7 @@ const RETURN_HOLD = "| Action | `action.return` | Return | Close a loan. |";
 const ENTRY = (n, text) => `### D-0${n} · Entry ${n}\n\n- Date: 2026-12-03 · Status: tentative\n- Decision: ${text}\n`;
 const LOG = (...entries) => ["# Decisions", "", ...entries, "## History", ""].join("\n");
 
-function removalRepo() {
+function removalRepo({ fromAcceptance = false } = {}) {
   const repo = temp("ont-gc-guard-");
   const git = (...a) => {
     const r = spawnSync("git", ["-C", repo, ...a], { encoding: "utf8", env: GIT_ENV });
@@ -161,7 +162,7 @@ function removalRepo() {
       {
         classes: { ent: "Entity", action: "Action" },
         ontology: "ontology.md",
-        decisions: { file: "decisions.md" },
+        decisions: fromAcceptance ? { file: "decisions.md", fromAcceptance: true } : { file: "decisions.md" },
         reviewRounds: { dir: "reviews/rounds" },
         taskRecords: { dir: "reviews/tasks" },
         mergeGate: { ...ROOT_CFG.mergeGate, taskState: false, verdicts: false },
@@ -186,7 +187,11 @@ function removalRepo() {
     const head = git("rev-parse", "HEAD");
     git("checkout", "-q", "main");
     const r = spawnSync(process.execPath, [join(TOOLS, "merge-gate.mjs"), "guard", "--config", join(repo, "ont.config.json"), "--base", base, "--head", head], { cwd: repo, encoding: "utf8", env: GIT_ENV });
-    return { code: r.status, out: r.stdout + r.stderr };
+    // The decision guard on the same change, as the hook and CI run it on the head.
+    git("checkout", "-q", head);
+    const d = spawnSync(process.execPath, [join(TOOLS, "guard-decisions.mjs"), "--config", join(repo, "ont.config.json"), "--base", base], { cwd: repo, encoding: "utf8", env: GIT_ENV });
+    git("checkout", "-q", "main");
+    return { code: r.status, out: r.stdout + r.stderr, decisions: { code: d.status, out: d.stdout + d.stderr } };
   };
   return { pr };
 }
@@ -222,4 +227,22 @@ test("[check.concept.removed-unretired] a removal with its row of Retired IDs an
   const moved = pr({ "ontology.md": ONTOLOGY([RENEW], [RETURN_HOLD]) });
   assert.equal(moved.code, 0, moved.out);
   assert.doesNotMatch(moved.out, /CONCEPT_UNRETIRED/);
+});
+
+// The two gates on one retirement: the guard of the merge asks for a new entry naming the removed ID, and the
+// decision guard, from the start of rule.guard-from-acceptance, refuses an entry that names no concept; an ID
+// under Retired IDs, of the project or of the approach, is a concept an entry may name (inv.entry-names-concept).
+test("[check.concept.removed-unretired] a retirement whose new entry names only the retired ID passes both the guard of the merge and the decision guard", () => {
+  const { pr } = removalRepo({ fromAcceptance: true });
+  const only = pr({ "ontology.md": ONTOLOGY([RENEW], [], [RETIRED_RETURN]), "decisions.md": LOG(ENTRY(1, "Loans are renewed and returned; `action.return` closes one."), ENTRY(2, "Retire `action.return`; loans now close automatically.")) });
+  assert.equal(only.code, 0, only.out);
+  assert.equal(only.decisions.code, 0, only.decisions.out);
+  assert.doesNotMatch(only.decisions.out, /DECISION_UNNAMED/);
+  // An entry that names an ID that is neither a concept nor retired still fails the decision guard.
+  const unknown = pr({ "decisions.md": LOG(ENTRY(1, "Loans are renewed and returned; `action.return` closes one."), ENTRY(2, "Loans of `action.vanish` close automatically.")) });
+  assert.equal(unknown.decisions.code, 1, unknown.decisions.out);
+  assert.match(unknown.decisions.out, /DECISION_UNNAMED · D-02/);
+  // An entry that names only an ID the approach retired passes too.
+  const approachRetired = pr({ "decisions.md": LOG(ENTRY(1, "Loans are renewed and returned; `action.return` closes one."), ENTRY(2, "The old `${APPROACH_RETIRED}` is not used here.")) });
+  assert.equal(approachRetired.decisions.code, 0, approachRetired.decisions.out);
 });
