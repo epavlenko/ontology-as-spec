@@ -1,5 +1,5 @@
 # The comparison of the rules of main on GitHub with the rule file, once a day and on demand, from main
-# (D-185): it runs even where the rule of pull requests is taken off. It compares every field its read-only
+# (D-260): it runs even where the rule of pull requests is taken off. It compares every field its read-only
 # token reads, and says each one it does not, as docs/limitations.md names them.
 # ont: field.merge-gate.drift-workflow, inv.rules-match-file
 name: ont-rules-drift

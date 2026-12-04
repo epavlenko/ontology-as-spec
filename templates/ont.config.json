@@ -25,6 +25,7 @@
     "ref": "\\bD-\\d+\\b",
     "fromAcceptance": true
   },
+  "narrowing": true,
   "glossaryOut": "mockup/ontology.js",
   "contracts": {
     "out": "contracts/ontology.schema.json",

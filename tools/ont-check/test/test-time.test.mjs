@@ -16,6 +16,7 @@ import { dirname, join, resolve } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { listFiles, loadConfig } from "../lib.mjs";
+import { sealed } from "../seal.mjs";
 
 const TOP = fileURLToPath(new URL("../../../", import.meta.url));
 const TOOLS = join(TOP, "tools/ont-check");
@@ -183,6 +184,25 @@ test("[check.test-report.apart-checks] the report gate needs no proof in its rep
   assert.deepEqual(g.unproven, [`${APART}: run apart by the audit suite, and no test of any suite has its tag`], g.out);
 });
 
+// A pull request that brings a suite left out of the report narrows the configuration of its base (D-262): it carries
+// the accepted entry with a source that names the narrowing on its line Narrows:, as such a pull request must.
+const AUDIT_NARROWS = `### D-14 · The audit suite runs apart from the report
+
+- Date: 2026-12-03 · Status: accepted
+- Source: the owner's answer of 2026-12-03 to question 70, "a".
+- Decision: the suite audit is left out of the report and run apart.
+- Narrows: \`example/ont.config.json#testReport.exclude audit\`
+- Why: a reason.
+- Rejected: nothing.
+- Concepts: \`action.checkout\`.
+
+`;
+const withAuditEntry = (dir) => {
+  const log = join(dir, "example/decisions.md");
+  const text = readFileSync(log, "utf8");
+  writeFileSync(log, text.replace("## Open questions", `${AUDIT_NARROWS}## Open questions`));
+};
+
 // (c) with the base of a pull request, as CI judges it: a pull request that brings a suite left out of the report, whose
 // base leaves no such suite out, cannot take the check that suite names out of the report it is judged by. Given the
 // base, --run-suites runs that suite as a covered one and the report needs its check proven by that suite's own run,
@@ -206,6 +226,7 @@ test("[check.test-report.apart-checks] given the base, a suite the base does not
   git("commit", "-q", "-m", "the base, with no suite left out but the judged");
   const base = git("rev-parse", "HEAD");
   writeFileSync(cfgPath, head);
+  withAuditEntry(p.dir);
   git("add", "-A");
   git("commit", "-q", "-m", "a suite audit the report leaves out");
   const brought = git("rev-parse", "HEAD");
@@ -396,7 +417,9 @@ function approachRepo(scripts) {
   const repo = temp("ont-test-time-approach-");
   cpSync(join(TOP, "templates"), repo, { recursive: true });
   const cfg = JSON.parse(readFileSync(join(repo, "ont.config.json"), "utf8"));
-  writeFileSync(join(repo, "ont.config.json"), JSON.stringify({ ...cfg, protocolReleases: { file: "releases.md" } }, null, 2));
+  writeFileSync(join(repo, "ont.config.json"), JSON.stringify({ ...cfg, protocolReleases: { file: "releases.md" }, taskRecords: { dir: "reviews/tasks" } }, null, 2));
+  mkdirSync(join(repo, "reviews/tasks"), { recursive: true });
+  writeFileSync(join(repo, "reviews/tasks/.keep"), "");
   writeFileSync(join(repo, "package.json"), JSON.stringify({ private: true, scripts }));
   writeFileSync(join(repo, "t.js"), "process.exit(0);\n");
   writeFileSync(join(repo, "a.js"), 'process.exit(require("fs").existsSync("audit-fail") ? 1 : 0);\n');
@@ -410,35 +433,46 @@ function approachRepo(scripts) {
     const r = spawnSync(process.execPath, [join(TOOLS, "release.mjs"), ...a], { cwd: repo, encoding: "utf8", env: GIT_ENV });
     return { code: r.status, out: `${r.stdout}${r.stderr}` };
   };
-  return { repo, git, commit, release };
+  // A sealed record, as the writers of the tool write it, committed.
+  const record = (name, text) => (writeFileSync(join(repo, "reviews/tasks", name), sealed(text)), commit(name));
+  return { repo, git, commit, release, record };
 }
 const RELEASE_CASES = [
   ["the audit pass failing", { test: "node t.js", "test:audit": "node a.js" }, true, 1],
   ["no command test:audit", { test: "node t.js" }, false, 1],
   ["the audit pass passing", { test: "node t.js", "test:audit": "node a.js" }, false, 0],
 ];
-test("[check.protocol-release.audit-before-release] release.mjs refuses with no commit and no tag when the audit pass fails or has no command, releases when it passes, and --resume tags nothing when it fails on the verified commit", () => {
+// A release enters main as a pending entry through a pull request of its own and only the publication tags it
+// (D-260): release.mjs <version> puts the branch release/v<version> on the release commit and makes no tag, and
+// release.mjs --publish runs the checks again on the verified commit before it tags.
+test("[check.protocol-release.audit-before-release] release.mjs refuses with no commit, no branch and no tag when the audit pass fails or has no command, prepares the release when it passes, and --publish tags nothing when it fails on the verified commit", () => {
   for (const [what, scripts, fails, code] of RELEASE_CASES) {
     const a = approachRepo(scripts);
     if (fails) writeFileSync(join(a.repo, "audit-fail"), "");
     const head = a.commit(what);
     const r = a.release("0.2.0");
     assert.equal(r.code, code, `${what}: ${r.out}`);
+    assert.equal(a.git("rev-parse", "HEAD"), head, what);
+    assert.equal(a.git("tag", "-l", "v0.2.0"), "", what);
     if (code) {
       assert.match(r.out, /test:audit failed on [0-9a-f]{7}; nothing written/, what);
-      assert.equal(a.git("rev-parse", "HEAD"), head, what);
-      assert.equal(a.git("tag", "-l", "v0.2.0"), "", what);
-    } else assert.match(a.git("tag", "-l", "v0.2.0"), /v0\.2\.0/);
+      assert.equal(a.git("branch", "--list", "release/v0.2.0"), "", what);
+    } else assert.match(a.git("branch", "--list", "release/v0.2.0"), /release\/v0\.2\.0/, what);
   }
-  // --resume on a release commit of the right shape whose verified commit's audit pass fails.
+  // --publish on main, with a pending entry whose release commit has the right shape, the sealed record of a run
+  // that passed and the owner's permission, while the audit pass fails on its verified commit.
   const a = approachRepo({ test: "node t.js", "test:audit": "node a.js" });
   writeFileSync(join(a.repo, "audit-fail"), "");
   const verified = a.commit("a verified commit whose audit pass fails");
   writeFileSync(join(a.repo, "releases.md"), `# Releases\n\n## v0.2.0 · 2026-12-03\n\n- Verified: ${verified}\n`);
   a.commit("Release v0.2.0");
-  const r = a.release("--resume");
+  rmSync(join(a.repo, "audit-fail"));
+  a.commit("the audit pass passes again");
+  a.record("20261203T100000Z-release-run.md", `Record: release-run\nRelease: v0.2.0\nCommit: ${verified}\nChecks:\n- npm test · pass\n- test:audit · pass\n- ont-check · pass\nTime: 2026-12-03T10:00:00Z\n`);
+  a.record("20261203T100100Z-release-0-2-0-publish.md", 'Record: approval\nKind: publish\nScope: release-0-2-0\nBy: owner\nQuestion: 70\nSource: question 70, answered 2026-12-03, option a, publish: "yes" (translated from Russian)\nTime: 2026-12-03T10:01:00Z\n');
+  const r = a.release("--publish");
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /test:audit failed; no tag/);
+  assert.match(r.out, /on the verified commit [0-9a-f]{7} test:audit failed; no tag/);
   assert.equal(a.git("tag", "-l", "v0.2.0"), "");
 });
 
@@ -584,6 +618,7 @@ test("[check.test-report.apart-checks] every recipe that runs the suites or read
   git("commit", "-q", "-m", "the base, with no suite left out but the judged");
   const base = git("rev-parse", "HEAD");
   writeFileSync(cfgPath, head);
+  withAuditEntry(p.dir);
   git("add", "-A");
   git("commit", "-q", "-m", "a suite audit the report leaves out");
   const env = { ...GIT_ENV, BASE: base, ONT_TOOL: "tools/ont-check", ONT_CONFIG: "example/ont.config.json", ONT_REPORT: "test-report" };

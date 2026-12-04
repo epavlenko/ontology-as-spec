@@ -180,17 +180,90 @@
       ],
       "enforcement-verdicts-tests": ["VERDICT_MISSING", "VERDICT_FAILED", "VERDICT_UNREASONED", "VERDICT_NOT_OF_CHANGE", "ISSUE_MISSING", "FIX_UNTESTED"],
       "enforcement-tests-evidence": ["TEST_UNPROVEN", "SUITE_EMPTY", "SUITE_MISSING", "REPORT_MISSING", "MUTANT_SURVIVED"],
+      "enforcement-config-release": {
+        "composition": {
+          "codes": [
+            "RELEASE_PR_FOREIGN"
+          ]
+        },
+        "entry": {
+          "codes": [
+            "RELEASE_ENTRY_WRONG"
+          ]
+        },
+        "run": {
+          "codes": [
+            "RELEASE_RUN_UNPROVEN",
+            "RELEASE_TESTS_FAILED"
+          ]
+        },
+        "walk": {
+          "codes": [
+            "VERDICT_MISSING",
+            "VERDICT_FAILED",
+            "RELEASE_UNVERIFIED"
+          ],
+          "names": "check.divergence.walk-blind"
+        },
+        "verified": {
+          "codes": [
+            "VERDICT_MISSING",
+            "VERDICT_FAILED",
+            "RELEASE_UNVERIFIED"
+          ],
+          "names": "check.product-release.verified-by-reviewer"
+        },
+        "judged": {
+          "codes": [
+            "RELEASE_JUDGED_MISSING"
+          ]
+        },
+        "screens": {
+          "codes": [
+            "RELEASE_SCREEN_MISSING"
+          ]
+        },
+        "debt": {
+          "codes": [
+            "RELEASE_RUN_DUE"
+          ]
+        },
+        "permission": {
+          "codes": [
+            "RELEASE_UNPERMITTED"
+          ]
+        },
+        "judged-records": {
+          "codes": [
+            "JUDGED_RECORDS_WRONG"
+          ]
+        },
+        "screens-record": {
+          "codes": [
+            "JUDGED_SCREEN_MISSING"
+          ]
+        },
+        "narrowing": {
+          "codes": [
+            "CONFIG_NARROWED"
+          ]
+        }
+      },
       "enforcement-decision-guard": ["VERDICT_MISSING", "DECISION_UNNAMED"]
     },
     "taskState": true,
-    "verdicts": true
+    "verdicts": true,
+    "releases": true,
+    "products": ["example/ont.config.json"]
   },
   "ci": {
     "workflow": ".github/workflows/ont-check.yml"
   },
   "protocolReleases": {
-    "file": "releases.md"
+    "file": "releases.md",
+    "evidence": ["ont.config.json", "example/ont.config.json"]
   },
+  "narrowing": true,
   "records": {
     "latinOnly": true,
     "sealsFrom": true
