@@ -1643,27 +1643,35 @@ if (flag("--gap") > 0) {
       if (of.length === 1) found.push(of[0]);
       else missing.push(of.length ? ` #${m[1]}, which ${of.length} tickets carry` : ` #${m[1]}`);
     }
-    // Each file name the section names, with or without its directory and whatever its extension, is one reference:
-    // it resolves only to the ticket whose file, one that `tickets.match` admits, has exactly that name. The names
-    // read are the domain the configuration admits: any letter or digit of any script, and in backticks the whole
-    // text between them, spaces too, when it ends in an extension. So a known ticket beside it never hides a name that
-    // resolves to none, a known name inside a longer one is not that file, and the name of a file the configuration
-    // does not admit is no ticket (D-295). An abbreviation whose parts are single letters, e.g. or i.e., is no file name.
-    const reference = (path) => {
-      const base = path.split("/").at(-1);
-      const of = tickets.filter((x) => x.file.split(/[\\/]/).at(-1) === base);
-      if (of.length === 1) found.push(of[0]);
-      else missing.push(of.length ? ` ${path}, which ${of.length} tickets carry` : ` ${path}`);
-    };
-    const quoted = /`([^`\n]+)`/g;
-    for (const m of t.depends.matchAll(quoted)) {
-      const path = m[1].trim();
-      if (/^[^\/]*[^\/\s.]\.\p{L}[\p{L}\p{N}_]*$/u.test(path.split("/").at(-1)) && !/^#/.test(path)) reference(path);
+    // A ticket named by its file name is found as the name of a ticket loaded, never read by a grammar of names: each
+    // file name of a ticket `tickets.match` admitted, compared after Unicode normalization (NFC), is looked for in the
+    // section, longest first, as a whole name, with or without its directory, in backticks or not, and resolves to that
+    // ticket. So any name the loader admits, with combining marks, of any script, with spaces or dots, with or without an
+    // extension, resolves beside other references, and a known name inside a longer one is not that file (D-295).
+    // What is left once those names are taken out is read as before: a file name there names no ticket, so a known
+    // ticket beside it never hides it, and the name of a file the configuration does not admit is no ticket. An
+    // abbreviation whose parts are single letters, e.g. or i.e., is no file name.
+    const baseOf = (file) => file.split(/[\\/]/).at(-1).normalize("NFC");
+    const escape = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    let rest = t.depends.normalize("NFC");
+    for (const base of [...new Set(tickets.map((x) => baseOf(x.file)))].sort((a, b) => b.length - a.length)) {
+      const whole = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_.-])${escape(base)}(?![\\p{L}\\p{M}\\p{N}_\\/-]|\\.[\\p{L}\\p{M}\\p{N}_])`, "gu");
+      rest = rest.replace(whole, (m) => {
+        const of = tickets.filter((x) => baseOf(x.file) === base);
+        if (of.length === 1) found.push(of[0]);
+        else missing.push(` ${base}, which ${of.length} tickets carry`);
+        return " ".repeat(m.length);
+      });
     }
-    const bare = t.depends.replace(quoted, " ");
-    for (const m of bare.matchAll(/(?<![\p{L}\p{N}_.\/-])((?:[\p{L}\p{N}_.-]+\/)*([\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*\.\p{L}[\p{L}\p{N}_]*))(?![\p{L}\p{N}_\/-]|\.[\p{L}\p{N}_])/gu)) {
+    const quoted = /`([^`\n]+)`/g;
+    for (const m of rest.matchAll(quoted)) {
+      const path = m[1].trim();
+      if (/^[^\/]*[^\/\s.]\.\p{L}[\p{L}\p{M}\p{N}_]*$/u.test(path.split("/").at(-1)) && !/^#/.test(path)) missing.push(` ${path}`);
+    }
+    const bare = rest.replace(quoted, " ");
+    for (const m of bare.matchAll(/(?<![\p{L}\p{M}\p{N}_.\/-])((?:[\p{L}\p{M}\p{N}_.-]+\/)*([\p{L}\p{M}\p{N}_-]+(?:\.[\p{L}\p{M}\p{N}_-]+)*\.\p{L}[\p{L}\p{M}\p{N}_]*))(?![\p{L}\p{M}\p{N}_\/-]|\.[\p{L}\p{M}\p{N}_])/gu)) {
       if (/^(?:\p{L}\.)+\p{L}$/u.test(m[2])) continue;
-      reference(m[1]);
+      missing.push(` ${m[1]}`);
     }
     const unique = [...new Set(found)];
     if (!unique.length && !missing.length) missing.push(`: ${t.depends.split("\n")[0]}`);
