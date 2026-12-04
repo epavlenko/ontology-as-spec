@@ -251,7 +251,13 @@
           ]
         }
       },
-      "enforcement-decision-guard": ["VERDICT_MISSING", "DECISION_UNNAMED"]
+    "enforcement-templates-e2e": {
+      "axis": { "codes": ["AXIS_UNCOVERED"] },
+      "catalogue": { "codes": ["CHECKS_UNCONFIGURED"] },
+      "ticket": { "codes": ["TICKET_UNBOUNDED"] },
+      "copy": { "codes": ["COPY_UNPINNED"] }
+    },
+    "enforcement-decision-guard": ["VERDICT_MISSING", "DECISION_UNNAMED"]
     },
     "taskState": true,
     "verdicts": true,

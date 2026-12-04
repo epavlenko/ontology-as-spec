@@ -17,8 +17,34 @@
     "retired": "## Retired IDs"
   },
   "root": ".",
-  "ci": { "workflow": ".github/workflows/ont-check.yml" },
-  "agentInstructions": ["agents-section.md"],
+  "ci": {
+    "workflow": ".github/workflows/ont-check.yml"
+  },
+  "reviewRounds": {
+    "dir": "reviews/rounds"
+  },
+  "taskRecords": {
+    "dir": "reviews/tasks"
+  },
+  "verdicts": {
+    "dir": "reviews/runs"
+  },
+  "records": {
+    "sealsFrom": true
+  },
+  "mergeGate": {
+    "paths": [
+      ".github/",
+      "tools/ontology-as-spec/",
+      "ont.config.json"
+    ],
+    "rules": ".github/merge-gate.json",
+    "taskState": true,
+    "verdicts": true
+  },
+  "agentInstructions": [
+    "agents-section.md"
+  ],
   "decisions": {
     "file": "decisions.md",
     "entry": "^### (D-\\d+) \u00b7 .+$",
@@ -45,6 +71,9 @@
       "rule",
       "hook",
       "action"
+    ],
+    "axes": [
+      "outcome"
     ]
   },
   "testSuites": [
