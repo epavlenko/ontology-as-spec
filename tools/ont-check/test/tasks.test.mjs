@@ -859,6 +859,9 @@ test("[check.task-result.evidence] done.mjs writes the evidence a statement asks
     mkdirSync(join(repo, "tasks"));
     writeFileSync(join(repo, "ont.config.json"), JSON.stringify({ classes: { ent: "Entity" }, ontology: "ontology.md", reviewRounds: { dir: "rounds" }, taskRecords: { dir: "tasks" }, ...(latinOnly ? { records: { latinOnly: true } } : {}) }));
     writeFileSync(join(repo, ".gitignore"), "rounds/\ntasks/\n");
+    // The file the evidence names, a file of the tree of the commit of done (D-291, narrow round 3).
+    mkdirSync(join(repo, "tools/ont-check"), { recursive: true });
+    writeFileSync(join(repo, "tools/ont-check/done.mjs"), "// the code\n");
     git(repo, "add", ".");
     git(repo, "commit", "-q", "-m", "first");
     const statement = join(outside, `s-${repos.length}.md`);
