@@ -1446,12 +1446,12 @@
           "type": "string"
         },
         "outOfScope": {
-          "description": "What not to build, though it is target too.",
+          "description": "What not to build, though it is target too: a section of every ticket cut from the template, which says \"Nothing\" where nothing is left out.",
           "x-ont": "field.ticket.out-of-scope",
           "type": "string"
         },
         "preAuthorized": {
-          "description": "Permissions the agent would otherwise stop and ask for.",
+          "description": "Permissions the agent would otherwise stop and ask for: a section of every ticket cut from the template, which says \"Nothing\" where the repository default holds.",
           "x-ont": "field.ticket.pre-authorized",
           "type": "string"
         },
@@ -1474,7 +1474,7 @@
           }
         },
         "dependsOn": {
-          "description": "Slices that must be done first.",
+          "description": "Slices that must be done first, under a section every ticket cut from the template has, which says \"Nothing open\" where none is.",
           "x-ont": "edge.ticket.depends-on",
           "type": "array",
           "items": {
@@ -1485,6 +1485,8 @@
       },
       "required": [
         "whyNow",
+        "outOfScope",
+        "preAuthorized",
         "concepts"
       ]
     },

@@ -51,6 +51,7 @@
 // ont: rule.ci-from-main, inv.gate-change-approved, rule.merge-what-was-checked, rule.main-through-gate, rule.gate-switched-on, rule.fixes-held-by-tests
 // ont: field.merge-gate.full-check
 // ont: field.merge-gate.task-state, edge.publish-permission.guard, rule.merge-by-task-state, rule.records-only-pr, derived.pr-task, inv.gate-path-in-approval, inv.rules-match-file, action.compare-rules
+// ont: rule.template-guard-from-base
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -97,6 +98,28 @@ const RELEASE_ORDER = ["RELEASE_PR_FOREIGN", "RELEASE_ENTRY_WRONG", "RELEASE_RUN
 export const WALK_CHECK = "check.divergence.walk-blind";
 const PASS_ONLY = ["check.product-release.verified-by-reviewer", WALK_CHECK];
 export const GUARD_CODES = ["GATE_PATH_UNAPPROVED", "CONCEPT_UNRETIRED", "SEAL_MISSING", "SEAL_WRONG", "RECORD_CHANGED", "RECORD_REMOVED", ...TASK_CODES, "VERDICT_MISSING", "VERDICT_FAILED", "VERDICT_UNREASONED", "VERDICT_SKIPPED", "VERDICT_NOT_OF_CHANGE", "ISSUE_MISSING", "FIX_UNTESTED", ...RELEASE_CODES, ...RULES_CODES];
+
+// The checks a rule file may require and the event it may allow, by what the configuration turns on
+// (rule.template-guard-from-base, D-296): ont-check where the configuration names the workflow of the full check
+// under ci.workflow; ont-gate-guard, and an Actions policy that allows pull_request_target, only where it turns the
+// guard on with gate paths, the merge by the state of the task or the gate of verdicts under mergeGate; and each of
+// them required wherever it is on. A rule file of the templates copied into a project that leaves the guard off
+// would otherwise require a check that never runs, and allow an event nothing needs.
+export const FULL_CHECK = "ont-check";
+export const GUARD_CHECK = "ont-gate-guard";
+export function ruleFileProblems(cfg, rules) {
+  const required = (rules?.ruleset?.rules ?? []).find((r) => r.type === "required_status_checks")?.parameters?.required_status_checks?.map((c) => c.context) ?? [];
+  const guardOn = Boolean(cfg.mergeGate && ((cfg.mergeGate.paths ?? []).length || cfg.mergeGate.taskState || cfg.mergeGate.verdicts));
+  const fullOn = Boolean(cfg.ci?.workflow);
+  const on = [...(fullOn ? [FULL_CHECK] : []), ...(guardOn ? [GUARD_CHECK] : [])];
+  const targets = (rules?.actions?.policies ?? []).filter((p) => (p.rules ?? []).some((r) => r.type === "restrict_action_events" && (r.parameters?.allowed_events ?? []).includes("pull_request_target")));
+  return [
+    ...required.filter((c) => !on.includes(c)).map((c) => `the rule file requires ${c}, which the configuration does not turn on (${c === GUARD_CHECK ? "no gate paths, taskState or verdicts under mergeGate" : c === FULL_CHECK ? "no ci.workflow" : "no check of the approach has that name"})`),
+    ...(guardOn && !required.includes(GUARD_CHECK) ? [`the configuration turns the guard on and the rule file does not require ${GUARD_CHECK}`] : []),
+    ...(fullOn && !required.includes(FULL_CHECK) ? [`the configuration names the workflow of the full check and the rule file does not require ${FULL_CHECK}`] : []),
+    ...(!guardOn ? targets.map((p) => `the Actions policy ${p.name} allows pull_request_target, which only the guard needs, and the configuration does not turn it on`) : []),
+  ];
+}
 
 // Whether a path of the repository is a gate path: a pattern ending in "/" names everything under it,
 // and "*" any name within one part of a path; any other pattern names that path alone.
@@ -1560,6 +1583,8 @@ function main(argv) {
       const rules = JSON.parse(readFileSync(cfg.mergeGate.rules, "utf8"));
       const which = argv.includes("--tags") ? "tagRuleset" : "ruleset";
       if (!rules[which]) throw new Error(`it holds no ${which}`);
+      const wrong = ruleFileProblems(cfg, rules);
+      if (wrong.length) return say(wrong.map((w) => `ERROR · ${w}`)), 1;
       return console.log(JSON.stringify(rules[which], null, 2)), 0;
     } catch (e) {
       return say([`ERROR · the rule file ${cfg.mergeGate.rules} cannot be read: ${e.message}`]), 1;
@@ -1569,7 +1594,10 @@ function main(argv) {
     if (!cfg.mergeGate?.rules) return say([`ERROR · the configuration ${cfg.file} names no mergeGate.rules`]), 1;
     const file = relative(cfg.base, cfg.mergeGate.rules).split("\\").join("/");
     try {
-      const steps = switchOnSteps(JSON.parse(readFileSync(cfg.mergeGate.rules, "utf8")), { repo: value("--repo") ?? "<owner>/<repo>", file });
+      const ruleFile = JSON.parse(readFileSync(cfg.mergeGate.rules, "utf8"));
+      const wrong = ruleFileProblems(cfg, ruleFile);
+      if (wrong.length) return say(wrong.map((w) => `ERROR · ${w}`)), 1;
+      const steps = switchOnSteps(ruleFile, { repo: value("--repo") ?? "<owner>/<repo>", file });
       const lines = [`Switch the gate on after the merge of the task that brings it: these steps, in this order, from ${file} (rule.gate-switched-on, D-163).`];
       steps.forEach((st, i) => {
         lines.push("", `${i + 1}. ${st.title}.`);
@@ -1594,6 +1622,8 @@ function main(argv) {
     } catch (e) {
       return say([`ERROR · the rule file ${cfg.mergeGate.rules} cannot be read: ${e.message}`]), 1;
     }
+    const wrong = ruleFileProblems(cfg, rules);
+    if (wrong.length) return say(wrong.map((w) => `ERROR · ${w}`)), 1;
     const r = compareRules({ rules, repo, fields, bypass: argv.includes("--bypass") });
     say(rulesLines(r, { repo, fields }));
     return r.drift.length || r.unread.length ? 1 : 0;

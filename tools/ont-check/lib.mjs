@@ -428,7 +428,7 @@ export function loadConfig(configPath, text) {
     ),
     checks: raw.checks && {
       file: at(raw.checks.file),
-      require: raw.checks.require ?? ["inv", "rule"],
+      require: raw.checks.require ?? DEFAULT_REQUIRE,
       // Axes the catalogue must cover (D-62): "outcome" for the outcome axis of every action, or
       // { "name", "values", "each" } for an axis of the project's own.
       axes: (raw.checks.axes ?? []).map((a) => (a === "outcome" ? OUTCOME_AXIS : { name: a.name, values: a.values, each: a.each ?? [] })),
@@ -803,6 +803,10 @@ export const slug = (heading) => heading.toLowerCase().replace(/[^a-z0-9]+/g, "-
 export const keySpans = (heading) => [...heading.matchAll(/`([^`]*)`/g)].map((m) => m[1]);
 export const SECTION_KEY = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const sectionKey = (heading) => slug(keySpans(heading)[0] ?? heading);
+// The classes a check of each is required of where checks.require is not set (inv.required-concepts-checked); with no
+// key checks at all, the full check refuses rows of these classes (D-296).
+export const DEFAULT_REQUIRE = ["inv", "rule"];
+
 // Completeness axes (D-62): the forks along which behavior diverges. Every action has the outcome axis,
 // which a configuration turns on by listing "outcome"; a project may add axes of its own. A value is
 // written `axis: value`, or alone for the outcome axis.
