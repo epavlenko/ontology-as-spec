@@ -341,6 +341,27 @@ test("[check.process-page.transitions] class: every pair of a branch and an outc
   }
 });
 
+test("[check.process-page.transitions] class: a wrong condition or a wrong destination of any pair of the planner, of a step or of the machine of rounds, in the lists before the page is built, changes the page and fails the comparison", () => {
+  const html = page();
+  const other = (list, t, k) => list[(list.indexOf(t) + 1) % list.length][k];
+  for (const [of, list] of LISTS)
+    for (const t of list) {
+      const key = `${t.branch}|${t.outcome}`;
+      const changes = [
+        { when: "the result is already accepted and merged" },
+        { to: "merge immediately without work or done" },
+        { when: other(list, t, "when") },
+        { to: other(list, t, "to") },
+      ].filter((c) => Object.entries(c).every(([k, v]) => v !== t[k]));
+      for (const change of changes) {
+        const mutated = LISTS.map(([o, l]) => [o, o === of ? l.map((x) => (x === t ? { ...x, ...change } : x)) : l]);
+        const shown = page(ROOT, TRANSITION_LISTS.map((x, i) => ({ ...x, list: mutated[i][1] })));
+        assert.ok(shown !== html, `${of} ${key}: the page follows ${JSON.stringify(change)}`);
+        assert.notDeepEqual(transitionProblems(shown, mutated), [], `${of} ${key}: ${JSON.stringify(change)} fails the comparison`);
+      }
+    }
+});
+
 test("[check.process-page.transitions] switch on and the drift of the rules come from the comparison of main's rule file with GitHub's answer: the same records with the tag ruleset on GitHub give neither, and the protection of both changes the page and fails the comparison when the codes of the configuration or the rule file change", () => {
   // Contrast: the same records, GitHub already holds the tag ruleset: no switch on, no drift.
   const same = TASK_HISTORIES["switch on|switch the gate on"];
