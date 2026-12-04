@@ -28,6 +28,8 @@ import {
   agentPathProblems,
   backtickIds,
   codeNames,
+  decisionEntries,
+  departureOf,
   idPattern,
   listFiles,
   loadApproach,
@@ -613,32 +615,8 @@ if (cfg.decisions) {
   // and is older than the entry naming it. The line takes effect when its entry is accepted (D-52): an
   // entry that no accepted entry names there is in force, since a tentative one only proposes the change.
   // ont: edge.decision.supersedes, derived.in-force, inv.supersedes-older
-  const heads = [...dec.matchAll(cfg.decisions.entry)];
-  // An entry runs to the next heading of level 1 to 3, as in the guard, so that the last entry does not
-  // take in the open questions and the history after it.
-  const log = heads.map((m, i) => {
-    const rest = dec.slice(m.index + m[0].length, heads[i + 1]?.index);
-    const end = rest.search(/\n#{1,3} /);
-    return {
-      id: m[1],
-      title: m[0].replace(/^#+\s*/, "").replace(m[1], "").replace(/^\s*[·:—-]?\s*/, ""),
-      body: m[0] + (end < 0 ? rest : rest.slice(0, end)),
-    };
-  });
-  const number = (id) => (/\d/.test(id) ? Number(id.replace(/\D+/g, "")) : null);
-  const refIn = (text) => [...text.matchAll(new RegExp(cfg.decisions.ref.source, "g"))].map((m) => m[0]);
-  const supersededBy = new Map();
-  const badSupersedes = [];
-  for (const e of log) {
-    // Every Supersedes: line of the entry, not only its first (inv.supersedes-older, D-270).
-    const every = new RegExp(cfg.decisions.supersedes.source, cfg.decisions.supersedes.flags.includes("g") ? cfg.decisions.supersedes.flags : `${cfg.decisions.supersedes.flags}g`);
-    for (const old of [...new Set([...e.body.matchAll(every)].flatMap((line) => refIn(line[1])))]) {
-      if (!entries.includes(old)) badSupersedes.push(`${e.id} names ${old}, which has no entry`);
-      else if (number(old) !== null && number(e.id) !== null && number(old) >= number(e.id))
-        badSupersedes.push(`${e.id} names ${old}, which is not older`);
-      else if (cfg.decisions.accepted.test(e.body)) supersededBy.set(old, [...(supersededBy.get(old) ?? []), e.id]);
-    }
-  }
+  // The one reader of the log, which done.mjs reads a departure by too (D-280).
+  const { log, number, refIn, supersededBy, badSupersedes } = decisionEntries(cfg, dec);
   report("Supersedes lines that name no older entry", badSupersedes);
   // Later entries that mention an entry by number, whatever language the log is in: where a reader of
   // an older entry looks for what came after it.
@@ -690,23 +668,8 @@ if (cfg.decisions) {
   // Overrides line names concepts the approach defines and has not retired, and it says Layer: process.
   // ont: field.decision.layer, edge.decision.extends, edge.decision.overrides, inv.departure-well-formed
   const departures = [];
-  const every = (re, text) =>
-    [...text.matchAll(new RegExp(re.source, re.flags.includes("g") ? re.flags : `${re.flags}g`))].map((m) => m[1] ?? "");
-  for (const e of log) {
-    const lines = [...every(cfg.decisions.extends, e.body), ...every(cfg.decisions.overrides, e.body)];
-    if (!lines.length) continue;
-    if (!cfg.decisions.processLayer.test(e.body)) departures.push(`${e.id}: no Layer: process line`);
-    // A superseded entry is history and cannot be edited: it may name a rule the approach has retired since.
-    const history = supersededBy.has(e.id);
-    for (const line of lines) {
-      const named = anyIds(line);
-      if (!named.length) departures.push(`${e.id}: an Extends or Overrides line that names no rule of the approach`);
-      for (const x of named)
-        if (approach?.retired.has(x)) {
-          if (!history) departures.push(`${e.id}: ${x} is retired, now ${approach.retired.get(x) ?? "removed"}`);
-        } else if (!approach?.ids.has(x)) departures.push(`${e.id}: ${x} is not a concept of the approach`);
-    }
-  }
+  // A superseded entry is history and cannot be edited: it may name a rule the approach has retired since.
+  for (const e of log) departures.push(...departureOf(cfg, e, { approach, anyIds, history: supersededBy.has(e.id) }).errors);
   if (departures.length && !approach) departures.push("approach.json is missing next to the tool: copy it with the tool");
   report("process entries that extend or override the approach wrongly", departures);
   decisionLog.push(

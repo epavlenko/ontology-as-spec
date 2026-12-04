@@ -37,7 +37,7 @@ export function readRoundRecords(cfg, at = null) {
 export const goalKind = (cfg, task) => Boolean(cfg.goals && typeof cfg.goals === "object" && Object.hasOwn(cfg.goals, task));
 
 // The lines of a statement the tool reads; the rest of it is for people and the reviewer.
-// ont: field.task-statement.gate-paths
+// ont: field.task-statement.gate-paths, field.task-statement.paths
 export function readStatement(file) {
   const text = readFileSync(file);
   const lines = text.toString("utf8").split("\n");
@@ -50,7 +50,11 @@ export function readStatement(file) {
   // The gate paths the task may change (field.task-statement.gate-paths, D-260): the lines Gate-paths:, each
   // one or more paths in the syntax of mergeGate.paths, apart by commas or spaces; none without the line.
   const gatePaths = gatePathsOf(value("Gate-paths").join(" "));
-  return { file, hash: sha256(text), doneWhen: value("Done-when").filter(Boolean), wrong, goal, gatePaths, text: text.toString("utf8") };
+  // The paths of the task's own work (field.task-statement.paths, D-280): the lines Paths:, in the same
+  // syntax; null without the line, which done.mjs refuses for a statement approved after the start of own paths.
+  const own = value("Paths");
+  const paths = own.length ? gatePathsOf(own.join(" ")) : null;
+  return { file, hash: sha256(text), doneWhen: value("Done-when").filter(Boolean), wrong, goal, gatePaths, paths, text: text.toString("utf8") };
 }
 
 // The gate paths of a line, apart by commas or spaces, as a statement, a brief, a round and an approval
@@ -560,41 +564,38 @@ export function gateProofOf(text, name, { latinOnly = false } = {}) {
   const f = Object.fromEntries(["Gate", "Within", "Kind", "Probe", "Result", "Refused-by", "Head", "Base", "Main-after", "Check", "Run", "Required", "Answer", "Merge", "Time"].map((k) => [k, lineOf(text, k)]));
   const pr = f.Probe?.match(/^pr (\d+)$/);
   const push = f.Probe?.match(/^push (\S+)$/);
-  // A probe of a step of the tool the writer runs by name, `step next`, a refusal or a pass, with no gate within
-  // the task (D-270); and a refusal of a step outside a pull request, the command the writer ran on a copy of
-  // main, which names the gate within the task (D-260).
+  // A probe of a step outside a pull request: a step the writer names, such as next (D-270), or the command it ran
+  // on a copy of main (D-260).
   // ont: field.gate-proof.within, field.gate-proof.probe
-  const toolStep = !f.Within && f.Probe?.match(/^step ([a-z][a-z-]*)$/);
-  const commandStep = !toolStep && f.Probe?.match(/^step (\S.*)$/);
-  const step = toolStep || commandStep;
+  const step = f.Probe?.match(/^step (\S.*)$/);
   const pair = (v) => /^\S.* · \S+$/.test(v ?? "");
   const runOk = /^\d+ · https:\/\/\S+$/.test(f.Run ?? "");
   const results = ["refused", "merged", "pushed", "passed"];
   const kind = Object.hasOwn(PROOF_KINDS, f.Kind ?? "") ? f.Kind : null;
   const probe = pr ? "pr" : push ? "push" : step ? "step" : null;
-  const expected = kind ? (toolStep ? STEP_KINDS : PROOF_KINDS)[kind] : null;
+  const expected = kind ? (step ? STEP_KINDS : PROOF_KINDS)[kind] : null;
   const behind = f.Kind === "refusal" && /up to date|out of date|\bbehind\b/i.test(f["Refused-by"] ?? "");
   const wrong = [
     !f.Gate && "no gate: the task whose gate was probed",
     f.Gate && !TASK_NAME.test(f.Gate) && `gate ${f.Gate} is not lower-case letters, digits and hyphens`,
     f.Gate && TASK_NAME.test(f.Gate) && !new RegExp(`^\\d{8}T\\d{6}Z-${f.Gate}-gate-proof\\.md$`).test(name) && `the file is not named <time>-${f.Gate}-gate-proof.md`,
     !kind && `kind ${f.Kind ?? "(none)"} is not refusal or pass`,
-    !probe && `probe ${f.Probe ?? "(none)"} is not "pr <number>", "push <ref>", "step <step>" or "step <command>"`,
+    !probe && `probe ${f.Probe ?? "(none)"} is not "pr <number>", "push <ref>" or "step <step or command>"`,
     f.Within !== null && !TASK_NAME.test(f.Within) && `within ${f.Within} is not lower-case letters, digits and hyphens: the gate within the task`,
-    commandStep && kind !== "refusal" && "a step is a probe of a refusal",
-    commandStep && !FULL_COMMIT.test(f.Head ?? "") && `head ${f.Head ?? "(none)"} is not a full commit`,
-    commandStep && !FULL_COMMIT.test(f.Base ?? "") && `base ${f.Base ?? "(none)"} is not a full commit, the tip of main`,
+    step && f.Base && !FULL_COMMIT.test(f.Base) && `base ${f.Base} is not a full commit, the tip of main`,
     !results.includes(f.Result) && `result ${f.Result ?? "(none)"} is not refused, merged, pushed or passed`,
     expected && results.includes(f.Result) && f.Result !== expected && `result ${f.Result} disagrees with the kind ${kind}, whose result is ${expected}`,
     kind === "pass" && probe === "push" && "a pass is a merge of a pull request, not a push",
     f.Kind === "refusal" && !f["Refused-by"] && "a refusal names no check or rule that refused it",
-    f.Kind === "refusal" && !f.Answer && (toolStep ? "a refusal of a step has no line of diagnostics that refused it" : commandStep ? "a refusal of a step has no answer, the diagnostic of its gate" : "a refusal has no answer of GitHub"),
+    f.Kind === "refusal" && !f.Answer && (step ? "a refusal of a step has no line of diagnostics that refused it" : "a refusal has no answer of GitHub"),
+    // A refusal of a step is read by the code of its gate, on its line of diagnostics (D-280).
+    step && f.Kind === "refusal" && f.Answer && !/\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b/.test(f.Answer) && "a refusal of a step names no code of a gate in its answer",
     behind && !f["Main-after"] && "a refusal for being behind has no Main-after: the tip of main read after it moved on",
     f["Main-after"] && !behind && "Main-after is the tip of main of a refusal for being behind, and this record is none",
     f["Main-after"] && !FULL_COMMIT.test(f["Main-after"]) && `main-after ${f["Main-after"]} is not a full commit`,
     behind && f["Main-after"] && f.Base === f["Main-after"] && "the base is the tip of main after it moved on: it was read after main moved, not before",
     f.Kind === "pass" && !step && !FULL_COMMIT.test(f.Merge ?? "") && `a pass has no merge commit in full (${f.Merge ?? "none"})`,
-    ...(toolStep
+    ...(step
       ? [
           !FULL_COMMIT.test(f.Head ?? "") && `head ${f.Head ?? "(none)"} is not the full commit of main the step ran on`,
           !pair(f.Check) && `check ${f.Check ?? "(none)"} is not "<command> · <result>"`,
