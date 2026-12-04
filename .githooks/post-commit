@@ -1,0 +1,18 @@
+#!/bin/sh
+# After a commit on main, writes the ontology tree and the page of the process at the places this clone names in its
+# own Git configuration (ont.treeOut, ont.processOut), from the new commit of main (rule.tree-refreshed-after-merge):
+# the commit that ends a merge after a conflict (git merge --continue), a squash merge (git merge --squash) or a merge
+# stopped before its commit (git merge --no-commit). A commit during a rebase is made off main and writes nothing; the
+# rebase writes them when it puts main back (reference-transaction). The commit is done whatever happens here.
+# ont: rule.tree-refreshed-after-merge, field.ontology-tree.place, field.process-page.place
+# Off main, or in a clone that names no place, the hook has nothing to do: it asks Git first, in the shell, and ends
+# saying nothing, before it looks for the tool or runs Node.
+[ "$(git symbolic-ref --quiet HEAD)" = refs/heads/main ] || exit 0
+[ -n "$(git config --local --get ont.treeOut)$(git config --local --get ont.processOut)" ] || exit 0
+R=tools/ont-check/refresh-pages.mjs
+if [ ! -f "$R" ]; then
+  echo "post-commit: the ontology tree and the process page were not written: $R is missing from the working tree; restore it with git restore --source=HEAD --worktree -- $R, which leaves the index as it is, then run node tools/ont-check/gen-tree.mjs --refresh and node tools/ont-check/gen-process.mjs --refresh" >&2
+  exit 0
+fi
+node "$R" post-commit || echo "post-commit: the pages were not written; the commit itself is done" >&2
+exit 0

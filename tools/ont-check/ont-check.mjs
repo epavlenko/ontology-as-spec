@@ -79,7 +79,7 @@ import { parseAnchors, renderReference, stampOf, undeclaredSections } from "./do
 import { CAUSE_CHECK, renderReview, reviewChange } from "./review.mjs";
 import { currentRun, latestRecordTime, parseRunTexts, parseRuns, recordVerdicts, runStamp, runsDue } from "./manual-runs.mjs";
 import { renderRounds } from "./review-rounds.mjs";
-import { acceptanceProblems, failedCause, fixesRange, gitEnv, heldByFixes, openWindow, overlaps, parseTaskRecords, readStatement, readTaskInputs, resolveRecords, spendOf, taskIds, taskState } from "./tasks.mjs";
+import { acceptanceProblems, failedCause, fixesRange, gitEnv, heldByFixes, openWindow, overlaps, parseTaskRecords, readStatement, readTaskInputs, resolveRecords, rulesInput, spendOf, taskIds, taskState } from "./tasks.mjs";
 import { goalLineProblem } from "./spend.mjs";
 import { compareRules, configAt, githubRepo, localRecordNotes, mainRef, recordDirs, rulesInForce, workCommit } from "./merge-gate.mjs";
 import { briefsDir, pendingBriefs } from "./briefs.mjs";
@@ -2001,12 +2001,13 @@ if (cfg.reviewRounds) {
       const tagUnread = force.rules.tagRuleset && r.notRead.some((x) => x.startsWith("tagRuleset.bypass_actors"));
       if (tagUnread) lines.push(`RULES ${task}: the bypass actors of the tag ruleset ${force.rules.tagRuleset.name} were not read with this gh: the check before the publication refuses it until they are`);
       const say = (main) => ({ line: [main, ...lines].join("\n") });
-      if (r.drift.length) return { ...say(`RULES ${task}: the rules of main on ${repo} differ from main's rule file: ${r.drift.join("; ")}`), drift: r.drift };
+      // The input of the next action is the one rulesInput gives, which the test of the transitions takes too.
+      if (r.drift.length) return { ...say(`RULES ${task}: the rules of main on ${repo} differ from main's rule file: ${r.drift.join("; ")}`), input: rulesInput(r) };
       if (r.unread.length) return say(`RULES ${task}: rules not compared: ${r.unread.join("; ")}`);
-      if (r.pending.length) return { ...say(`RULES ${task}: ${r.pending.join(", ")} of main's rule file is not on GitHub yet: the step of switching it on`), switchOn: r.pending };
+      if (r.pending.length) return { ...say(`RULES ${task}: ${r.pending.join(", ")} of main's rule file is not on GitHub yet: the step of switching it on`), input: rulesInput(r) };
       return say(`RULES ${task}: the rules of main on ${repo} are main's rule file's, ${r.read.length} fields${r.notRead.length ? `; not read: ${r.notRead.join("; ")}` : ""}`);
     })();
-    const st = taskState({ rounds, spend: records.spend, done: records.done, approvals: records.approvals, task, statement, malformed, gatesFrom, head, spendNow, tickets: records.tickets, acceptTasks: records.acceptTasks, rules: rulesNow?.drift || rulesNow?.switchOn ? { drift: rulesNow.drift ?? [], switchOn: rulesNow.switchOn ?? [] } : null });
+    const st = taskState({ rounds, spend: records.spend, done: records.done, approvals: records.approvals, task, statement, malformed, gatesFrom, head, spendNow, tickets: records.tickets, acceptTasks: records.acceptTasks, rules: rulesNow?.input ?? null });
     const shown = [...st.lines];
     if (rulesNow) shown.splice(shown.length - 1, 0, rulesNow.line);
     console.log(shown.join("\n"));

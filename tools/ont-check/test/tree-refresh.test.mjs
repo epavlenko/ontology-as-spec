@@ -183,7 +183,7 @@ test("[check.ontology-tree.refreshed-on-main] the first merge into main after th
     assert.doesNotMatch(readFileSync(join(tools, f), "utf8"), /new URL\(`file:\/\/\$\{|["'`]file:\/\/["'`]\s*\+/, f);
 });
 
-test("[check.ontology-tree.refresh-skipped] another branch, no place, or a squash merge writes no page", () => {
+test("[check.ontology-tree.refresh-skipped] another branch, no place, or a squash merge before its commit writes no page", () => {
   const r = repo();
   r.setPlace();
   r.git("checkout", "-q", "-b", "x");
@@ -216,8 +216,13 @@ test("[check.ontology-tree.refresh-skipped] another branch, no place, or a squas
   branch(r, "z");
   const squash = r.git("merge", "--squash", "z");
   assert.equal(squash.code, 0, squash.out);
-  assert.match(squash.out, /tree: not written to .*tree\.html: a squash merge leaves main where it was/);
-  assert.equal(existsSync(r.place), false, "a squash merge");
+  assert.doesNotMatch(squash.out, /tree|process/);
+  assert.equal(existsSync(r.place), false, "a squash merge before its commit");
+  // Its commit moves main, and the page is written from it (rule.tree-refreshed-after-merge).
+  const commit = r.git("commit", "-q", "-m", "squashed");
+  assert.equal(commit.code, 0, commit.out);
+  assert.equal(existsSync(r.place), true, "the commit of a squash merge");
+  assert.match(readFileSync(r.place, "utf8"), new RegExp(`data-commit="${r.git("rev-parse", "HEAD").out.trim()}"`));
 });
 
 test("[check.ontology-tree.dirty-inputs] a file of the tree changed, replaced by a link or a named pipe, or removed in the working tree: the hook writes nothing and names it", () => {
@@ -473,27 +478,41 @@ test("[check.ontology-tree.generator-missing] a missing import of the generator 
   assert.match(r.git("show", `:${lib}`).out, /\/\/ a staged change/, "the change staged for the file is still in the index");
 });
 
-test("[check.ontology-tree.generator-missing] the hook looks for the generator and every file it imports, and for nothing else", () => {
-  // The files the generator loads: its own and, from each, the files of the tool it imports by a
-  // relative path, followed through those files in turn.
+test("[check.ontology-tree.generator-missing] each hook looks for the runner of the pages, which looks for each generator and every file it imports before it imports any, and for nothing else", async () => {
+  // The files a generator loads: its own and, from each, the files of the tool it imports by a relative path,
+  // followed through those files in turn.
   const tool = join(REPO, "tools/ont-check");
-  const needed = new Set();
-  const visit = (f) => {
-    if (needed.has(f)) return;
-    needed.add(f);
-    for (const [, rel] of readFileSync(join(tool, f), "utf8").matchAll(/^import [^;]*? from "\.\/([^"]+)";/gm)) visit(rel);
+  const needed = (gen) => {
+    const seen = new Set();
+    const visit = (f) => {
+      if (seen.has(f)) return;
+      seen.add(f);
+      for (const [, rel] of readFileSync(join(tool, f), "utf8").matchAll(/^import [^;]*? from "\.\/([^"]+)";/gm)) visit(rel);
+    };
+    visit(gen);
+    return [...seen].sort();
   };
-  visit("gen-tree.mjs");
-  assert.ok(needed.size >= 3, [...needed].join(", "));
-  const hook = readFileSync(join(REPO, ".githooks/post-merge"), "utf8");
-  const loop = hook.match(/^for f in "\$GEN" ([^;]*); do$/m);
-  assert.ok(loop, "the hook's loop over the generator's files");
-  const listed = new Set(["gen-tree.mjs", ...loop[1].split(/\s+/).map((p) => p.replace(/^tools\/ont-check\//, ""))]);
-  assert.deepEqual([...listed].sort(), [...needed].sort());
-  // And the hook asks about the branch and the place before it looks for a file or runs Node.
-  const first = (re) => hook.split("\n").findIndex((l) => !l.startsWith("#") && re.test(l));
-  for (const re of [/^for f in /, /\bnode /]) {
-    assert.ok(first(/symbolic-ref --quiet HEAD/) < first(re) && first(/config --local --get ont\.treeOut/) < first(re), `before ${re}`);
+  const { importsOf, PAGES } = await import("../refresh-pages.mjs");
+  assert.deepEqual(PAGES.map((p) => [p.gen, p.key]), [["gen-tree.mjs", "ont.treeOut"], ["gen-process.mjs", "ont.processOut"]]);
+  for (const { gen } of PAGES) {
+    const want = needed(gen);
+    assert.ok(want.length >= 3, want.join(", "));
+    const got = importsOf(join(tool, gen));
+    assert.deepEqual(got.missing, [], gen);
+    assert.deepEqual(got.files.map((f) => relative(tool, f)).sort(), want, gen);
+  }
+  // The runner imports nothing of the tool at its top, so that a missing file of a generator is named, not thrown.
+  const runner = readFileSync(join(tool, "refresh-pages.mjs"), "utf8");
+  assert.deepEqual([...runner.matchAll(/^import [^;]*? from "([^"]+)";/gm)].map((m) => m[1]).filter((f) => !f.startsWith("node:")), []);
+  // And each hook asks about the branch and the place before it looks for the runner or runs Node.
+  for (const name of ["post-merge", "post-commit", "reference-transaction"]) {
+    const hook = readFileSync(join(REPO, ".githooks", name), "utf8");
+    const first = (re) => hook.split("\n").findIndex((l) => !l.startsWith("#") && re.test(l));
+    assert.ok(first(/refresh-pages\.mjs/) >= 0, name);
+    for (const re of [/refresh-pages\.mjs/, /\bnode /]) {
+      assert.ok(first(/symbolic-ref --quiet HEAD/) < first(re), `${name}: the branch before ${re}`);
+      assert.ok(first(/config --local --get ont\.treeOut/) < first(re) && first(/config --local --get ont\.processOut/) < first(re), `${name}: the places before ${re}`);
+    }
   }
 });
 
@@ -794,17 +813,18 @@ test("[check.ontology-tree.refresh-error] the generator refuses the committed on
   assert.equal(existsSync(r.place), false);
 });
 
-test("[check.ontology-tree.refresh-by-hand] a merge ended after a conflict leaves the page behind, the report says so, and --refresh rewrites it", () => {
+test("[check.ontology-tree.refresh-by-hand] a merge ended after a conflict writes the page from main; a hard reset of main, a command outside the paths of the hooks, leaves it behind, the report says so, and --refresh rewrites it", () => {
   const origin = repo();
   const c = clone(temp("ont-clone-"));
   assert.equal(sh(c.dir, "git", ["clone", "-q", origin.dir, "."]).code, 0);
   c.git("config", "core.hooksPath", ".githooks");
   c.setPlace();
   assert.equal(c.gen("--refresh").code, 0);
+  // A commit on main writes the page from it (post-commit).
+  c.commit("README.md", "# Ontology as Specification", "# Ontology as Specification, here");
   const old = c.sha("refs/heads/main");
   assert.deepEqual(c.mark(), { commit: old, config: "ont.config.json" });
 
-  c.commit("README.md", "# Ontology as Specification", "# Ontology as Specification, here");
   origin.commit("README.md", "# Ontology as Specification", "# Ontology as Specification, there");
   const p = c.git("pull", "--no-rebase");
   assert.notEqual(p.code, 0, "the pull stops on the conflict");
@@ -814,12 +834,24 @@ test("[check.ontology-tree.refresh-by-hand] a merge ended after a conflict leave
   assert.equal(end.code, 0, end.out);
   const main = c.sha("refs/heads/main");
   assert.notEqual(main, old);
-  assert.deepEqual(c.mark(), { commit: old, config: "ont.config.json" }, "git does not run post-merge after merge --continue");
-  assert.match(c.gen("--stale").out, new RegExp(`built from ${old}, but main is ${main}`));
+  assert.deepEqual(c.mark(), { commit: main, config: "ont.config.json" }, "the commit that ends the merge writes the page");
+  assert.match(end.out, new RegExp(`PAGE_BEHIND_MAIN tree .*built from ${old}, but main is ${main}`));
+  assert.equal(c.gen("--stale").out, "");
+
+  // A hard reset of main to the remote's new commit is no path of the hooks: the page stays behind until the
+  // command run by hand (docs/limitations.md).
+  origin.commit("README.md", "# Ontology as Specification, there", "# Ontology as Specification, there again");
+  c.git("fetch", "-q");
+  const reset = c.git("reset", "-q", "--hard", "origin/main");
+  assert.equal(reset.out, "");
+  const next = c.sha("refs/heads/main");
+  assert.notEqual(next, main);
+  assert.deepEqual(c.mark(), { commit: main, config: "ont.config.json" });
+  assert.match(c.gen("--stale").out, new RegExp(`built from ${main}, but main is ${next}`));
 
   const f = c.gen("--refresh");
   assert.equal(f.code, 0, f.out);
-  assert.deepEqual(c.mark(), { commit: main, config: "ont.config.json" });
+  assert.deepEqual(c.mark(), { commit: next, config: "ont.config.json" });
   assert.equal(c.gen("--stale").out, "");
 });
 
@@ -886,6 +918,8 @@ test("[check.ontology-tree.stale] each reason is reported; a current page, compa
   writeFileSync(r.place, page);
   assert.equal(stale(), "");
   const second = r.commit("README.md", "# Ontology as Specification", "# Ontology as Specification\n");
+  // The commit on main wrote the page of the second commit (post-commit); the page of the first is put back.
+  writeFileSync(r.place, page);
   assert.match(stale(), new RegExp(`: built from ${first}, but main is ${second}\n`));
 
   // From the example's configuration on a clean main: every file it read is HEAD's, and still stale.
@@ -1065,31 +1099,36 @@ test("[field.ontology-tree.place] [rule.tree-refreshed-after-merge] every file t
     }
 });
 
-test("[rule.tree-refreshed-after-merge] every page that tells of the hook names the merges it misses and the command after them, under an anchor of the refresh", () => {
+test("[rule.tree-refreshed-after-merge] every page that tells of the hooks names the paths they cover, the page of the process, and the commands outside them with the command run by hand, under an anchor of the refresh", () => {
   for (const file of ["docs/parts/documentation.md", "AGENTS.md", "tools/ont-check/README.md"]) {
     const text = readFileSync(join(REPO, file), "utf8");
-    // The anchored sections that tell of the post-merge hook, each from its anchor to the next; the
-    // usage lines above the first section only list the commands.
+    // The anchored sections that tell of the hooks, each from its anchor to the next; the usage lines above the
+    // first section only list the commands.
     const sections = text.split(/(?=^<!-- ont:[^\n]*-->\n#+ )/m).filter((x) => x.startsWith("<!-- ont:") && /post-merge/.test(x));
-    assert.ok(sections.length, `${file} tells of the hook`);
+    assert.ok(sections.length, `${file} tells of the hooks`);
     for (const section of sections) {
       const anchor = section.match(/^<!-- ont:([^\n]*)-->/)?.[1] ?? "";
       assert.match(anchor, /\brule\.tree-refreshed-after-merge\b/, `${file}: the anchor of the section`);
-      assert.doesNotMatch(section, /every merge/, `${file} promises every merge`);
-      // The condition in general, so that a case no list names is not taken as covered, then the cases
-      // as examples: a merge ended after a conflict, one made with --no-commit and committed apart, and
-      // a rebase.
-      assert.match(section.replace(/\s+/g, " "), /Git runs `post-merge` only when `git merge` or `git pull` itself makes the merge commit or the fast-forward/, `${file}: the condition in general`);
-      assert.match(section, /git merge --continue/, `${file}: a merge ended after a conflict`);
-      assert.match(section, /--no-commit/, `${file}: a merge made with --no-commit and committed apart`);
-      assert.match(section, /rebase/, `${file}: a rebase`);
-      assert.match(section, /gen-tree\.mjs --refresh/, `${file}: the command after them`);
+      const flat = section.replace(/\s+/g, " ");
+      // The hooks, and the paths of the table they cover, so that none is taken for one the hand must refresh.
+      for (const hook of ["post-merge", "post-commit", "reference-transaction"]) assert.match(flat, new RegExp(`\`${hook}\``), `${file}: the hook ${hook}`);
+      assert.doesNotMatch(flat, /Git runs `post-merge` only when/, `${file}: the old condition, which left these paths to the hand`);
+      assert.match(flat, /rebase/, `${file}: a rebase`);
+      assert.match(flat, /git merge --continue/, `${file}: a merge ended after a conflict`);
+      assert.match(flat, /--squash/, `${file}: a squash merge, then its commit`);
+      assert.match(flat, /--no-commit/, `${file}: a merge stopped before its commit, then its commit`);
+      assert.match(flat, /process page|page of the process/, `${file}: the page of the process`);
+      assert.match(flat, /PAGE_BEHIND_MAIN/, `${file}: the line of the gate's refusal`);
+      // The commands outside the table, as examples after the condition in general, and the commands by hand.
+      assert.match(flat, /git reset --hard/, `${file}: a command outside the table`);
+      assert.match(flat, /gen-tree\.mjs --refresh/, `${file}: the command of the tree after them`);
+      assert.match(flat, /gen-process\.mjs --refresh/, `${file}: the command of the page of the process after them`);
     }
   }
 });
 
-test("[rule.check-in-product-terms] the automatic checks of the tree say their cases without a command, a flag or a script", () => {
-  const rows = readFileSync(join(REPO, "checks.md"), "utf8").split("\n").filter((l) => /^\| `check\.ontology-tree\.[^`]+` \|.*\| auto \|$/.test(l));
+test("[rule.check-in-product-terms] the automatic checks of the tree and of the page of the process say their cases without a command, a flag or a script", () => {
+  const rows = readFileSync(join(REPO, "checks.md"), "utf8").split("\n").filter((l) => /^\| `check\.(ontology-tree|process-page)\.[^`]+` \|.*\| auto \|$/.test(l));
   assert.ok(rows.length >= 10, "the tree's automatic checks");
   for (const row of rows) {
     const [, id, , given, when, then] = row.split("|").map((c) => c.trim());
@@ -1261,8 +1300,13 @@ test("[check.ontology-tree.main-moved] the usual path: every path of the table e
   quiet(c.git("rebase", "-q", "origin/main"), "a rebase of another branch");
   quiet(c.git("merge", "-q", "--no-edit", "main"), "a merge into another branch");
   assert.deepEqual(c.pages(), pages, "the pages are as they were");
+  // A checkout of main moves nothing: a page left behind there stays as it is, and nothing is said.
+  const kept = readFileSync(c.place, "utf8");
+  writeFileSync(c.place, "a page left behind\n");
+  quiet(c.git("checkout", "-q", "main"), "a checkout of main");
+  assert.equal(readFileSync(c.place, "utf8"), "a page left behind\n", "a checkout of main writes nothing");
+  writeFileSync(c.place, kept);
   // No place: the pull on main writes nothing and says nothing.
-  c.git("checkout", "-q", "main");
   c.git("config", "--local", "--unset", "ont.treeOut");
   c.git("config", "--local", "--unset", "ont.processOut");
   o.advance("there");
