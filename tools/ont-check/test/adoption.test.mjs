@@ -106,10 +106,13 @@ function helpers(dir) {
     assert.ok(line, r.out);
     return JSON.parse(line.slice(12)).checks;
   };
-  // The reviewer's verdicts of the list of the change by the writer, every check a pass but those given.
+  // The reviewer's verdicts of the list of the change by the writer, every check a pass but those given; a pass
+  // of a check of run by default shows its run, its way and the place of its evidence (D-240).
   const verdicts = (from = "main", given = {}) => {
-    const ids = [...new Set([...list(from).map((c) => c.id), ...Object.keys(given)])];
-    const rows = ids.map((id) => `| ${id} | ${given[id]?.[0] ?? "pass"} | ${given[id]?.[1] ?? "read the change"} |`);
+    const listed = list(from);
+    const ofRun = new Set(listed.filter((c) => c.proof === "run").map((c) => c.id));
+    const ids = [...new Set([...listed.map((c) => c.id), ...Object.keys(given)])];
+    const rows = ids.map((id) => (given[id] || !ofRun.has(id) ? `| ${id} | ${given[id]?.[0] ?? "pass"} | ${given[id]?.[1] ?? "read the change"} |` : `| ${id} | pass | the run log of ${id}, 2026-12-03, kept outside | | product |`));
     return tool("ont-check.mjs", ["--review", from, "--record", writeFile(`By: reviewer (other)\n\n${rows.join("\n")}\n`)]);
   };
   const cfgEdit = (f) => {

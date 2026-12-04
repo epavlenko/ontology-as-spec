@@ -990,7 +990,7 @@ test("[check.manual-run.run-handoff] a run outside a review is recorded on its c
   writeFileSync(join(e.dir, "app/library.mjs"), `${readFileSync(join(e.dir, "app/library.mjs"), "utf8")}\n// a change the review reads\n`);
   e.git("add", "-A");
   e.git("commit", "-q", "-m", "a change of the code");
-  const args = ["--verdict", "pass", "--performer", "agent", "--by", "an agent (a provider)", "--evidence", "notes kept outside"];
+  const args = ["--verdict", "pass", "--performer", "agent", "--by", "an agent (a provider)", "--way", "product", "--evidence", `the run log of ${RUN_CHECK}, 2026-12-03, kept outside`];
   assert.match(e.check("--run-start", RUN_CHECK).out, /RUN check\.loan\.overdue-in-real-time: started on/);
   const rec = e.check("--run-record", RUN_CHECK, ...args);
   assert.match(rec.out, /RECORDED the run of check\.loan\.overdue-in-real-time/);
@@ -1246,7 +1246,7 @@ test("[check.process-record.usual-path] rounds, a verdict, done, the owner's app
   // The gate change on the last commit outside the records, before any commit of records.
   const gc = p.tool("gate-record.mjs", ["change", "t", "--statement", st.file, "--clause", "1", "--paths", "tools/ont-check/extra.mjs", "--base", base]);
   assert.equal(gc.code, 0, gc.out);
-  const run = ["--verdict", "pass", "--performer", "agent", "--by", "an agent (a provider)", "--evidence", "notes kept outside"];
+  const run = ["--verdict", "pass", "--performer", "agent", "--by", "an agent (a provider)", "--way", "product", "--evidence", "the run log of check.thing.close-is-clear, 2026-12-03, kept outside"];
   assert.equal(p.tool("ont-check.mjs", ["--run-start", "check.thing.close-is-clear"]).code, 0);
   const rr = p.tool("ont-check.mjs", ["--run-record", "check.thing.close-is-clear", ...run]);
   assert.match(rr.out, /RECORDED the run/);

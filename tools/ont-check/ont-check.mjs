@@ -82,7 +82,7 @@ import {
 import { REF_TYPE, buildContracts, parseShows, renderContracts } from "./contracts.mjs";
 import { parseAnchors, renderReference, stampOf, undeclaredSections } from "./docs.mjs";
 import { CAUSE_CHECK, renderReview, reviewChange } from "./review.mjs";
-import { currentRun, latestRecordTime, parseRunTexts, parseRuns, recordVerdicts, runStamp, runsDue } from "./manual-runs.mjs";
+import { currentRun, latestRecordTime, parseRunTexts, parseRuns, recordVerdicts, runShownWhy, runStamp, runsDue, WAYS } from "./manual-runs.mjs";
 import { renderRounds } from "./review-rounds.mjs";
 import { FINDINGS_CHECK, acceptanceProblems, failedCause, fixesRange, gitEnv, heldByFixes, openWindow, overlaps, parseTaskRecords, readStatement, readTaskInputs, reportingFrom, resolveRecords, rulesInput, spendOf, roundWindow, taskIds, taskState, unjudgedFindings } from "./tasks.mjs";
 import { goalLineProblem } from "./spend.mjs";
@@ -269,7 +269,7 @@ const HELD_BY = [
   [/^tickets added or changed without the sections of the template/, ["check.ticket.sections-kept"]],
   [/^concepts that need a check, and no catalogue under checks in the configuration/, ["check.check.catalogue-configured"]],
   [/^concepts under reviewPaths without a check of review or run/, ["check.agent-rules.review-path-unchecked"]],
-  [/^tests of systemTests registered twice under one title/, ["check.test-report.custom-not-trace"]],
+  [/^tests of systemTests registered twice under one title/, ["check.test-report.custom-not-trace", "check.trace.title-once"]],
   // The gates of the text of this repository (D-290): the letters of its text and the paths its agent rules name.
   [/^text in letters other than Latin /, ["check.agent-rules.english-text"]],
   [/^paths the agent instructions name that do not exist/, ["check.agent-rules.paths-exist"]],
@@ -1890,8 +1890,9 @@ if (flag("--review") > 0) {
       const changed = runChanged(run.commit);
       return changed ? `${changed.join(", ")} changed outside the records since its commit ${run.commit}` : null;
     };
-    // Each record names the base of the diff it was given on, Base: (D-187).
-    // ont: field.manual-run.base
+    // Each record names the base of the diff it was given on, Base: (D-187). A pass or a fail of a check of run
+    // shows its run, whatever the configuration lists (D-240).
+    // ont: field.manual-run.base, inv.run-verdict-shows-run
     const res = recordVerdicts({ text: read(table), listed, runs, base: fullOf(base), stamp: stampFor, commit: dirty ? `${top}+working-tree` : top, now: new Date(timeAfter(latestRecordTime(cfg))), changedSince, runFresh, source: table, latinOnly: cfg.records.latinOnly, unlisted: (id) => (id === CAUSE_CHECK ? ": it is listed after stagnation while the round's brief, which carries Cause:, is kept; record the verdicts before round.mjs record removes it (D-184)" : "") });
     if (res.problems.length) {
       fail(`the table of verdicts is refused, no record written (${res.problems.length}):\n${res.problems.map((x) => `  ${x}`).join("\n")}`, 1);
@@ -1930,23 +1931,27 @@ if (flag("--run-start") > 0 || flag("--run-record") > 0) {
     if (changed) fail(`the working copy differs from HEAD outside the records (${changed.join(", ")}): a run is made on a committed state; commit or set aside the change first`, 1);
     mkdirSync(runsDir, { recursive: true });
     writeFileSync(keep, JSON.stringify({ check: id, head, time: new Date().toISOString().replace(/\.\d{3}Z$/, "Z") }));
-    console.log(`RUN ${id}: started on ${head.slice(0, 12)}; carry the check out by its guide, then record it with --run-record ${id} --verdict pass|fail --performer ${PERFORMERS.join("|")} --by <who gave the verdict> --evidence <where the evidence is>`);
+    console.log(`RUN ${id}: started on ${head.slice(0, 12)}; carry the check out by its guide, then record it with --run-record ${id} --verdict pass|fail --performer ${PERFORMERS.join("|")} --by <who gave the verdict> --way ${WAYS.join("|")} --evidence <where the evidence is kept outside the repository: a URL, or the check and the date>`);
   } else {
     if (!existsSync(keep)) fail(`no run of ${id} was started in this working copy: run --run-start ${id} before the run`, 1);
     const start = JSON.parse(readFileSync(keep, "utf8"));
     const changed = runChanged(start.head);
     if (changed) fail(`since --run-start on ${start.head.slice(0, 12)} the files ${changed.join(", ")} changed outside the records: the run is not of one state; start it again`, 1);
     const arg = (f) => (flag(f) > 0 ? process.argv[flag(f) + 1] : undefined);
-    const [verdict, performer, by, evidence] = [arg("--verdict"), arg("--performer"), arg("--by"), arg("--evidence")];
+    const [verdict, performer, by, evidence, way] = [arg("--verdict"), arg("--performer"), arg("--by"), arg("--evidence"), arg("--way")];
+    // The way of the run and the place of its evidence, whatever the configuration lists (D-240).
+    // ont: inv.run-verdict-shows-run, field.manual-run.way
+    const unshown = ["pass", "fail"].includes(verdict) ? runShownWhy({ check: c, verdict, way, evidence }) : null;
     const wrong = [
       !["pass", "fail"].includes(verdict) && `--verdict ${verdict ?? "(none)"} is not pass or fail: a run carried out gives one of them`,
       !PERFORMERS.includes(performer) && `--performer ${performer ?? "(none)"} is not one of ${PERFORMERS.join(", ")}`,
       !by && "--by names no one who gave the verdict",
       !evidence && "--evidence names no place of the evidence",
+      unshown && `--way and --evidence: ${unshown}`,
     ].filter(Boolean);
     if (wrong.length) fail(`no record of the run written: ${wrong.join("; ")}`, 1);
     const time = timeAfter(latestRecordTime(cfg));
-    const body = [`Check: ${id}`, `Time: ${time}`, `Commit: ${start.head}`, `Stamp: ${stampFor(c)}`, `Verdict: ${verdict}`, `By: ${by}`, `Performer: ${performer}`, `Evidence: ${evidence}`, "Origin: run", ""].join("\n");
+    const body = [`Check: ${id}`, `Time: ${time}`, `Commit: ${start.head}`, `Stamp: ${stampFor(c)}`, `Verdict: ${verdict}`, `By: ${by}`, `Performer: ${performer}`, ...(way ? [`Way: ${way}`] : []), `Evidence: ${evidence}`, "Origin: run", ""].join("\n");
     const outside = cfg.records.latinOnly ? outsideRecordOf(body) : [];
     if (outside.length) fail(`no record of the run written: ${outside.join("; ")}`, 1);
     const tail = createHash("sha256").update(`${id}|${time}|${by}`).digest("hex").replace(/[^a-z]/g, "").slice(0, 4).padEnd(4, "x");
@@ -2231,10 +2236,11 @@ if (cfg.oracle) {
   // Two cases of one title in one file of systemTests (D-216): its report gives the two the same name, so neither
   // can be told for the other, and the check refuses them, named. The cases are facts of the run, never of the
   // text of the file: by the registrations of code-traces.mjs, two of one title; and, where the check runs
-  // (--run), by the entries of the TAP report of the run of each file beside its registrations, a registered title
-  // that two entries at the top of the report hold, a test of node:test written directly under it among them, in
-  // a constant or not. A comment that repeats a title is no entry of a run.
-  // ont: rule.trace-runs-on-code
+  // (--run), by the entries of the TAP report of the run of each file, two entries of a test of one full title,
+  // the names of the suites around it and its own, at the top of the file or inside a suite at any depth, of any
+  // kind, a trace, a test with a function of the project's, a plain test or a test of node:test written directly,
+  // registered or not, in a constant or not (D-241). A comment that repeats a title is no entry of a run.
+  // ont: rule.trace-runs-on-code, derived.report-proven
   const heldTwice = new Map(
     [...systemByFile].map(([f, cases]) => {
       const n = new Map();
@@ -2273,10 +2279,14 @@ if (cfg.oracle) {
         discoveryFailed.push(`${relative(cfg.base, f)}: the run ${code !== 0 ? `ended with ${code}` : "ended with 0"}${read.report ? "" : ", and it gave no TAP report that can be read"}`);
         continue;
       }
-      const titles = new Set(systemByFile.get(f).map((x) => x.title));
+      // The run sees every case the registrations give, by its full title, so it replaces them for its file.
+      heldTwice.set(f, new Set());
       const n = new Map();
-      for (const c of read.tests.filter((c) => !(c.suites ?? []).length)) n.set(c.name, (n.get(c.name) ?? 0) + 1);
-      for (const [t, c] of n) if (c > 1 && titles.has(t)) heldTwice.get(f).add(t);
+      for (const c of read.tests) {
+        const full = [...(c.suites ?? []), c.name].join(" > ");
+        n.set(full, (n.get(full) ?? 0) + 1);
+      }
+      for (const [t, c] of n) if (c > 1) heldTwice.get(f).add(t);
     }
   }
   report("files of systemTests whose run for their cases failed, so that their cases are not known (rule.trace-runs-on-code)", discoveryFailed);

@@ -4,6 +4,7 @@
 // of its own and run the check on it.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -109,12 +110,12 @@ test("[check.check.no-manual-left] no catalogue of the approach, the example or 
 // pages (the intro of docs/reference.md is a string of ont.config.json), the example, the templates, the
 // skills, the contracts, the hooks and workflows, and the tool's sources, tests and messages. Left out:
 // the decision logs, the issues and the records under reviews/, which keep history, and the data of a
-// past audit the tool's tests replay.
+// past audit the tool's tests replay, and the data of this test's own closed lists.
 const TEXT_ROOTS = [
   "README.md", "AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md", "ontology.md", "checks.md", "ont.config.json", "package.json",
   ".github", ".githooks", "docs", "example", "templates", "skills", "contracts", "tools/ont-check",
 ];
-const TEXT_SKIP = new Set(["example/decisions.md", "templates/decisions.md", "tools/ont-check/test/audit-selection.json"]);
+const TEXT_SKIP = new Set(["example/decisions.md", "templates/decisions.md", "tools/ont-check/test/audit-selection.json", "tools/ont-check/test/review-run-places.json"]);
 const approachTexts = () => {
   const out = [];
   const walk = (rel) => {
@@ -168,24 +169,202 @@ const markdownParagraphs = (text) => {
   flush();
   return out;
 };
-// The paragraphs of a source or a script: runs of non-blank lines, comment markers dropped, joined.
-const codeParagraphs = (text) => {
-  const out = [];
-  let cur = null;
-  text.split("\n").forEach((line, i) => {
-    const t = line.trim().replace(/^(?:\/\/+|\/\*+|\*+\/?|#+)\s?/, "");
-    if (!line.trim()) {
-      if (cur) out.push(cur);
-      cur = null;
-    } else if (cur) cur[1] += ` ${t}`;
-    else cur = [i + 1, t];
-  });
-  if (cur) out.push(cur);
-  return out;
+// The words of a source (D-242): read by its tokens, never line by line, so that no form of a string
+// or a comment escapes the reader. Each comment, a run of line comments joined and a block comment whole,
+// and each string, a template literal whole across its lines with each ${…} as written, a string a
+// backslash continues, and strings a + joins read as one, a value between them kept as ${…}; in a test
+// file its comments and the titles of its tests, since its other strings are the data it feeds the tool.
+// Each is [the line it starts on, its text, its spaces made one].
+// The words of a JavaScript source, read by its tokens: each comment, a run of line comments joined,
+// and each string, a template literal whole across its lines and strings a + joins read as one.
+const KEYWORD_BEFORE_REGEX = new Set(["return", "typeof", "case", "in", "of", "new", "delete", "void", "throw", "else", "yield", "await", "do", "instanceof"]);
+const unescape = (s) => s.replace(/\\(u\{[0-9a-fA-F]+\}|u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|\r?\n|.)/g, (_, c) => {
+  if (c === "n" || c === "t" || c === "r" || /^\r?\n$/.test(c)) return c.length > 1 || c === "\n" ? "" : " ";
+  if (c[0] === "u" && c.length > 1) return String.fromCodePoint(parseInt(c.replace(/[u{}]/g, ""), 16));
+  if (c[0] === "x" && c.length === 3) return String.fromCharCode(parseInt(c.slice(1), 16));
+  return c;
+});
+const jsTokens = (src) => {
+  const toks = [];
+  let i = 0;
+  let line = 1;
+  const n = src.length;
+  const adv = (to) => {
+    for (let k = i; k < to; k++) if (src[k] === "\n") line++;
+    i = to;
+  };
+  const prevSig = () => {
+    for (let k = toks.length - 1; k >= 0; k--) if (toks[k].type !== "comment") return toks[k];
+    return null;
+  };
+  if (src.startsWith("#!")) adv(src.indexOf("\n") < 0 ? n : src.indexOf("\n"));
+  while (i < n) {
+    const c = src[i];
+    const start = line;
+    if (/\s/.test(c)) { adv(i + 1); continue; }
+    if (c === "/" && src[i + 1] === "/") {
+      const e = src.indexOf("\n", i);
+      const to = e < 0 ? n : e;
+      toks.push({ type: "comment", block: false, value: src.slice(i + 2, to), line: start, end: start });
+      adv(to);
+      continue;
+    }
+    if (c === "/" && src[i + 1] === "*") {
+      const e = src.indexOf("*/", i + 2);
+      const to = e < 0 ? n : e + 2;
+      const value = src.slice(i + 2, e < 0 ? n : e);
+      adv(to);
+      toks.push({ type: "comment", block: true, value, line: start, end: line });
+      continue;
+    }
+    if (c === '"' || c === "'") {
+      let k = i + 1;
+      while (k < n && src[k] !== c) k += src[k] === "\\" ? 2 : 1;
+      const raw = src.slice(i + 1, k);
+      adv(Math.min(k + 1, n));
+      toks.push({ type: "string", value: unescape(raw), line: start });
+      continue;
+    }
+    if (c === "`") {
+      // A template literal: its text whole, each ${…} kept as written, nested templates included.
+      let k = i + 1;
+      let out = "";
+      while (k < n && src[k] !== "`") {
+        if (src[k] === "\\") { out += unescape(src.slice(k, k + 2)); k += 2; continue; }
+        if (src[k] === "$" && src[k + 1] === "{") {
+          let depth = 0;
+          let m = k + 1;
+          for (; m < n; m++) {
+            const ch = src[m];
+            if (ch === "{") depth++;
+            else if (ch === "}") { depth--; if (depth === 0) break; }
+            else if (ch === "`" || ch === '"' || ch === "'") {
+              const q = ch;
+              m++;
+              while (m < n && src[m] !== q) {
+                if (src[m] === "\\") m++;
+                else if (q === "`" && src[m] === "$" && src[m + 1] === "{") {
+                  let d = 0;
+                  for (; m < n; m++) { if (src[m] === "{") d++; else if (src[m] === "}") { d--; if (d === 0) break; } }
+                }
+                m++;
+              }
+            }
+          }
+          out += src.slice(k, m + 1);
+          k = m + 1;
+          continue;
+        }
+        out += src[k];
+        k++;
+      }
+      adv(Math.min(k + 1, n));
+      toks.push({ type: "string", template: true, value: out, line: start });
+      continue;
+    }
+    if (c === "/") {
+      const p = prevSig();
+      const regex = !p || (p.type === "punct" && !/^[)\]}]$/.test(p.value)) || (p.type === "word" && KEYWORD_BEFORE_REGEX.has(p.value));
+      if (regex) {
+        let k = i + 1;
+        let cls = false;
+        while (k < n && src[k] !== "\n") {
+          if (src[k] === "\\") { k += 2; continue; }
+          if (src[k] === "[") cls = true;
+          else if (src[k] === "]") cls = false;
+          else if (src[k] === "/" && !cls) break;
+          k++;
+        }
+        k++;
+        while (k < n && /[a-z]/i.test(src[k])) k++;
+        toks.push({ type: "regex", value: src.slice(i, k), line: start });
+        adv(k);
+        continue;
+      }
+    }
+    if (/[\w$]/.test(c)) {
+      let k = i;
+      while (k < n && /[\w$]/.test(src[k])) k++;
+      toks.push({ type: "word", value: src.slice(i, k), line: start });
+      adv(k);
+      continue;
+    }
+    toks.push({ type: "punct", value: c, line: start });
+    adv(i + 1);
+  }
+  return toks;
 };
+
+const TITLE_CALL = new Set(["test", "it", "describe", "suite", "checkTest", "plainTest", "customTest", "compareTest"]);
+const squash = (s) => s.replace(/\s+/g, " ").trim();
+const jsParagraphs = (src, { test = false } = {}) => {
+  const toks = jsTokens(src);
+  const out = [];
+  let run = null;
+  const flush = () => {
+    if (run && run[1]) out.push([run[0], squash(run[1])]);
+    run = null;
+  };
+  let lastCommentEnd = -1;
+  const sig = [];
+  toks.forEach((t, idx) => {
+    if (t.type !== "comment") {
+      flush();
+      sig.push(idx);
+      return;
+    }
+    const lines = t.block ? t.value.split("\n").map((l) => l.replace(/^\s*\*+(?!\/)\s?/, "")) : [t.value.replace(/^\/+\s?/, "")];
+    let at = t.line;
+    if (t.block || run === null || t.line !== lastCommentEnd + 1) flush();
+    for (const l of lines) {
+      const x = l.trim();
+      if (!x) flush();
+      else if (run) run[1] += ` ${x}`;
+      else run = [at, x];
+      at++;
+    }
+    if (t.block) flush();
+    lastCommentEnd = t.end;
+  });
+  flush();
+  // Strings, a chain a + joins read as one, an operand between kept as ${…}.
+  const S = toks.filter((t) => t.type !== "comment");
+  const used = new Set();
+  for (let k = 0; k < S.length; k++) {
+    if (S[k].type !== "string" || used.has(k)) continue;
+    if (test) {
+      const callee = S[k - 2];
+      if (!(S[k - 1]?.value === "(" && callee?.type === "word" && TITLE_CALL.has(callee.value))) continue;
+    }
+    let text = S[k].value;
+    let m = k;
+    while (S[m + 1]?.value === "+") {
+      let j = m + 2;
+      if (S[j]?.type === "string") { text += S[j].value; used.add(j); m = j; continue; }
+      // An operand: words, dots and balanced brackets up to the next + or the end of the expression.
+      let depth = 0;
+      let operand = "";
+      for (; j < S.length; j++) {
+        const v = S[j].value;
+        if (depth === 0 && (v === "+" || v === "," || v === ";" || v === ")" || v === "]" || v === "}" || v === ":" || v === "?")) break;
+        if (v === "(" || v === "[" || v === "{") depth++;
+        if (v === ")" || v === "]" || v === "}") depth--;
+        if (S[j].type === "string") { operand = null; break; }
+        operand += v;
+      }
+      if (operand === null || !operand) break;
+      text += "${" + operand + "}";
+      m = j - 1;
+    }
+    out.push([S[k].line, squash(text)]);
+  }
+  return out.filter(([, p]) => p).sort((a, b) => a[0] - b[0]);
+};
+// The words of a script or a workflow that is no JavaScript: each line of it whole.
+const lineParagraphs = (text) => text.split("\n").map((l, i) => [i + 1, l.trim()]).filter(([, l]) => l);
 // The paragraphs of a text as [where, paragraph]: a JSON file gives every string value, read as Markdown
 // and placed by its path, since a generator copies it into a page; a page gives its Markdown paragraphs;
-// anything else its code paragraphs.
+// a source its comments and strings, a test file its comments and titles, a script or a workflow its lines.
 const paragraphsOf = (rel, text) => {
   if (rel.endsWith(".json")) {
     const out = [];
@@ -196,100 +375,506 @@ const paragraphsOf = (rel, text) => {
     walk(JSON.parse(text), "");
     return out;
   }
-  const paragraphs = /\.(md|html|txt)$/.test(rel) ? markdownParagraphs(text) : codeParagraphs(text);
+  const paragraphs = /\.(md|html|txt)$/.test(rel)
+    ? markdownParagraphs(text)
+    : /\.(mjs|js)$/.test(rel)
+      ? jsParagraphs(text, { test: /\.test\.mjs$/.test(rel) })
+      : lineParagraphs(text);
   return paragraphs.map(([n, p]) => [`${rel}:${n}`, p]);
 };
+// The sentences of a paragraph: the cells of a table row, and the clauses a full stop, a semicolon, a
+// question or an exclamation ends before the start of the next.
+const sentencesOf = (p) => p.split(/\s*\|\s*|(?<=[.;!?])\s+(?=[A-Z`*(\[>"'])/).map((x) => x.trim()).filter(Boolean);
 
-// The words manual used as a kind of check or of a verdict record. The earlier proof is named as such,
-// "the earlier manual", "still manual", or quoted, `manual`, as a value of the field; what the class
-// catches is the word used as the kind itself, before check, one, run, verdict or record, or after kind.
-const MANUAL_AS_KIND = [
-  /(?<!earlier |still )\bmanual\s+(?:runs?|ones?|checks?|verdicts?|kinds?|records?)\b/gi,
-  /(?<!earlier |still )`manual`\s+(?:runs?|ones?|checks?|verdicts?|records?)\b/gi,
-  /\bkind:?\s+`?manual\b/gi,
-];
-const manualAsKind = (texts) => {
-  const found = [];
-  for (const [rel, text] of texts) {
-    for (const [at, p] of paragraphsOf(rel, text)) {
-      for (const re of MANUAL_AS_KIND) for (const m of p.matchAll(re)) found.push(`${at}: ${m[0]}`);
-    }
-  }
-  return found;
+// Class A, the earlier proof manual given to a check or to a verdict record in any wording (D-242).
+// Denied by default: every use of the word, in any form, case or quoting, as manually, in a value of
+// JSON or a cell of a table, is an error, unless it is part of a name the rename kept (D-157), the IDs,
+// keys and files below and a name of code that runs the word into another, or a sentence of the list
+// MANUAL_PLACES with its reason.
+const KEPT_NAMES =
+  /\b(?:ent\.manual-run|(?:field|edge|check)\.manual-run(?:\.[a-z0-9-]+|\.\*)?|inv\.manual-checks-run|inv\.manual-runs-well-formed|inv\.no-manual-tested|rule\.manual-evidence-kept|check\.test\.tags-manual|check\.doc-set\.old-manual-guide|check\.check\.no-manual-left|check\.check\.manual-read-as-before|manual-runs\.(?:test\.)?mjs|manualRuns|manualChecks|manual-run)(?![\w.-]*\w)/g;
+const CODE_NAME = /[\w$]*(?:[a-z0-9_$]Manual|manual[A-Z_$0-9]|MANUAL_|_MANUAL)[\w$]*/g;
+const manualIn = (x) => /manual/i.test(x.replace(KEPT_NAMES, " ").replace(CODE_NAME, " "));
+// Class B, and every other sentence (D-242): no sentence is selected, by a word, a phrase or a place.
+// Every sentence of every text passes only as a place of a closed list, by its file and its text or the
+// hash of its text, or in the one closed form that names the working product, the mockup and blind as a
+// choice, closed over the whole sentence (narrow round 3 of the review of the result): its beginning, all
+// before the first of the three, a place of the closed list of beginnings by its file and its words; then
+// the three, each named once, joined by nothing but on, in, the, a, or, and and commas; after them
+// nothing, or that a person may carry it out where the project chooses so. A beginning no list holds, one
+// that gives a kind in other words or puts the three aside for another place included, is not of that form.
+const WAY = /\bworking product\b|\bproduct\b|\bmockup\b|\bblind\b/gi;
+const THREE_TAIL = /^(?:,?\s*or by a person where the project chooses(?: so)?)?\s*[.;:]?$/i;
+// The beginning of a sentence in the form of the three, without the on, in, the or a that lead to the first of
+// them, so that one beginning holds the three in any order; or null when its middle or its tail is of no such form.
+const threeBeginning = (x) => {
+  const ways = [...x.matchAll(WAY)];
+  const count = (re) => ways.filter((m) => re.test(m[0])).length;
+  if (ways.length !== 3 || count(/^working product$/i) !== 1 || count(/^mockup$/i) !== 1 || count(/^blind$/i) !== 1) return null;
+  const from = ways[0].index;
+  const to = ways[2].index + ways[2][0].length;
+  const glue = x.slice(from, to).replace(WAY, " ").replace(/\b(?:on|in|the|a|or|and)\b|,/gi, " ").trim();
+  return !glue && THREE_TAIL.test(x.slice(to).trim()) ? x.slice(0, from).replace(/(?:\b(?:on|in|the|a)\s+)+$/i, "") : null;
 };
-// A definition of the proof run starts at one of these phrases and runs to the end of its clause; it
-// names the working product, the mockup and blind.
-const RUN_DEFINITION = [
-  /`run`(?: (?:that|when|means)\b|, when\b| is carried out\b)/g,
-  /\bof run, which (?:an agent|it) carr/g,
-  /\bcheck of run is carried out (?:on|by an agent)\b/g,
-  /\brun when an agent\b/g,
-  /\bof \*\*run\*\*/g,
-  /\bthe checks an agent carries out\b/g,
-];
-const shortRunDefinitions = (texts) => {
-  const short = [];
-  let seen = 0;
+
+// The closed lists: each place a sentence, by the files it stands in and its text, with its reason. A
+// sentence changed or removed leaves its place, and a place no file holds is an error, so that the diff of
+// this file shows the reviewer each new place.
+const EARLIER = "names the earlier proof as such, read as before until a decision retires it (rule.tool-before-files, D-154)";
+const OLD_TEST = "a test of the reading of the earlier proof, its title or its comment, which names it on purpose";
+const OLD_ROW = "the case of a check of the reading of the earlier proof, which writes it on purpose";
+const OLD_CODE = "the tool reads or names the earlier value, as a value, not as a kind to write";
+const OWN = "this test's own description of the class it refuses";
+const IDS_KEEP = "says why the IDs keep the word of their first meaning (inv.ids-permanent)";
+const OTHER_PROOF = "speaks of another proof than the field of a check's proof, or names the value elsewhere in its paragraph";
+const OWN_CHECK = "names a check of its own and where its guide carries it out, as a section of a guide for its own checks does";
+const NO_WAY = "names a check of run without saying where or how it is carried out";
+const THREE = "a beginning read when it entered the list: before the three as the one choice of where a check of run is carried out, it gives no check or record a kind other than auto, judged, review and run, and puts none of the three aside for another place";
+// The closed lists are data apart, in review-run-places.json, each place with the name of its reason above, and the
+// list by hashes: kept as code, the files they name would read as modules this test names, and the narrowed report
+// would run it for an edit of each of them.
+const PLACES = JSON.parse(readFileSync(new URL("./review-run-places.json", import.meta.url), "utf8"));
+const WHY = { EARLIER, OLD_TEST, OLD_ROW, OLD_CODE, OWN, IDS_KEEP, OTHER_PROOF, OWN_CHECK, NO_WAY, THREE };
+const withWhy = (list) => list.map(([files, text, why]) => [files, text, WHY[why]]);
+const MANUAL_PLACES = withWhy(PLACES.manual);
+const REFERENCE_PLACES = withWhy(PLACES.reference);
+const RUN_PLACES = withWhy(PLACES.run);
+const THREE_PLACES = withWhy(PLACES.three);
+// The sentences the texts held when the selection was widened to every sentence of a check's proof, kind
+// or performer and every sentence of a paragraph about a check of run (D-242, round 1 of the review of the
+// result of task enforcement-review-run-wording), by file and hash. Each was read then: none gives a check
+// or a record a kind other than auto, judged, review and run, and none says a check of run is carried out
+// elsewhere than on the working product, in the mockup or blind, or excludes one of them. A sentence
+// changed or added leaves this list and is refused until a reviewer reads it in the diff of this file.
+const SEEN = "a sentence read when it entered the list: it gives no check or record a kind other than auto, judged, review and run, takes no value of the proof by a reference, and names no place of a run other than the three, excluding none of them";
+const seenSentences = () => Object.fromEntries(Object.entries(PLACES.seen).map(([file, hashes]) => [file, hashes.join(" ")]));
+const placesOf = (list) => list.map(([files, text, why]) => ({ files: [files].flat(), text, why }));
+// A place may also be a sentence by its hash (D-242): the first ten hexadecimal digits of the SHA-256 of
+// its text. A list by hashes is an object of files, each with its hashes, one to a line.
+const sentenceHash = (x) => createHash("sha256").update(x).digest("hex").slice(0, 10);
+const hashPlacesOf = (byFile, why) => Object.entries(byFile).flatMap(([file, hashes]) => hashes.split(/\s+/).filter(Boolean).map((hash) => ({ files: [file], hash, why })));
+const placeKey = (f, p) => `${f}\u0000${p.text ?? p.hash}`;
+const indexOf = (places) => {
+  const index = new Map();
+  for (const p of places) for (const f of p.files) index.set(p.text === undefined ? `${f}\u0000#${p.hash}` : `${f}\u0000=${p.text}`, p);
+  return (rel, x) => index.get(`${rel}\u0000=${x}`) ?? index.get(`${rel}\u0000#${sentenceHash(x)}`);
+};
+const NO_LISTS = { manual: [], places: [], sentences: [], three: [] };
+// The place of the closed list of beginnings that a sentence in the form of the three takes in a file, or none.
+const threePlaceOf = (places) => {
+  const place = indexOf(places);
+  return (rel, x) => {
+    const b = threeBeginning(x);
+    return b === null ? undefined : place(rel, b);
+  };
+};
+
+// What the class finds in the texts (D-242): each sentence, of every text, that is neither a place of the
+// lists nor of the one form of the three, with its file and line and the entry that would list it, and
+// each place of the lists no text holds. A sentence that holds the earlier proof's word passes only as a
+// place of MANUAL_PLACES, with its reason; any other, as a place of REFERENCE_PLACES or RUN_PLACES with its reason,
+// or of the list by hashes, read when it entered the list, or in the form of the three after a beginning of
+// THREE_PLACES.
+const wordingFound = (
+  texts,
+  {
+    manual = placesOf(MANUAL_PLACES),
+    places = [...placesOf(REFERENCE_PLACES), ...placesOf(RUN_PLACES)],
+    sentences = hashPlacesOf(seenSentences(), SEEN),
+    three = placesOf(THREE_PLACES),
+  } = {},
+) => {
+  const found = { manual: [], sentence: [], unplaced: [] };
+  const seen = new Set();
+  const manualPlace = indexOf(manual);
+  const otherPlace = indexOf([...places, ...sentences]);
+  const threePlace = threePlaceOf(three);
   for (const [rel, text] of texts) {
     for (const [at, p] of paragraphsOf(rel, text)) {
-      for (const re of RUN_DEFINITION) {
-        for (const m of p.matchAll(re)) {
-          seen++;
-          const rest = p.slice(m.index);
-          const end = rest.slice(m[0].length).search(/[;:(|]|\.(?:\s|$)/);
-          const clause = end < 0 ? rest : rest.slice(0, m[0].length + end);
-          if (!(/working product/i.test(clause) && /mockup/i.test(clause) && /\bblind\b/i.test(clause))) short.push(`${at}: ${clause}`);
-        }
+      for (const x of sentencesOf(p)) {
+        const isManual = manualIn(x);
+        const place = isManual ? manualPlace(rel, x) : (otherPlace(rel, x) ?? threePlace(rel, x));
+        if (place) seen.add(placeKey(rel, place));
+        else if (isManual) found.manual.push(`${at}: the earlier proof manual: ${x} [to list it in MANUAL_PLACES with its reason: ${rel}]`);
+        else found.sentence.push(`${at}: a sentence outside the closed list: ${x} [to list it: ${rel} ${sentenceHash(x)}]`);
       }
     }
   }
-  return { seen, short };
+  const rels = new Set(texts.map(([rel]) => rel));
+  for (const p of [...manual, ...places, ...sentences, ...three]) for (const f of p.files) if (rels.has(f) && !seen.has(placeKey(f, p))) found.unplaced.push(`${f}: ${p.text ?? p.hash}`);
+  return found;
 };
 
-test("[check.check.no-manual-left] the class reads the strings of ont.config.json and whole paragraphs, so a wrapped phrase is found", () => {
+// A sentence in each place a text of the approach holds words: a paragraph of a page, a string of the
+// configuration, a comment of a source and a message of the tool, each also wrapped by a line break
+// after its first half.
+const halves = (s) => {
+  const words = s.split(" ");
+  const at = Math.max(1, Math.floor(words.length / 2));
+  return [words.slice(0, at).join(" "), words.slice(at).join(" ")];
+};
+const inTemplate = (s) => s.replace(/[`\\$]/g, "\\$&");
+const PAGE_BEFORE ="## Update the format\n\n1. The earlier catalogue writes `manual` in the proof column.\n\n";
+const placesFor = (sentence, { page = "" } = {}) => {
+  const [a, b] = halves(sentence);
+  return [
+    ["page", [["docs/page.md", `${page}${sentence}\n`]]],
+    ["page, wrapped", [["docs/page.md", `${page}${a}\n${b}\n`]]],
+    ["string of the configuration", [["ont.config.json", JSON.stringify({ references: [{ intro: `Intro.\n\n${sentence}` }] })]]],
+    ["string of the configuration, wrapped", [["ont.config.json", JSON.stringify({ references: [{ intro: `${a}\n${b}` }] })]]],
+    ["comment", [["tools/ont-check/tool.mjs", `// ${sentence}\nconst x = 1;\n`]]],
+    ["comment, wrapped", [["tools/ont-check/tool.mjs", `// ${a}\n// ${b}\nconst x = 1;\n`]]],
+    ["message", [["tools/ont-check/tool.mjs", `fail(${JSON.stringify(sentence)});\n`]]],
+    ["message, wrapped", [["tools/ont-check/tool.mjs", `fail(${JSON.stringify(`${a} `)} +\n  ${JSON.stringify(b)});\n`]]],
+    ["message, a template literal across lines", [["tools/ont-check/tool.mjs", `fail(\`${inTemplate(a)}\n${inTemplate(b)}\`);\n`]]],
+    ["title of a test", [["tools/ont-check/test/x.test.mjs", `test(${JSON.stringify(sentence)}, () => {});\n`]]],
+  ];
+};
+// The files placesFor writes, and the lists that hold one beginning of the form of the three in each of them.
+const PLACE_FILES = ["docs/page.md", "ont.config.json", "tools/ont-check/tool.mjs", "tools/ont-check/test/x.test.mjs"];
+const beginningListed = (sentence) => ({ ...NO_LISTS, three: [{ files: PLACE_FILES, text: threeBeginning(sentence), why: THREE }] });
+const found = (texts, kind, lists = NO_LISTS) => wordingFound(texts, lists)[kind];
+// What a place refuses but its own frame: the intro of the configuration and the step before a page.
+const FRAME = /: (?:Intro\.|## Update the format|1\. The earlier catalogue writes)/;
+const refusedIn = (texts, lists = NO_LISTS) => Object.entries(wordingFound(texts, lists)).filter(([k]) => k !== "unplaced").flatMap(([, v]) => v).filter((x) => !FRAME.test(x));
+
+test("[check.check.no-manual-left] the class reads every root, the strings of ont.config.json and whole paragraphs, so a wrapped phrase is found", () => {
   const texts = approachTexts();
   const rels = texts.map(([rel]) => rel);
-  for (const rel of ["ont.config.json", "example/ont.config.json", "templates/ont.config.json", "docs/reference.md", "checks.md", "templates/checks.md", "skills/change-review/SKILL.md", "tools/ont-check/ont-check.mjs", "tools/ont-check/tasks.mjs"]) {
+  for (const root of TEXT_ROOTS) assert.ok(rels.some((r) => r === root || r.startsWith(`${root}/`)), `${root} is not read`);
+  for (const rel of ["ont.config.json", "example/ont.config.json", "templates/ont.config.json", "docs/reference.md", "checks.md", "templates/checks.md", "skills/change-review/SKILL.md", "tools/ont-check/ont-check.mjs", "tools/ont-check/tasks.mjs", "tools/ont-check/test/review-run.test.mjs"]) {
     assert.ok(rels.includes(rel), `${rel} is not read`);
   }
+  for (const rel of ["decisions.md", "example/decisions.md", "templates/decisions.md", "tools/ont-check/test/audit-selection.json"]) assert.ok(!rels.includes(rel), `${rel} keeps history and is read`);
+  assert.ok(!rels.some((r) => r.startsWith("reviews/") || r.startsWith("issues/")));
   // The intro of the generated reference page is a string of the configuration, and is read from it.
   const config = texts.find(([rel]) => rel === "ont.config.json")[1];
   const intro = JSON.parse(config).references[0].intro;
   assert.ok(paragraphsOf("ont.config.json", config).some(([at, p]) => at === "ont.config.json#references.0.intro" && p === intro));
-  const withConfig = (from, to) => {
-    assert.ok(config.includes(from), `not in ont.config.json: ${from}`);
-    return [["ont.config.json", config.replace(from, to)]];
+  // A revision history is history; a blank line or a new list item ends a paragraph.
+  assert.deepEqual(found([["page.md", "## Revision history\n\n- The manual check became review.\n"]], "manual"), []);
+  assert.deepEqual(
+    found([["page.md", "- the last word is in a list\n- check of run is carried out on the product, in the next item\n"]], "sentence").map((x) => x.split(":")[0] + ":" + x.split(":")[1]),
+    ["page.md:1", "page.md:2"],
+  );
+  // A test file gives its titles and comments, not the data it feeds the tool.
+  const test = found([["tools/ont-check/test/x.test.mjs", '// A comment.\ntest("a title", () => patch(dir, "| run |", "| manual |"));\n']], "sentence");
+  assert.deepEqual(found([["tools/ont-check/test/x.test.mjs", 'test("a title", () => patch(dir, "| run |", "| manual |"));\n']], "manual"), []);
+  assert.deepEqual(test.map((x) => x.split(": ")[2].replace(/ \[to list it$/, "")), ["A comment.", "a title"]);
+});
+
+// What the class finds in the texts of the approach, read once for the tests that ask.
+let approachFound;
+const foundInApproach = () => (approachFound ??= wordingFound(approachTexts()));
+test("[check.check.no-manual-left] no text of the approach names manual as a kind of check or of a verdict record outside its history, in any wording, read by paragraphs", () => {
+  const f = foundInApproach();
+  assert.deepEqual(f.manual, []);
+  assert.deepEqual(f.sentence, []);
+});
+
+test("[check.check.no-manual-left] every text that says what a check of run is names the working product, the mockup and blind, in any wording, read by paragraphs", () => {
+  // No sentence is selected: every one of every text passes as a place of a list or in the form of the
+  // three, and the definitions written in that form pass by it.
+  const sentences = approachTexts().flatMap(([rel, text]) => paragraphsOf(rel, text).flatMap(([, p]) => sentencesOf(p)));
+  assert.ok(sentences.length >= 20000, `only ${sentences.length} sentences are read`);
+  const inForm = threePlaceOf(placesOf(THREE_PLACES));
+  const inThree = approachTexts().flatMap(([rel, text]) => paragraphsOf(rel, text).flatMap(([, p]) => sentencesOf(p).filter((x) => inForm(rel, x))));
+  assert.ok(inThree.length >= 3, "no definition of run passes in the form of the three");
+  assert.deepEqual(foundInApproach().sentence, []);
+});
+
+// The narrowed report of the audit sweep runs a file of the suite when its code names an edited file as a module,
+// by a string that ends with its name (D-216), so a list of places kept as code here would select this file for
+// an edit of every file it lists, and a fixture's edit of such a file would then be judged by the closed list of
+// the repository (the red CI of round 2 of the review of the result). The lists are data apart; the code names
+// only the modules it imports, runs or edits in a copy and the files whose reading it asserts.
+// The files of the example its cases edit in their copies, library.mjs, cli.test.mjs and adapter.mjs, are named as their code is,
+// and manual-runs.test.mjs as a name the rename kept, in the text of a case.
+const NAMED_AS_CODE = new Set(["docs.mjs", "lib.mjs", "manual-runs.mjs", "gen-approach.mjs", "ont-check.mjs", "tasks.mjs", "review-run.test.mjs", "library.mjs", "cli.test.mjs", "adapter.mjs", "manual-runs.test.mjs"]);
+test("the code of the test of the words of review and run names as a module only what it imports, runs, edits in a copy or asserts it reads, never a file of its closed lists", () => {
+  const files = new Set();
+  const walk = (rel) => {
+    const path = join(REPO, rel);
+    if (rel.split("/").includes("node_modules")) return;
+    if (statSync(path).isDirectory()) for (const e of readdirSync(path)) walk(`${rel}/${e}`);
+    else if (/\.(mjs|js)$/.test(rel)) files.add(rel.split("/").at(-1));
   };
-  // As it stands the configuration passes; a definition of run in the intro that names the working
-  // product alone is refused, at the intro.
-  assert.deepEqual(manualAsKind([["ont.config.json", config]]), []);
-  assert.deepEqual(shortRunDefinitions([["ont.config.json", config]]).short, []);
-  const { short } = shortRunDefinitions(withConfig("on the working product, in the mockup or blind", "on the working product"));
-  assert.deepEqual(short.map((s) => s.split(":")[0]), ["ont.config.json#references.0.intro"]);
-  // So is manual as a kind there.
-  const kind = ["a manual", "check"].join(" ");
-  assert.deepEqual(manualAsKind(withConfig("a check of review", kind)), [`ont.config.json#references.0.intro: ${kind.slice(2)}`]);
-  // A phrase a line break splits, in a paragraph or a list item of a page, in a comment of a source, or in
-  // a string of a configuration, is found whole; a blank line or a new list item ends the paragraph.
-  const wrap = ["manual", "check"].join("\n");
-  assert.equal(manualAsKind([["page.md", `Intro.\n\nThis is a ${wrap} that a reader carries out.\n`]]).length, 1);
-  assert.equal(manualAsKind([["page.md", `- one item names a ${["manual", "  record"].join("\n")} in its second line\n`]]).length, 1);
-  assert.equal(manualAsKind([["tool.mjs", `// the ${["manual", "// check"].join("\n")} of a tool\n`]]).length, 1);
-  assert.equal(manualAsKind([["c.json", JSON.stringify({ intro: `a ${wrap}` })]]).length, 1);
-  assert.deepEqual(manualAsKind([["page.md", `- the last word manual\n- check is another item\n\nmanual\n\ncheck\n`]]), []);
-  assert.deepEqual(manualAsKind([["page.md", `## Revision history\n\nThe ${wrap} became review.\n`]]), []);
-  const runWrap = ["a check of run is carried", "out on the working product."].join("\n");
-  assert.deepEqual(shortRunDefinitions([["page.md", `${runWrap}\n`]]), { seen: 1, short: [`page.md:1: ${runWrap.replace("\n", " ").slice(2, -1)}`] });
+  for (const root of ["tools/ont-check", "example", "templates"]) walk(root);
+  const source = readFileSync(fileURLToPath(import.meta.url), "utf8");
+  const named = new Set();
+  for (const t of jsTokens(source)) {
+    if (t.type !== "string") continue;
+    for (const f of files) if (new RegExp(`(?:^|[/"'\`])${f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:$|["'\`])`).test(t.value)) named.add(f);
+  }
+  assert.deepEqual([...named].filter((f) => !NAMED_AS_CODE.has(f)).sort(), []);
 });
 
-test("[check.check.no-manual-left] no text of the approach names manual as a kind of check or of a verdict record outside its history, by the phrases this test knows, read by paragraphs; the whole class is task enforcement-review-run-wording", () => {
-  assert.deepEqual(manualAsKind(approachTexts()), []);
+test("[check.check.no-manual-left] a place of the closed lists that no text holds is an error, and a changed sentence leaves its place", () => {
+  assert.deepEqual(foundInApproach().unplaced, []);
+  const lists = { ...NO_LISTS, manual: [{ files: ["docs/page.md"], text: "A check still manual is read as review.", why: EARLIER }] };
+  assert.deepEqual(wordingFound([["docs/page.md", "Intro.\n\nA check still manual is read as review.\n"]], lists).manual, []);
+  const changed = wordingFound([["docs/page.md", "Intro.\n\nA check still manual is read as a review.\n"]], lists);
+  assert.equal(changed.manual.length, 1);
+  assert.deepEqual(changed.unplaced, ["docs/page.md: A check still manual is read as review."]);
+  // A place by its hash: the sentence it hashes passes, a changed one is refused with the entry that
+  // would list it, and the hash no text holds any more is an error.
+  const sentence = "The proof of a check is review.";
+  const byHash = { ...NO_LISTS, sentences: [{ files: ["docs/page.md"], hash: sentenceHash(sentence), why: SEEN }] };
+  assert.deepEqual(wordingFound([["docs/page.md", `${sentence}\n`]], byHash).sentence, []);
+  const edited = wordingFound([["docs/page.md", "The proof of a check is by hand.\n"]], byHash);
+  assert.equal(edited.sentence.length, 1);
+  assert.match(edited.sentence[0], new RegExp(`\\[to list it: docs/page\\.md ${sentenceHash("The proof of a check is by hand.")}\\]$`));
+  assert.deepEqual(edited.unplaced, [`docs/page.md: ${sentenceHash(sentence)}`]);
 });
 
-test("[check.check.no-manual-left] every text that says what a check of run is names the working product, the mockup and blind, by the phrases this test knows, read by paragraphs; the whole class is task enforcement-review-run-wording", () => {
-  const { seen, short } = shortRunDefinitions(approachTexts());
-  assert.ok(seen >= 8, `only ${seen} definitions of run found; the markers no longer find them`);
-  assert.deepEqual(short, []);
+// Class A in any wording: the word in any form, and the value taken by a reference with no word manual,
+// by a word of the earlier value or by the step that shows it (D-242).
+const MANUAL_VARIANTS = [
+  "Keep the old proof value for checks whose verdict comes from reading the diff.",
+  "Reuse the value shown in step 2 for checks verified from the diff.",
+  "A check of review is a manual one.",
+  "The verdict record of a manual run is kept in the repository.",
+  "For a verdict from reading the diff, the proof is `manual`.",
+  "Mark such a check manual.",
+  "Its proof: manual.",
+  "Write `manual` in the proof column for checks a reviewer reads.",
+  "The manually performed checks get a verdict.",
+  'The example configuration writes "proof": "manual" for its checks.',
+  "| `check.loan.renewed` | `action.renew` | ana's loan | she renews | it renews | manual |",
+  "A check MANUAL in the catalogue is given a verdict.",
+];
+test("[check.check.no-manual-left] each variant of the earlier proof manual given to a check or a record, by the word or by a reference, in a page, a string, a comment, a message and wrapped, is refused with its place", () => {
+  for (const v of MANUAL_VARIANTS) {
+    for (const [where, texts] of placesFor(v, { page: PAGE_BEFORE })) {
+      const refused = refusedIn(texts);
+      assert.ok(refused.length >= 1, `not refused, ${where}: ${v}`);
+      assert.match(refused[0], /^(?:docs\/page\.md:\d+|ont\.config\.json#references\.0\.intro(?::\d+)?|tools\/ont-check\/(?:test\/x\.test\.mjs|tool\.mjs):\d+): /, refused[0]);
+    }
+  }
+  // What passes: the names the rename kept, a name of code, a value named, and the places of the list.
+  const pass = [
+    "`ent.manual-run`, `field.manual-run.performer`, `check.manual-run.*`, `inv.manual-checks-run`, `inv.manual-runs-well-formed`, `inv.no-manual-tested`, `rule.manual-evidence-kept`.",
+    "`check.test.tags-manual`, `check.doc-set.old-manual-guide`, `check.check.no-manual-left` and `check.check.manual-read-as-before` hold it.",
+    "The keys `manualRuns` and `manualChecks`, the files `manual-runs.mjs` and `manual-runs.test.mjs`, and the section `manual-run`.",
+    "const isManualProof = readsManualRuns(cfg);",
+  ];
+  for (const v of pass) for (const [where, texts] of placesFor(v)) assert.deepEqual(found(texts, "manual"), [], `${where}: ${v}`);
+  // A sentence that names a value is no longer passed for naming it: outside the lists it is refused
+  // whatever it says, and passes as a place of the list; the form of the three passes after a beginning of its list.
+  for (const v of ["Write `review` in the proof column for checks a reviewer reads.", "Keep the proof `review` for checks a reviewer reads in the diff."]) {
+    for (const [where, texts] of placesFor(v)) {
+      assert.deepEqual(found(texts, "manual"), [], `${where}: ${v}`);
+      assert.deepEqual(refusedIn(texts).map((x) => x.split(": ").slice(2).join(": ").replace(/ \[to list it: .*$/, "")), [v], `${where}: ${v}`);
+    }
+    assert.deepEqual(found([["docs/page.md", `${v}\n`]], "sentence", { ...NO_LISTS, sentences: [{ files: ["docs/page.md"], hash: sentenceHash(v), why: SEEN }] }), []);
+  }
+  const three = "Keep the proof `run` for checks an agent carries out on the working product, in the mockup or blind.";
+  for (const [where, texts] of placesFor(three)) assert.deepEqual(refusedIn(texts, beginningListed(three)), [], `${where}: ${three}`);
+  // A value of JSON and a list of them, as a configuration writes them.
+  assert.equal(found([["ont.config.json", JSON.stringify({ checks: [{ proof: "manual" }] })]], "manual").length, 1);
+  assert.equal(found([["ont.config.json", JSON.stringify({ docSets: [{ checks: ["manual"] }] })]], "manual").length, 1);
+  const place = "A check still manual is read as review.";
+  const lists = { ...NO_LISTS, manual: [{ files: ["docs/page.md"], text: place, why: EARLIER }] };
+  assert.deepEqual(wordingFound([["docs/page.md", `${place}\n`]], lists).manual, []);
+});
+
+// Class B in any wording: a check of run said to be carried out somewhere other than on the working
+// product, in the mockup or blind, or the three named with one forbidden.
+const RUN_VARIANTS = [
+  "A check of run is carried out on the working product.",
+  "A check of run is carried out on the product.",
+  "An agent carries a check of run out on the working product or the mockup.",
+  "A check of run is carried out in the mockup or blind.",
+  "A check of the approach is proven by a test or by an agent's run on the product.",
+  "It is a check of run, carried out on the product by an agent or a person each time.",
+  "A run guide: how an agent carries out a check of run of the catalogue on the desk's screen of the mockup.",
+  "A check of **run** is carried out on the working product.",
+  "Its proof is `run`, carried out on the working product.",
+  "A check of run is carried out on the working product, in the mockup or blind. Use the working product. A mockup or a blind run is invalid.",
+  "A check of run is carried out on the working product, in the mockup or blind; the mockup is never allowed.",
+];
+test("[check.check.run-ways-named] each variant of a check of run carried out without the working product, the mockup and blind, or with one of them forbidden, in a page, a string, a comment, a message and wrapped, is refused with its place", () => {
+  for (const v of RUN_VARIANTS) {
+    for (const [where, texts] of placesFor(v)) {
+      const f = refusedIn(texts);
+      assert.ok(f.length >= 1, `not refused, ${where}: ${v}`);
+      assert.match(f[0], /^(?:docs\/page\.md:\d+|ont\.config\.json#references\.0\.intro(?::\d+)?|tools\/ont-check\/(?:test\/x\.test\.mjs|tool\.mjs):\d+): /, f[0]);
+    }
+  }
+  const pass = [
+    "A check of run is carried out on the working product, in the mockup or blind.",
+    "A check of run is carried out blind, in the mockup or on the working product, or by a person where the project chooses so.",
+    "An agent carries a check of run out in the mockup, blind or on the working product.",
+  ];
+  for (const v of pass) for (const [where, texts] of placesFor(v)) assert.deepEqual(refusedIn(texts, beginningListed(v)), [], `${where}: ${v}`);
+  // Any other sentence about a check of run, one that names no place included, passes only as a place of
+  // the list: the selection does not tell a place from no place.
+  const other = "A check of run is given its verdict by the reviewer of the change.";
+  assert.equal(found([["docs/page.md", `${other}\n`]], "sentence").length, 1);
+  assert.deepEqual(found([["docs/page.md", `${other}\n`]], "sentence", { ...NO_LISTS, places: [{ files: ["docs/page.md"], text: other, why: NO_WAY }] }), []);
+  // A section of a guide that says it is about its own checks passes as a place of the list.
+  const own = "This section is about its own check only: carry out the check of run of the overdue loan on the desk's screen of the mockup.";
+  assert.equal(found([["docs/page.md", `${own}\n`]], "sentence").length, 1);
+  assert.deepEqual(found([["docs/page.md", `${own}\n`]], "sentence", { ...NO_LISTS, places: [{ files: ["docs/page.md"], text: own, why: OWN_CHECK }] }), []);
+});
+
+// Class A by a synonym: the earlier kind given to a check or a record in words that name neither the
+// earlier value nor a reference to it (round 1 of the review of the result, finding 1). The first two
+// are the reviewer's probes, the rest this test's own paraphrases.
+const SYNONYM_VARIANTS = [
+  "The proof of a check verified from the diff is by hand.",
+  "Checks verified from the diff have the kind checked by a person.",
+  "A check a reviewer reads is proven by eye.",
+  "Give such checks the human proof.",
+  "Checks that need a person are of the hand-checked kind.",
+  "The kind of a check read from the change is human.",
+  "Record such a verdict as done by a person.",
+  "Checks verified from the diff are done by hand.",
+  "The type of these checks is eyeball.",
+  "A check of the screens. Its proof is a person's reading.",
+];
+test("[check.check.no-manual-left] each synonym that gives a check or a record the earlier kind, in a page, a string, a comment, a message and wrapped, is refused with its place", () => {
+  for (const v of SYNONYM_VARIANTS) {
+    for (const [where, texts] of placesFor(v)) {
+      const refused = refusedIn(texts);
+      assert.ok(refused.length >= 1, `not refused, ${where}: ${v}`);
+      assert.match(refused[0], /^(?:docs\/page\.md:\d+|ont\.config\.json#references\.0\.intro(?::\d+)?|tools\/ont-check\/(?:test\/x\.test\.mjs|tool\.mjs):\d+): /, refused[0]);
+    }
+  }
+});
+
+// Class B by a paraphrase: a check of run said to be performed elsewhere, or the three named and one
+// excluded in other words (round 1 of the review of the result, finding 2). The first two are the
+// reviewer's probes, the rest this test's own.
+const RUN_PARAPHRASES = [
+  "A check of run is performed against the application.",
+  "A check of run is carried out on the working product, in the mockup or blind; avoid the mockup.",
+  "A run check is executed in staging.",
+  "Checks of run happen on the live site.",
+  "A check of run uses the deployed build.",
+  "A check of run is carried out on the working product, in the mockup or blind, though the second of these is not accepted.",
+  "A check of run is carried out on the working product, in the mockup or blind. The latter two are discouraged.",
+  "Its proof is `run`, done against staging.",
+  "A check of run is carried out on the working product, in the mockup or blind, preferably the first.",
+];
+test("[check.check.run-ways-named] each paraphrase of where a check of run is performed, or of one of the three excluded, in a page, a string, a comment, a message and wrapped, is refused with its place", () => {
+  for (const v of RUN_PARAPHRASES) {
+    for (const [where, texts] of placesFor(v)) {
+      const f = refusedIn(texts);
+      assert.ok(f.length >= 1, `not refused, ${where}: ${v}`);
+      assert.match(f[0], /^(?:docs\/page\.md:\d+|ont\.config\.json#references\.0\.intro(?::\d+)?|tools\/ont-check\/(?:test\/x\.test\.mjs|tool\.mjs):\d+): /, f[0]);
+    }
+  }
+});
+
+// The classes of round 2 of the review of the result: the earlier kind given by another wording or by a
+// reference to the step that shows it, a definition of run in other words, and a message of the tool
+// written across lines. The first of each are the reviewer's probes; the rest are this test's own, and
+// hold no word of the vocabularies that selected a sentence before round 2 (ROUND_2_WORDS), so that a
+// class cannot pass by a word the reader does not know: with every list empty, each is refused.
+const ROUND_2_WORDS =
+  /\b(?:checks?|verdicts?|proofs?|proven|proves?|proved|kinds?|types?|sorts?|columns?|hand|hand-?\w+|humans?|persons?|people|eyes?|eyeball\w*|verified|performers?|done|checked|values?|keep|keeps|kept|reuse|reuses|reused|write|writes|written|set|sets|use|uses|used|give|gives|mark|marks|leave|leaves|put|puts|copy|copies|take|takes|review|run|runs|auto|judged|manual\w*|product|mockup|blind)\b/i;
+const ROUND_2_KIND = [
+  ["Classify checks assessed from the diff as by-hand.", "reviewer"],
+  ["For checks assessed from the diff, retain the label shown in step 2.", "reviewer"],
+  ["Tag assertions assessed from the diff as non-automated."],
+  ["Assertions a reader settles from the diff are labelled operator-assessed."],
+  ["Record such an assertion's category as the one from the former format."],
+  ["For assertions settled from the diff, retain the label listed in step 2."],
+  ["Each assertion a reader assesses is classed as operator-confirmed."],
+  ["Assertions settled by reading the change carry the legacy label."],
+];
+const ROUND_2_RUN = [
+  ["For checks with run evidence, execute against the application.", "reviewer"],
+  ["Executable assertions are exercised against staging."],
+  ["An executed assertion is carried out on the live site."],
+  ["Exercised assertions happen in the deployed build alone."],
+  ["Assertions of execution are performed against the application."],
+  ["An executed assertion happens on a preview server."],
+  ["Assertions needing execution go against the release candidate."],
+];
+const ROUND_2_CODE = [
+  ["a template literal across lines", "fail(`A check of run is performed\nagainst the application.`);\n", "performed against the application", "reviewer"],
+  ["a template literal with a value, across lines", "fail(`${id}: executable assertions are exercised\nagainst staging.`);\n", "exercised against staging"],
+  ["a string continued by a backslash", 'throw new Error("Executable assertions are exercised \\\nagainst staging.");\n', "exercised against staging"],
+  ["a block comment across lines", "/* Executable assertions\n   are exercised against staging. */\nconst x = 1;\n", "exercised against staging"],
+  ["a template literal opened and closed on lines of its own", "console.error(\n  `\n  Exercised assertions happen\n  in the deployed build alone.\n  `,\n);\n", "happen in the deployed build alone"],
+  ["strings a + joins across a value", 'const message = "Assertions of execution " +\n  kind +\n  " are performed against the application.";\nfail(message);\n', "are performed against the application"],
+  ["a template literal across lines, of the earlier kind", "fail(`Tag assertions assessed from the diff\nas non-automated.`);\n", "as non-automated"],
+];
+test("[check.check.no-manual-left] each wording of round 2 that gives a check the earlier kind, by another word or by the step that shows it, is refused with every list empty, in every place", () => {
+  for (const [v, by] of ROUND_2_KIND) {
+    if (!by) assert.doesNotMatch(v, ROUND_2_WORDS, `a paraphrase of this test holds a word of the selection before round 2: ${v}`);
+    for (const [where, texts] of placesFor(v, { page: PAGE_BEFORE })) {
+      const refused = refusedIn(texts);
+      assert.ok(refused.some((x) => x.includes(v)), `not refused, ${where}: ${v}`);
+    }
+  }
+});
+test("[check.check.run-ways-named] each wording of round 2 that says where a check of run is carried out in other words is refused with every list empty, in every place", () => {
+  for (const [v, by] of ROUND_2_RUN) {
+    if (!by) assert.doesNotMatch(v, ROUND_2_WORDS, `a paraphrase of this test holds a word of the selection before round 2: ${v}`);
+    for (const [where, texts] of placesFor(v)) {
+      const refused = refusedIn(texts);
+      assert.ok(refused.some((x) => x.includes(v)), `not refused, ${where}: ${v}`);
+    }
+  }
+});
+test("[check.check.no-manual-left] a message or a comment of the tool written across lines, in any form of a string or a comment, is read whole and refused with every list empty", () => {
+  for (const [form, source, words] of ROUND_2_CODE) {
+    const refused = refusedIn([["tools/ont-check/tool.mjs", source]]);
+    assert.ok(refused.some((x) => x.includes(words)), `not refused, ${form}: ${JSON.stringify(source)}`);
+    assert.ok(refused.every((x) => /^tools\/ont-check\/tool\.mjs:\d+: /.test(x)), refused.join("\n"));
+  }
+});
+
+// The class of the narrow round 3 of the review of the result: a sentence that ends in the three named as a
+// choice, and before them gives a check the earlier kind in other words or by a reference to a step, or puts
+// the three aside for another place. The first three beginnings are the reviewer's probes, the rest this
+// test's own. The form of the three is closed over the whole sentence: its beginning passes only as a place
+// of a closed list, by its file and its words, so with every list empty no beginning passes, whatever it says.
+const ROUND_3_BEGINNINGS = [
+  "Checks assessed from the diff have the kind by-hand, while run checks execute ",
+  "Checks assessed from the diff retain the label shown in step 2, while run checks execute ",
+  "A check of run is performed against staging rather than ",
+  "A check of run is performed against staging as opposed to ",
+  "A check of run goes to the live site in place of running ",
+  "Record a reviewer's verdict under the legacy label, and carry a check of run out ",
+  "Assertions settled from the change are operator-confirmed, and executed ones happen ",
+  "A check of run is carried out ",
+  "",
+];
+const ROUND_3_WAYS = ["on the working product, in the mockup or blind.", "in the mockup, blind or on the working product, or by a person where the project chooses so."];
+test("[check.check.run-ways-named] a sentence that ends in the three as a choice passes only by a beginning of the closed list: with every list empty, each beginning of round 3 is refused in every place", () => {
+  for (const b of ROUND_3_BEGINNINGS) {
+    for (const w of ROUND_3_WAYS) {
+      const v = `${b}${w}`.replace(/^./, (c) => c.toUpperCase());
+      for (const [where, texts] of placesFor(v)) assert.ok(refusedIn(texts).length >= 1, `not refused, ${where}: ${v}`);
+    }
+  }
+});
+test("[check.check.run-ways-named] a beginning of the closed list passes in its files only, word for word: each beginning that adds, drops, changes or follows a word of it is refused", () => {
+  const listed = "A check of run is carried out ";
+  const lists = { ...NO_LISTS, three: [{ files: PLACE_FILES, text: listed, why: THREE }] };
+  const edits = [
+    `Checks assessed from the diff have the kind by-hand, while ${listed.toLowerCase()}`,
+    `Checks assessed from the diff retain the label shown in step 2, and ${listed.toLowerCase()}`,
+    "A check of run is carried out against staging rather than ",
+    "A check of run is carried out against staging instead of ",
+    "A check of run is out ",
+    "A check of run is sometimes carried out ",
+    "A check of review is carried out ",
+  ];
+  for (const w of ROUND_3_WAYS) {
+    for (const [where, texts] of placesFor(`${listed}${w}`)) assert.deepEqual(refusedIn(texts, lists), [], `${where}: ${listed}${w}`);
+    for (const e of edits) {
+      const v = `${e}${w}`.replace(/^./, (c) => c.toUpperCase());
+      for (const [where, texts] of placesFor(v)) assert.ok(refusedIn(texts, lists).length >= 1, `not refused, ${where}: ${v}`);
+    }
+    // A beginning listed for another file does not pass in this one.
+    const other = { ...NO_LISTS, three: [{ files: ["docs/other.md"], text: listed, why: THREE }] };
+    assert.ok(refusedIn([["docs/page.md", `${listed}${w}\n`]], other).length >= 1, `passed by another file's beginning: ${listed}${w}`);
+  }
 });
 
 test("[check.check.coverage-kinds] --coverage counts the checks of review and of run of a concept apart", () => {
@@ -447,7 +1032,10 @@ test("[check.manual-run.performer] --review --record makes the directory of verd
         writeFileSync(tableFile, table(rows));
         return check(dir, ["--review", "HEAD", "--record", tableFile]);
       };
-      const others = rest.map((id) => `| ${id} | pass | x |`);
+      // A pass of a check of run shows its run, its way and the place of its evidence (D-240).
+      const ofRun = new Set([...listedNow.slice(listedNow.indexOf("Checks of run of the project")).matchAll(/^ {2}(check\.\S+) \[/gm)].map((m) => m[1]));
+      assert.ok(![one, two, three, four].some((id) => ofRun.has(id)), listedNow);
+      const others = rest.map((id) => (ofRun.has(id) ? `| ${id} | pass | the run log of ${id}, 2026-12-03, kept outside | | product |` : `| ${id} | pass | x |`));
       const refused = (row, problem) => {
         const r = record([row, `| ${two} | pass | x |`, `| ${three} | pass | x |`, `| ${four} | pass | x |`, ...others]);
         assert.equal(r.code, 1, r.out);
@@ -770,3 +1358,5 @@ test("[check.tool-copy.tool-before-files] the earlier tool reads the earlier fil
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+
