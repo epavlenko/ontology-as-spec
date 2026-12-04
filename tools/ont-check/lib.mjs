@@ -189,7 +189,7 @@ export const guideSections = (pages, base, parse) => {
 // ont: inv.tool-options-documented
 export const CONFIG_KEYS = [
   "classes", "scoped", "ontology", "root", "agentInstructions", "glossaryOut", "mockup", "notYetShown", "oracle", "adapter", "systemTests",
-  "headings.implementation", "headings.retired", "headings.otherWords", "headings.divergences", "headings.history", "headings.gates", "auditKeys",
+  "headings.implementation", "headings.retired", "headings.otherWords", "headings.divergences", "headings.history", "headings.gates", "auditKeys", "gatesRequired", "goalEnd",
   "decisions.file", "decisions.entry", "decisions.ref", "decisions.accepted", "decisions.supersedes", "decisions.source",
   "decisions.returnWhen", "decisions.processLayer", "decisions.extends", "decisions.overrides", "decisions.fromAcceptance",
   "code[].dir", "code[].match", "reviewPaths[].dir", "reviewPaths[].concepts",
@@ -209,7 +209,7 @@ export const CONFIG_KEYS = [
 const KEY_PATHS = new Set(
   CONFIG_KEYS.flatMap((k) => k.split(".").map((_, i, a) => a.slice(0, i + 1).join("."))).flatMap((k) => [k, k.replace(/\[\]$/, "")]),
 );
-const FREE_KEYS = new Set(["classes", "goals", "mergeGate.codes", "testSuites[].screens"]);
+const FREE_KEYS = new Set(["classes", "goals", "goalEnd", "mergeGate.codes", "testSuites[].screens"]);
 // The configuration as the loader may read it: an object or a list of it refuses a key that CONFIG_KEYS
 // does not list, by whatever way the key is reached — a property, its descriptor, `in`, or the list of
 // keys, which shows only the listed ones; values are returned as they are, objects in them guarded too.
@@ -335,6 +335,28 @@ export function loadConfig(configPath, text) {
       const g = raw.goals ?? {};
       for (const [k, v] of Object.entries(g)) if (!Array.isArray(v) || v.some((t) => typeof t !== "string")) throw new Error(`goals.${k} is not a list of tasks (D-169)`);
       return Object.fromEntries(Object.entries(g).map(([k, v]) => [k, [...v]]));
+    })(),
+    // --gates is a refusal where the configuration at the base, or else this one, sets it (rule.gates-required, D-298).
+    gatesRequired: raw.gatesRequired === true,
+    // The end of each goal (ent.goal-end, D-298): whether its tasks are read by their records, and the probes of
+    // gates it expects by task, each an object of its kind, check, gate within, code, probe or head, and about.
+    // ont: ent.goal-end, field.goal-end.task-records, field.goal-end.proofs
+    goalEnd: (() => {
+      const g = raw.goalEnd ?? {};
+      const PROBE_KEYS = ["kind", "check", "within", "code", "probe", "head", "about"];
+      for (const [goal, e] of Object.entries(g)) {
+        if (!e || typeof e !== "object" || Array.isArray(e)) throw new Error(`goalEnd.${goal} is not an object of taskRecords and proofs (D-298)`);
+        for (const k of Object.keys(e)) if (!["taskRecords", "proofs"].includes(k)) throw new Error(`goalEnd.${goal}.${k} is neither taskRecords nor proofs (D-298)`);
+        if (e.taskRecords !== undefined && typeof e.taskRecords !== "boolean") throw new Error(`goalEnd.${goal}.taskRecords is not true or false (D-298)`);
+        for (const [task, ps] of Object.entries(e.proofs ?? {})) {
+          if (!Array.isArray(ps)) throw new Error(`goalEnd.${goal}.proofs.${task} is not a list of probes (D-298)`);
+          for (const p of ps) {
+            if (!p || typeof p !== "object" || !["refusal", "pass"].includes(p.kind) || typeof p.check !== "string" || !p.check) throw new Error(`goalEnd.${goal}.proofs.${task}: a probe without its kind, refusal or pass, or its check (D-298)`);
+            for (const k of Object.keys(p)) if (!PROBE_KEYS.includes(k)) throw new Error(`goalEnd.${goal}.proofs.${task}: ${k} is no field of a probe (${PROBE_KEYS.join(", ")}) (D-298)`);
+          }
+        }
+      }
+      return Object.fromEntries(Object.entries(g).map(([goal, e]) => [goal, { taskRecords: e.taskRecords !== false, proofs: Object.fromEntries(Object.entries(e.proofs ?? {}).map(([t, ps]) => [t, ps.map((p) => ({ ...p }))])) }]));
     })(),
     // The headings of the section What to do of a task's statement, whose numbered items a record of a gate
     // change names (D-170); "What to do" by default.
@@ -1263,6 +1285,8 @@ export const CONFIG_COVER = {
   "headings.history": { kind: "value" },
   "headings.gates": { kind: "value" },
   auditKeys: { kind: "path" },
+  gatesRequired: { kind: "gate" },
+  goalEnd: { kind: "none", why: "the probes the end of a goal expects, read from the commit --goal runs on" },
   "decisions.file": { kind: "value" },
   "decisions.entry": { kind: "value" },
   "decisions.ref": { kind: "value" },

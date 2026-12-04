@@ -651,10 +651,12 @@ export function gateChangeOf(text, name, { latinOnly = false } = {}) {
 // main moved on and the tip of main after, Main-after, as two commits: a base equal to the tip was read
 // after main moved on. A probe of a step of the tool outside a pull request, `step <step>` with no `Within:` (D-270), is a refusal,
 // refused, or a pass, passed: an ordinary run of the step; it names the commit it ran on and the step's result.
+// A refusal names the codes of its gate its output held on a line Codes:, one written before has none (D-298).
+// ont: field.gate-proof.codes
 export const PROOF_KINDS = { refusal: "refused", pass: "merged" };
 const STEP_KINDS = { refusal: "refused", pass: "passed" };
 export function gateProofOf(text, name, { latinOnly = false } = {}) {
-  const f = Object.fromEntries(["Gate", "Within", "Kind", "Probe", "Result", "Refused-by", "Head", "Base", "Main-after", "Check", "Run", "Required", "Answer", "Merge", "Time"].map((k) => [k, lineOf(text, k)]));
+  const f = Object.fromEntries(["Gate", "Within", "Kind", "Probe", "Result", "Refused-by", "Head", "Base", "Main-after", "Check", "Run", "Required", "Answer", "Codes", "Merge", "Time"].map((k) => [k, lineOf(text, k)]));
   const pr = f.Probe?.match(/^pr (\d+)$/);
   const push = f.Probe?.match(/^push (\S+)$/);
   // A probe of a step outside a pull request: a step the writer names, such as next (D-270), or the command it ran
@@ -680,6 +682,10 @@ export function gateProofOf(text, name, { latinOnly = false } = {}) {
     expected && results.includes(f.Result) && f.Result !== expected && `result ${f.Result} disagrees with the kind ${kind}, whose result is ${expected}`,
     kind === "pass" && probe === "push" && "a pass is a merge of a pull request, not a push",
     f.Kind === "refusal" && !f["Refused-by"] && "a refusal names no check or rule that refused it",
+    // The codes of the gate its output held (field.gate-proof.codes, D-298): a refusal's alone, each a code; a record
+    // written before the line has none and is read as before.
+    f.Codes !== null && f.Kind !== "refusal" && "Codes: are a refusal's: the codes of the gate the output held",
+    f.Codes !== null && !/^[A-Z][A-Z0-9_]*(?:, [A-Z][A-Z0-9_]*)*$/.test(f.Codes) && `codes ${f.Codes} are not codes separated by ", "`,
     f.Kind === "refusal" && !f.Answer && (step ? "a refusal of a step has no line of diagnostics that refused it" : "a refusal has no answer of GitHub"),
     // A refusal of a step is read by the code of its gate, on its line of diagnostics (D-280).
     step && f.Kind === "refusal" && f.Answer && !/\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b/.test(f.Answer) && "a refusal of a step names no code of a gate in its answer",
@@ -709,7 +715,7 @@ export function gateProofOf(text, name, { latinOnly = false } = {}) {
   ].filter(Boolean);
   const record = {
     file: name, gate: f.Gate, within: f.Within, kind: f.Kind, probe: f.Probe, result: f.Result, refusedBy: f["Refused-by"], head: f.Head, base: f.Base, mainAfter: f["Main-after"],
-    check: f.Check, run: f.Run, required: f.Required, answer: f.Answer, merge: f.Merge, time: f.Time,
+    check: f.Check, run: f.Run, required: f.Required, answer: f.Answer, codes: f.Codes === null ? null : f.Codes.split(", "), merge: f.Merge, time: f.Time,
   };
   return { wrong, record };
 }

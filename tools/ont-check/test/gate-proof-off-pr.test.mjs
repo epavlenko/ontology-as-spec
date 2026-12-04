@@ -148,6 +148,9 @@ for (const [row, prepare, gate, kind, result] of ROWS)
     assert.match(text, new RegExp(`^Result: ${result}$`, "m"));
     assert.match(text, new RegExp(`^Head: ${p.git("rev-parse", "HEAD")}$`, "m"));
     if (kind === "refusal") assert.match(text, /^Answer: ERROR · DECISION_UNNAMED · D-02\b/m);
+    // The codes of the gate the output held, on Codes: (field.gate-proof.codes, D-298); a pass has none.
+    if (kind === "refusal") assert.match(text, /^Codes: DECISION_UNNAMED$/m);
+    else assert.doesNotMatch(text, /^Codes:/m);
     const { wrong, record } = gateProofOf(text, written[0]);
     assert.deepEqual(wrong, [], text);
     assert.equal(record.probe, "step next");

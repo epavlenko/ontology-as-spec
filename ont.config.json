@@ -22,6 +22,7 @@
     "gates": "## Stages and gates"
   },
   "auditKeys": "tools/ont-check/test/audit-keys.json",
+  "gatesRequired": true,
   "root": ".",
   "agentInstructions": [
     "AGENTS.md",
@@ -324,7 +325,8 @@
         "copy": { "codes": ["COPY_UNPINNED"] }
       },
       "enforcement-decision-guard": ["VERDICT_MISSING", "DECISION_UNNAMED"],
-      "enforcement-gates-done-commit": ["DONE_NOT_COMMITTED"]
+      "enforcement-gates-done-commit": ["DONE_NOT_COMMITTED"],
+      "enforcement-goal-check": ["AUDIT_KEY_OPEN"]
     },
     "taskState": true,
     "verdicts": true,
@@ -375,6 +377,116 @@
       "enforcement-goal-check"
     ]
   },
+  "goalEnd": {
+    "enforcement": {
+      "taskRecords": false,
+      "proofs": {
+        "enforcement-merge-gate": [
+          {"kind": "refusal", "check": "ont-check", "probe": "pr 4", "about": "a broken check is refused by the required ont-check"},
+          {"kind": "refusal", "check": "ont-gate-guard", "probe": "pr 5", "about": "a gate path changed without approval"},
+          {"kind": "refusal", "check": "the branch up to date with main", "probe": "pr 6", "about": "a green PR behind main is refused"},
+          {"kind": "pass", "check": "ont-gate-guard", "probe": "pr 8", "about": "merge of enforcement-tool-records"}
+        ],
+        "enforcement-tool-records": [
+          {"kind": "refusal", "check": "ont-gate-guard", "probe": "pr 10", "about": "a hand-written round record without a seal"},
+          {"kind": "pass", "check": "ont-gate-guard", "probe": "pr 13", "about": "merge of enforcement-task-state"}
+        ],
+        "enforcement-task-state": [
+          {"kind": "refusal", "check": "ont-gate-guard", "probe": "pr 14", "about": "a change with no task record"},
+          {"kind": "pass", "check": "ont-gate-guard", "probe": "pr 17", "about": "merge of enforcement-verdicts-tests"}
+        ],
+        "enforcement-verdicts-tests": [
+          {"kind": "refusal", "check": "ont-gate-guard", "probe": "pr 18", "about": "a clean narrow round with no verdicts of the change"},
+          {"kind": "pass", "check": "ont-gate-guard", "probe": "pr 20", "about": "merge of enforcement-tests-evidence"}
+        ],
+        "enforcement-tests-evidence": [
+          {"kind": "refusal", "check": "ont-check", "probe": "pr 21", "about": "a tagged test that fails"},
+          {"kind": "refusal", "check": "ont-check", "probe": "pr 22", "about": "the end-to-end suite removed from the example"},
+          {"kind": "refusal", "check": "ont-check", "probe": "pr 23", "about": "a mutation survivor beyond the baseline"},
+          {"kind": "pass", "check": "ont-check", "probe": "pr 26", "about": "merge of enforcement-tests-evidence-rest (PR 26)"}
+        ],
+        "enforcement-config-release": [
+          {"kind": "refusal", "check": "ont-gate-guard", "within": "run", "code": "RELEASE_RUN_UNPROVEN", "about": "protocol release record by hand with no run record"},
+          {"kind": "refusal", "check": "ont-gate-guard", "within": "run", "code": "RELEASE_RUN_UNPROVEN", "about": "product release record by hand with no run record"},
+          {"kind": "refusal", "check": "ont-gate-guard", "within": "walk", "code": "VERDICT_MISSING", "about": "release record with no blind-walk verdict"},
+          {"kind": "refusal", "check": "ont-gate-guard", "within": "judged", "code": "RELEASE_JUDGED_MISSING", "about": "release with skipped judged runs"},
+          {"kind": "refusal", "check": "the tag ruleset", "about": "push of an attack tag v* is refused by the tag ruleset"},
+          {"kind": "refusal", "check": "ont-check", "within": "narrowing", "code": "CONFIG_NARROWED", "about": "a narrowing of the configuration without a decision entry"},
+          {"kind": "pass", "check": "ont-check", "within": "narrowing", "about": "nearest merge through the narrowing gate"},
+          {"kind": "refusal", "check": "judge.mjs record", "within": "screens-record", "code": "JUDGED_SCREEN_MISSING", "about": "a view check that keeps no screenshot, at the record step"},
+          {"kind": "pass", "check": "judge.mjs record", "within": "screens-record", "about": "nearest ordinary judge.mjs record"},
+          {"kind": "refusal", "check": "release.mjs", "within": "screens", "code": "RELEASE_SCREEN_MISSING", "about": "release preparation with a missing screenshot record"}
+        ],
+        "enforcement-decision-guard": [
+          {"kind": "refusal", "check": "ont-gate-guard", "code": "VERDICT_MISSING", "about": "a definition changed with a history line and no meaning-change verdict"},
+          {"kind": "pass", "check": "ont-gate-guard", "about": "next PR merged through the guard"},
+          {"kind": "refusal", "check": "ont-check", "code": "DECISION_UNNAMED", "about": "a new decision entry with no ID (early signal)"},
+          {"kind": "pass", "check": "ont-check", "about": "nearest merge through the early signal"},
+          {"kind": "refusal", "check": "ont-check --next", "code": "DECISION_UNNAMED", "about": "readiness refused for a decision entry with no ID"},
+          {"kind": "pass", "check": "ont-check --next", "about": "nearest ordinary --next"}
+        ],
+        "enforcement-review-selector-gates": [
+          {"kind": "refusal", "check": "ont-gate-guard", "code": "VERDICT_MISSING", "about": "item 6: a step event with no verdict of its selected check"},
+          {"kind": "refusal", "check": "ont-gate-guard", "code": "VERDICT_MISSING", "about": "item 7: a round after findings with no findings-that-matter verdict"},
+          {"kind": "refusal", "check": "ont-gate-guard", "code": "VERDICT_MISSING", "about": "item 8: a rule change with no independent critique-change verdict"},
+          {"kind": "pass", "check": "ont-gate-guard", "about": "next PR merged through the guard"}
+        ],
+        "enforcement-prose": [
+          {"kind": "refusal", "check": "ont-check", "about": "item 3: non-English text in a repository file"},
+          {"kind": "pass", "check": "ont-check", "about": "nearest merge through the English-text gate"},
+          {"kind": "refusal", "check": "ont-check", "about": "item 7: agent rules name a path that does not exist"},
+          {"kind": "pass", "check": "ont-check", "about": "nearest merge through the paths gate"},
+          {"kind": "refusal", "check": "ont-gate-guard", "code": "VERDICT_MISSING", "about": "item 4: text change with no nothing-from-source verdict"},
+          {"kind": "refusal", "check": "ont-gate-guard", "code": "VERDICT_MISSING", "about": "item 5: text change with no personal-data verdict"},
+          {"kind": "refusal", "check": "ont-gate-guard", "code": "VERDICT_MISSING", "about": "item 6: text change with no primary-source verdict"},
+          {"kind": "pass", "check": "ont-gate-guard", "about": "next PR merged through the guard"}
+        ],
+        "enforcement-templates-e2e": [
+          {"kind": "refusal", "check": "e2e-templates", "within": "axis", "code": "AXIS_UNCOVERED", "about": "templates project with an uncovered axis value"},
+          {"kind": "pass", "check": "e2e-templates", "within": "axis", "about": "nearest ordinary pass of the templates project"},
+          {"kind": "refusal", "check": "e2e-templates", "within": "catalogue", "code": "CHECKS_UNCONFIGURED", "about": "templates project with no checks catalogue"},
+          {"kind": "pass", "check": "e2e-templates", "within": "catalogue", "about": "nearest ordinary pass of the templates project"},
+          {"kind": "refusal", "check": "e2e-templates", "within": "copy", "code": "COPY_UNPINNED", "about": "templates project copy differs from its pin"},
+          {"kind": "pass", "check": "e2e-templates", "within": "copy", "about": "nearest ordinary pass of the copy step"},
+          {"kind": "refusal", "check": "ont-check", "within": "ticket", "code": "TICKET_UNBOUNDED", "about": "a ticket with IDs and no template sections in the root"},
+          {"kind": "pass", "check": "ont-check", "within": "ticket", "about": "nearest merge through ont-check"}
+        ],
+        "enforcement-gates-catalog": [
+          {"kind": "refusal", "check": "ont-check", "code": "ACTION_UNCHECKED", "about": "a new root action with no check"},
+          {"kind": "pass", "check": "ont-check", "about": "nearest merge through the action gate"},
+          {"kind": "refusal", "check": "ont-check", "code": "CHECK_ROW_MALFORMED", "about": "a catalogue row out of form"},
+          {"kind": "pass", "check": "ont-check", "about": "nearest merge through the row gate"},
+          {"kind": "refusal", "check": "ont-gate-guard", "code": "CONCEPT_UNRETIRED", "about": "a concept row removed without retirement and decision"},
+          {"kind": "pass", "check": "ont-gate-guard", "about": "next PR merged through the guard"}
+        ],
+        "enforcement-gates-workflow": [
+          {"kind": "refusal", "check": "ont-check --gap", "about": "slice closed without a passing control test"},
+          {"kind": "pass", "check": "ont-check --gap", "about": "nearest --gap of a ticket printing SLICE_DONE"}
+        ],
+        "enforcement-gates-done-commit": [
+          {"kind": "refusal", "check": "done.mjs", "code": "DONE_NOT_COMMITTED", "about": "done with an uncommitted change"},
+          {"kind": "pass", "check": "done.mjs", "probe": "step done", "about": "next record of done of another task"}
+        ],
+        "enforcement-gates-reporting": [
+          {"kind": "refusal", "check": "done.mjs", "within": "evidence", "code": "EVIDENCE_UNNAMED", "about": "an Evidence line with no evidence and no mark"},
+          {"kind": "pass", "check": "done.mjs", "within": "evidence", "about": "nearest ordinary done with evidence"},
+          {"kind": "refusal", "check": "ont-check --task", "within": "handoff", "code": "HANDOFF_UNRECORDED", "about": "long work handed to another executor with no handoff record"},
+          {"kind": "pass", "check": "ont-check --task", "within": "handoff", "about": "nearest ordinary pass of the step"},
+          {"kind": "refusal", "check": "done.mjs", "within": "pause", "code": "RESUME_NOTE_MISSING", "about": "a paused task with no resume note"},
+          {"kind": "pass", "check": "done.mjs", "within": "pause", "about": "nearest ordinary pass of the step"}
+        ],
+        "enforcement-process-page": [
+          {"kind": "refusal", "check": "hook", "about": "the hook refuses a page built from an earlier main"},
+          {"kind": "pass", "check": "hook", "about": "nearest ordinary pass of the hook after the merge"}
+        ],
+        "enforcement-goal-check": [
+          {"kind": "refusal", "check": "ont-check", "code": "AUDIT_KEY_OPEN", "about": "a PR with an audit key without a record under mandatory --gates"},
+          {"kind": "pass", "check": "ont-check", "about": "nearest merge after goal-check through mandatory --gates"}
+        ]
+      }
+    }
+  },
+
   "statements": {
     "todoHeadings": [
       "What to do",
