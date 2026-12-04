@@ -98,6 +98,14 @@ const ORDER_ROWS = [
   { state: "two tickets, one of them open", tickets: [{ n: 10, depends: "#11, #12." }, { n: 11 }, { n: 12, control: null }], line: "  waits for the control test of #12 (issues/0012-slice-12.md)" },
   { state: "a ticket that is not there", tickets: [{ n: 10, depends: "#99 A slice nobody cut." }], line: "  names no ticket #99" },
   { state: "a section that names no ticket", tickets: [{ n: 10, depends: "Task enforcement-something." }], line: "  names no ticket: Task enforcement-something." },
+  // Every ticket named must resolve and be done: a known ticket beside it never hides a name that resolves to none,
+  // by number, by file name or mixed, and a known file name inside a longer one is not that file (finding 1, round 1).
+  { state: "two file names, one done and one that is no ticket", tickets: [{ n: 10, depends: "`0011-slice-11.md`, `0099-missing.md`." }, { n: 11 }], line: "  names no ticket 0099-missing.md" },
+  { state: "two bare file names, one done and one that is no ticket", tickets: [{ n: 10, depends: "0011-slice-11.md, 0099-missing.md." }, { n: 11 }], line: "  names no ticket 0099-missing.md" },
+  { state: "a number done and a file name that is no ticket", tickets: [{ n: 10, depends: "#11 and `0099-missing.md`." }, { n: 11 }], line: "  names no ticket 0099-missing.md" },
+  { state: "a file name done and a number that is no ticket", tickets: [{ n: 10, depends: "`0011-slice-11.md` and #99." }, { n: 11 }], line: "  names no ticket #99" },
+  { state: "a file name that holds the name of a ticket done inside it", tickets: [{ n: 10, depends: "`old-0011-slice-11.md`." }, { n: 11 }], line: "  names no ticket old-0011-slice-11.md" },
+  { state: "a ticket done by its path in the directory of tickets", tickets: [{ n: 10, depends: "`issues/0011-slice-11.md`." }, { n: 11 }], line: null },
   { state: "a ticket on a ring of two tickets beyond it", tickets: [{ n: 10, depends: "#11." }, { n: 11, depends: "#12." }, { n: 12, depends: "#11." }], line: "  waits for #11 (issues/0011-slice-11.md), on a ring of Depends on" },
   { state: "a ring of two tickets", tickets: [{ n: 10, depends: "#11." }, { n: 11, depends: "#10." }], line: "  waits for #11 (issues/0011-slice-11.md), on a ring of Depends on" },
 ];
