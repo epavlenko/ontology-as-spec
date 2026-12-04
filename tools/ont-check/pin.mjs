@@ -86,7 +86,7 @@ if (mode === "verify") {
   if (old) {
     console.log(`Commits ${old.commit.slice(0, 7)}..${commit.slice(0, 7)}:`);
     console.log(git("log", "--oneline", `${old.commit}..${commit}`).toString().trimEnd() || "  none");
-    const since = Number(String(old.protocol ?? "D-0").slice(2));
+    const since = old.protocol ? Number(String(old.protocol).slice(2)) : 0;
     const fresh = decisions.filter((m) => Number(m[1]) > since);
     console.log(`\nDecisions since ${old.protocol} (${fresh.length}), to read and carry into the project:`);
     for (const m of fresh) console.log(`  D-${m[1]} · ${m[2]}`);

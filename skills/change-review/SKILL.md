@@ -31,7 +31,7 @@ node <path-to-tool>/ont-check.mjs --config ont.config.json --review <base>
 It prints the files changed, the concepts the change touches, the kinds of artifact it changes, then four lists (D-165):
 
 - **the project's checks of review** whose concepts the change touches, through a changed definition row, a changed check, a changed file that names the concept in `ont:` or is in its implementation row, a changed doc section anchored to it, or a changed ticket that lists it; a check whose proof is still the earlier `manual` is among them;
-- **the approach's checks of review** for the kinds of artifact the change touches: the ontology, the decision log, the check catalogue, code, the mockup and its map, tests, documentation, tickets, agent rules;
+- **the approach's checks of review** for the kinds of artifact the change touches: the ontology, the decision log, the check catalogue, code, the mockup and its map, tests, documentation, tickets, agent rules; a changed definition row, note or catalogue row brings `check.decision.meaning-change-decided` too, which fails a change of meaning that should have been decided by an entry and was recorded only on a line of the history;
 - **the project's checks of run** the change touches the same way, or through a changed section of its run guide;
 - **the approach's checks of run** for those kinds, such as the checks of the mockup for a changed mockup, and, when the change updates the copy of the tool, those whose guide changed.
 
