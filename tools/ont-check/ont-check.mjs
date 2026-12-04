@@ -1644,10 +1644,13 @@ if (flag("--gap") > 0) {
       else missing.push(of.length ? ` #${m[1]}, which ${of.length} tickets carry` : ` #${m[1]}`);
     }
     // A ticket named by its file name is found as the name of a ticket loaded, never read by a grammar of names, each
-    // compared after Unicode normalization (NFC) (D-295). First the text in backticks: each span is one reference,
-    // compared whole with the file name of each ticket `tickets.match` admitted, or with its path from the directory of
-    // the configuration; a span that is not, whole, such a name names no ticket, even when the name of another ticket
-    // stands inside it, and a span that starts with # is a number, read above. Every span is then taken out of the
+    // compared after Unicode normalization (NFC) (D-295). First the text in backticks: a span is a reference to a
+    // ticket only when `tickets.match`, the configuration's pattern of the names of tickets, admits it — a span with a
+    // directory only inside the directory of tickets, matched from there, as the loader matches — or when it is a file
+    // in that directory; any other span, a command, a flag or a path to code, is an explanation and is passed over, and
+    // a span that starts with # is a number, read above. A reference is compared whole with the file name of each
+    // ticket loaded, or with its path from the directory of the configuration; one that is not, whole, such a name
+    // names no ticket, even when the name of another ticket stands inside it. Every span is then taken out of the
     // text. Only outside backticks is each file name of a ticket loaded looked for, longest first, as a whole name, with
     // or without its directory, and resolves to that ticket; so any name the loader admits, with combining marks, of any
     // script, with spaces or dots, with or without an extension, resolves beside other references, and a known name
@@ -1658,10 +1661,18 @@ if (flag("--gap") > 0) {
     const pathOf = (file) => relative(cfg.base, file).split(/[\\/]/).join("/").normalize("NFC");
     const escape = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const quoted = /`([^`\n]+)`/g;
+    const ticketsDir = relative(cfg.base, cfg.tickets.dir).split(/[\\/]/).join("/");
+    const inDir = listFiles(cfg.tickets.dir, /[^]/).map((f) => relative(cfg.tickets.dir, f).split(/[\\/]/).join("/").normalize("NFC"));
+    const aTicketName = (ref) => {
+      const within = !ref.includes("/") ? ref : ticketsDir && ref.startsWith(ticketsDir + "/") ? ref.slice(ticketsDir.length + 1) : null;
+      if (within === null) return false;
+      return cfg.tickets.match.test(within) || inDir.includes(within) || inDir.some((f) => f.split("/").at(-1) === within);
+    };
     let rest = t.depends.normalize("NFC");
     for (const m of rest.matchAll(quoted)) {
       const ref = m[1].trim();
       if (/^#/.test(ref)) continue;
+      if (!aTicketName(ref)) continue;
       const byPath = tickets.filter((x) => pathOf(x.file) === ref);
       const of = byPath.length ? byPath : tickets.filter((x) => baseOf(x.file) === ref);
       if (of.length === 1) found.push(of[0]);
