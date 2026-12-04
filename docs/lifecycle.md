@@ -62,10 +62,12 @@ A gate is proven on GitHub after the merge of the task that brings it: the probe
 
 A merge made on GitHub runs no hook in any clone, so the executor brings the clone that serves the ontology tree to it: in that clone, on main, or in a temporary worktree of main when the clone is on another branch, it confirms that `git config --path ont.treeOut` gives an absolute path, runs `git pull --ff-only`, confirms that HEAD is the merge commit on `origin/main`, runs `node tools/ont-check/gen-tree.mjs --stale`, and when the tree is stale `--refresh` and `--stale` again. Since `--stale` says nothing of a fresh tree, it then confirms that the page's footer, `built from`, names the merge commit. Where the clone also keeps the page of the process, at `ont.processOut`, the pull writes it too, and the executor does the same with `node tools/ont-check/gen-process.mjs`, whose `--stale` also compares the page's body with what the generator writes from main (D-297).
 
-<!-- ont: rule.copy-verified-in-ci@1eddb8, inv.ci-workflow-present@9cc80d -->
+<!-- ont: rule.copy-verified-in-ci@1eddb8, inv.ci-workflow-present@9cc80d, rule.template-guard-from-base, rule.adoption-checked -->
 ### A project's CI
 
 The templates give a project the workflow of its full check, `templates/.github/workflows/ont-check.yml`. The project copies it to `.github/workflows/` and writes in its directory of the tool, its configuration, its test command and, when its copy of the tool is pinned, the pin `pin.mjs` wrote, inside the copy's directory or outside it; the workflow then runs `pin.mjs verify --pin` first, so that an edited copy turns the check red. The project's configuration names the workflow under `ci.workflow`; the check reports a configuration that names none, and fails when the file it names is missing.
+
+The templates also give the guard of the project's merge gate, `templates/.github/workflows/ont-gate-guard.yml`, and its rule file, `templates/.github/merge-gate.json`, which requires both `ont-check` and `ont-gate-guard`. The guard runs on `pull_request_target` from the base, its workflow file and its code the base's, and fetches the pull request's commits as data, never running them; `merge-gate.mjs` refuses a rule file that requires a check the configuration does not turn on, or allows `pull_request_target` while the guard is off. The configuration of the templates turns on the records of a task, the merge gate and the outcome axis, so a project made from them takes a task through its statement, rounds, done and acceptance as this repository does. The approach checks this on every change, locally: `tools/ont-check/test/adoption.test.mjs` makes a project from the templates, takes a task to a merge with its workflows run as its CI runs them, and has each change that breaks one of its gates refused by its required checks with the gate's code (D-296).
 
 <!-- ont: action.add-concept@3509fd, inv.ontology-connected@423c04, rule.form-follows-rows@8006af, ent.trace@eb1f36 -->
 ## A new concept
@@ -111,7 +113,7 @@ Write a new decision entry that supersedes the old one whole, names it on a `- S
 ## Implementing a concept
 
 1. The concept has its checks in the catalogue. If one is missing, it is written first.
-2. A ticket cuts the slice from the gap (`ont-check.mjs --gap`): IDs, checks, out of scope, dependencies, permissions.
+2. A ticket cuts the slice from the gap (`ont-check.mjs --gap`): IDs, checks, out of scope, dependencies, permissions. A ticket added or changed keeps the sections Out of scope, Depends on and Pre-authorized of the template, each saying "Nothing" where it has nothing; the check refuses it otherwise with `TICKET_UNBOUNDED` (D-296).
 3. The agent reads the definition rows, the checks and the decisions for those IDs.
 4. Code, a test for each automatic check whose title starts with the check's ID, then the implementation table row. If the code leaves part of the concept out, the row's note names the target concept that adds it; if there is none, add one, with its check, like any new concept.
 5. Remove the matching line from known divergences, if there was one; while it stays, `--gap` keeps the slice open.
@@ -187,7 +189,7 @@ Start small. The approach pays off before every part is in place.
 
 1. **Ten concepts.** Write the ten concepts people argue about most, with IDs and one-line definitions, in an `ontology.md` with one table per entity. This is where the ontology starts, not where it stops: it grows until it describes the product's behavior.
 2. **Decision log.** Record the last five decisions that someone would otherwise reverse.
-3. **Check.** Copy `tools/ont-check` with `pin.mjs update` (see above), write `ont.config.json` with only the ontology and the decisions, and run it and `guard-decisions.mjs` in the test command and in CI. The config may omit the mockup, map, checks and tickets until they exist.
+3. **Check.** Copy `tools/ont-check` with `pin.mjs update` (see above), write `ont.config.json` with the ontology, the decisions, the catalogue and the tickets, and run it and `guard-decisions.mjs` in the test command and in CI. The config may omit the mockup and the map until they exist; without `checks`, an ontology with an invariant or a rule fails the check with `CHECKS_UNCONFIGURED` (D-296).
 4. **Agent rules.** Add the "what else to update" table to your agent instructions.
 5. **Checks.** Write a check for each invariant and rule, in the product's terms, in `checks.md`.
 6. **Target and reality.** When code exists, add the implementation table and the divergences. Tag the tests with the checks they implement, and add `testSuites` to the config: which suite must prove which kind of concept.
