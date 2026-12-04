@@ -108,8 +108,9 @@ test("[check.task-result.evidence-named] the usual path: each form of evidence o
 // ── :109, a verdict of acceptance names its evidence ───────────────────────────────────────────────
 
 // A record of done on the head, committed, and the brief of the first round of the result.
-function briefed() {
+function briefed(setup = null) {
   const p = approved();
+  if (setup) (setup(p), p.commit("files of the repository"));
   const head = p.git("rev-parse", "HEAD");
   p.put("reviews/tasks/20261101T101000Z-t-done.md", ["Record: done", "Task: t", `Commit: ${head}`, `Statement-hash: ${p.hash}`, "Time: 2026-11-01T10:10:00Z", "Checks:", "- true · pass", ""].join("\n"));
   p.commit("done");
@@ -279,6 +280,41 @@ test("[check.task-result.evidence-named] every form of a path names evidence, at
   const a = briefed();
   const r = a.record("By: m (p)\n\nCondition: not yet\nAcceptance: refused. Item 1 is not done.\n- item one unmet · important · change · ontology.md:397 defines no such field", "item one unmet · usual path: the executor records done\n");
   assert.equal(r.code, 0, r.out);
+});
+
+// Class "valid evidence forms rejected", round 2: a path is evidence because it is a file of the repository, not
+// because of its shape. Files of several languages and with no extension at the root, nested files with no
+// extension, with and without a line, pass the real done.mjs and the finding of a refused acceptance; prose that
+// names no file of the repository is refused; the forms that passed before still pass.
+const REPO_FILES = ["main.go", "lib.rs", "schema.sql", "Makefile", "LICENSE", "Dockerfile", "bin/run", "src/cmd/serve", "deploy/hooks/post-merge"];
+const putRepoFiles = (p) => REPO_FILES.forEach((f) => p.put(f, "line one\nline two\n"));
+test("[check.task-result.evidence-named] a file of the repository is evidence whatever its extension or none, at the root or nested, with or without a line, in done and in a refused finding; prose is not", () => {
+  const forms = ["main.go:1", "main.go", "lib.rs:2", "schema.sql", "Makefile:1", "Makefile", "LICENSE:1", "LICENSE", "the image is built by Dockerfile:1", "bin/run:2", "bin/run", "`src/cmd/serve:1`", "deploy/hooks/post-merge holds the hook", "ontology.md:12", "tools/ont-check/tasks.mjs", "gates-reporting.test.mjs · passed"];
+  const p = approved();
+  putRepoFiles(p);
+  p.commit("files of the repository");
+  const r = p.tool("done.mjs", ["t", "--statement", p.st, "--evidence", writeFile(`${forms.join("\n")}\n`)]);
+  assert.equal(r.code, 0, r.out);
+  assert.equal(doneOf(p).length, 1);
+  const prose = ["all checks pass", "it is done", "version 1.2 is good", "and/or either way", "the run works"];
+  const q = approved();
+  putRepoFiles(q);
+  q.commit("files of the repository");
+  const bare = q.tool("done.mjs", ["t", "--statement", q.st, "--evidence", writeFile(`${prose.join("\n")}\n`)]);
+  assert.notEqual(bare.code, 0, bare.out);
+  assert.match(bare.out, /ERROR · EVIDENCE_UNNAMED/);
+  for (const l of prose) assert.ok(bare.out.includes(l), l);
+  assert.deepEqual(doneOf(q), []);
+  for (const ev of ["main.go:1", "Makefile", "bin/run:2", "src/cmd/serve"]) {
+    const a = briefed(putRepoFiles);
+    const rec = a.record(`By: m (p)\n\nCondition: not yet\nAcceptance: refused. Item 1 is not done.\n- item one unmet · important · change · ${ev}`, "item one unmet · usual path: the executor records done\n");
+    assert.equal(rec.code, 0, `${ev}: ${rec.out}`);
+    assert.equal(rounds(a.p).length, 1, ev);
+  }
+  const a = briefed(putRepoFiles);
+  const rec = a.record("By: m (p)\n\nCondition: not yet\nAcceptance: refused. Item 1 is not done.\n- item one unmet · important · change · the run works", "item one unmet · usual path: the executor records done\n");
+  assert.match(rec.out, /ACCEPTANCE_EVIDENCE/);
+  assert.deepEqual(rounds(a.p), []);
 });
 
 // Class "missing handoff identity permits work": with a long unattended run outstanding, a step that names no
