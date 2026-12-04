@@ -556,7 +556,7 @@ export function gateChangeOf(text, name, { latinOnly = false } = {}) {
 // never by a name every object inherits, such as constructor. A refusal for being behind, whose
 // Refused-by names the branch up to date with main, out of date or behind, keeps the base read before
 // main moved on and the tip of main after, Main-after, as two commits: a base equal to the tip was read
-// after main moved on. A probe of a step of the tool outside a pull request, `step <step>` (D-270), is a refusal,
+// after main moved on. A probe of a step of the tool outside a pull request, `step <step>` with no `Within:` (D-270), is a refusal,
 // refused, or a pass, passed: an ordinary run of the step; it names the commit it ran on and the step's result.
 export const PROOF_KINDS = { refusal: "refused", pass: "merged" };
 const STEP_KINDS = { refusal: "refused", pass: "passed" };

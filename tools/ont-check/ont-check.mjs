@@ -218,15 +218,15 @@ if (process.argv.includes("--run-apart")) {
 // The checks of the approach's catalogue that an error of the full check holds, each printed on a line
 // "CHECK <id>" after the error, so that the output names the check that refused the edit (D-202).
 const HELD_BY = [
-  [/^CONFIG_NARROWED · /, ["check.check.narrowed"]],
-  [/^RELEASE_(?:JUDGED_MISSING|RUN_DUE) · pending releases of the protocol/, ["check.protocol-release.publish-refuses"]],
-  [/^RELEASE_(?:JUDGED_MISSING|RUN_DUE) · records of releases/, ["check.product-release.evidence-consumed"]],
   // The errors of the decision log, each with its check (D-270).
   [/^duplicate entries in the decision log$/, ["check.decision.duplicate-number"]],
   [/^decision references without an entry in the log$/, ["check.decision.unknown-reference"]],
   [/^Supersedes lines that name no older entry$/, ["check.decision.supersedes-older"]],
   [/^process entries that extend or override the approach wrongly$/, ["check.decision.departure-malformed"]],
   [/^entries and headings of the decision log that its patterns do not read/, ["check.decision.form-unread"]],
+  [/^CONFIG_NARROWED · /, ["check.check.narrowed"]],
+  [/^RELEASE_(?:JUDGED_MISSING|RUN_DUE) · pending releases of the protocol/, ["check.protocol-release.publish-refuses"]],
+  [/^RELEASE_(?:JUDGED_MISSING|RUN_DUE) · records of releases/, ["check.product-release.evidence-consumed"]],
   [/^rows of the catalogue that look like a check/, ["check.check.row-unreadable"]],
   [/^duplicate checks in the catalogue$/, ["check.check.duplicate"]],
   [/^checks outside their section /, ["check.check.wrong-section"]],

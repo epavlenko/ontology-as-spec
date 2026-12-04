@@ -1112,7 +1112,7 @@
       "type": "object",
       "properties": {
         "kind": {
-          "description": "A refusal is proven by an attack the gate refused; a pass by an ordinary merge through it, or for a step by an ordinary run of that step, for the gate of done.mjs the next record of done of another task on main after the task's.",
+          "description": "A refusal is proven by an attack the gate refused; a pass by an ordinary merge through it, or for a step by an ordinary run of that step, for the gate of done.mjs the next record of done of another task on main after the merge of the task.",
           "x-ont": "field.gate-proof.kind",
           "enum": [
             "refusal",

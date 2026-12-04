@@ -1106,6 +1106,7 @@ export const CONFIG_COVER = {
   "decisions.processLayer": { kind: "value" },
   "decisions.extends": { kind: "value" },
   "decisions.overrides": { kind: "value" },
+  "decisions.fromAcceptance": { kind: "gate" },
   code: { kind: "list" },
   reviewPaths: { kind: "list" },
   "manualRuns.dir": { kind: "value" },

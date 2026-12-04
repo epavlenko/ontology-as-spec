@@ -11,8 +11,8 @@
 // pull request, an attack, in a temporary worktree of HEAD, main or main and commits of records alone, never in the
 // checkout, and records its refusal as Probe: step <command>; --within is needed only where the task's codes are
 // given by gate, and else the refusal counts on a code of the task's and none of another's (D-280). --step done
-// --kind pass records the pass of the gate of done.mjs: the first record of done of another task on main after a
-// record of done of the task (D-280).
+// --kind pass records the pass of the gate of done.mjs: the first record of done of another task on main after the
+// commit of main's first-parent history that brought the task in (D-280).
 //   node tools/ont-check/gate-record.mjs proof <task> --gate <gate> --step next --kind refusal|pass [--config ont.config.json]
 //   node tools/ont-check/gate-record.mjs proof <task> --gate <gate> --step done --kind pass [--config ont.config.json]
 // change writes a record of a gate change for those gate paths of the final diff of the branch, from the
@@ -35,7 +35,7 @@
 // of the head; of a refusal, the commit --base gives, read before main moves on, or else the base of the
 // open pull request. The run is the workflow run of the check's own check suite. It is allowed whenever
 // the task has a record of done whose commit is on main, never by the task's next action.
-// proof --step writes a record of a gate proof of a step of the tool that refuses outside a pull request, --next
+// proof --step next (no --within) writes a record of a gate proof of a step of the tool that refuses outside a pull request, --next
 // (D-270): the writer runs the step itself on HEAD, which holds the task's record of done, with nothing uncommitted,
 // and records a refusal only when the step exits 1 with a code of this gate's and none of another's on a line of
 // diagnostics, and a pass only when it exits 0 with no code of this gate; Probe: step next, Head: the commit.
