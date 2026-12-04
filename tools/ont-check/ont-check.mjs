@@ -217,6 +217,12 @@ if (process.argv.includes("--run-apart")) {
 // The checks of the approach's catalogue that an error of the full check holds, each printed on a line
 // "CHECK <id>" after the error, so that the output names the check that refused the edit (D-202).
 const HELD_BY = [
+  // The errors of the decision log, each with its check (D-270).
+  [/^duplicate entries in the decision log$/, ["check.decision.duplicate-number"]],
+  [/^decision references without an entry in the log$/, ["check.decision.unknown-reference"]],
+  [/^Supersedes lines that name no older entry$/, ["check.decision.supersedes-older"]],
+  [/^process entries that extend or override the approach wrongly$/, ["check.decision.departure-malformed"]],
+  [/^entries and headings of the decision log that its patterns do not read/, ["check.decision.form-unread"]],
   [/^CONFIG_NARROWED · /, ["check.check.narrowed"]],
   [/^RELEASE_(?:JUDGED_MISSING|RUN_DUE) · pending releases of the protocol/, ["check.protocol-release.publish-refuses"]],
   [/^RELEASE_(?:JUDGED_MISSING|RUN_DUE) · records of releases/, ["check.product-release.evidence-consumed"]],
@@ -525,7 +531,7 @@ if (cfg.map) {
 }
 
 // Decision log: IDs exist, references point at real entries, entries are not duplicated.
-// ont: ent.decision, field.decision.number, field.decision.status, field.decision.date, field.decision.choice, field.decision.why, field.decision.rejected, field.decision.title, edge.decision.concepts, inv.decision-numbers-unique, inv.decision-references-resolve
+// ont: ent.decision, field.decision.number, field.decision.status, field.decision.date, field.decision.choice, field.decision.why, field.decision.rejected, field.decision.title, edge.decision.concepts, inv.decision-numbers-unique, inv.decision-references-resolve, inv.entry-form-read
 const decisionLog = [];
 if (cfg.decisions) {
   const dec = read(cfg.decisions.file);
@@ -536,9 +542,39 @@ if (cfg.decisions) {
     true,
   );
   const entries = [...dec.matchAll(cfg.decisions.entry)].map((m) => m[1]);
-  const refSources = [md, cfg.map ? read(cfg.map.file) : ""].join("\n");
-  const refs = new Set([...refSources.matchAll(cfg.decisions.ref)].map((m) => m[0]));
-  report("decision references without an entry in the log", diff(refs, new Set(entries)));
+  // The references of the ontology and the map, and of the tickets, the pages of the doc sets but the generated
+  // ones, and the files of code the check reads, those of the implementation table and those under `code`, each
+  // named by its file (inv.decision-references-resolve, D-270).
+  const generated = new Set([...cfg.references.map((r) => r.out), cfg.approachIds?.out, cfg.contracts?.out, cfg.glossaryOut, cfg.ontology, cfg.decisions.file].filter(Boolean).map((f) => resolve(f)));
+  const refFiles = [
+    ...(cfg.tickets ? listFiles(cfg.tickets.dir, cfg.tickets.match) : []),
+    ...cfg.docSets.flatMap((d) => docSetFiles(d)),
+    ...implRows.flatMap(([, files]) => files).map((f) => resolve(cfg.root, f)),
+    ...cfg.code.flatMap((c) => listFiles(c.dir, c.match)),
+  ].map((f) => resolve(f));
+  const known = new Set(entries);
+  const unresolved = [...diff(new Set([...[md, cfg.map ? read(cfg.map.file) : ""].join("\n").matchAll(cfg.decisions.ref)].map((m) => m[0])), known)];
+  for (const f of [...new Set(refFiles)].filter((x) => !generated.has(x) && isFile(x)))
+    for (const r of new Set([...read(f).matchAll(cfg.decisions.ref)].map((m) => m[0])))
+      if (!known.has(r)) unresolved.push(`${r} in ${relative(cfg.base, f)}`);
+  report("decision references without an entry in the log", [...new Set(unresolved)]);
+  // A heading that names an entry and misses the pattern of an entry, and an entry that says it is accepted where
+  // the pattern of acceptance does not read it, are read by no check and no guard (inv.entry-form-read, D-270).
+  const refAtStart = new RegExp(`^#{1,6}[ \\t]*(?:${cfg.decisions.ref.source})`);
+  const entryLine = new RegExp(cfg.decisions.entry.source);
+  const unread = dec
+    .split("\n")
+    .filter((l) => refAtStart.test(l) && !entryLine.test(l))
+    .map((l) => `the heading "${l.trim()}" misses the pattern of an entry`);
+  for (const m of dec.matchAll(cfg.decisions.entry)) {
+    const body = m[0] + dec.slice(m.index + m[0].length).split(/\n#{1,3} /)[0];
+    // Every line of the entry that carries the mark, wherever on the line, whatever its bullet, indent or colons,
+    // and the line itself read by the pattern of acceptance: a mark quoted as code is no status.
+    const pattern = new RegExp(cfg.decisions.accepted.source, cfg.decisions.accepted.flags.replace(/[gy]/g, ""));
+    const marked = body.split("\n").filter((l) => /\bStatus\b[ \t*_]*:?[ \t*_]*accepted\b/i.test(l.replace(/`[^`]*`/g, "")));
+    if (marked.some((l) => !pattern.test(l))) unread.push(`${m[1]}: a status accepted that the pattern of acceptance does not read`);
+  }
+  report("entries and headings of the decision log that its patterns do not read (inv.entry-form-read)", unread);
   report(
     "duplicate entries in the decision log",
     entries.filter((x, i) => entries.indexOf(x) !== i),
@@ -564,8 +600,9 @@ if (cfg.decisions) {
   const supersededBy = new Map();
   const badSupersedes = [];
   for (const e of log) {
-    const line = e.body.match(cfg.decisions.supersedes);
-    for (const old of line ? refIn(line[1]) : []) {
+    // Every Supersedes: line of the entry, not only its first (inv.supersedes-older, D-270).
+    const every = new RegExp(cfg.decisions.supersedes.source, cfg.decisions.supersedes.flags.includes("g") ? cfg.decisions.supersedes.flags : `${cfg.decisions.supersedes.flags}g`);
+    for (const old of [...new Set([...e.body.matchAll(every)].flatMap((line) => refIn(line[1])))]) {
       if (!entries.includes(old)) badSupersedes.push(`${e.id} names ${old}, which has no entry`);
       else if (number(old) !== null && number(e.id) !== null && number(old) >= number(e.id))
         badSupersedes.push(`${e.id} names ${old}, which is not older`);
@@ -1390,9 +1427,12 @@ if (flag("--decisions") > 0) {
 // only tentative entries name it, or while an accepted entry that names it names a tentative entry.
 // It waits for another target that its definition row or one of its checks names and that is not ready
 // itself. The rest is ready to build, and --next proposes the next slice of it.
-// ont: derived.readiness
+// A tentative entry in force that names no concept of its project or of the approach by ID is tied to no target,
+// so while one is in force no target is ready, each waiting for the owner of it (inv.entry-names-concept, D-270).
+// ont: derived.readiness, inv.entry-names-concept
 const readiness = new Map();
 const dependsOn = new Map();
+const unnamedEntries = decisionLog.filter((e) => e.state === "tentative" && !ids(e.body).some((x) => glossary.has(x) || Boolean(approach?.ids.has(x))));
 {
   const targets = rows.filter((r) => !implemented.has(r.id));
   const isTarget = new Set(targets.map((r) => r.id));
@@ -1437,7 +1477,9 @@ const dependsOn = new Map();
         }
       }
   }
-  for (const r of targets) if (!readiness.has(r.id)) readiness.set(r.id, { kind: "ready", text: "ready" });
+  const unnamed = unnamedEntries.map((e) => e.id).join(", ");
+  for (const r of targets)
+    if (!readiness.has(r.id)) readiness.set(r.id, unnamed ? { kind: "owner", text: `waits for the owner of ${unnamed}, which names no concept by ID` } : { kind: "ready", text: "ready" });
 }
 // A deferral that names no target concept is work put off too; --gap and --next show it apart.
 const deferredApart = decisionLog.filter(
@@ -1621,8 +1663,12 @@ if (flag("--gap") > 0) {
 // has any, the ready targets they depend on, and the checks whose concepts the slice and the code
 // cover. With nothing ready, what the targets wait for; with no target left, what else the gap holds
 // and what is deferred, so that the end of the targets is not taken for the end of the work.
-// ont: derived.next-slice
+// ont: derived.next-slice, inv.entry-names-concept
 if (flag("--next") > 0) {
+  // A tentative entry that names no concept by ID, the last cheap point before a target described only in words is
+  // taken as ready (D-270).
+  for (const e of unnamedEntries)
+    fail(`DECISION_UNNAMED · ${e.id}: a tentative entry in force that names no concept of the project or of the approach by ID, so no target is ready; name the concepts it decides on its Concepts line`);
   const ready = rows.filter((r) => readiness.get(r.id)?.kind === "ready");
   if (!ready.length) {
     const waiting = groupBy(

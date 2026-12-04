@@ -1,6 +1,6 @@
 # 8. Agent workflow
 
-<!-- ont: derived.gap@14d3ee, derived.next-slice@187668 -->
+<!-- ont: derived.gap@14d3ee, derived.next-slice@ca4501 -->
 ## What it is
 
 How implementation work is framed for agents so that it stays inside the ontology and can run without supervision. Five habits:
@@ -59,7 +59,7 @@ When `--gap` with the ticket prints `SLICE_DONE` and the tests pass, the ticket 
 
 A ticket takes its concepts only for agents that can see it. Agents that work at once, each on a branch or a checkout of its own, do not see one another's tickets until they are merged, so each would take the same slice from `--next` and build it twice. When several agents start together, one coordinator cuts all their tickets and commits them to the main branch before any of them starts (`rule.coordinator-cuts`): the coordinator runs `--next`, commits the ticket, and runs it again for the next agent, so no concept is in two tickets. That is still cutting when the work starts, since the work starts with handing it out.
 
-<!-- ont: rule.take-ready@38f877, derived.readiness@346c38, derived.next-slice@187668 -->
+<!-- ont: rule.take-ready@38f877, derived.readiness@37eae1, derived.next-slice@ca4501 -->
 ## Ready, waiting and deferred
 
 Not every target can be built now. `--gap` says what each one waits for:
@@ -84,7 +84,11 @@ IDs: `action.set-borrow-limit`, `action.cancel-hold`
 Checks: `check.member.set-borrow-limit`, `check.member.set-limit-unknown-member`, `check.hold.cancel`, …
 ```
 
-With nothing ready, it says what the targets wait for, such as `NEXT · nothing ready: 3 wait for the owner (D-07)`. With no target left, it says what else the gap holds, such as `NEXT · no target concept left, but the gap still holds 1 known divergence (--gap lists them)`, and what is deferred, `NEXT · nothing left to build except what is deferred: D-07`; `NEXT · nothing left to build` means that nothing is open or put off. The tool learns that a target waits from the decision log, so an entry names the concepts it decides by ID: a tentative entry that describes a concept without naming it leaves that concept looking ready.
+With nothing ready, it says what the targets wait for, such as `NEXT · nothing ready: 3 wait for the owner (D-07)`. With no target left, it says what else the gap holds, such as `NEXT · no target concept left, but the gap still holds 1 known divergence (--gap lists them)`, and what is deferred, `NEXT · nothing left to build except what is deferred: D-07`; `NEXT · nothing left to build` means that nothing is open or put off. The tool learns that a target waits from the decision log, so an entry names the concepts it decides by ID. While a tentative entry in force names none, the tool cannot tell which target waits for it, so no target is ready: `--next` names the entry and fails, and the entry is fixed by naming its concepts on its `Concepts:` line.
+
+```text
+ERROR · DECISION_UNNAMED · D-07: a tentative entry in force that names no concept of the project or of the approach by ID, so no target is ready; …
+```
 
 A loop can watch it. A job runs `--next` on a timer and, when a new slice appears, wakes an agent that cuts the ticket and builds it until `SLICE_DONE`. A job that only compares the output with its previous run costs nothing while nothing changes. What the agent may commit, push or merge stays the owner's choice.
 
