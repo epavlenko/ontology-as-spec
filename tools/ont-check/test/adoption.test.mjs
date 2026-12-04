@@ -164,12 +164,19 @@ function made(start = "full") {
 }
 
 const briefLines = (out) => out.split("\n").filter((l) => /^(Task|Step|Narrow|Number|Statement-hash|Goal|Budget-new-input|Budget-output|Budget-reserve|Gate-paths|Commits|Done|Cause|Round-checks|Brief-time): /.test(l)).join("\n");
+// A clean acceptance or a confirmed condition names its evidence (D-291): the commit of the brief, the last of its
+// line Commits:, and a file of the slice read at it.
+const withEvidence = (brief, rest) => {
+  if (!/^(Acceptance: (clean|pass)|Condition: holds)\s*$/m.test(rest) || /^Evidence:/m.test(rest)) return rest;
+  const commit = (brief.match(/^Commits: (.+)$/m)?.[1] ?? "").trim().split(/\.{2,3}/).pop();
+  return `${rest}\nEvidence:\n- commit ${commit}\n- read src/thing.mjs:1`;
+};
 // A clean round by round.mjs brief and record, the reviewer's verdicts recorded before it where its brief asks them.
 function round(p, st, step, rest, name = "t") {
   const b = p.tool("round.mjs", ["brief", name, "--step", step, "--statement", st.file]);
   assert.equal(b.code, 0, b.out);
   if (/^Round-checks: /m.test(b.out)) assert.equal(p.verdicts("main").code, 0);
-  const r = p.tool("round.mjs", ["record", name, "--from", writeFile(`${briefLines(b.out)}\n${rest}\n`)]);
+  const r = p.tool("round.mjs", ["record", name, "--from", writeFile(`${briefLines(b.out)}\n${withEvidence(b.out, rest)}\n`)]);
   assert.equal(r.code, 0, r.out);
   return p.commit(`a round of the ${step}`);
 }
@@ -337,7 +344,7 @@ test("[check.tool-copy.adoption-end-to-end] the required checks of a project mad
     p.commit("done");
     const b = p.tool("round.mjs", ["brief", "t", "--step", "result", "--statement", st.file]);
     assert.equal(b.code, 0, b.out);
-    const r = p.tool("round.mjs", ["record", "t", "--from", writeFile(`${briefLines(b.out)}\nBy: m (p)\n\nCondition: holds\nAcceptance: clean\n`)]);
+    const r = p.tool("round.mjs", ["record", "t", "--from", writeFile(`${briefLines(b.out)}\n${withEvidence(b.out, "By: m (p)\n\nCondition: holds\nAcceptance: clean")}\n`)]);
     if (r.code === 0) p.commit("a round of the result with no verdicts of its change");
     const g = guardCheck(p, base, p.git("rev-parse", "HEAD"));
     assert.ok(g.failed, g.out);
