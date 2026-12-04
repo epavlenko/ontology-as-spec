@@ -864,25 +864,25 @@ Where each concept is realised. Tool files enforce or generate; pages of `docs/`
 
 ### Concept
 
-| ID | Implemented in | Note |
-| --- | --- | --- |
-| `ent.concept` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |  |
-| `field.concept.id` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |  |
-| `field.concept.kind` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |  |
-| `field.concept.term` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |  |
-| `field.concept.type` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |  |
-| `field.concept.definition` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |  |
-| `field.concept.stage`, `field.concept.hold`, `inv.obligation-record-formed` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |  |
-| `edge.concept.entity` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |  |
-| `derived.implemented` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |  |
-| `derived.target` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |  |
-| `rule.kind-order` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`, `tools/ont-check/format-ontology.mjs` |  |
-| `rule.scoped-ids` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |  |
-| `rule.definition-says-what` | `docs/parts/glossary-and-ids.md` | reviewed, not checked |
-| `rule.concept-with-its-entity` | `docs/parts/glossary-and-ids.md` | reviewed, not checked |
-| `rule.ontology-is-source` | `docs/principles.md` |  |
-| `rule.behavior-in-ontology` | `docs/principles.md` |  |
-| `rule.ontology-changes-first` | `docs/principles.md` |  |
+| ID                             | Implemented in                                                                                    | Note                                                                              |
+| ------------------------------ | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `ent.concept`                  | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`                                        |                                                                                   |
+| `field.concept.id`             | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`                                        |                                                                                   |
+| `field.concept.kind`           | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`                                        |                                                                                   |
+| `field.concept.term`           | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`                                        |                                                                                   |
+| `field.concept.type`           | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`                                        |                                                                                   |
+| `field.concept.definition`     | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`                                        |                                                                                   |
+| `field.concept.stage`, `field.concept.hold`, `inv.obligation-record-formed` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
+| `edge.concept.entity`          | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`                                        |                                                                                   |
+| `derived.implemented`          | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`                                        |                                                                                   |
+| `derived.target`               | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`                                        |                                                                                   |
+| `rule.kind-order`              | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`, `tools/ont-check/format-ontology.mjs` |                                                                                   |
+| `rule.scoped-ids`              | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs`                                        |                                                                                   |
+| `rule.definition-says-what`    | `docs/parts/glossary-and-ids.md`                                                                  | reviewed, not checked                                                             |
+| `rule.concept-with-its-entity` | `docs/parts/glossary-and-ids.md`                                                                  | reviewed, not checked                                                             |
+| `rule.ontology-is-source` | `docs/principles.md` | |
+| `rule.behavior-in-ontology` | `docs/principles.md` | |
+| `rule.ontology-changes-first` | `docs/principles.md` | |
 | `rule.types-not-instances` | `docs/parts/glossary-and-ids.md` | reviewed, not checked |
 | `rule.other-thing-new-id` | `docs/lifecycle.md` | reviewed, not checked |
 | `rule.link-is-real` | `docs/parts/glossary-and-ids.md` | reviewed, not checked |
@@ -947,17 +947,17 @@ Where each concept is realised. Tool files enforce or generate; pages of `docs/`
 | `rule.number-by-role` | `docs/parts/decision-log.md` | reviewed, not checked |
 | `inv.accepted-never-edited` | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` |  |
 | `inv.decision-numbers-unique` | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` |  |
-| `inv.entry-form-read` | `tools/ont-check/ont-check.mjs` |  |
+| `inv.entry-form-read` | `tools/ont-check/ont-check.mjs` | |
 | `inv.decision-references-resolve` | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` |  |
 | `inv.superseded-whole` | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` |  |
 | `inv.decision-has-reason` | `docs/parts/decision-log.md` | reviewed, not checked |
 | `inv.rejected-recorded` | `docs/parts/decision-log.md` | reviewed, not checked |
 | `inv.supersession-named` | `docs/parts/decision-log.md` | reviewed, not checked |
 | `inv.supersedes-older` | `tools/ont-check/ont-check.mjs` |  |
-| `inv.meaning-change-decided` | `docs/parts/decision-log.md`, `tools/ont-check/guard-decisions.mjs`, `tools/ont-check/review.mjs` | the guard names definitions changed silently; whether a change rests on a choice is reviewed, and `--review` lists its check for every change of meaning |
-| `rule.guard-from-acceptance` | `tools/ont-check/guard-decisions.mjs`, `tools/ont-check/lib.mjs` |  |
-| `rule.guard-reads-base` | `tools/ont-check/guard-decisions.mjs` |  |
-| `inv.entry-names-concept` | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` |  |
+| `inv.meaning-change-decided`      | `docs/parts/decision-log.md`, `tools/ont-check/guard-decisions.mjs`, `tools/ont-check/review.mjs` | the guard names definitions changed silently; whether a change rests on a choice is reviewed, and `--review` lists its check for every change of meaning |
+| `rule.guard-from-acceptance` | `tools/ont-check/guard-decisions.mjs`, `tools/ont-check/lib.mjs` | |
+| `rule.guard-reads-base` | `tools/ont-check/guard-decisions.mjs` | |
+| `inv.entry-names-concept` | `tools/ont-check/ont-check.mjs`, `tools/ont-check/guard-decisions.mjs` | |
 | `action.supersede-decision` | `docs/lifecycle.md` | a procedure |
 | `field.decision.source` | `tools/ont-check/lib.mjs`, `tools/ont-check/guard-decisions.mjs` |  |
 | `field.decision.return-when` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |  |
@@ -1290,7 +1290,7 @@ Where each concept is realised. Tool files enforce or generate; pages of `docs/`
 
 | ID | Implemented in | Note |
 | --- | --- | --- |
-| `ent.audit-key`, `field.audit-key.key`, `field.audit-key.group`, `field.audit-key.stage`, `field.audit-key.decision`, `field.audit-key.task`, `edge.audit-key.obligation`, `action.check-gates` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` |  |
+| `ent.audit-key`, `field.audit-key.key`, `field.audit-key.group`, `field.audit-key.stage`, `field.audit-key.decision`, `field.audit-key.task`, `edge.audit-key.obligation`, `action.check-gates` | `tools/ont-check/lib.mjs`, `tools/ont-check/ont-check.mjs` | |
 
 ### Contract
 
