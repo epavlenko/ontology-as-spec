@@ -21,12 +21,13 @@
   "code": [{ "dir": "app", "match": "^(?!.*\\.test\\.mjs$).*\\.mjs$" }],
   "codeNames": { "owner": true },
   "verdicts": { "dir": "verify/runs" },
-  "releases": { "dir": "releases", "pin": "../tools/ont-check/approach.json" },
+  "releases": { "dir": "releases", "pin": "../tools/ont-check/approach.json", "evidence": true },
   "decisions": {
     "file": "decisions.md",
     "entry": "^### (D-\\d+) \u00b7 .+$",
     "ref": "\\bD-\\d+\\b"
   },
+  "narrowing": true,
   "glossaryOut": "mockup/ontology.js",
   "contracts": {
     "out": "contracts/ontology.schema.json",

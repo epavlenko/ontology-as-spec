@@ -11,6 +11,9 @@ import { basename, dirname, join, relative, sep } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { buildTree, markOf, readMark, workingTree } from "../gen-tree.mjs";
+// A record of a judged run, which names a commit of this repository's history: copies of the example leave it
+// out, as the records of releases, so that such records on main break no copy (D-261).
+const judgedRecord = (src) => src.endsWith(".md") && src.includes(join("verify", "runs")) && /^Origin: judged$/m.test(readFileSync(src, "utf8"));
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const TMP = [];
@@ -44,7 +47,7 @@ const sh = (cwd, cmd, args, timeout = 120000) => {
 // the project enables its hooks, and a place for the tree in a directory of its own.
 const repo = (prefix = "ont-refresh-") => {
   const dir = temp(prefix);
-  cpSync(REPO, dir, { recursive: true, filter: (src) => !/^(\.git|node_modules)(\/|$)/.test(relative(REPO, src)) });
+  cpSync(REPO, dir, { recursive: true, filter: (src) => !/^(\.git|node_modules)(\/|$)/.test(relative(REPO, src)) && !judgedRecord(src) });
   // The pre-commit hook runs the whole check on every commit; it is not what these tests are about.
   rmSync(join(dir, ".githooks/pre-commit"), { force: true });
   const r = clone(dir);
@@ -761,7 +764,7 @@ test("[check.ontology-tree.mark] changed inputs, a symbolic link whose target ch
 
   // A configuration outside Git: no-commit, no configuration, and stale.
   const outside = temp("ont-outside-");
-  cpSync(join(REPO, "example"), outside, { recursive: true });
+  cpSync(join(REPO, "example"), outside, { recursive: true, filter: (src) => !judgedRecord(src) });
   const o = r.gen("--config", join(outside, "ont.config.json"), "--out", r.place);
   assert.equal(o.code, 0, o.out);
   assert.deepEqual(r.mark(), { commit: "no-commit", config: null });

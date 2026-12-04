@@ -57,13 +57,13 @@ The check reads these names in the files of the implementation table and in the 
 
 The other direction holds too: `"codeNames": { "owner": true }` makes the check fail on a file of the code directories that names no concept the ontology defines, since the code is written from the ontology and a file that serves none of its concepts holds behavior the ontology does not state (`inv.code-has-owner`). Tests and generated files are left out through the directory's `match`.
 
-<!-- ont: action.walk-blind@2e8dcb -->
+<!-- ont: action.walk-blind@2e8dcb, rule.walk-before-release@642304 -->
 
 ## Walking the product blind
 
 Code that behaves differently from the ontology where no test looks passes every check. The cheapest way to find it is to use the product as a person would, knowing what it should do and not how it is built. An agent gets the ontology, the catalogue, the map and the run guides, but not the code, and walks the product before a release. A difference is one of three things. Behavior that contradicts the target becomes a known divergence. A case the catalogue does not have becomes a check. What is simply not built yet is already the gap, and adds nothing. In the lending library, a walker reads that renewal is refused while someone waits for the title, places a hold as ben, renews as ana at the desk, and records a divergence if the renewal goes through; finding the hold queue unserved adds nothing, since its concepts are target.
 
-A blind walk is recommended before a release; it is not required, since nothing records that it happened.
+A blind walk is required before a release, and its verdict records it (D-260): `--review` lists `check.divergence.walk-blind` for every change of a release record, an entry of `releases.md` or a record of a product's release, and the pull request of the record passes only with the verdict `pass` of that check on its commit, written by the writer of verdicts after the walk. How well the walk was done stays the reviewer's to judge.
 
 A report from a user is a finding of the same kind. An agent reproduces it with the run guides and the map, then sorts it the same three ways: behavior that contradicts the target is a known divergence, a case the catalogue does not have becomes a check before the fix, and a request for what is not built is already the gap, or a decision if it changes the target. A report that cannot be reproduced is kept with the ticket or the tracker entry, not in the ontology.
 
