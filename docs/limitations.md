@@ -344,6 +344,11 @@ The markup of the audit of 2026-11-22 by the rule of need left these keys of the
 - `skills/change-review/SKILL.md:146#1`: optional lines given when known; a skip is no harm, and the check that a contribution needs its start holds their consistency.
 - `skills/ontology-as-spec/SKILL.md:103#1`: a setting of an adopter with formal forms; a skip can only happen to an adopter.
 
+<!-- ont: rule.tree-refreshed-after-merge@8b7800, derived.process-stale@9abfe3 -->
+### A command outside the paths of the hooks leaves the pages behind
+
+The protocol's hooks write the ontology tree and the page of the process after each usual path that moves main in a clone that names their places: a pull or a merge, a pull that rebases or a rebase on main, a merge ended after a conflict, and the commit after a squash merge or after a merge stopped before its commit (D-297). A command outside these paths moves main with no hook that writes them: a hard reset, `git reset --hard`, an update of the reference by hand, `git update-ref`, a checkout that sets main anew, `git checkout -B main`, and any command in a clone without the protocol's hooks. After such a command, run `node tools/ont-check/gen-tree.mjs --refresh` and `node tools/ont-check/gen-process.mjs --refresh` on main; `--stale` of each names a page left behind. No check holds these commands: no step of the usual work takes them.
+
 <!-- ont: action.remove-concept -->
 ### The guard of a removal compares with the merge base
 

@@ -1,0 +1,22 @@
+#!/bin/sh
+# When a transaction of references is committed that puts HEAD back on main, as a rebase or a pull --rebase does when
+# it ends, with commits of its own or by moving main forward alone, writes the ontology tree and the page of the
+# process at the places this clone names in its own Git configuration (ont.treeOut, ont.processOut), from the new
+# commit of main (rule.tree-refreshed-after-merge). Git runs this hook for every transaction, prepared, committed or
+# aborted; it acts only on a committed one that holds that line, and always ends with 0, so that it never stops one.
+# ont: rule.tree-refreshed-after-merge, field.ontology-tree.place, field.process-page.place
+[ "$1" = committed ] || exit 0
+grep -q ' ref:refs/heads/main HEAD$' || exit 0
+# A checkout of main puts HEAD back on main too, and moves nothing: only a rebase that ends, whose state Git still
+# keeps while it puts HEAD back, moves main here.
+G=$(git rev-parse --git-dir) || exit 0
+[ -d "$G/rebase-merge" ] || [ -d "$G/rebase-apply" ] || exit 0
+[ "$(git symbolic-ref --quiet HEAD)" = refs/heads/main ] || exit 0
+[ -n "$(git config --local --get ont.treeOut)$(git config --local --get ont.processOut)" ] || exit 0
+R=tools/ont-check/refresh-pages.mjs
+if [ ! -f "$R" ]; then
+  echo "reference-transaction: the ontology tree and the process page were not written: $R is missing from the working tree; restore it with git restore --source=HEAD --worktree -- $R, which leaves the index as it is, then run node tools/ont-check/gen-tree.mjs --refresh and node tools/ont-check/gen-process.mjs --refresh" >&2
+  exit 0
+fi
+node "$R" reference-transaction || echo "reference-transaction: the pages were not written; the command itself is done" >&2
+exit 0
