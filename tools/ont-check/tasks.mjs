@@ -11,7 +11,7 @@ import { commitResolves, gitEnv, listFiles, read, unresolvedCommits } from "./li
 import { CAUSE_CHECK, outsideRecord } from "./manual-runs.mjs";
 import { pendingBriefs } from "./briefs.mjs";
 import { logSpend, snapshotSpend, spendLines } from "./spend.mjs";
-import { LATER_DIR, SHA256, TASK_NAME, acceptTasksOf, blockAt, blockLines, blockedSay, byTime, dueWhy, endsStep, gateSay, isClean, isLegacy, nextRound, notFixableIn, ofChange, outcomesOf, stepCount, parseContribution, parseRounds, realTime } from "./review-rounds.mjs";
+import { LATER_DIR, SHA256, TASK_NAME, acceptTasksOf, checkTransition, blockAt, blockLines, blockedSay, byTime, dueWhy, endsStep, gateSay, isClean, isLegacy, nextRound, notFixableIn, ofChange, outcomesOf, stepCount, parseContribution, parseRounds, realTime } from "./review-rounds.mjs";
 
 export const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
@@ -1166,7 +1166,29 @@ export const recordSpendLine = (task, b) =>
 // read by the branches of derived.next-round, so a question it answered is lifted.
 // acceptTasks: the tasks the configuration lists under the goal enforcement, or null, within which alone the
 // outcomes offer the option merge as is (D-211, D-213).
-export function stepNext({ rounds, done = [], approvals = [], task, step, statement = null, gatesFrom = null, head = null, tickets = [], acceptTasks = null }) {
+// The transitions a step gives of its own before derived.next-round (concept.transition, inv.transitions-listed):
+// the ends of the review of a statement, no approval in force for the review of the result, the first round of a
+// version, a new result after the end of the step, and the machine of rounds for the rest. stepNext gives no
+// outcome this list does not hold.
+// ont: concept.transition, inv.transitions-listed
+export const STEP_TRANSITIONS = [
+  { branch: "owner's approval", outcome: "clean", when: "the last event of the approval of the statement is the owner's record of approval", to: "the review of the statement ends, the version approved", holds: { codes: ["WORK_BEFORE_APPROVAL"] } },
+  { branch: "corrections", outcome: "clean", when: "the last event of the approval of the statement is the record of the corrections of a round of one review", to: "the review of the statement ends, the corrected version approved", holds: { codes: ["WORK_BEFORE_APPROVAL", "SEAL_MISSING"] } },
+  { branch: "one review", outcome: "clean", when: "the last round of the statement is of the rule of one review and approves the version it read", to: "the review of the statement ends, that version approved", holds: { codes: ["WORK_BEFORE_APPROVAL"] } },
+  { branch: "one review", outcome: "narrow", when: "the last round of a goal's statement is its full round and approves nothing", to: "the narrow round of the goal's statement, which checks only that the findings of the full round went in", holds: { codes: ["WORK_BEFORE_APPROVAL"] } },
+  { branch: "one review", outcome: "corrected", when: "the last round of a task's statement, or a goal's narrow round, is of the rule of one review and approves nothing", to: "its fixes made in the file, then the record of corrections, which approves the corrected version; no second round", holds: { codes: ["WORK_BEFORE_APPROVAL", "SEAL_MISSING"] } },
+  { branch: "no approval in force", outcome: "no-approval", when: "rounds of the result exist, and no version of a task read by versions is approved in force", to: "no work on the result: the review of the statement first", holds: { codes: ["WORK_BEFORE_APPROVAL"] } },
+  { branch: "first of a version", outcome: "question", when: "no round of the result has read the version in force yet, and the outcomes of the last round before it are due", to: "the outcome of each finding left of that round; the approval of the version gives no round", holds: { codes: ["TASK_NOT_DONE"] } },
+  { branch: "first of a version", outcome: "full", when: "no round of the result has read the version in force yet, and the ceiling counted over the rounds before it leaves a full round", to: "a full round of the review of the result of that version", holds: { codes: ["TASK_NOT_DONE"] } },
+  { branch: "first of a version", outcome: "narrow", when: "no round of the result has read the version in force yet, and the ceiling counted over the rounds before it leaves only a narrow round", to: "a narrow round of the review of the result of that version", holds: { codes: ["TASK_NOT_DONE"] } },
+  { branch: "new result", outcome: "narrow", when: "a record of done made after the end of the step, on another commit than the one that step accepted", to: "one narrow round on it, whose clean verdict ends the step again", holds: { codes: ["TASK_HEAD_UNREVIEWED", "VERDICT_MISSING"] } },
+  { branch: "rounds", outcome: "next round", when: "none of the above: the rounds of the step decide", to: "what derived.next-round gives on the rounds of the step: its transitions", holds: { codes: ["TASK_NOT_DONE"] } },
+];
+export function stepNext(args) {
+  const r = stepNextOf(args);
+  return { ...r, stepOutcome: checkTransition(STEP_TRANSITIONS, "the step", r.stepBranch, r.stepBranch === "rounds" ? "next round" : r.next) };
+}
+function stepNextOf({ rounds, done = [], approvals = [], task, step, statement = null, gatesFrom = null, head = null, tickets = [], acceptTasks = null }) {
   const all = ofTask(rounds, task, step);
   // The owner's last approval closes gates and starts the comparison of the statement's rounds; the
   // review of the result starts at its version window, which that approval may have opened (D-152).
@@ -1197,20 +1219,20 @@ export function stepNext({ rounds, done = [], approvals = [], task, step, statem
   const ceiling = step === "result-review" ? countedRounds({ rounds, done, approvals, task }) : undefined;
   const accepted = step === "result-review" ? acceptedRounds(approvals, task) : new Map();
   const acceptable = (acceptTasks ?? []).includes(task);
-  const go = () => nextRound(of, { numbered: all, since, gateSince: ownerSince, held, gate: gates.notFixable, answered, fixes, gatesFrom, windowFrom, ceiling, accepted, tickets, acceptable, refused: (r) => endingWhy(r, { rounds, done, approvals, statement }) });
+  const go = () => ({ stepBranch: "rounds", ...nextRound(of, { numbered: all, since, gateSince: ownerSince, held, gate: gates.notFixable, answered, fixes, gatesFrom, windowFrom, ceiling, accepted, tickets, acceptable, refused: (r) => endingWhy(r, { rounds, done, approvals, statement }) }) });
   if (gates.notFixable.length) return go();
   if (step === "statement-review") {
     const last = approvalEvents(rounds, task, approvals).at(-1);
-    if (last?.kind === "approval") return { next: "clean", say: `the owner approved version ${last.hash.slice(0, 12)} (${last.file})` };
-    if (last?.kind === "corrected") return { next: "clean", say: `the corrections of ${last.correction.round} approve version ${last.hash.slice(0, 12)} (${last.file})` };
+    if (last?.kind === "approval") return { next: "clean", stepBranch: "owner's approval", say: `the owner approved version ${last.hash.slice(0, 12)} (${last.file})` };
+    if (last?.kind === "corrected") return { next: "clean", stepBranch: "corrections", say: `the corrections of ${last.correction.round} approve version ${last.hash.slice(0, 12)} (${last.file})` };
     // A round of the rule of one review approves its version or is followed by derived.statement-next,
     // never by the branches of derived.next-round (D-219).
-    if (last?.kind === "round" && oneReview(last.round)) return last.hash ? { next: "clean", say: `${last.file} approves version ${last.hash.slice(0, 12)}` } : statementNext({ rounds, task, round: last.round });
+    if (last?.kind === "round" && oneReview(last.round)) return { stepBranch: "one review", ...(last.hash ? { next: "clean", say: `${last.file} approves version ${last.hash.slice(0, 12)}` } : statementNext({ rounds, task, round: last.round })) };
   }
   // Work on the result goes on only under an approval in force, as --task says (rule.work-under-approval):
   // a later round of the statement with findings withdraws even the owner's approval. A task none of
   // whose records names a version reads as it did (byVersion).
-  if (step === "result-review" && all.length && byVersion({ rounds, done, approvals, task }) && !approvedHash(rounds, task, null, approvals)) return { next: "no-approval", say: NO_APPROVAL };
+  if (step === "result-review" && all.length && byVersion({ rounds, done, approvals, task }) && !approvedHash(rounds, task, null, approvals)) return { next: "no-approval", stepBranch: "no approval in force", say: NO_APPROVAL };
   // An earlier round's acceptance held when it held by the records as they were when it was given, for
   // the version the round read: no statement is given to it, so --task, with a file of a later version,
   // and --rounds, with none, find the same end of the step (D-152). Only the last round, which would end
@@ -1229,17 +1251,17 @@ export function stepNext({ rounds, done = [], approvals = [], task, step, statem
       const count = stepCount(ceiling, prior, answered.has(prior.file) || ownerApprovals(approvals, task).some((a) => a.time >= prior.time) ? "approval" : null);
       const cap = count.cap;
       const v = view.window.hash.slice(0, 12);
-      if (count.due) return { ...outcomesOf(prior, `${dueWhy(cap, prior)}, and the approval of version ${v} gives no round`, acceptable && cap.spent), branch: "ceiling" };
+      if (count.due) return { stepBranch: "first of a version", ...outcomesOf(prior, `${dueWhy(cap, prior)}, and the approval of version ${v} gives no round`, acceptable && cap.spent), branch: "ceiling" };
       const narrow = count.narrow(false);
       const number = Math.max(0, ...all.filter((r) => r.narrow === narrow).map((r) => r.number)) + 1;
-      return { next: narrow ? "narrow" : "full", number, firstOfVersion: true, say: `${narrow ? "narrow" : "full"} round ${number} of the review of the result, the first of version ${v}, counted in the ceiling with the rounds before it (${cap.full} full, ${cap.narrow} narrow)` };
+      return { next: narrow ? "narrow" : "full", stepBranch: "first of a version", number, firstOfVersion: true, say: `${narrow ? "narrow" : "full"} round ${number} of the review of the result, the first of version ${v}, counted in the ceiling with the rounds before it (${cap.full} full, ${cap.narrow} narrow)` };
     }
   }
   const end = ends.at(-1);
   const fresh = end && !seen.some((r) => r.time > end.time) ? view.done.filter((d) => d.sinceVerdicts && d.time > end.time && !sameCommit(d.commit, end.commit)).sort((a, b) => a.time.localeCompare(b.time)).at(-1) : null;
   if (fresh && !gates.notFixable.length) {
     const number = Math.max(0, ...all.filter((r) => r.narrow).map((r) => r.number)) + 1;
-    return { next: "narrow", number, branch: "next round", newResult: fresh, say: `the record of done ${fresh.file}, of commit ${fresh.commit.slice(0, 7)}, is a new result after the end of the step at ${end.file}: narrow round ${number}, one round on it, whose clean verdict ends the step (derived.step-end)` };
+    return { next: "narrow", stepBranch: "new result", number, branch: "next round", newResult: fresh, say: `the record of done ${fresh.file}, of commit ${fresh.commit.slice(0, 7)}, is a new result after the end of the step at ${end.file}: narrow round ${number}, one round on it, whose clean verdict ends the step (derived.step-end)` };
   }
   return go();
 }
@@ -1299,6 +1321,33 @@ export const NO_APPROVAL = "work is not allowed: no approval in force for the st
 // numbers. --task, --rounds, done.mjs and the check all ask it; every other line of --task and --rounds
 // says a state only.
 export const TASK_BRANCHES = ["unreadable record", "rules drift", "switch on", "done", "paused", "handoff", "no command of done", "open gate", "no review", "under review", "no version", "changed", "step"];
+// The transitions of derived.task-next (concept.transition, inv.transitions-listed): each pair of a branch and an
+// outcome it gives, with what in the records selects it, where it leads, and what holds its bypass: the codes of
+// the gates that refuse it (holds.codes), with the rulesets of the rule file that hold it (holds.rules), or a mark
+// of the closed list with its reason (holds.mark). taskNext gives no outcome a branch's list does not hold, and the
+// page of the process shows these pairs as they are here.
+// ont: concept.transition, inv.transitions-listed
+const MERGE_HELD = { codes: ["TASK_NOT_DONE"] };
+export const TASK_TRANSITIONS = [
+  { branch: "unreadable record", outcome: "correct the records", when: "a record of rounds or of tasks cannot be read, or a late record of another version", to: "the records corrected first, before any step, round or record of done", holds: { codes: ["SEAL_MISSING", "SEAL_WRONG", "RECORD_CHANGED", "RECORD_REMOVED"] } },
+  { branch: "rules drift", outcome: "question", when: "--task compared the rules of main on GitHub with main's rule file, and they differ", to: "a question to the owner, who alone changes the rules", holds: { codes: ["RULES_DRIFT", "RULES_UNREAD"], rules: ["ruleset", "tagRuleset"] } },
+  { branch: "switch on", outcome: "switch the gate on", when: "--task found a ruleset of main's rule file that GitHub does not have yet, which the last change of the rule file on main added", to: "merge-gate.mjs switch-on and its steps, each read back against the rule file", holds: { codes: ["RULES_DRIFT", "RULES_UNREAD"], rules: ["ruleset", "tagRuleset"] } },
+  { branch: "done", outcome: "merge", when: "the last round of the result of the version in force is clean and its acceptance holds, or a record of done ends the range of fixes after the narrow round", to: "the merge of the change", holds: { codes: ["TASK_NOT_DONE", "TASK_HEAD_UNREVIEWED", "VERDICT_MISSING"] } },
+  { branch: "paused", outcome: "write the resume note", when: "the last pause of the task has no resume after it and no resume note after it", to: "the resume note on the ticket, recorded by task-record.mjs resume-note, before any step", holds: { codes: ["RESUME_NOTE_MISSING"] } },
+  { branch: "paused", outcome: "wait for the resume", when: "the last pause of the task has its resume note and no resume after it", to: "the resume, task-record.mjs resume, by the word of whoever resumes it", holds: { codes: ["TASK_PAUSED"] } },
+  { branch: "handoff", outcome: "record the handoff", when: "a long unattended run waits for its handoff and the sessions of this step share none with it", to: "the record of the handoff, task-record.mjs handoff, with the decision trail on the ticket", holds: { codes: ["HANDOFF_UNRECORDED"] } },
+  { branch: "no command of done", outcome: "question", when: "the approved version of the statement has no line Done-when: with a command of done", to: "a question to the owner, with no next round", holds: MERGE_HELD },
+  { branch: "open gate", outcome: "question", when: "a round after the owner's last approval has a finding not fixable that no answer of his closed", to: "a question to the owner at that gate; his answer closes it alone", holds: MERGE_HELD },
+  { branch: "no review", outcome: "review of the statement", when: "no round of the review of the statement and no approval of the owner yet", to: "the one review of the statement", holds: { codes: ["WORK_BEFORE_APPROVAL"] } },
+  { branch: "under review", outcome: "next of the review of the statement", when: "the last round of the review of the statement approves nothing", to: "what the step of the review of the statement gives next: its transitions", holds: { codes: ["WORK_BEFORE_APPROVAL"] } },
+  { branch: "no version", outcome: "give the file", when: "--task or done.mjs is given no file of the statement of a task read by versions", to: "the command again with --statement <file>, whose version is compared", holds: { mark: "proved by a test of the tool", reason: "done.mjs records nothing without the file, and the merge is held by the task's next action, which the guard reads without a file" } },
+  { branch: "changed", outcome: "review of the new version", when: "the file's version is not the version approved in force", to: "a new review of the new version, with the next free number", holds: { codes: ["WORK_BEFORE_APPROVAL", "TASK_NOT_DONE"] } },
+  { branch: "step", outcome: "no approval", when: "no version is approved in force: the last clean round of the statement names none, or a later round withdrew it", to: "the review of the statement, before any work", holds: { codes: ["WORK_BEFORE_APPROVAL"] } },
+  { branch: "step", outcome: "question", when: "no round of the result has read the version in force yet, and the outcomes of the rounds before it are due", to: "a question to the owner at the gate of approval of work", holds: MERGE_HELD },
+  { branch: "step", outcome: "work, then done", when: "a version is approved in force and no record of done of it has been made yet", to: "the executor's work under that version, then done.mjs", holds: MERGE_HELD },
+  { branch: "step", outcome: "first round of the result", when: "a record of done of the version in force has no round of the review of the result yet", to: "the first round of the review of the result on that record of done, of the kind the ceiling allows", holds: MERGE_HELD },
+  { branch: "step", outcome: "next of the review of the result", when: "the review of the result of the version in force has rounds and is not done", to: "what the step of the review of the result gives next: its transitions", holds: MERGE_HELD },
+];
 // The kind of the action of each branch but the step, whose kind its result gives (taskNext).
 export const TASK_KINDS = { "unreadable record": "correct", "rules drift": "question", "switch on": "switch-on", done: "done", "no command of done": "question", "open gate": "question", "no review": "review", "under review": "review", "no version": "correct", changed: "review" };
 export const NO_FILE = "give --statement <file> to compare the version it names with the file";
@@ -1309,6 +1358,11 @@ export const RULES_QUESTION = "the rules of main on GitHub differ from the rule 
 // added: the step of switching it on, never a question (derived.rules-in-force, D-260).
 // ont: derived.rules-in-force
 export const SWITCH_ON_STEP = "switch the gate on: run merge-gate.mjs switch-on and take its steps, for the ruleset of main's rule file that GitHub does not have yet";
+// The input rules of taskNext from a comparison of the rules of main on GitHub with main's rule file, as --task
+// makes it (merge-gate.mjs compareRules, derived.rules-in-force, D-260): its differences, the question; with none and
+// every field read, the rulesets pending, the step of switching them on; otherwise nothing.
+// ont: derived.rules-in-force, inv.rules-match-file
+export const rulesInput = (r) => (r.drift.length ? { drift: r.drift, switchOn: [] } : !r.unread.length && r.pending.length ? { drift: [], switchOn: r.pending } : null);
 // head: the working copy's HEAD, or for done.mjs the commit it records done on, the end of the range of
 // fixes before its record of done (rule.fixes-held-by-tests).
 // needFile: the caller, --task or done.mjs, compares the version with a statement's file; --rounds and the
@@ -1360,7 +1414,7 @@ export function taskNext({ rounds, spend = [], done = [], approvals = [], task, 
       !forWork &&
       (window ? view.results.length && (!needFile || statement?.hash === window.hash) : rr.length) &&
       result?.next === "clean" && doneSay(result),
-    paused: () => rep?.branch === "paused" && rep.say,
+    paused: () => rep?.branch === "paused" && { outcome: rep.kind === "question" ? "wait for the resume" : "write the resume note", say: rep.say },
     handoff: () => rep?.branch === "handoff" && rep.say,
     "no command of done": () => noDone && "the approved statement has no line Done-when: with a command of done: a question to the owner, with no next round",
     "no review": () => versioned && !last && "it needs a review of the statement",
@@ -1368,22 +1422,26 @@ export function taskNext({ rounds, spend = [], done = [], approvals = [], task, 
     "under review": () => versioned && last?.kind === "round" && (oneReview(last.round) ? !last.hash : !isClean(last.round)) && step("statement-review").say,
     "no version": () => versioned && needFile && !statement && NO_FILE,
     changed: () => versioned && statement && last && approvedNow !== statement.hash && `the statement changed after its approval: next is a new review of the new version, full round ${nextFull}, the one review of a task's statement or the full round of a goal's (D-219)`,
+    // The step gives its outcome with what it says (inv.transitions-listed).
     step: () => {
-      if (!result) return NO_APPROVAL;
+      const out = (outcome, say) => ({ outcome, say });
+      if (!result || result.next === "no-approval") return out("no approval", result?.say ?? NO_APPROVAL);
       // No round of the result has read the version in force yet: the work under it, then its first round, of
       // the kind the ceiling counted over the rounds before it allows, or the question of their outcomes
       // (D-210, D-213).
       if (window && !view.results.length) {
-        if (result.next === "question") return result.say;
+        if (result.next === "question") return out("question", result.say);
         const round = result.firstOfVersion ? `${result.next} round ${result.number}` : `full round ${nextResult}`;
         return view.done.length
-          ? `the record of done ${view.done.at(-1).file} of version ${window.hash.slice(0, 12)} has no round of review yet: ${round} of the review of the result`
-          : `the executor works under version ${window.hash.slice(0, 12)}, then records done with done.mjs`;
+          ? out("first round of the result", `the record of done ${view.done.at(-1).file} of version ${window.hash.slice(0, 12)} has no round of review yet: ${round} of the review of the result`)
+          : out("work, then done", `the executor works under version ${window.hash.slice(0, 12)}, then records done with done.mjs`);
       }
-      if (result.next === "first round" && !result.say) return "the executor works, then records done with done.mjs";
-      return result.say;
+      if (result.next === "first round" && !result.say) return out("work, then done", "the executor works, then records done with done.mjs");
+      return out("next of the review of the result", result.say);
     },
   };
+  // The one outcome of each branch but the step, which gives its own (inv.transitions-listed).
+  const only = (name) => TASK_TRANSITIONS.filter((t) => t.branch === name).map((t) => t.outcome);
   // The kind of the action, set where it is decided (D-152): work, on which alone done.mjs records done;
   // review, a round of the statement's review or its approval first; question, the owner is asked; correct,
   // the records or the file given; done. Within the step, a question derived.next-round asks, as a legacy
@@ -1391,8 +1449,11 @@ export function taskNext({ rounds, spend = [], done = [], approvals = [], task, 
   const kind = (name) =>
     name === "step" ? (!result || result.next === "no-approval" ? "review" : result.next === "question" ? "question" : "work") : name === "paused" || name === "handoff" ? rep.kind : TASK_KINDS[name];
   for (const name of TASK_BRANCHES) {
-    const say = branch[name]();
-    if (say) return { branch: name, kind: kind(name), say, ...(name === "paused" || name === "handoff" ? { code: rep.code } : {}), approved: Boolean(approvedNow) && fileOk && Boolean(statement || !needFile), result, view };
+    const got = branch[name]();
+    const say = got && typeof got === "object" ? got.say : got;
+    if (!say) continue;
+    const outcome = checkTransition(TASK_TRANSITIONS, "derived.task-next", name, got && typeof got === "object" ? got.outcome : only(name).length === 1 ? only(name)[0] : null);
+    return { branch: name, outcome, kind: kind(name), say, ...(name === "paused" || name === "handoff" ? { code: rep.code } : {}), approved: Boolean(approvedNow) && fileOk && Boolean(statement || !needFile), result, view };
   }
 }
 

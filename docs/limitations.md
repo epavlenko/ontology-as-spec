@@ -349,6 +349,11 @@ The markup of the audit of 2026-11-22 by the rule of need left these keys of the
 - `skills/change-review/SKILL.md:146#1`: optional lines given when known; a skip is no harm, and the check that a contribution needs its start holds their consistency.
 - `skills/ontology-as-spec/SKILL.md:103#1`: a setting of an adopter with formal forms; a skip can only happen to an adopter.
 
+<!-- ont: rule.tree-refreshed-after-merge@8b7800, derived.process-stale@9abfe3 -->
+### A command outside the paths of the hooks leaves the pages behind
+
+The protocol's hooks write the ontology tree and the page of the process after each usual path that moves main in a clone that names their places: a pull or a merge, a pull that rebases or a rebase on main, a merge ended after a conflict, and the commit after a squash merge or after a merge stopped before its commit (D-297). A command outside these paths moves main with no hook that writes them: a hard reset, `git reset --hard`, an update of the reference by hand, `git update-ref`, a checkout that sets main anew, `git checkout -B main`, and any command in a clone without the protocol's hooks. After such a command, run `node tools/ont-check/gen-tree.mjs --refresh` and `node tools/ont-check/gen-process.mjs --refresh` on main; `--stale` of each names a page left behind. No check holds these commands: no step of the usual work takes them.
+
 <!-- ont: action.remove-concept -->
 ### The guard of a removal compares with the merge base
 
@@ -358,6 +363,11 @@ The guard refuses the removal of a concept's row with no row of the retired IDs 
 ### Records of stages and gates are information until the goal check
 
 The full check refuses a record out of form, never a key with no record or with two: that is what `--gates` names, as information, until task enforcement-goal-check makes it required. A record removed between the merge of task enforcement-obligation-fields and that task's is seen only there. The key of a sentence of the prose, `file:line#n`, names a row of the audit at its commit and is never compared with the line of the file now, so a sentence moved or reworded keeps its key and its record (D-250).
+
+<!-- ont: rule.english-only@c5655e, rule.nothing-from-source-product@0753bc, rule.no-personal-data@f9cc3d, rule.primary-sources-cited@9bc3fb, field.agent-rules.text-checks@0ba69d, inv.agent-rule-paths-exist@a96194 -->
+### What the gates of the text of this repository do not hold
+
+The full check holds the letters of the files of text under `text.latinOnly` to the Latin script; it reads no binary file, so a letter of another script in a picture or in a file with a zero byte passes it, and no step of the usual work writes text into one. That a text in Latin letters is English, that a change carries nothing from the source product and no personal data, and that a claim about another tool cites its primary source, are held by the verdicts of the checks of review of the text: the gate of verdicts takes only a pass of each, but a pass is the reader's judgement, which no machine checks again (`field.agent-rules.text-checks`, D-290). Until the goal enforcement makes `ont-gate-guard` required again, a pull request of the goal's own merges by its rounds of review, not by that gate. A path of the agent rules is checked where it stands in a code span with a slash, or as one file name with an extension of the tree; a bare file name is found in the file's directory, the root, a directory the instructions name with its slash or a directory of the approach outside the project, so a file renamed while another file of its name stays in one of them passes, and a name whose extension no file of the tree has, such as a dotted ID, is no path.
 
 <!-- ont: -->
 ## Kinds of checks the approach does not run yet

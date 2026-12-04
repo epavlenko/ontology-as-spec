@@ -24,11 +24,14 @@ import { spawn, spawnSync } from "node:child_process";
 import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import {
+  DEFAULT_REQUIRE,
+  agentPathProblems,
   backtickIds,
   codeNames,
   idPattern,
   listFiles,
   loadApproach,
+  latinTextProblems,
   loadConfig,
   axisValue,
   parseCannotOccur,
@@ -79,7 +82,7 @@ import { parseAnchors, renderReference, stampOf, undeclaredSections } from "./do
 import { CAUSE_CHECK, renderReview, reviewChange } from "./review.mjs";
 import { currentRun, latestRecordTime, parseRunTexts, parseRuns, recordVerdicts, runStamp, runsDue } from "./manual-runs.mjs";
 import { renderRounds } from "./review-rounds.mjs";
-import { acceptanceProblems, failedCause, fixesRange, gitEnv, heldByFixes, openWindow, overlaps, parseTaskRecords, readStatement, readTaskInputs, reportingFrom, resolveRecords, spendOf, taskIds, taskState } from "./tasks.mjs";
+import { acceptanceProblems, failedCause, fixesRange, gitEnv, heldByFixes, openWindow, overlaps, parseTaskRecords, readStatement, readTaskInputs, reportingFrom, resolveRecords, rulesInput, spendOf, taskIds, taskState } from "./tasks.mjs";
 import { goalLineProblem } from "./spend.mjs";
 import { compareRules, configAt, githubRepo, localRecordNotes, mainRef, recordDirs, rulesInForce, workCommit } from "./merge-gate.mjs";
 import { briefsDir, pendingBriefs } from "./briefs.mjs";
@@ -261,8 +264,13 @@ const HELD_BY = [
   [/^implemented concepts without a test in the .* suite$/, ["check.test-suite.uncovered-concept"]],
   [/^checks in tickets but not in the catalogue$/, ["check.ticket.unknown-check"]],
   [/^ticket checks that name none of the ticket's IDs$/, ["check.ticket.unrelated-check"]],
+  [/^tickets added or changed without the sections of the template/, ["check.ticket.sections-kept"]],
+  [/^concepts that need a check, and no catalogue under checks in the configuration/, ["check.check.catalogue-configured"]],
   [/^concepts under reviewPaths without a check of review or run/, ["check.agent-rules.review-path-unchecked"]],
   [/^tests of systemTests registered twice under one title/, ["check.test-report.custom-not-trace"]],
+  // The gates of the text of this repository (D-290): the letters of its text and the paths its agent rules name.
+  [/^text in letters other than Latin /, ["check.agent-rules.english-text"]],
+  [/^paths the agent instructions name that do not exist/, ["check.agent-rules.paths-exist"]],
 ];
 // The codes of the gates an error of the full check holds (D-251), each printed on a line of diagnostics
 // "ERROR · <code> · …" after the error, which the writer of gate proofs reads (diagnosticCodes): an action
@@ -273,6 +281,14 @@ const GATE_CODES = [
   [/^concepts without a check$/, "ACTION_UNCHECKED", "actions without a check, which the configuration requires (action.add-concept)", (items) => items.filter((x) => x.startsWith("action."))],
   [/^rows of the catalogue that look like a check/, "CHECK_ROW_MALFORMED", "rows of the catalogue out of form (inv.check-well-formed)", (items) => items],
   [/^malformed checks: /, "CHECK_ROW_MALFORMED", "rows of the catalogue out of form (inv.check-well-formed)", (items) => items],
+  // The gates of task enforcement-templates-e2e (D-296): an outcome of an action neither covered nor ruled out
+  // (inv.axis-values-covered), concepts that need a check with no catalogue in the configuration
+  // (inv.required-concepts-checked), and a ticket added or changed without the sections of the template
+  // (action.cut-slice).
+  // ont: inv.axis-values-covered, inv.required-concepts-checked, action.cut-slice
+  [/^axis values that no check covers and no Cannot occur line rules out$/, "AXIS_UNCOVERED", "values of an axis that no check covers and no Cannot occur line rules out (inv.axis-values-covered)", (items) => items],
+  [/^concepts that need a check, and no catalogue under checks in the configuration/, "CHECKS_UNCONFIGURED", "concepts that need a check, with no catalogue to hold it (inv.required-concepts-checked)", (items) => items],
+  [/^tickets added or changed without the sections of the template/, "TICKET_UNBOUNDED", "tickets without the sections of their bounds and permissions (action.cut-slice)", (items) => items],
 ];
 const report = (label, items, fatal = true, limit = Infinity) => {
   if (!items.length) return;
@@ -741,6 +757,17 @@ if (cfg.agentInstructions.length) {
   report("superseded decision entries the agent instructions cite (cite the entry in force)", supersededEntries);
 }
 
+// English only (D-03, D-290): the text under the paths text.latinOnly names, in letters of the Latin script.
+// ont: rule.english-only
+if (cfg.text.latinOnly.length) {
+  report("text in letters other than Latin in the files text.latinOnly names (rule.english-only)", latinTextProblems(cfg));
+  report("files and directories text.latinOnly names that do not exist", cfg.text.latinOnly.filter((p) => !existsSync(p)).map((p) => relative(cfg.base, p)));
+  report("exceptions of text.latinExcept with no context, no reason or no file", cfg.text.latinExcept.filter((e) => !e.context || !e.reason || !existsSync(e.file)).map((e) => relative(cfg.base, e.file)));
+}
+// The paths the agent rules name exist (D-290), where the configuration sets agentPaths.
+// ont: inv.agent-rule-paths-exist
+report("paths the agent instructions name that do not exist (inv.agent-rule-paths-exist)", agentPathProblems(cfg));
+
 // Check catalogue: what must hold, in product terms, for any implementation. One row per check,
 // under the section of the entity it belongs to; every concept of a required class has a check.
 // ont: ent.check, field.check.given, field.check.when, field.check.then, field.check.proof, edge.check.concepts, inv.check-ids-unique, inv.check-in-its-section, inv.check-well-formed, inv.required-concepts-checked, inv.section-keys-match
@@ -748,6 +775,17 @@ const checks = cfg.checks ? parseChecks(read(cfg.checks.file)) : [];
 const checkById = new Map(checks.map((c) => [c.id, c]));
 const checkConcepts = new Set(checks.flatMap((c) => c.concepts));
 const fullyImplemented = (c) => c.concepts.every((x) => implemented.has(x));
+// A configuration with no key checks, while the ontology has rows of the classes the loader requires a check of by
+// default, inv and rule, is an error, not silence (inv.required-concepts-checked, D-296): a project that starts
+// without the catalogue would hold none of its rules.
+// ont: inv.required-concepts-checked
+if (!cfg.checks) {
+  const byDefault = new RegExp(`^(?:${DEFAULT_REQUIRE.join("|")})\\.`);
+  report(
+    `concepts that need a check, and no catalogue under checks in the configuration to hold it (the classes ${DEFAULT_REQUIRE.join(", ")} by default; add "checks": { "file": "checks.md" })`,
+    [...glossary].filter((x) => byDefault.test(x)).sort(),
+  );
+}
 if (cfg.checks) {
   // ont: inv.check-row-readable
   report("rows of the catalogue that look like a check and give no ID of a check in backticks, or are indented or have no final pipe (inv.check-row-readable)", checks.unreadable);
@@ -956,6 +994,21 @@ if (cfg.checks)
 // Older tickets may still carry tagged one-line scenarios under "## Scenarios"; those are validated
 // as before.
 // ont: ent.ticket, edge.ticket.concepts, edge.ticket.checks, inv.ticket-has-ids, inv.ticket-checks-related
+// The sections of a ticket's bounds and permissions, in the template's words (field.ticket.out-of-scope,
+// edge.ticket.depends-on, field.ticket.pre-authorized, action.cut-slice, D-296).
+const TICKET_SECTIONS = ["Out of scope", "Depends on", "Pre-authorized"];
+// The tickets added or changed against the base (action.cut-slice, D-296), as absolute paths: against the base of
+// the pull request, --base, where it is given; otherwise against HEAD, as the pre-commit hook and a local run see
+// the commit to come; null, every ticket, where there is no history to compare with. A ticket not tracked yet is
+// added.
+function ticketsChanged() {
+  const at = process.argv.indexOf("--base");
+  const ref = at > 0 ? process.argv[at + 1] : "HEAD";
+  const top = spawnSync("git", ["-C", cfg.base, "rev-parse", "--show-toplevel"], { encoding: "utf8", env: gitEnv() }).stdout?.trim();
+  if (!top || spawnSync("git", ["-C", top, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`], { env: gitEnv() }).status !== 0) return null;
+  const listed = (...a) => spawnSync("git", ["-C", top, ...a], { encoding: "utf8", env: gitEnv(), maxBuffer: 1 << 28 }).stdout.split("\n").filter(Boolean);
+  return new Set([...listed("diff", "--name-only", "--no-renames", ref, "--"), ...listed("ls-files", "--others", "--exclude-standard")].map((x) => resolve(top, x)));
+}
 let ticketIds = new Set();
 const tickets = [];
 if (cfg.tickets) {
@@ -966,10 +1019,18 @@ if (cfg.tickets) {
   const outside = [];
   const unknownChecks = [];
   const unrelated = [];
+  const unbounded = [];
+  const changed = ticketsChanged();
   for (const f of files) {
     const text = read(f);
     const line = text.match(/^(?:Ontology )?IDs:(.*)$/m);
     if (!line) noLine.push(name(f));
+    // The sections of the template a ticket cut from it keeps (action.cut-slice, D-296): a ticket added or changed
+    // against the base, or all tickets where there is no history, with the line IDs: and without one of them.
+    if (line && (!changed || changed.has(resolve(f)))) {
+      const lack = TICKET_SECTIONS.filter((s) => !new RegExp(`^## ${s}[ \\t]*$`, "m").test(text));
+      if (lack.length) unbounded.push(`${name(f)}: no section ${lack.join(", ")}`);
+    }
     const own = new Set(line ? ids(line[1]) : []);
     const checkIds = (s) => [...new Set([...s.matchAll(/`(check\.[a-z0-9.-]+)`/g)].map((m) => m[1]))];
     const listed = checkIds(text.match(/^Checks:(.*)$/m)?.[1] ?? "");
@@ -990,6 +1051,7 @@ if (cfg.tickets) {
     ids(text).forEach((t) => ticketIds.add(t));
   }
   report("tickets without an `IDs:` line", noLine);
+  report("tickets added or changed without the sections of the template, Out of scope, Depends on and Pre-authorized, each of which says \"Nothing\" where it has nothing (action.cut-slice)", unbounded);
   report("ticket scenarios without an ID tag or GIVEN … WHEN … THEN", malformed);
   report("scenario tags not on the ticket's `IDs:` line", outside);
   report("checks in tickets but not in the catalogue", unknownChecks);
@@ -2001,12 +2063,13 @@ if (cfg.reviewRounds) {
       const tagUnread = force.rules.tagRuleset && r.notRead.some((x) => x.startsWith("tagRuleset.bypass_actors"));
       if (tagUnread) lines.push(`RULES ${task}: the bypass actors of the tag ruleset ${force.rules.tagRuleset.name} were not read with this gh: the check before the publication refuses it until they are`);
       const say = (main) => ({ line: [main, ...lines].join("\n") });
-      if (r.drift.length) return { ...say(`RULES ${task}: the rules of main on ${repo} differ from main's rule file: ${r.drift.join("; ")}`), drift: r.drift };
+      // The input of the next action is the one rulesInput gives, which the test of the transitions takes too.
+      if (r.drift.length) return { ...say(`RULES ${task}: the rules of main on ${repo} differ from main's rule file: ${r.drift.join("; ")}`), input: rulesInput(r) };
       if (r.unread.length) return say(`RULES ${task}: rules not compared: ${r.unread.join("; ")}`);
-      if (r.pending.length) return { ...say(`RULES ${task}: ${r.pending.join(", ")} of main's rule file is not on GitHub yet: the step of switching it on`), switchOn: r.pending };
+      if (r.pending.length) return { ...say(`RULES ${task}: ${r.pending.join(", ")} of main's rule file is not on GitHub yet: the step of switching it on`), input: rulesInput(r) };
       return say(`RULES ${task}: the rules of main on ${repo} are main's rule file's, ${r.read.length} fields${r.notRead.length ? `; not read: ${r.notRead.join("; ")}` : ""}`);
     })();
-    const st = taskState({ rounds, spend: records.spend, done: records.done, approvals: records.approvals, task, statement, malformed, gatesFrom, head, spendNow, tickets: records.tickets, acceptTasks: records.acceptTasks, reporting: reportingFrom(records), rules: rulesNow?.drift || rulesNow?.switchOn ? { drift: rulesNow.drift ?? [], switchOn: rulesNow.switchOn ?? [] } : null });
+    const st = taskState({ rounds, spend: records.spend, done: records.done, approvals: records.approvals, task, statement, malformed, gatesFrom, head, spendNow, tickets: records.tickets, acceptTasks: records.acceptTasks, reporting: reportingFrom(records), rules: rulesNow?.input ?? null });
     const shown = [...st.lines];
     if (rulesNow) shown.splice(shown.length - 1, 0, rulesNow.line);
     console.log(shown.join("\n"));
