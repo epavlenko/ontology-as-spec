@@ -10,6 +10,14 @@ The fix of another finding of the same round, a merge commit read by what its re
 
 IDs: `rule.commit-finished-work`, `field.task-statement.paths`.
 
+## Out of scope
+
+Nothing.
+
 ## Depends on
 
 Task enforcement-gates-done-commit.
+
+## Pre-authorized
+
+Nothing.
