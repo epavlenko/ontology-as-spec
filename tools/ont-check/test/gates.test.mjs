@@ -445,6 +445,46 @@ test("[check.goal-end.lacks-named] one record counts for one probe, and two prob
   assert.ok(lacks(short.out).some((l) => l.includes("by pr 7")), short.out);
 });
 
+// The class: the records counted for the expected probes are a one-to-one assignment, never the first record that
+// meets each probe in turn. A refusal may carry several codes of its gate, and one pass may meet several expected
+// probes; whatever the order of the records, the goal is done where such an assignment of all probes exists, and
+// otherwise as many probes are named missing as the largest assignment leaves out (round 1 of the result review).
+test("[check.goal-end.lacks-named] the records are assigned to the expected probes one to one, whatever their order", () => {
+  const most = (exp, recs, fits) => {
+    // The largest assignment, by trying every one: small enough here.
+    const go = (i, used) => (i === exp.length ? 0 : Math.max(go(i + 1, used), ...recs.map((r, j) => (!used.has(j) && fits(exp[i], r) ? 1 + go(i + 1, new Set([...used, j])) : 0))));
+    return go(0, new Set());
+  };
+  const orders = (xs) => (xs.length <= 1 ? [xs] : xs.flatMap((x, i) => orders([...xs.slice(0, i), ...xs.slice(i + 1)]).map((o) => [x, ...o])));
+  const two = [
+    { kind: "refusal", check: "ont-check", code: "ACTION_UNCHECKED", about: "the first code" },
+    { kind: "refusal", check: "ont-check", code: "CHECK_ROW_MALFORMED", about: "the second code" },
+  ];
+  const passes = [
+    { kind: "pass", check: "ont-check", about: "any pass" },
+    { kind: "pass", check: "ont-check", probe: "pr 6", about: "the pass of pr 6" },
+  ];
+  const refusal = (codes) => ({ make: (n, c) => prRefusal(n, C(String(n)), c.gateOn, { Codes: codes.join(", ") }), fits: (p) => codes.includes(p.code) });
+  const pass = (n) => ({ make: (_, c) => prPass(n, C(String(n)), c.gateOn, c.gateOn), fits: (p) => !p.probe || p.probe === `pr ${n}` });
+  for (const [what, expected, recs, missing] of [
+    ["a refusal with both codes and one with the first", two, [refusal(["ACTION_UNCHECKED", "CHECK_ROW_MALFORMED"]), refusal(["ACTION_UNCHECKED"])], []],
+    ["a refusal with both codes and one with the second", two, [refusal(["ACTION_UNCHECKED", "CHECK_ROW_MALFORMED"]), refusal(["CHECK_ROW_MALFORMED"])], []],
+    ["two refusals with the first code alone", two, [refusal(["ACTION_UNCHECKED"]), refusal(["ACTION_UNCHECKED"])], ["the second code"]],
+    ["one refusal with both codes for two probes", two, [refusal(["ACTION_UNCHECKED", "CHECK_ROW_MALFORMED"])], null],
+    ["the pass of pr 6 and another pass", passes, [pass(6), pass(7)], []],
+    ["two passes, neither of pr 6", passes, [pass(7), pass(8)], ["the pass of pr 6"]],
+  ]) {
+    const short = expected.length - most(expected, recs, (p, r) => r.fits(p));
+    for (const order of orders(recs.map((r, i) => ({ ...r, n: 5 + i * 2 })))) {
+      const r = goalRepo({ codes: { t: ["ACTION_UNCHECKED", "CHECK_ROW_MALFORMED"] }, expected, records: (c) => order.map((x) => x.make(x.n, c)) });
+      const named = lacks(r.out).filter((l) => l.startsWith("t: no record of a gate proof"));
+      assert.equal(named.length, short, `${what}\n${r.out}`);
+      assert.equal(r.code, short ? 1 : 0, `${what}\n${r.out}`);
+      for (const about of missing ?? []) assert.ok(named.some((l) => l.includes(`(${about})`)), `${what}\n${r.out}`);
+    }
+  }
+});
+
 test("[check.goal-end.lacks-named] the commit is a commit of origin/main's first-parent line, never a local main", () => {
   const off = goalRepo({ records: FULL, offMain: true });
   assert.equal(off.code, 1, off.out);
