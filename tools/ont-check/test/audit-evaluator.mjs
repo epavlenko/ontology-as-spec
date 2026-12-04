@@ -123,8 +123,9 @@ export function guardVerdict(r) {
   const codes = [...new Set([...out.matchAll(/^CODE (\S+)$/gm)].map((m) => m[1]))];
   const blocks = codes.map((c) => ({ head: `ERROR · ${c} · the guard`, items: out.split("\n").filter((l) => l.includes(`${c}: `)).map((l) => `  ${l}`), checks: [] }));
   if (r.code !== 0 && !codes.length) blocks.push({ head: `ERROR · RUN_FAILED · the run of the guard ended with ${r.code} with no code`, items: [lastError(out)], checks: [] });
-  // The checks a refusal names, `VERDICT_MISSING: <check>:`, as the list names them.
-  const ids = [...new Set([...out.matchAll(/^(?:VERDICT_MISSING|VERDICT_FAILED): (check\.[a-z0-9.-]+):/gm)].map((m) => m[1]))];
+  // The checks a refusal names, `VERDICT_MISSING: <check>:`, as the list names them: on a line of its own, or, as the
+  // guard prints them, on an item of its error, indented by two spaces under the line ERROR; never inside another text.
+  const ids = [...new Set([...out.matchAll(/^(?: {2})?(?:VERDICT_MISSING|VERDICT_FAILED): (check\.[a-z0-9.-]+):/gm)].map((m) => m[1]))];
   return { codes: blocks.map((b) => b.head.split(" · ")[1]), ids, blocks };
 }
 

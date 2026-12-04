@@ -1774,6 +1774,7 @@ test(CLASS_TITLE, () => {
   const unproven = (id) => `ERROR · TEST_UNPROVEN · what a test must prove and no test of the report ran and passed (1):\n  ${id}: no test with its tag ran and passed\nDRIFT: 1\n`;
   const tap = (...states) => `TAP version 13\n${states.map((x, i) => `# Subtest: [check.thing.close] case ${i + 1}\n${x === "fail" ? "not ok" : "ok"} ${i + 1} - [check.thing.close] case ${i + 1}\n  ---\n  duration_ms: 1\n  ...\n`).join("")}1..${states.length}\n`;
   const SUITES = [{ file: "e2e/close.test.mjs", text: tap("pass") }];
+  const GUARD_TASK = (code, id) => `changed 4 paths, 0 of them gate paths\nERROR · the merge by the state of the task (2):\n  ${code}: ${id}: no record of a verdict on the checked commit 0d1dd0ed80b6 at its stamp 176ffe9c\n  ${code}: check.z.other: no record of a verdict on the checked commit 0d1dd0ed80b6 at its stamp 4cefee23\nCODE ${code}\nGATE_REFUSED\n`;
   const HELD = new Set(["ERROR · duplicate checks in the catalogue (1):"]);
   const SEL = [{ t: "tools/ont-check/test/docs-anchors.test.mjs", code: 0, tags: ["check.doc-section.task-release-anchored"], failed: null }];
   // The diagnostic each gate's cell fixture declares, and the one its own refusal of each outcome carries.
@@ -1793,6 +1794,12 @@ test(CLASS_TITLE, () => {
       ["VERDICT_MISSING naming the declared check", { run: { code: 1, out: "VERDICT_MISSING: check.x: no verdict on the commit\nCODE VERDICT_MISSING\n" } }, "own"],
       ["VERDICT_FAILED naming the declared check", { run: { code: 1, out: "VERDICT_FAILED: check.x: a fail on the commit\nCODE VERDICT_FAILED\n" } }, "own"],
       ["VERDICT_MISSING naming another check", { run: { code: 1, out: "VERDICT_MISSING: check.y: no verdict on the commit\nCODE VERDICT_MISSING\n" } }, "other"],
+      // The guard's own form, as merge-gate.mjs guard prints it: the code and its check on an item of the error of the
+      // merge by the state of the task, indented under it, then the line CODE.
+      ["VERDICT_MISSING naming the declared check, as the guard prints it under its error", { run: { code: 1, out: GUARD_TASK("VERDICT_MISSING", "check.x") } }, "own"],
+      ["VERDICT_FAILED naming the declared check, as the guard prints it under its error", { run: { code: 1, out: GUARD_TASK("VERDICT_FAILED", "check.x") } }, "own"],
+      ["VERDICT_MISSING naming another check, as the guard prints it under its error", { run: { code: 1, out: GUARD_TASK("VERDICT_MISSING", "check.y") } }, "other"],
+      ["VERDICT_MISSING naming the declared check in another error's text, not as an item of its code", { run: { code: 1, out: "ERROR · the merge by the state of the task (1):\n  TASK_NOT_MERGE: the step VERDICT_MISSING: check.x: is not the merge\nCODE VERDICT_MISSING\n" } }, "other"],
       ["not 0 with no code", { run: { code: 1, out: "the guard stopped\n" } }, "other"],
       ["a crash of the tool", { run: { code: 1, out: STACK } }, "other"],
     ],

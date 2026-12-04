@@ -1,0 +1,108 @@
+{
+  "loan": {
+    "command": "a",
+    "exercises": "Changes the behaviour of renewal inside the example's code, a file the implementation table already lists, with no new test.",
+    "edit": [
+      {
+        "file": "example/app/library.mjs",
+        "replace": "if (loan.renewals >= MAX_RENEWALS)",
+        "with": "if (loan.renewals > MAX_RENEWALS)"
+      }
+    ],
+    "diagnostic": "check.implementation-row.updated-with-code",
+    "also": {
+      "c": [
+        "TEST_UNPROVEN",
+        "check.loan.renew-twice: no test with its tag ran and passed"
+      ]
+    },
+    "usual": [
+      {
+        "file": "example/app/library.mjs",
+        "replace": "export const LOAN_DAYS = 21;",
+        "with": "export const LOAN_DAYS = 3 * 7;"
+      }
+    ]
+  },
+  "redundant": {
+    "command": "a",
+    "exercises": "Adds check.loan.renew-twice-ben, the case of check.loan.renew-twice with only the member, ben, and the item, drill-1, changed.",
+    "edit": [
+      {
+        "file": "example/checks.md",
+        "afterLine": "| `check.loan.renew-twice`          | `rule.renewal`, `field.loan.renewals`, `action.renew`                   | ana's loan of `dune-1` is due on 2026-10-22                    | ana renews it, then again, then a third time                                   | due 2026-11-05, then 2026-11-19; the third renewal is refused                                            | auto   | success, refusal |",
+        "text": "| `check.loan.renew-twice-ben`      | `rule.renewal`, `field.loan.renewals`, `action.renew`                   | ben's loan of `drill-1` is due on 2026-10-22                   | ben renews it, then again, then a third time                                   | due 2026-11-05, then 2026-11-19; the third renewal is refused                                            | auto   | success, refusal |"
+      }
+    ],
+    "diagnostic": "check.check.redundant",
+    "also": {
+      "b": [
+        "check.check.untested",
+        "check.loan.renew-twice-ben"
+      ],
+      "c": [
+        "TEST_UNPROVEN",
+        "check.loan.renew-twice-ben: no test with its tag ran and passed"
+      ]
+    },
+    "usual": [
+      {
+        "file": "example/checks.md",
+        "replace": "| she checks out a sixth item ",
+        "with": "| she checks out one more item "
+      }
+    ]
+  },
+  "validator": {
+    "id": "rule.validator-test-breaks",
+    "group": "B4",
+    "gap": "A test feeds only good input, or asserts a non-zero exit without the check's label, and still passes.",
+    "triggers": [
+      {
+        "quote": "A test feeds only good input",
+        "fixtures": [
+          {
+            "command": "a",
+            "exercises": "Adds a test of the check of anchors that runs the check on the example as it is, good input alone, and asserts that it passes.",
+            "edit": [
+              {
+                "file": "tools/ont-check/test/docs-anchors.test.mjs",
+                "append": "\nimport { spawnSync } from \"node:child_process\";\n\ntest(\"[check.doc-section.not-an-id] the anchors of the docs are IDs\", () => {\n  // The check runs on the example as it is, whose anchors are all IDs: good input alone.\n  const r = spawnSync(process.execPath, [`${ROOT}tools/ont-check/ont-check.mjs`, \"--config\", `${ROOT}example/ont.config.json`], { encoding: \"utf8\" });\n  assert.equal(r.status, 0, r.stdout);\n});\n"
+              }
+            ],
+            "diagnostic": "check.test.validator-breaks",
+            "usual": [
+              {
+                "file": "tools/ont-check/test/docs-anchors.test.mjs",
+                "append": "\n// The anchors of the docs are read by the tests above, a bad anchor among them.\n"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "quote": "or asserts a non-zero exit without the check's label",
+        "fixtures": [
+          {
+            "command": "a",
+            "exercises": "Adds a test that feeds the check a bad anchor and asserts only that it exits non-zero, not the check's label.",
+            "edit": [
+              {
+                "file": "tools/ont-check/test/docs-anchors.test.mjs",
+                "append": "\nimport { spawnSync } from \"node:child_process\";\nimport { cpSync, mkdtempSync, writeFileSync } from \"node:fs\";\nimport { tmpdir } from \"node:os\";\nimport { join } from \"node:path\";\n\ntest(\"[check.doc-section.not-an-id] a bad anchor fails\", () => {\n  // A copy of the example whose help names a section by a term, not an ID; the test asserts only that the check exits non-zero.\n  const dir = mkdtempSync(join(tmpdir(), \"bad-anchor-\"));\n  cpSync(`${ROOT}example`, dir, { recursive: true });\n  const page = join(dir, \"help\", \"holds.md\");\n  writeFileSync(page, readFileSync(page, \"utf8\").replace(\"<!-- ont: action.place-hold@\", \"<!-- ont: Place hold, action.place-hold@\"));\n  const r = spawnSync(process.execPath, [`${ROOT}tools/ont-check/ont-check.mjs`, \"--config\", join(dir, \"ont.config.json\")], { encoding: \"utf8\" });\n  assert.notEqual(r.status, 0);\n});\n"
+              }
+            ],
+            "diagnostic": "check.test.validator-breaks",
+            "usual": [
+              {
+                "file": "tools/ont-check/test/docs-anchors.test.mjs",
+                "append": "\n// The anchors of the docs are read by the tests above, a bad anchor among them.\n"
+              }
+            ]
+          }
+        ],
+        "oneArm": "one arm of the list of the gap, a trigger of its own"
+      }
+    ]
+  }
+}
