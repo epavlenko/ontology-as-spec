@@ -445,6 +445,15 @@
           "x-ont": "field.manual-run.screen",
           "type": "string"
         },
+        "way": {
+          "description": "How a check of run was carried out, on a pass or a fail of one: product, on the working product, mockup, in the mockup, or blind, by a fresh reader without context; a person who carried it out where the project chooses so is named by Performer:. --review --record takes it from the fifth cell of a row, --run-record from --way; a carry has the way of the record it carries (D-240).",
+          "x-ont": "field.manual-run.way",
+          "enum": [
+            "product",
+            "mockup",
+            "blind"
+          ]
+        },
         "check": {
           "description": "The check the verdict is on, from the project's catalogue or the approach's.",
           "x-ont": "edge.manual-run.check",
@@ -1273,7 +1282,7 @@
           "type": "boolean"
         },
         "refusalCode": {
-          "description": "What the guard prints on a line CODE <code>, once for each rule a pull request breaks: GATE_PATH_UNAPPROVED, SEAL_MISSING, SEAL_WRONG, RECORD_CHANGED and RECORD_REMOVED; where field.merge-gate.task-state is set at the base, TASK_UNNAMED, TASK_NOT_DONE, TASK_HEAD_UNREVIEWED, WORK_BEFORE_APPROVAL, MERGE_UNPERMITTED (rule.merge-by-task-state) and GATE_PATH_OUTSIDE_APPROVAL (inv.gate-path-in-approval); and from the comparison of the rules on GitHub, RULES_DRIFT and RULES_UNREAD (inv.rules-match-file); the configuration lists under mergeGate.codes the codes of each task's gate, which a gate proof of a refusal compares with the output of the check. A task's codes may be given by gate instead, an object of its gates in their order, each with codes and, where its diagnostic names one thing, names, such as the ID of the check of the blind walk; a gate proof names its gate within the task (field.gate-proof.within).",
+          "description": "What the guard prints on a line CODE <code>, once for each rule a pull request breaks: GATE_PATH_UNAPPROVED, SEAL_MISSING, SEAL_WRONG, RECORD_CHANGED and RECORD_REMOVED; where field.merge-gate.task-state is set at the base, TASK_UNNAMED, TASK_NOT_DONE, TASK_HEAD_UNREVIEWED, WORK_BEFORE_APPROVAL, MERGE_UNPERMITTED (rule.merge-by-task-state) and GATE_PATH_OUTSIDE_APPROVAL (inv.gate-path-in-approval); where the configuration at the base lists it under mergeGate.codes, VERDICT_RUN_UNSHOWN (inv.run-verdict-shows-run); and from the comparison of the rules on GitHub, RULES_DRIFT and RULES_UNREAD (inv.rules-match-file); the configuration lists under mergeGate.codes the codes of each task's gate, which a gate proof of a refusal compares with the output of the check. A task's codes may be given by gate instead, an object of its gates in their order, each with codes and, where its diagnostic names one thing, names, such as the ID of the check of the blind walk; a gate proof names its gate within the task (field.gate-proof.within).",
           "x-ont": "field.process-record.refusal-code",
           "type": "string"
         },

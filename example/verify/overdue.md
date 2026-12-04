@@ -1,6 +1,6 @@
 # Run guide: a loan becomes overdue on its own
 
-> Example run guide (part 6 of the approach): how an agent carries out a check of run of the catalogue with the command line front end. What must hold is in `../checks.md`; this page says only how to get there, what shows after each step, what to keep and where a run gets lost.
+> Example run guide (part 6 of the approach): how an agent carries out its own check of run of the catalogue with the command line front end. A check of run is carried out on the working product, in the mockup or blind; this guide's check takes the working product. What must hold is in `../checks.md`; this page says only how to get there, what shows after each step, what to keep and where a run gets lost.
 
 <!-- ont: check.loan.overdue-in-real-time@bfc9fb -->
 ## Overdue without anyone setting the date

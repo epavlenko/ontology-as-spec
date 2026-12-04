@@ -1,6 +1,6 @@
 # Run guide: a refusal at the desk is understood
 
-> Example run guide (part 6 of the approach): how an agent carries out a check of run of the catalogue on the desk's screen of the mockup. What must hold is in `../checks.md`; this page says only how to get there, what shows after each step, what to keep and where a run gets lost.
+> Example run guide (part 6 of the approach): how an agent carries out its own check of run of the catalogue on the desk's screen of the mockup. A check of run is carried out on the working product, in the mockup or blind; this guide's check takes the mockup. What must hold is in `../checks.md`; this page says only how to get there, what shows after each step, what to keep and where a run gets lost.
 
 <!-- ont: check.screens.refusal-understandable@e84b58 -->
 ## A librarian understands why a checkout is refused
