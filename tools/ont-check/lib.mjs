@@ -193,7 +193,7 @@ export const CONFIG_KEYS = [
   "decisions.file", "decisions.entry", "decisions.ref", "decisions.accepted", "decisions.supersedes", "decisions.source",
   "decisions.returnWhen", "decisions.processLayer", "decisions.extends", "decisions.overrides", "decisions.fromAcceptance",
   "code[].dir", "code[].match", "reviewPaths[].dir", "reviewPaths[].concepts",
-  "manualRuns.dir", "manualRuns.require", "verdicts.dir", "verdicts.require", "records.latinOnly", "records.sealsFrom", "text.latinOnly", "text.latinExcept[].file", "text.latinExcept[].context", "text.latinExcept[].reason", "agentPaths.outside", "review.textChecks", "spend.fromLogs", "goals", "statements.todoHeadings", "reviewRounds.dir", "reviewRounds.gatesFrom", "taskRecords.dir", "taskRecords.pathsFrom", "mergeGate.paths", "mergeGate.rules", "mergeGate.codes", "mergeGate.taskState", "mergeGate.verdicts", "mergeGate.releases", "mergeGate.products", "narrowing", "ci.workflow", "budget.newInput", "budget.output", "budget.reserve", "protocolReleases.file", "protocolReleases.evidence", "releases.dir", "releases.pin", "releases.tool", "releases.evidence", "codeNames.require", "codeNames.owner", "approachIds.out",
+  "manualRuns.dir", "manualRuns.require", "verdicts.dir", "verdicts.require", "records.latinOnly", "records.sealsFrom", "text.latinOnly", "text.latinExcept[].file", "text.latinExcept[].context", "text.latinExcept[].reason", "agentPaths.outside", "review.textChecks", "spend.fromLogs", "goals", "statements.todoHeadings", "reviewRounds.dir", "reviewRounds.gatesFrom", "taskRecords.dir", "taskRecords.pathsFrom", "mergeGate.paths", "mergeGate.rules", "mergeGate.codes", "mergeGate.taskState", "mergeGate.verdicts", "mergeGate.releases", "mergeGate.products", "narrowing", "ci.workflow", "budget.newInput", "budget.output", "budget.reserve", "protocolReleases.file", "protocolReleases.evidence", "releases.dir", "releases.pin", "releases.tool", "releases.evidence", "codeNames.require", "codeNames.owner", "approachIds.out", "approachIds.events",
   "contracts.out", "contracts.classes", "contracts.propertyCase", "map.file", "map.idColumn", "features.dir", "features.cover",
   "tests.dir", "tests.match", "tests.cover", "tests.checks",
   "testSuites[].name", "testSuites[].dir", "testSuites[].match", "testSuites[].cover", "testSuites[].checks", "testSuites[].screens", "testSuites[].proofByChecks", "testReport.exclude", "mutate.survivors",
@@ -393,7 +393,9 @@ export function loadConfig(configPath, text) {
     // When owner is set, a file of the code directories that names no defined concept fails the check (D-75).
     codeNames: { require: raw.codeNames?.require === true, owner: raw.codeNames?.owner === true },
     // Set only in the approach's own repository: where gen-approach.mjs writes the approach's IDs.
-    approachIds: raw.approachIds && { out: at(raw.approachIds.out) },
+    // events: the checks of review are listed by the events of a diff too (D-292), where the configuration of the
+    // checked tree sets it, so that a change checked before it, by its own configuration, is read as before.
+    approachIds: raw.approachIds && { out: at(raw.approachIds.out), events: raw.approachIds.events === true },
     glossaryOut: at(raw.glossaryOut),
     contracts: raw.contracts && {
       out: at(raw.contracts.out),
@@ -1314,6 +1316,7 @@ export const CONFIG_COVER = {
   "codeNames.require": { kind: "gate" },
   "codeNames.owner": { kind: "gate" },
   "approachIds.out": { kind: "path" },
+  "approachIds.events": { kind: "gate" },
   contracts: { kind: "on" },
   "contracts.out": { kind: "value" },
   "contracts.classes": { kind: "list", default: ["field", "edge"] },

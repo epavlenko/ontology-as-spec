@@ -416,7 +416,7 @@ const LOADER_TYPES = {
   "mergeGate.paths": ["list", ["a/", "b/"]], "mergeGate.rules": "value", "mergeGate.codes": "none", "mergeGate.taskState": "flag", "mergeGate.verdicts": "flag",
   "mergeGate.releases": "flag", "mergeGate.products": "paths", narrowing: "flag", "ci.workflow": "path", budget: "none",
   "protocolReleases.file": "value", "protocolReleases.evidence": "paths", "releases.dir": "value", "releases.pin": "value", "releases.tool": "value", "releases.evidence": "flag",
-  "codeNames.require": "flag", "codeNames.owner": "flag", "approachIds.out": "path",
+  "codeNames.require": "flag", "codeNames.owner": "flag", "approachIds.out": "path", "approachIds.events": "flag",
   contracts: ["on", { out: "c.json" }], "contracts.out": "value", "contracts.classes": ["list", ["field", "edge", "ent"]], "contracts.propertyCase": "none",
   map: ["on", { file: "m.md" }], "map.file": "value", "map.idColumn": ["value", 2, 3], features: ["on", { dir: "f" }], "features.dir": "value", "features.cover": ["list", ["action", "rule"]],
   tests: "obligation", "tests.dir": "value", "tests.match": "value",

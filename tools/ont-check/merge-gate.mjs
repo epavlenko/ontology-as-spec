@@ -62,7 +62,8 @@ import { CLASS_SEP, CODE_CHECK, NEVER_CARRIED, parseRuns, reasonOf } from "./man
 import { LATER_DIR, LIMITATIONS_FILE, parseRounds, ticketOf } from "./review-rounds.mjs";
 import { RELEASE_RUN_FILE, RELEASE_SCOPE, START_VERSION, appendEntry, compareVersions, fileAt, parseReleasesFile, protocolChecks, releaseCommitOf, releaseFileName, releaseHold, releaseRunsAt, releaseScope, repoPath, runProofWrong } from "./releases.mjs";
 import { recordTime, sealState, sealsStart } from "./seal.mjs";
-import { CAUSE_ROUND_CHECK, approvalEvents, causeFailures, approvalInForce, approvedHash, fixesRange, parseTaskRecords, readTaskInputs, reviewedCommit, roundWindow, taskNext } from "./tasks.mjs";
+import { CRITIQUE_CHECK } from "./review.mjs";
+import { CAUSE_ROUND_CHECK, FINDINGS_CHECK, unjudgedFindings, approvalEvents, causeFailures, approvalInForce, approvedHash, fixesRange, parseTaskRecords, readTaskInputs, reviewedCommit, roundWindow, taskNext } from "./tasks.mjs";
 
 // The directory of the records of the process: commits that change only files under it change no gate.
 export const RECORDS_DIR = "reviews/";
@@ -791,7 +792,10 @@ export function changeList({ cfg, top, commit, from, tmp }) {
     if (refused || r.status === OUTSIDE_EXIT) throw new GitError(`the checker at ${commit.slice(0, 12)} would read a path outside its tree, which the guard refuses, and gives no list: ${refused ? refused.slice(OUTSIDE_LINE.length + 1) : "(no path named)"}`);
     const line = (r.stdout ?? "").split("\n").find((l) => l.startsWith("REVIEW_JSON "));
     if (!line) throw new GitError(`the list of the change at ${commit.slice(0, 12)} from ${from.slice(0, 12)} cannot be computed: ${`${r.stdout ?? ""}${r.stderr ?? ""}`.trim().split("\n").slice(-3).join(" / ")}`);
-    const list = JSON.parse(line.slice("REVIEW_JSON ".length)).checks;
+    const json = JSON.parse(line.slice("REVIEW_JSON ".length));
+    // The list, with the current stamp of the check of findings that matter beside it, which the verdict of
+    // the findings of the last round is held at, listed or not (rule.findings-mislead).
+    const list = Object.assign(json.checks, { findingsStamp: json.findingsStamp ?? null });
     memo.set(key, list);
     return list;
   } finally {
@@ -878,6 +882,47 @@ function classDecision(cls, { rounds, fixes, passed, root = null, ticketed = () 
   return tests.some((t) => passed.has(`${t.file} · ${t.test}`)) ? "tested" : "untested";
 }
 
+// The providers of agents a text names, by the words a provider's agents go by (D-292).
+const PROVIDERS = [
+  ["Anthropic", /anthropic|claude/i],
+  ["OpenAI", /openai|codex|\bgpt/i],
+  ["Google", /google|gemini/i],
+];
+export const providersOf = (text) => PROVIDERS.filter(([, re]) => re.test(text ?? "")).map(([p]) => p);
+// The reviewer of a change of a rule is not its writer (action.critique-change, skills/change-review, D-292): the
+// writers of the change are the providers its commits outside the records name, by their author and their
+// Co-Authored-By: trailers, from the base of the list to the checked commit, the first of them the executor's;
+// a verdict of the check of the critique holds only when its By: names a provider, the first commit names
+// one, and no commit of the change names the reviewer's: the executor's provider is VERDICT_MISSING, any later
+// commit of the reviewer's provider, an edit of the reviewer before its verdict, VERDICT_NOT_OF_CHANGE. A By:
+// line or a trailer written falsely is not caught (answer 1036 a).
+// ont: action.critique-change, rule.reviewed-before-merge
+function independence({ top, from, end, dirs, v }) {
+  if (!v.current || v.current.verdict !== "pass") return null;
+  const by = providersOf(v.current.by);
+  const commits = must(top, "log", "--no-merges", "--reverse", "--format=%H%x00%an <%ae>%x00%B%x1e", `${from}..${end}`)
+    .split("\x1e")
+    .map((x) => x.trim())
+    .filter(Boolean)
+    .map((x) => {
+      const [commit, author, body] = x.split("\0");
+      const trailers = (body ?? "").split("\n").filter((l) => /^Co-Authored-By:/i.test(l)).join("\n");
+      return { commit, providers: providersOf(`${author}\n${trailers}`) };
+    })
+    .filter((c) => {
+      const parent = out(git(top, "rev-parse", "--verify", "--quiet", `${c.commit}^`))?.trim();
+      return !parent || changedBetween(top, parent, c.commit).some((p) => !isRecordPath(p, dirs));
+    });
+  const first = commits[0]?.providers ?? [];
+  const id = CRITIQUE_CHECK;
+  if (!by.length) return { code: "VERDICT_MISSING", why: `${id}: ${v.current.file} names on its By: line no provider of an agent, so the reviewer's independence from the writer cannot be told` };
+  if (!first.length) return { code: "VERDICT_MISSING", why: `${id}: the first commit of the change outside the records names no provider of its executor by its author or a Co-Authored-By: trailer, so the reviewer's independence cannot be told` };
+  if (by.some((x) => first.includes(x))) return { code: "VERDICT_MISSING", why: `${id}: ${v.current.file} is given by ${by.join(", ")}, the provider of the executor of the change: no verdict of a reviewer of another provider` };
+  const edit = commits.find((c) => c.providers.some((x) => by.includes(x)));
+  if (edit) return { code: "VERDICT_NOT_OF_CHANGE", why: `${id}: ${v.current.file} is given by ${by.join(", ")}, whose provider made the commit ${edit.commit.slice(0, 12)} of the change: the reviewer edited what it judged` };
+  return null;
+}
+
 // Whether a verdict of the change holds, with its code when it does not. A check of review of the text the
 // configuration names under review.textChecks takes only a pass: a not run or a not applicable of it, whatever
 // its reason, is VERDICT_SKIPPED, and a fail of it is VERDICT_FAILED whatever decides its class
@@ -945,13 +990,15 @@ function verdictProblems({ cfg, top, b, h, at, task, next, end, tmp, textChecks 
   // A check held on a commit; on the issue, a missing record is an incomplete issue and a class not
   // decided a finding with no decision.
   const fails = new Set();
+  // The base of the list of the change, from which the commits of its writers are read.
+  let from = null;
   const hold = (id, stamp, commit, ofIssue = false) => {
     // The issue is held only by verdicts given on its own diff, whose Base: is the narrow round's commit; a
     // record of a run outside a review names no base, and holds no issue.
     const of = ofIssue ? runs.filter((r) => r.base && resolve(r.base) === resolve(range.from)) : runs;
     const v = changeVerdict({ top, runs: of, id, stamp, commit, dirs, resolve });
     if (v.current?.verdict === "fail") fails.add(commit);
-    const p = verdictWhy(id, v, ctxOf(commit, stamp, ofIssue));
+    const p = verdictWhy(id, v, ctxOf(commit, stamp, ofIssue)) ?? (id === CRITIQUE_CHECK && from ? independence({ top, from, end: commit, dirs, v }) : null);
     if (!p) return;
     if (ofIssue && p.code === "VERDICT_MISSING") p.code = "ISSUE_MISSING";
     if (ofIssue && p.code === "VERDICT_FAILED" && v.current?.class && !v.current.carried) p.code = "FIX_UNTESTED";
@@ -963,9 +1010,10 @@ function verdictProblems({ cfg, top, b, h, at, task, next, end, tmp, textChecks 
   const named = fixes.filter((f) => f.issue).sort((a, b) => a.time.localeCompare(b.time) || a.file.localeCompare(b.file)).at(-1);
   const ofIssue = (x) => Boolean(range && named && resolve(x.commit) && resolve(x.commit) === resolve(named.issue) && x.base && resolve(x.base) === resolve(range.from));
   problems.push(...roundVerdictProblems({ w, runs, ctx: ctxOf(end, null), ofIssue }));
-  const from = mergeBase(top, b, end);
+  from = mergeBase(top, b, end);
   if (!from) return [{ code: "VERDICT_MISSING", why: `the checked commit ${end.slice(0, 12)} and the base have no common commit` }];
   const list = changeList({ cfg, top, commit: end, from, tmp: join(tmp, "lists") });
+  problems.push(...findingsProblems({ w, runs, stamp: list.findingsStamp ?? null, resolve }));
   if (!range) {
     for (const x of list) hold(x.id, x.stamp, end);
     return problems;
@@ -983,10 +1031,24 @@ function verdictProblems({ cfg, top, b, h, at, task, next, end, tmp, textChecks 
 // the one issue, whose record names the hash of the corrected analysis: a later fail, a not-run, or an issue
 // without that check leaves it failed. A round with no Round-checks:, recorded before the rule, is read as
 // before.
+// The rounds of the window of the step the merged result ended: after the end of the step before it, up to
+// the round, or the record of done, that ended it.
+function stepWindow(w) {
+  const before = w.ends.at(-2);
+  return w.all.filter((r) => (!before || r.time > before.time) && (!w.end || r.time <= w.end.time));
+}
+// The findings of the last narrow round of the window, which no next round judges, held by a verdict of
+// findings that matter of that round, on its diff at the stamp of the check the list of the change gives
+// (rule.findings-mislead, D-292).
+function findingsProblems({ w, runs, stamp, resolve }) {
+  const left = unjudgedFindings(stepWindow(w), runs, { stamp, resolve });
+  if (!left) return [];
+  if (left.verdict?.verdict === "fail") return [{ code: "VERDICT_FAILED", why: `${FINDINGS_CHECK}: ${left.verdict.file} fails the findings of the last round ${left.file}` }];
+  return [{ code: "VERDICT_MISSING", why: `${FINDINGS_CHECK}: no verdict on the findings of the last round ${left.file}, given after it on its diff, Base: the commit it reviewed${stamp ? `, at the stamp ${stamp}` : ""}${left.verdict ? `: the latest, ${left.verdict.file}, is a ${left.verdict.verdict}, which judges nothing` : ""}` }];
+}
 function roundVerdictProblems({ w, runs, ctx, ofIssue = () => false }) {
   const closing = w.end;
-  const before = w.ends.at(-2);
-  const win = w.all.filter((r) => (!before || r.time > before.time) && (!closing || r.time <= closing.time));
+  const win = stepWindow(w);
   const until = closing?.time ?? "9999";
   const problems = [];
   const causes = causeFailures(runs, win, { ofIssue, until });

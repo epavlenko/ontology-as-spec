@@ -74,7 +74,8 @@
     ]
   },
   "approachIds": {
-    "out": "tools/ont-check/approach.json"
+    "out": "tools/ont-check/approach.json",
+    "events": true
   },
   "decisions": {
     "file": "decisions.md",

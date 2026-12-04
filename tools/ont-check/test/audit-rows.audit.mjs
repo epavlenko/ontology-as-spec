@@ -171,9 +171,12 @@ const gitIn = async (dir, ...a) => {
   assert.equal(r.code, 0, `git ${a.join(" ")}: ${r.out}`);
   return r.out.trim();
 };
+// Each commit of a copy names the provider of its executor, as a commit of a task does, so that the guard can tell
+// the reviewer of the critique of a change from its writer (action.critique-change, D-292).
+const EXECUTOR = "Co-Authored-By: executor (Anthropic, Claude) <executor@example.org>";
 const commitIn = async (dir, msg) => {
   await gitIn(dir, "add", "-A");
-  await gitIn(dir, "commit", "-q", "--allow-empty", "-m", msg);
+  await gitIn(dir, "commit", "-q", "--allow-empty", "-m", msg, "-m", EXECUTOR);
   return gitIn(dir, "rev-parse", "HEAD");
 };
 
@@ -324,11 +327,11 @@ const guardJudged = (r, ctx) => {
   return { ...r, codes: v.codes, ids: v.ids, blocks: v.blocks };
 };
 // A record of a verdict written by hand with its seal, as a reviewer's would be (answer 1036 a: the gate
-// holds what it reads).
+// holds what it reads), by a reviewer of another provider than the executor of the copy's commits.
 let forged = 0;
 const forge = (dir, { check, commit, stamp, verdict }, i = 0) => {
   const t = new Date(Date.now() + 1000 + i * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
-  const fields = [`Check: ${check}`, `Time: ${t}`, `Commit: ${commit.slice(0, 7)}`, `Stamp: ${stamp}`, `Verdict: ${verdict}`, "By: reviewer (other)", "Performer: agent", `Evidence: ${verdict === "fail" ? "[a gap] " : ""}read the change`, ...(verdict === "fail" ? ["Class: a gap"] : []), "Origin: review", ""];
+  const fields = [`Check: ${check}`, `Time: ${t}`, `Commit: ${commit.slice(0, 7)}`, `Stamp: ${stamp}`, `Verdict: ${verdict}`, "By: reviewer (OpenAI, Codex)", "Performer: agent", `Evidence: ${verdict === "fail" ? "[a gap] " : ""}read the change`, ...(verdict === "fail" ? ["Class: a gap"] : []), "Origin: review", ""];
   writeFileSync(join(dir, "reviews/runs", `${t.replace(/[-:]/g, "")}-${check}-${(forged++ % 65536).toString(16).padStart(4, "0")}.md`), sealed(fields.join("\n")));
 };
 // The work of task t on a copy: the edit committed, a record of a gate change where it changes a gate path,
@@ -854,12 +857,13 @@ function holderProblem(row, record, holder) {
 }
 // What is wrong with a mark at the place of a fixture (D-271): it quotes its part of the gap, names the kind and holders
 // of the record of its row, a mark, each holder found, and the checks the guard holds by a verdict of kind review or run.
-function markProblems(row, trigger, mark) {
+// The records are the root's unless a test gives its own, so that a refusal holds whatever the state of the root's gates.
+function markProblems(row, trigger, mark, records = RECORDS) {
   const p = [];
   const at = `${row.id}: a mark at the place of a fixture`;
   if (typeof mark.quote !== "string" || !mark.quote || !row.gap.includes(mark.quote) || mark.quote !== (mark.arm ?? trigger.quote)) p.push(`${at} does not quote its part of the gap: ${mark.quote}`);
   if (!Array.isArray(mark.heldBy) || !mark.heldBy.length) p.push(`${at} names no holder: ${mark.quote}`);
-  const record = RECORDS.get(row.id);
+  const record = records.get(row.id);
   if (!record) return [...p, `${at} has no record of its row`];
   if (record.hold.form !== "mark") return [...p, `${at} stands where the record of its row is ${record.hold.text}, which a fixture holds until its gate`];
   if (mark.kind !== record.hold.kind) p.push(`${at} names the kind ${JSON.stringify(mark.kind)}, not the kind of the record of its row, ${record.hold.kind}`);
@@ -875,7 +879,7 @@ function markProblems(row, trigger, mark) {
   }
   return p;
 }
-function rowProblems(row) {
+function rowProblems(row, records = RECORDS) {
   const p = [];
   if (!(row.triggers?.length || row.marks?.length || row.waits)) p.push(`${row.id}: no trigger, mark or wait`);
   for (const t of row.triggers ?? []) {
@@ -883,7 +887,7 @@ function rowProblems(row) {
     // A trigger whose step is an edit of a diff is held by a fixture, or by a mark at its place by the record of its row
     // (D-271).
     if (!t.fixtures?.length && !t.marks?.length) p.push(`${row.id}: the trigger has no fixture and no mark at the place of one: ${t.quote}`);
-    for (const m of t.marks ?? []) p.push(...markProblems(row, t, m));
+    for (const m of t.marks ?? []) p.push(...markProblems(row, t, m, records));
     // An arm for each step a quote holds (D-202): a quote with the word or splits into its arms, each a part
     // of the quote with a fixture of its own, or says on oneArm why it is one step.
     if (/\bor\b/.test(t.quote) && !t.oneArm && !(t.arms?.length >= 2)) p.push(`${row.id}: the trigger holds "or" and names neither its arms nor, on oneArm, why it is one step: ${t.quote}`);

@@ -8,6 +8,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { reportTests } from "../lib.mjs";
+import { TASK_CHECKS } from "../review.mjs";
 
 const TOP = fileURLToPath(new URL("../../../", import.meta.url));
 
@@ -113,7 +114,10 @@ export function listVerdict(r) {
     list = null;
   }
   if (!Array.isArray(list)) return { list: null, codes: ["RUN_FAILED"], ids: [], blocks: [{ head: `ERROR · RUN_FAILED · the run of the list of --review ended with ${r.code} with no list`, items: [lastError(r.out)], checks: [] }] };
-  return { list, codes: list.length ? ["VERDICT_MISSING"] : [], ids: list.map((c) => c.id), blocks: [] };
+  // The checks every change of a task lists, whatever it touches (D-292), hold no edit of their own: the list refuses
+  // an edit for the checks it holds beyond them, while the guard still asks every check of it.
+  const own = list.filter((c) => !TASK_CHECKS.includes(c.id));
+  return { list, codes: own.length ? ["VERDICT_MISSING"] : [], ids: own.map((c) => c.id), blocks: [] };
 }
 
 // The verdict of a run of the guard: each code it prints on a line CODE refuses, with the lines that name it; a run that
