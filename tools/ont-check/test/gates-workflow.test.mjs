@@ -166,6 +166,42 @@ test("[check.ticket.order] a file name with Cyrillic letters that names no ticke
   open(gap([{ n: 10, depends: "#11 and `0099-\u043d\u0435\u0442 \u0442\u0430\u043a\u043e\u0433\u043e.txt`." }, { n: 11 }], name(10), MATCH), "SLICE_ORDER", "  names no ticket 0099-\u043d\u0435\u0442 \u0442\u0430\u043a\u043e\u0433\u043e.txt");
 });
 
+// The class of the names of tickets (finding of the narrow round after answers 1388 and 1389): a ticket's name is found
+// in the section as the name of a ticket loaded, compared after Unicode normalization (NFC), never read by a grammar of
+// names. So any name the loader admits — with combining marks, decomposed or composed on either side, of any script,
+// with spaces or dots, with an extension or without — named beside other references, resolves to its ticket; an open
+// one is waited for, and a done one is no refusal. A text that is the name of no ticket loaded is refused as before.
+const ANY = (dir) => {
+  const f = join(dir, "ont.config.json");
+  writeFileSync(f, readFileSync(f, "utf8").replace('"dir": "issues"', '"dir": "issues", "match": "\\\\.(md|txt)$|^[^.]+$"'));
+};
+const CLASS_FORMS = [
+  { form: "a decomposed accent (NFD), bare", file: "issues/0012-cafe\u0301.md", ref: "0012-cafe\u0301.md" },
+  { form: "a composed accent in the file and a decomposed one in the text", file: "issues/0012-caf\u00e9.md", ref: "0012-cafe\u0301.md" },
+  { form: "a decomposed accent in the file and a composed one in the text", file: "issues/0012-cafe\u0301.md", ref: "0012-caf\u00e9.md" },
+  { form: "Devanagari vowel signs, bare", file: "issues/0012-\u0915\u0932\u093e.md", ref: "0012-\u0915\u0932\u093e.md" },
+  { form: "Arabic with its vowel marks, bare", file: "issues/0012-\u0645\u064e\u0631\u0652\u062d\u064e\u0644\u064e\u0629.txt", ref: "0012-\u0645\u064e\u0631\u0652\u062d\u064e\u0644\u064e\u0629.txt" },
+  { form: "Thai with its marks, bare", file: "issues/0012-\u0e02\u0e31\u0e49\u0e19.md", ref: "0012-\u0e02\u0e31\u0e49\u0e19.md" },
+  { form: "decomposed Hangul, bare", file: "issues/0012-\u1100\u1161\u11a8.md", ref: "0012-\u1100\u1161\u11a8.md" },
+  { form: "a space, bare", file: "issues/0012-stage two.md", ref: "0012-stage two.md" },
+  { form: "dots, bare", file: "issues/0012.stage.two.txt", ref: "0012.stage.two.txt" },
+  { form: "a decomposed accent, a space and its directory, in backticks", file: "issues/0012-cafe\u0301 deux.md", ref: "`issues/0012-cafe\u0301 deux.md`" },
+  { form: "no extension, bare", file: "issues/0012-etape", ref: "0012-etape" },
+  { form: "Devanagari vowel signs and no extension, bare", file: "issues/0012-\u0915\u0932\u093e", ref: "0012-\u0915\u0932\u093e" },
+];
+for (const f of CLASS_FORMS) {
+  test(`[check.ticket.order] the class of names: a ticket open named by ${f.form}, beside a ticket done: SLICE_OPEN under SLICE_ORDER`, () => {
+    const r = gap([{ n: 10, depends: `#11 and ${f.ref}.` }, { n: 11 }, { n: 12, file: f.file, control: null }], name(10), ANY);
+    open(r, "SLICE_ORDER", `  waits for the control test of #12 (${f.file})`);
+  });
+  test(`[check.ticket.order] the class of names: a ticket done named by ${f.form}, beside a ticket done: SLICE_DONE`, () => {
+    done(gap([{ n: 10, depends: `0011-slice-11.md, ${f.ref}.` }, { n: 11 }, { n: 12, file: f.file }], name(10), ANY));
+  });
+}
+test("[check.ticket.order] the class of names: a name with a decomposed accent that is no ticket, beside a ticket done: SLICE_OPEN under SLICE_ORDER", () => {
+  open(gap([{ n: 10, depends: "#11 and 0099-cafe\u0301.md." }, { n: 11 }], name(10), ANY), "SLICE_ORDER", "  names no ticket 0099-caf");
+});
+
 test("[check.ticket.order] at the start of a slice whose ground is open, --gap shows the wait beside the concepts to build", () => {
   const r = gap([{ n: 10, ids: "`inv.borrower-renews`", checks: "`check.loan.renew-only-borrower`", depends: "#11." }, { n: 11, control: "the control test fails" }], name(10));
   assert.equal(r.code, 1, r.out);
