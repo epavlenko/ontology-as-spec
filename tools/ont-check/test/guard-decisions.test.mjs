@@ -291,12 +291,12 @@ test("[check.decision.meaning-changed] compares a renamed ontology with its old 
     // Moved with its configuration into a directory whose name git quotes: git's rename is followed all the same.
     const moved = repo(["."]);
     const cfg = JSON.parse(readFileSync(join(moved, "ont.config.json"), "utf8"));
-    mkdirSync(join(moved, "модель"));
-    writeFileSync(join(moved, "модель", "ont.config.json"), JSON.stringify({ ...cfg, decisions: { ...cfg.decisions, file: "../decisions.md" } }));
-    writeFileSync(join(moved, "модель", "ontology.md"), changed);
+    mkdirSync(join(moved, "\u043c\u043e\u0434\u0435\u043b\u044c"));
+    writeFileSync(join(moved, "\u043c\u043e\u0434\u0435\u043b\u044c", "ont.config.json"), JSON.stringify({ ...cfg, decisions: { ...cfg.decisions, file: "../decisions.md" } }));
+    writeFileSync(join(moved, "\u043c\u043e\u0434\u0435\u043b\u044c", "ontology.md"), changed);
     for (const f of ["ont.config.json", "ontology.md"]) rmSync(join(moved, f));
     assert.equal(spawnSync("git", ["add", "-A"], { cwd: moved }).status, 0);
-    for (const r of [guard(moved, "модель/ont.config.json"), guard(moved, "модель/ont.config.json", "--staged")]) {
+    for (const r of [guard(moved, "\u043c\u043e\u0434\u0435\u043b\u044c/ont.config.json"), guard(moved, "\u043c\u043e\u0434\u0435\u043b\u044c/ont.config.json", "--staged")]) {
       assert.equal(r.code, 1, r.out);
       assert.match(r.out, /ontology\.md: definitions changed since HEAD with no decision entry or history line naming them \(1\): rule\.renewal/);
     }
@@ -321,7 +321,7 @@ test("[check.decision.meaning-changed] compares a renamed ontology with its old 
 // status line.
 const localized = (setting) => (dir) => {
   const log = join(dir, "decisions.md");
-  writeFileSync(log, readFileSync(log, "utf8").replaceAll("Status: accepted", "Статус: принято"));
+  writeFileSync(log, readFileSync(log, "utf8").replaceAll("Status: accepted", "\u0421\u0442\u0430\u0442\u0443\u0441: \u043f\u0440\u0438\u043d\u044f\u0442\u043e"));
   const config = join(dir, "ont.config.json");
   const cfg = JSON.parse(readFileSync(config, "utf8"));
   if (setting) cfg.decisions.accepted = setting;
@@ -330,7 +330,7 @@ const localized = (setting) => (dir) => {
 const edit = (t) => t.replace("members remember one number", "members like one number");
 test("reads the accepted status from decisions.accepted", () => {
   for (const r of run(edit, localized(null))) assert.equal(r.code, 0, r.out);
-  for (const r of run(edit, localized("^- Date:.*Статус:\\s*принято"))) {
+  for (const r of run(edit, localized("^- Date:.*\u0421\u0442\u0430\u0442\u0443\u0441:\\s*\u043f\u0440\u0438\u043d\u044f\u0442\u043e"))) {
     assert.equal(r.code, 1, r.out);
     assert.ok(r.out.includes("accepted entries edited"), r.out);
   }

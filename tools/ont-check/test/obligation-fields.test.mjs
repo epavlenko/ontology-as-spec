@@ -235,8 +235,13 @@ test("[check.audit-key.gates-listed] the root: each of the 284 keys has one reco
   assert.equal(list.size, 284);
   // The keys whose gates a task of the goal switched on: their record is a gate with its holder, no longer a
   // wait. Each key is named by the task the list gives it, so a record turned into a gate by another task, or
-  // a key of the list not turned, fails (task enforcement-gates-catalog, D-251; task enforcement-templates-e2e, D-296; task enforcement-process-page, D-297).
-  const SWITCHED_ON = { "enforcement-gates-catalog": ["action.add-concept", "action.remove-concept", "inv.check-well-formed"], "enforcement-templates-e2e": ["inv.required-concepts-checked", "inv.axis-values-covered", "action.cut-slice", "action.update-copy"], "enforcement-process-page": ["rule.tree-refreshed-after-merge"] };
+  // a key of the list not turned, fails (task enforcement-gates-catalog, D-251; task enforcement-templates-e2e, D-296; task enforcement-process-page, D-297; task enforcement-prose, D-290).
+  const SWITCHED_ON = {
+    "enforcement-gates-catalog": ["action.add-concept", "action.remove-concept", "inv.check-well-formed"],
+    "enforcement-templates-e2e": ["inv.required-concepts-checked", "inv.axis-values-covered", "action.cut-slice", "action.update-copy"],
+    "enforcement-process-page": ["rule.tree-refreshed-after-merge"],
+    "enforcement-prose": ["AGENTS.md:18#1", "AGENTS.md:19#1", "AGENTS.md:19#3", "AGENTS.md:30#1", "CONTRIBUTING.md:23#1", "docs/parts/agent-rules.md:157#1", "skills/ontology-as-spec/SKILL.md:105#2"],
+  };
   for (const [task, keys] of Object.entries(SWITCHED_ON)) for (const key of keys) assert.equal(list.get(key)?.task, task, key);
   const ids = [...list.keys()].filter((k) => !k.includes(":"));
   assert.equal(ids.length, 215);
@@ -266,7 +271,6 @@ test("[check.audit-key.gates-listed] the root: each of the 284 keys has one reco
     "enforcement-decision-guard": 2,
     "enforcement-review-selector-gates": 9,
     "enforcement-gates-reporting": 3,
-    "enforcement-prose": 7,
     "enforcement-gates-workflow": 2,
     "enforcement-gates-done-commit": 1,
   });

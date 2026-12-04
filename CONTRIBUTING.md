@@ -20,7 +20,7 @@ The approach is described with itself, so a change to one of its rules travels l
 4. If the tool changes, implement it in `tools/ont-check`, with tests whose titles start with the IDs of the checks they implement.
 5. Keep the example and the templates consistent, and add a line to the revision history of the ontology.
 
-Write in English, and take examples from the fictional lending library in `example/`, or use generic placeholders.
+Write in English, and take examples from the fictional lending library in `example/`, or use generic placeholders. The check holds the letters of the text, and the reviewer its language and the rest (`rule.english-only`, `rule.nothing-from-source-product`).
 
 ### Before you open it
 

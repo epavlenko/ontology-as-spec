@@ -190,7 +190,7 @@ Where the configuration sets `spend.fromLogs`, the spend above is not summed fro
 <!-- ont: rule.strongest-step@4002fd, rule.departure-by-entry@4fa94e, rule.findings-mislead@0229fa -->
 ## How it fails in practice
 
-- **The table describes an older layout of the repository.** When paths move, update the table in the same change. Include the agent instructions file in the paths that trigger the check.
+- **The table describes an older layout of the repository.** When paths move, update the table in the same change; where the configuration sets `agentPaths`, the check refuses a path the agent instructions name that is gone (`inv.agent-rule-paths-exist`). Include the agent instructions file in the paths that trigger the check.
 - **Rules that should be checks stay rules forever.** Review the list from time to time and ask which item could be a check.
 - **A correction goes into the instructions by habit.** The agent is told once more in prose, and the next agent repeats the mistake. Ask first whether the code, a check, a test or a lint can make it impossible.
 - **Instructions that quietly differ from the approach.** A project's rule says less or more than the rule of the approach it replaces, and nothing records the choice. Write the departure as a process entry and cite it from the instruction.

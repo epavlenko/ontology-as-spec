@@ -180,6 +180,7 @@
     "ent.tool-copy",
     "ent.trace",
     "field.agent-rules.files",
+    "field.agent-rules.text-checks",
     "field.audit-key.decision",
     "field.audit-key.group",
     "field.audit-key.key",
@@ -367,6 +368,7 @@
     "field.tool-copy.pin",
     "inv.acceptance-after-done",
     "inv.accepted-never-edited",
+    "inv.agent-rule-paths-exist",
     "inv.agent-rule-references-resolve",
     "inv.anchors-resolve",
     "inv.approach-ids-current",
@@ -500,6 +502,7 @@
     "rule.divergence-becomes-work",
     "rule.divergence-contradicts",
     "rule.early-pre-commit",
+    "rule.english-only",
     "rule.executor-triage",
     "rule.findings-filed",
     "rule.findings-mislead",
@@ -523,6 +526,8 @@
     "rule.mockup-data-fictional",
     "rule.mockup-shows-target",
     "rule.narrowing-by-entry",
+    "rule.no-personal-data",
+    "rule.nothing-from-source-product",
     "rule.number-by-role",
     "rule.one-choice",
     "rule.one-issue-after-narrow",
@@ -532,6 +537,7 @@
     "rule.oracle-not-the-product",
     "rule.other-thing-new-id",
     "rule.partial-noted",
+    "rule.primary-sources-cited",
     "rule.product-decisions-only",
     "rule.profile-requires-checkable",
     "rule.question-as-tentative",
@@ -1250,6 +1256,54 @@
       "given": "a merge of a task through GitHub",
       "when": "a reviewer reads the record of the merge",
       "then": "it was a merge commit made through the API on the condition of the head's commit, after the head was confirmed past the reviewed commit, or, after the narrow round that follows a confirmed condition, the commit of the record of done that ends the range of fixes (`rule.fixes-held-by-tests`), by records alone",
+      "proof": "review"
+    },
+    {
+      "id": "check.merge-gate.text-english",
+      "section": "Merge gate",
+      "concepts": [
+        "rule.english-only",
+        "field.agent-rules.text-checks"
+      ],
+      "given": "in the repository of the approach, a change that adds or changes text, such as a line in French in a page of `docs/` and, apart, the same line in English",
+      "when": "the reviewer reads the diff",
+      "then": "the text it adds or changes is in English: a text in another language, in Latin letters or not, fails, and its English fix passes",
+      "proof": "review"
+    },
+    {
+      "id": "check.merge-gate.text-source-product",
+      "section": "Merge gate",
+      "concepts": [
+        "rule.nothing-from-source-product",
+        "field.agent-rules.text-checks"
+      ],
+      "given": "in the repository of the approach, a change that adds or changes text, such as a page that names a placeholder for the product where the approach emerged and, apart, the same page with the fictional lending library in its place",
+      "when": "the reviewer reads the diff",
+      "then": "the change copies no content, name, concept, decision or screen of the product where the approach emerged and does not name it: the first fails, and its fix passes",
+      "proof": "review"
+    },
+    {
+      "id": "check.merge-gate.text-personal-data",
+      "section": "Merge gate",
+      "concepts": [
+        "rule.no-personal-data",
+        "field.agent-rules.text-checks"
+      ],
+      "given": "in the repository of the approach, a change that adds or changes text, such as a page with an invented contractor's name and an address of `example.com` and, apart, the same page without them",
+      "when": "the reviewer reads the diff",
+      "then": "the change brings no personal data and no name of a partner or contractor: the first fails, and its fix passes",
+      "proof": "review"
+    },
+    {
+      "id": "check.merge-gate.text-primary-source",
+      "section": "Merge gate",
+      "concepts": [
+        "rule.primary-sources-cited",
+        "field.agent-rules.text-checks"
+      ],
+      "given": "in the repository of the approach, a change that adds or changes text, such as a claim about another tool with no link and, apart, the same claim with a link to its primary source",
+      "when": "the reviewer reads the diff",
+      "then": "each claim it adds about another tool or practice links to its primary source and each quote is verbatim: the first fails, and its fix passes",
       "proof": "review"
     },
     {
