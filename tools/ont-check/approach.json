@@ -345,6 +345,7 @@
     "field.task-statement.goal",
     "field.task-statement.not-todo",
     "field.task-statement.paths",
+    "field.task-statement.paths-from",
     "field.task-statement.sources",
     "field.task-statement.todo",
     "field.test-report.exclude",
