@@ -466,6 +466,7 @@ test("[check.check.catalogue-configured] a project made from the templates that 
   assert.match(less.r.out, /a check of every rule, under checks\.require/);
   // The usual path: a project as the README says, with checks and a check of each required concept.
   const usual = change((p) => asReadme(p));
+  assert.equal(usual.r.failed, false, usual.r.out);
   assert.deepEqual(ownCodes(usual.r.out), [], usual.r.out);
   assert.doesNotMatch(usual.r.out, /CHECKS_UNCONFIGURED|catalogue-configured/);
   // An ontology with no row of a class required by default needs no catalogue.
@@ -475,6 +476,7 @@ test("[check.check.catalogue-configured] a project made from the templates that 
   bare.edit("ontology.md", "| Invariant | `inv.closed-is-final` | Closed is final |                     | A closed thing is never reopened.     |\n", "");
   bare.edit("ontology.md", " `inv.closed-is-final` follows from D-01.", "");
   const r = bare.tool("ont-check.mjs", []);
+  assert.equal(r.code, 0, r.out);
   assert.doesNotMatch(r.out, /CHECKS_UNCONFIGURED|catalogue-configured/, r.out);
 });
 
@@ -502,6 +504,7 @@ test("[check.ticket.sections-kept] in a project made from the templates and conf
     asReadme(p);
     cut(p);
   });
+  assert.equal(usual.r.failed, false, usual.r.out);
   assert.deepEqual(ownCodes(usual.r.out), [], usual.r.out);
   assert.doesNotMatch(usual.r.out, /TICKET_UNBOUNDED/);
   const old = made();
@@ -511,6 +514,7 @@ test("[check.ticket.sections-kept] in a project made from the templates and conf
   old.commit("an earlier ticket on main, cut before the gate");
   old.git("checkout", "-q", "-b", "later");
   const untouched = change((p) => p.edit("help/thing.md", "What the user sees", "What the user sees,"), old);
+  assert.equal(untouched.r.failed, false, untouched.r.out);
   assert.doesNotMatch(untouched.r.out, /TICKET_UNBOUNDED/, untouched.r.out);
   // The same ticket changed is checked again.
   const touched = change((p) => p.edit("issue.md", "Status: open", "Status: closed"), old);
@@ -529,6 +533,7 @@ test("[check.ticket.sections-kept] with no history to compare with, every ticket
   assert.match(r.stdout, /^ERROR · TICKET_UNBOUNDED · .*issue\.md: no section Out of scope/m);
   p.put("issue.md", SHAPE);
   const ok = spawnSync(process.execPath, [join(TOP, "tools/ont-check/ont-check.mjs"), "--config", join(dir, "ont.config.json")], { cwd: dir, encoding: "utf8", env: { ...GIT_ENV, GIT_CEILING_DIRECTORIES: dirname(dir) } });
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
   assert.doesNotMatch(ok.stdout, /TICKET_UNBOUNDED/, ok.stdout);
 });
 
@@ -561,5 +566,6 @@ test("[check.tool-copy.adoption-end-to-end] a copy of the tool updated by hand, 
     assert.equal(r.status, 0, r.stdout + r.stderr);
   });
   assert.equal(usual.r.outcomes[0], "The copy of the tool matches its pin: success", usual.r.out);
+  assert.equal(usual.r.failed, false, usual.r.out);
   assert.deepEqual(ownCodes(usual.r.out), []);
 });
