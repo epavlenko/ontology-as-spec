@@ -68,14 +68,92 @@ const DEFER_HEADING = /\b(?:out of scope|limitations?|deferred|put off)\b/i;
 const QUESTION_HEADING = /\bopen questions?\b/i;
 const SOURCED = /^\s*(?:[-*]\s*)?Source:|\]\(https?:\/\/|<https?:\/\//;
 const RULE_CLASSES = /^(?:rule|inv|action)\./;
-// The diagnostics a file of the checker prints or maps to a check: the label of a report, the pattern of a
-// label mapped to its checks, and a code. A comment or a space changes none of them.
-const diagnostics = (t) =>
-  new Set([
-    ...[...t.matchAll(/\breport\(\s*(["'`])((?:\\.|(?!\1)[^\\])*)\1/g)].map((m) => `report ${m[2]}`),
-    ...[...t.matchAll(/\[\/\^(.+?)\$\/[a-z]*,\s*\[/g)].map((m) => `map ${m[1]}`),
-    ...[...t.matchAll(/\bcode:\s*["']([A-Z][A-Z0-9_]+)["']/g)].map((m) => `code ${m[1]}`),
+// The code of a source file, its comments taken out and each string literal replaced by "S<n>", with the
+// strings by n (D-251, result round 1): a diagnostic is read from the code alone, so that a comment, or a string
+// that only shows an example, adds none. Comments are // and /* */ in a file of JavaScript and its kin, # in
+// one of Python, Ruby or the shell; a regular expression literal of JavaScript stays in the code, whole.
+const HASH_COMMENTS = /\.(?:py|rb|sh)$/;
+export function sourceCode(text, file = "") {
+  const hash = HASH_COMMENTS.test(file);
+  const strings = [];
+  let out = "";
+  let i = 0;
+  // The last character of the code before a slash, which tells a regular expression from a division.
+  let prev = "";
+  const n = text.length;
+  while (i < n) {
+    const c = text[i];
+    const next = text[i + 1];
+    if (!hash && c === "/" && next === "/") {
+      while (i < n && text[i] !== "\n") i++;
+      continue;
+    }
+    if (!hash && c === "/" && next === "*") {
+      const end = text.indexOf("*/", i + 2);
+      const body = text.slice(i, end < 0 ? n : end + 2);
+      out += body.replace(/[^\n]/g, " ");
+      i = end < 0 ? n : end + 2;
+      continue;
+    }
+    if (hash && c === "#") {
+      while (i < n && text[i] !== "\n") i++;
+      continue;
+    }
+    if (c === '"' || c === "'" || c === "`") {
+      const triple = hash && text.startsWith(c.repeat(3), i);
+      const close = triple ? c.repeat(3) : c;
+      let j = i + close.length;
+      let body = "";
+      while (j < n && !text.startsWith(close, j) && (c === "`" || triple || text[j] !== "\n")) {
+        if (text[j] === "\\" && j + 1 < n) {
+          body += text.slice(j, j + 2);
+          j += 2;
+        } else body += text[j++];
+      }
+      strings.push(body);
+      out += `"S${strings.length - 1}"`;
+      i = j + close.length;
+      prev = '"';
+      continue;
+    }
+    if (!hash && c === "/" && (prev === "" || /[(,=:[!&|?{};+\-*%<>~^]/.test(prev))) {
+      let j = i + 1;
+      let inClass = false;
+      while (j < n && text[j] !== "\n") {
+        if (text[j] === "\\") j += 2;
+        else {
+          if (text[j] === "[") inClass = true;
+          else if (text[j] === "]") inClass = false;
+          else if (text[j] === "/" && !inClass) break;
+          j++;
+        }
+      }
+      if (text[j] === "/") {
+        j++;
+        while (j < n && /[a-z]/i.test(text[j])) j++;
+        out += text.slice(i, j);
+        i = j;
+        prev = "/";
+        continue;
+      }
+    }
+    out += c;
+    if (!/\s/.test(c)) prev = c;
+    i++;
+  }
+  return { code: out, strings };
+}
+// The diagnostics a file of the checker prints or maps to a check, read from its code (sourceCode): the label of
+// a report, the pattern of a label mapped to its checks, and a code. A comment, a space or a string that only
+// shows one changes none of them.
+const diagnostics = (t, file = "") => {
+  const { code, strings } = sourceCode(t, file);
+  return new Set([
+    ...[...code.matchAll(/\breport\(\s*"S(\d+)"/g)].map((m) => `report ${strings[Number(m[1])]}`),
+    ...[...code.matchAll(/\[\/\^(.+?)\$\/[a-z]*,\s*\[/g)].map((m) => `map ${m[1]}`),
+    ...[...code.matchAll(/\bcode:\s*"S(\d+)"/g)].map((m) => strings[Number(m[1])]).filter((x) => /^[A-Z][A-Z0-9_]+$/.test(x)).map((x) => `code ${x}`),
   ]);
+};
 // Each line of a markdown text that is no heading, with the headings above it, nearest last.
 const headed = (text) => {
   const stack = [];
@@ -350,7 +428,7 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
       if (f === cfg.checks?.file && parseChecks(is).some((c) => !parseChecks(was).some((x) => x.id === c.id))) nameAll([MECHANISM_CHECK]);
       if (f === cfg.ontology && [...signatures(is).keys()].some((k) => !signatures(was).has(k))) nameAll([MECHANISM_CHECK]);
       if (CODE_FILE.test(f) && fresh && (existsSync(f) || isLink(f))) nameAll([MECHANISM_CHECK]);
-      else if (CODE_FILE.test(f) && [...diagnostics(is)].some((d) => !diagnostics(was).has(d))) nameAll([MECHANISM_CHECK]);
+      else if (CODE_FILE.test(f) && [...diagnostics(is, f)].some((d) => !diagnostics(was, f).has(d))) nameAll([MECHANISM_CHECK]);
       // The sentence of an obligation: a line of the agents' instructions, removed from the base or added,
       // touches the concepts it names, so the checks of their rules are listed.
       if (cfg.agentInstructions.includes(f)) ids(diffLines(f)).forEach((x) => sentence.add(x));
