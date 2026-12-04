@@ -121,8 +121,8 @@ test("[check.task-result.uncommitted-work] done refuses work not committed in th
         });
 });
 
-// Path (b): an executor writes done after `git add -A` swept another agent's file into a commit of the task;
-// and, where the configuration of main sets
+// Path (b): an executor writes done after `git add -A` swept another agent's file into a commit of the task, or
+// changed it in the resolution of a merge of main; and, where the configuration of main sets
 // taskRecords.pathsFrom, a statement first approved after it that names no own paths.
 test("[check.task-result.foreign-files] done refuses a commit of the task with a path outside its own paths and gate paths, every commit counted, under a statement that names its own paths", async (t) => {
   const rows = [
@@ -174,6 +174,37 @@ test("[check.task-result.foreign-files] done refuses a commit of the task with a
       pathsFrom: "2026-10-01T00:00:00Z",
       st: { paths: "help/" },
       work: (p) => (p.put("help/page.md", "own\n"), p.commit("own")),
+      refused: false,
+    },
+    {
+      name: "another agent's file changed only by the resolution of a merge of main",
+      st: { paths: "help/" },
+      work: (p) => {
+        p.put("help/page.md", "own\n");
+        p.commit("own");
+        p.git("checkout", "-q", "main");
+        p.put("main-work.txt", "main moved on\n");
+        p.commit("main moves on");
+        p.git("checkout", "-q", "work");
+        p.git("merge", "-q", "--no-ff", "--no-commit", "main");
+        p.put("root-note.txt", "changed in the merge alone\n");
+        p.commit("merge main");
+      },
+      refused: true,
+      names: "root-note.txt",
+    },
+    {
+      name: "an ordinary merge of main that brings main's files",
+      st: { paths: "help/" },
+      work: (p) => {
+        p.put("help/page.md", "own\n");
+        p.commit("own");
+        p.git("checkout", "-q", "main");
+        p.put("main-work.txt", "main moved on\n");
+        p.commit("main moves on");
+        p.git("checkout", "-q", "work");
+        p.git("merge", "-q", "--no-ff", "--no-edit", "main");
+      },
       refused: false,
     },
   ];
