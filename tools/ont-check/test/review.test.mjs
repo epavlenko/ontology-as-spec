@@ -583,6 +583,62 @@ test("[check.agent-rules.review-mechanism-events] a diagnostic that only a comme
   assert.deepEqual(wrong, []);
 });
 
+// The class "the reading of diagnostics takes comments for executable events", come back at the boundaries of
+// tokens (finding 1 of the result round 2 of the task enforcement-review-selector-gates): a diagnostic is the same
+// diagnostic whatever spaces, line breaks or comments stand between its tokens. In each of the three forms, a
+// label of a report, a code and a pattern mapped to checks, with the same gap between every two of its tokens:
+// added to a file of code that was there, it lists the check of a mechanism; an existing diagnostic reformatted,
+// the gap put in or taken out, lists none.
+const GAPS = [
+  ["a space", " "],
+  ["spaces and a tab", "  \t "],
+  ["a line break", "\n  "],
+  ["a block comment", " /* reason */ "],
+  ["a block comment with no space", "/*r*/"],
+  ["a line comment and a line break", " // reason\n  "],
+];
+const FORMS = [
+  ["a label of a report", (g) => `export const audit = (report, bad) => report${g}(${g}"loans out of order"${g},${g}bad${g});\n`],
+  ["a code", (g) => `export const failure = {${g}code${g}:${g}"E_REAL"${g}};\n`],
+  ["a pattern mapped to checks", (g) => `export const map = [${g}[${g}/^loans late$/${g},${g}[${g}"check.loan.late"${g}]${g}]${g}];\n`],
+];
+test("[check.agent-rules.review-mechanism-events] a diagnostic is read by its tokens: spaces, line breaks or comments between them, in each form, neither hide an added diagnostic nor make one of a reformatted diagnostic", () => {
+  const wrong = [];
+  for (const [form, make] of FORMS)
+    for (const [gap, g] of GAPS) {
+      const added = approachReview({ after: (dir) => appendFileSync(join(dir, "app/library.mjs"), make(g)) });
+      if (!lists(added, MECH)) wrong.push(`${form} added with ${gap}: ${MECH} not listed`);
+      const spread = approachReview({ before: (dir) => appendFileSync(join(dir, "app/library.mjs"), make("")), after: (dir) => patch(dir, "app/library.mjs", make(""), make(g)) });
+      if (lists(spread, MECH)) wrong.push(`${form} reformatted, ${gap} put in: ${MECH} listed`);
+      const joined = approachReview({ before: (dir) => appendFileSync(join(dir, "app/library.mjs"), make(g)), after: (dir) => patch(dir, "app/library.mjs", make(g), make("")) });
+      if (lists(joined, MECH)) wrong.push(`${form} reformatted, ${gap} taken out: ${MECH} listed`);
+    }
+  assert.deepEqual(wrong, []);
+});
+
+// The class "event-only selection is not applied to the project's own catalogue" (finding 2 of the result round
+// 2 of the task enforcement-review-selector-gates): a file of code that was there and only names the concept of a
+// mechanism decided first, by an ont: mark or in a comment, with no event of a mechanism, lists no check of a
+// mechanism, whether that check is in the project's own catalogue, as at the root, or in the approach's, as in a
+// copy of the example read as the repository of the approach.
+test("[check.agent-rules.review-mechanism-events] a file of code that only names the concept of a mechanism, by an ont: mark or in a comment, lists no check of a mechanism from the project's own catalogue at the root, nor from the approach's", () => {
+  const wrong = [];
+  const MENTIONS = [
+    ["an ont: mark", "\n// ont: rule.mechanism-decided\n"],
+    ["a comment", "\n// a new mechanism is recorded first, see rule.mechanism-decided\n"],
+  ];
+  for (const [mention, text] of MENTIONS) {
+    const root = rootReview((dir) => appendFileSync(join(dir, "tools/ont-check/gen-contracts.mjs"), text));
+    if (all(root).includes(MECH)) wrong.push(`the root, ${mention} in tools/ont-check/gen-contracts.mjs: ${MECH} listed`);
+    const project = approachReview({ after: (dir) => appendFileSync(join(dir, "app/library.mjs"), text) });
+    if (lists(project, MECH)) wrong.push(`the approach's catalogue, ${mention} in app/library.mjs: ${MECH} listed`);
+  }
+  // The same file with a diagnostic added: the event lists the check from the root's own catalogue.
+  const event = rootReview((dir) => appendFileSync(join(dir, "tools/ont-check/gen-contracts.mjs"), '\nexport const audit = (report, bad) => report("contracts out of order", bad);\n'));
+  if (!all(event).includes(MECH)) wrong.push(`the root, a diagnostic added to tools/ont-check/gen-contracts.mjs: ${MECH} not listed`);
+  assert.deepEqual(wrong, []);
+});
+
 // A tree checked before the selection by events, by its own configuration of the repository of the approach
 // without approachIds.events, as the real sequence of an earlier task replayed by the guard: no event lists a check.
 test("[check.agent-rules.review-mechanism-events] a configuration of the approach without approachIds.events lists no check by the events of a diff, as before them", () => {
