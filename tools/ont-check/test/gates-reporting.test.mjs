@@ -317,6 +317,35 @@ test("[check.task-result.evidence-named] a file of the repository is evidence wh
   assert.deepEqual(rounds(a.p), []);
 });
 
+// Class "commit-file evidence bypassed by shape", narrow round 3: where the commit of the record can be looked up,
+// a path is evidence only when it is a file of its tree; a path of any shape the old patterns took, nested or at
+// the root, with a line, quoted or with "./", or a file of the working copy never committed, is no evidence, through
+// both writers, the real done.mjs and the finding of a refused acceptance of round.mjs record. A test's file named
+// alone is evidence when a file of the tree has that name.
+const MISSING = ["never-created/no-such-evidence.rs:1", "never-created/no-such-evidence.rs", "src/gone/old.mjs:12", "`docs/removed.md:3`", "./tools/ont-check/no-such.mjs", "NOTES.md", "missing.json:4", "renamed.test.mjs", "the reader at lib/old-name.ts:9 reads it", "uncommitted.md:1"];
+test("[check.task-result.evidence-named] a path that is no file of the tree of the commit of the record is no evidence, whatever its shape, in done and in a refused finding; a test's file alone is, by its name in the tree", () => {
+  for (const ev of MISSING) {
+    const p = approved();
+    p.put("uncommitted.md", "a file of the working copy, never committed\n");
+    const r = p.tool("done.mjs", ["t", "--statement", p.st, "--evidence", writeFile(`${ev}\n`)]);
+    assert.notEqual(r.code, 0, `${ev}: ${r.out}`);
+    assert.match(r.out, /ERROR · EVIDENCE_UNNAMED/, ev);
+    assert.deepEqual(doneOf(p), [], ev);
+    const a = briefed();
+    a.p.put("uncommitted.md", "a file of the working copy, never committed\n");
+    const rec = a.record(`By: m (p)\n\nCondition: not yet\nAcceptance: refused. Item 1 is not done.\n- item one unmet · important · change · ${ev}`, "item one unmet · usual path: the executor records done\n");
+    assert.notEqual(rec.code, 0, `${ev}: ${rec.out}`);
+    assert.match(rec.out, /ACCEPTANCE_EVIDENCE/, ev);
+    assert.deepEqual(rounds(a.p), [], ev);
+  }
+  const p = approved();
+  p.put("tools/ont-check/test/kept.test.mjs", "// a test\n");
+  p.commit("a test");
+  const r = p.tool("done.mjs", ["t", "--statement", p.st, "--evidence", writeFile("the test kept.test.mjs covers it\n")]);
+  assert.equal(r.code, 0, r.out);
+  assert.equal(doneOf(p).length, 1);
+});
+
 // Class "missing handoff identity permits work": with a long unattended run outstanding, a step that names no
 // session of its executor does not pass for the same executor; with no run outstanding, work goes as before.
 test("[check.reporting-record.handoff-required] an outstanding long unattended run and no sessions of the executor of the step: --task names the handoff, done refuses; with no run, no sessions are needed", () => {
