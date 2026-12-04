@@ -139,6 +139,33 @@ for (const row of MATCH_ROWS)
     else done(r);
   });
 
+// The domain of a file name is the configuration's in its letters too (finding of round 3): a ticket's file name may
+// hold any letter, and in backticks a space, so each name of that domain — bare or in backticks, with or without its
+// directory — resolves to its ticket. An open ticket named so is waited for beside a ticket done, and a ticket done
+// named so is no refusal. The rows cross each form of a name with the two states of the ticket it names.
+const NAME_FORMS = [
+  { form: "Cyrillic letters, bare", file: "issues/0012-этап.txt", ref: "0012-этап.txt" },
+  { form: "Cyrillic letters, in backticks", file: "issues/0012-этап.txt", ref: "`0012-этап.txt`" },
+  { form: "Latin letters with marks, bare", file: "issues/0012-étape-über.md", ref: "0012-étape-über.md" },
+  { form: "letters of no alphabet, in backticks", file: "issues/0012-段階.md", ref: "`0012-段階.md`" },
+  { form: "letters of no alphabet, bare", file: "issues/0012-段階.md", ref: "0012-段階.md" },
+  { form: "a space, in backticks", file: "issues/0012-stage two.txt", ref: "`0012-stage two.txt`" },
+  { form: "a space and its directory, in backticks", file: "issues/0012-stage two.md", ref: "`issues/0012-stage two.md`" },
+  { form: "a space and Cyrillic letters, in backticks", file: "issues/0012-этап два.md", ref: "`0012-этап два.md`" },
+];
+for (const f of NAME_FORMS) {
+  test(`[check.ticket.order] a ticket open named by a file name with ${f.form}, beside a ticket done: SLICE_OPEN under SLICE_ORDER`, () => {
+    const r = gap([{ n: 10, depends: `#11 and ${f.ref}.` }, { n: 11 }, { n: 12, file: f.file, control: null }], name(10), MATCH);
+    open(r, "SLICE_ORDER", `  waits for the control test of #12 (${f.file})`);
+  });
+  test(`[check.ticket.order] a ticket done named by a file name with ${f.form}, beside a ticket done: SLICE_DONE`, () => {
+    done(gap([{ n: 10, depends: `#11 and ${f.ref}.` }, { n: 11 }, { n: 12, file: f.file }], name(10), MATCH));
+  });
+}
+test("[check.ticket.order] a file name with Cyrillic letters that names no ticket, beside a ticket done: SLICE_OPEN under SLICE_ORDER", () => {
+  open(gap([{ n: 10, depends: "#11 and `0099-нет такого.txt`." }, { n: 11 }], name(10), MATCH), "SLICE_ORDER", "  names no ticket 0099-нет такого.txt");
+});
+
 test("[check.ticket.order] at the start of a slice whose ground is open, --gap shows the wait beside the concepts to build", () => {
   const r = gap([{ n: 10, ids: "`inv.borrower-renews`", checks: "`check.loan.renew-only-borrower`", depends: "#11." }, { n: 11, control: "the control test fails" }], name(10));
   assert.equal(r.code, 1, r.out);
