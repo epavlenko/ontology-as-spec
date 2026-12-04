@@ -643,14 +643,54 @@ export function parseGlossary(md) {
 
 // English only (D-03, D-290): the files under the paths text.latinOnly names, every file that is no binary one
 // (it holds no zero byte) outside .git and node_modules, hold letters of the Latin script only, outside the links
-// of the web and the contexts text.latinExcept names in their file. That a text in Latin letters is English is
-// the reviewer's, by the check of review of English text the root lists for every change of text.
+// of the web and the contexts text.latinExcept names in their file. The configuration the check runs with is
+// read by its values, not by its bytes: a writer that rewrites it through JSON.stringify turns its \u escapes
+// into letters, so every key and string value of it is held, escaped or not, but the contexts of
+// text.latinExcept and the headings of statements.todoHeadings, which name text in another language on purpose;
+// a configuration that does not parse is read as text. That a text in Latin letters is English is the
+// reviewer's, by the check of review of English text the root lists for every change of text.
 // ont: rule.english-only
 const NOT_LATIN = /[^\P{L}\p{Script=Latin}]/u;
 const WEB_LINK = /\bhttps?:\/\/[^\s<>`"'|,;()\[\]]+/gi;
 // A destination of a Markdown link in angle brackets is read whole, to its closing bracket.
 const WEB_BRACKETED = /<https?:\/\/[^<>\s]*>/gi;
 const UNWALKED = new Set([".git", "node_modules"]);
+const ESCAPE = /\\u([0-9a-fA-F]{4})/g;
+// The values of the configuration that name text in another language on purpose, by their path of keys.
+const FOREIGN_ON_PURPOSE = [/^text\.latinExcept\.\d+\.context$/, /^statements\.todoHeadings\.\d+$/];
+const configValueProblems = (text, rel, except) => {
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const lines = text.split("\n").map((l) => l.replace(ESCAPE, (_, h) => String.fromCharCode(parseInt(h, 16))));
+  const lineOf = (s, letter) => {
+    const quoted = JSON.stringify(s).slice(1, -1);
+    const at = lines.findIndex((l) => l.includes(quoted));
+    return (at >= 0 ? at : Math.max(0, lines.findIndex((l) => l.includes(letter)))) + 1;
+  };
+  const out = [];
+  const hold = (s) => {
+    let v = s.replace(WEB_BRACKETED, " ").replace(WEB_LINK, " ");
+    for (const e of except) v = v.split(e.context).join(" ");
+    const m = v.match(NOT_LATIN);
+    if (m) out.push(`${rel}:${lineOf(s, m[0])}: the letter ${m[0]} is not Latin`);
+  };
+  const walk = (v, path) => {
+    if (typeof v === "string") {
+      if (!FOREIGN_ON_PURPOSE.some((p) => p.test(path))) hold(v);
+    } else if (v && typeof v === "object") {
+      for (const [k, x] of Object.entries(v)) {
+        hold(k);
+        walk(x, path ? `${path}.${k}` : k);
+      }
+    }
+  };
+  walk(parsed, "");
+  return out;
+};
 export function latinTextProblems(cfg, { read = (f) => readFileSync(f), extra = [] } = {}) {
   const files = new Set(extra);
   const walk = (p) => {
@@ -667,6 +707,11 @@ export function latinTextProblems(cfg, { read = (f) => readFileSync(f), extra = 
     if (buf.includes(0)) continue;
     const except = (cfg.text?.latinExcept ?? []).filter((e) => e.file === f && e.context);
     const rel = relative(cfg.base, f).split(sep).join("/");
+    const byValues = f === cfg.file ? configValueProblems(buf.toString("utf8"), rel, except) : null;
+    if (byValues) {
+      out.push(...byValues);
+      continue;
+    }
     buf
       .toString("utf8")
       .split("\n")

@@ -141,11 +141,11 @@ test("[check.agent-rules.english-text] the same edits in English pass, and an En
   assert.deepEqual(latin({ "docs/limitations.md": french }), []);
 });
 
-// The class "A rewrite of a JSON file changes what the gate sees": a test, the audit pass or a tool that writes
-// a configuration back through JSON.stringify writes the letters its escapes stood for, so the gate reads a
-// JSON file by its values: the root's configuration rewritten passes, and a text in Russian hidden in \u
-// escapes in any other value of a JSON file is refused, naming its file, line and letter.
-test("[check.agent-rules.english-text] a JSON file is read by its values: the root's configuration rewritten as the audit pass rewrites it passes, and escaped Russian elsewhere is refused", () => {
+// The class "A rewrite of the configuration changes what the gate sees": a test, the audit pass or a tool that
+// writes the configuration back through JSON.stringify writes the letters its escapes stood for, so the gate
+// reads the configuration by its values: the root's configuration rewritten passes, and a text in Russian
+// hidden in \u escapes in any other value of it is refused, naming its file, line and letter.
+test("[check.agent-rules.english-text] the configuration is read by its values: the root's configuration rewritten as the audit pass rewrites it passes, and escaped Russian elsewhere in it is refused", () => {
   const raw = JSON.parse(readFileSync(join(ROOT, "ont.config.json"), "utf8"));
   assert.deepEqual(latin({ "ont.config.json": JSON.stringify(raw, null, 2) }), []);
   assert.deepEqual(latin({ "ont.config.json": `${JSON.stringify(raw, null, 2)}\n` }), []);
@@ -154,8 +154,12 @@ test("[check.agent-rules.english-text] a JSON file is read by its values: the ro
   const escaped = JSON.stringify(hidden, null, 2).replace(/[^\x00-\x7f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
   const found = latin({ "ont.config.json": escaped });
   assert.ok(found.some((x) => /^ont\.config\.json:\d+: the letter \S+ is not Latin/.test(x)), JSON.stringify(found));
-  const pkg = latin({ "package.json": readFileSync(join(ROOT, "package.json"), "utf8").replace('"name": "', `"name": "\\u041f`) });
-  assert.ok(pkg.some((x) => /^package\.json:\d+: the letter \u041f is not Latin/.test(x)), JSON.stringify(pkg));
+  // Another JSON file is read as text: tools/ont-check/html-entities.json, a table of data that writes its
+  // letters of other scripts as escapes, passes; written as letters, it is refused.
+  const entities = readFileSync(join(ROOT, "tools/ont-check/html-entities.json"), "utf8");
+  assert.deepEqual(latin({ "tools/ont-check/html-entities.json": entities }), []);
+  const letters = latin({ "tools/ont-check/html-entities.json": JSON.stringify(JSON.parse(entities)) });
+  assert.ok(letters.some((x) => /^tools\/ont-check\/html-entities\.json:1: the letter \S+ is not Latin/.test(x)), JSON.stringify(letters.slice(0, 3)));
 });
 
 test("[check.agent-rules.english-text] the key is the root's alone: the example and the templates set none of it", () => {
