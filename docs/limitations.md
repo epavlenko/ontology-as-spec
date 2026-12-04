@@ -8,7 +8,7 @@ What the approach does not do, what a user of the approach meets in its usual wo
 <!-- ont: ent.reporting-record@35c9e9, field.reporting-record.ticket@469437 -->
 ### Reporting back is held by its records, not by the ticket
 
-The gates of Reporting back (D-291) read only the records the tool writes: that a long unattended run started, that it was handed off with its decision trail on the ticket, that a paused task has its resume note on the ticket and was resumed. The trail and the note live on the ticket, outside the repository, and the tool never reads them; the executor is known by the sessions `ONT_EXECUTOR_SESSIONS` lists, so a project that gives none has no gate of handoff, and a false list of sessions, a false label `measured`, `inferred` or `guessed`, or evidence that names a real path for a false claim passes (the owner's answer 1036 a).
+The gates of Reporting back (D-291) read only the records the tool writes: that a long unattended run started, that it was handed off with its decision trail on the ticket, that a paused task has its resume note on the ticket and was resumed. The trail and the note live on the ticket, outside the repository, and the tool never reads them; the executor is known by the sessions `ONT_EXECUTOR_SESSIONS` lists, so a false list of sessions, a false label `measured`, `inferred` or `guessed`, or evidence that names a real path for a false claim passes (the owner's answer 1036 a).
 
 <!-- ont: rule.code-names-concepts@701aa5, derived.named-in-code@5e7772 -->
 ### The check reads names in code, not what code does

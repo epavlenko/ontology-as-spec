@@ -82,14 +82,16 @@ export const SHA256 = /^[0-9a-f]{64}$/;
 // A task's name: lower-case letters, digits and hyphens, since it names files of records (D-115).
 export const TASK_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 // A claim names its evidence or a label (docs/parts/agent-workflow.md:109, D-291): a label measured, inferred
-// or guessed first; or a path of the repository, with or without its line; an ID of a check of the catalogue,
-// which names its test too; or a command with its result after " · ". A line with none of them is a claim with
-// no evidence.
+// or guessed first; or a path of the repository, with or without its line: nested, with any extension, or a
+// file at the root or a test's file alone, whose extension is one of a file of a repository, so that "e.g." or
+// "1.2" names no file; an ID of a check of the catalogue, which names its test too; or a command with its result
+// after " · ". A line with none of them is a claim with no evidence.
 // ont: field.task-result.evidence, field.review-round.acceptance-evidence
+const ROOT_FILE = /(^|[\s`'"(])[\w-][\w.-]*\.(?:md|mjs|cjs|js|jsx|ts|tsx|json|ya?ml|toml|txt|sh|py|html|css|svg|csv)(?::\d+)?(?=$|[\s`'"),;:.])/;
 export const EVIDENCE_LABEL = /^(measured|inferred|guessed)\b/i;
 export const evidenceNamed = (line) => {
   const l = String(line ?? "").replace(/^-\s*/, "").trim();
-  return EVIDENCE_LABEL.test(l) || /(^|[\s`'"(])(?:[\w.-]+\/)+[\w.-]+\.[a-z0-9]+(?::\d+)?(?=$|[\s`'"),;:.])/i.test(l) || /\bcheck\.[a-z0-9-]+\.[a-z0-9.-]+/.test(l) || / · (pass|passed|fail|failed|refused|success|failure|ok)$/i.test(l);
+  return EVIDENCE_LABEL.test(l) || /(^|[\s`'"(])(?:[\w.-]+\/)+[\w.-]+\.[a-z0-9]+(?::\d+)?(?=$|[\s`'"),;:.])/i.test(l) || ROOT_FILE.test(l) || /\bcheck\.[a-z0-9-]+\.[a-z0-9.-]+/.test(l) || / · (pass|passed|fail|failed|refused|success|failure|ok)$/i.test(l);
 };
 // The lines of a block: after a line "Name:" alone, the lines "- …" up to the first other line.
 export const blockLines = (text, name) => blockAt(text, name)?.map((b) => b.line) ?? null;

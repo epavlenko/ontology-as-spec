@@ -423,10 +423,34 @@ export function reportingOf(text, name, kind, { latinOnly = false } = {}) {
   return { wrong, record };
 }
 
+// The long unattended run of a task that waits for its handoff, or null (D-291): the records of the task in
+// their order; a run of the executor of the run outstanding, which shares a session with it, takes its place;
+// a run of another executor before a handoff leaves the earlier run outstanding, never replaces it; a handoff
+// hands the run outstanding, and a later run of the executor it hands to, already started, becomes the one
+// outstanding. So a new run never erases a handoff that was due.
+export function outstandingRun(records, task) {
+  const share = (x, y) => x.some((s) => y.includes(s));
+  const of = (records ?? []).filter((r) => r.task === task && (r.kind === "unattended" || r.kind === "handoff")).sort((a, b) => a.time.localeCompare(b.time));
+  let run = null;
+  let since = [];
+  for (const r of of) {
+    if (r.kind === "unattended") {
+      if (!run || share(r.executor, run.executor)) [run, since] = [r, []];
+      else since.push(r);
+    } else if (run) [run, since] = [since.filter((x) => share(x.executor, r.to ?? [])).at(-1) ?? null, []];
+  }
+  return run;
+}
+
+// The codes of the own diagnostics of the gates of Reporting back (D-291), under mergeGate.codes of the root,
+// key enforcement-gates-reporting, printed by the writers as "ERROR · <code> · …".
+export const REPORTING_CODES = { evidence: "EVIDENCE_UNNAMED", acceptance: "ACCEPTANCE_EVIDENCE", handoff: "HANDOFF_UNRECORDED", note: "RESUME_NOTE_MISSING", paused: "TASK_PAUSED" };
+
 // The branch of Reporting back of a task (derived.task-next, D-291), or null: paused, the last pause of the task
 // with no resume after it, which needs its resume note while it has none and waits for the resume after it;
-// handoff, the last long unattended run of the task with no handoff after it, and the sessions of the executor
-// of this step, given, share none with its executor's: the work was handed back to another executor.
+// handoff, the long unattended run outstanding (outstandingRun), when the sessions of the executor of this step
+// share none with its executor's or are not given: the work was handed back to another executor, or the step
+// does not say who it is. Each gives the code of its own diagnostic.
 export function reportingNext({ reporting = null, task }) {
   if (!reporting) return null;
   const of = (k) => (reporting.records ?? []).filter((r) => r.task === task && r.kind === k).sort((a, b) => a.time.localeCompare(b.time));
@@ -435,13 +459,20 @@ export function reportingNext({ reporting = null, task }) {
   if (pause && !after("resume", pause.time).length) {
     const note = after("resume-note", pause.time).at(-1);
     return note
-      ? { branch: "paused", kind: "question", say: `the task is paused by ${pause.file}, ${pause.by}; its resume note ${note.file} is on the ticket ${note.ticket}: it waits for the resume, task-record.mjs ${task} resume --by <who resumes it>` }
-      : { branch: "paused", kind: "correct", say: `the task is paused by ${pause.file}, ${pause.by}, with no resume note: leave it on the ticket of the task, the branch, what is done and verified, what is open and the first action on resume, and record it with task-record.mjs ${task} resume-note --ticket <ticket> --branch <branch> --done <...> --open <...> --first <...>` };
+      ? { branch: "paused", kind: "question", code: REPORTING_CODES.paused, say: `the task is paused by ${pause.file}, ${pause.by}; its resume note ${note.file} is on the ticket ${note.ticket}: it waits for the resume, task-record.mjs ${task} resume --by <who resumes it>` }
+      : { branch: "paused", kind: "correct", code: REPORTING_CODES.note, say: `the task is paused by ${pause.file}, ${pause.by}, with no resume note: leave it on the ticket of the task, the branch, what is done and verified, what is open and the first action on resume, and record it with task-record.mjs ${task} resume-note --ticket <ticket> --branch <branch> --done <...> --open <...> --first <...>` };
   }
-  const run = of("unattended").at(-1);
+  const run = outstandingRun(reporting.records, task);
   const now = reporting.sessions ?? [];
-  if (run && !after("handoff", run.time).length && now.length && !now.some((s) => run.executor.includes(s)))
-    return { branch: "handoff", kind: "correct", say: `the long unattended run ${run.file} of sessions ${run.executor.join(", ")} is handed to another executor, sessions ${now.join(", ")}, with no record of the handoff: attach its decision trail to the ticket ${run.ticket} and record it with task-record.mjs ${task} handoff --ticket <ticket> --branch <branch> --trail <where the trail is, in words>` };
+  if (run && !now.some((s) => run.executor.includes(s)))
+    return {
+      branch: "handoff",
+      kind: "correct",
+      code: REPORTING_CODES.handoff,
+      say: now.length
+        ? `the long unattended run ${run.file} of sessions ${run.executor.join(", ")} is handed to another executor, sessions ${now.join(", ")}, with no record of the handoff: attach its decision trail to the ticket ${run.ticket} and record it with task-record.mjs ${task} handoff --ticket <ticket> --branch <branch> --trail <where the trail is, in words>`
+        : `the long unattended run ${run.file} of sessions ${run.executor.join(", ")} waits for its handoff and this step names no session of its executor: give ONT_EXECUTOR_SESSIONS, its executor's to go on, or another's after the record of the handoff, task-record.mjs ${task} handoff --ticket <ticket> --branch <branch> --trail <where the trail is, in words>`,
+    };
   return null;
 }
 // The records of reporting and the sessions of the executor of this step, as the readers pass them.
@@ -1361,7 +1392,7 @@ export function taskNext({ rounds, spend = [], done = [], approvals = [], task, 
     name === "step" ? (!result || result.next === "no-approval" ? "review" : result.next === "question" ? "question" : "work") : name === "paused" || name === "handoff" ? rep.kind : TASK_KINDS[name];
   for (const name of TASK_BRANCHES) {
     const say = branch[name]();
-    if (say) return { branch: name, kind: kind(name), say, approved: Boolean(approvedNow) && fileOk && Boolean(statement || !needFile), result, view };
+    if (say) return { branch: name, kind: kind(name), say, ...(name === "paused" || name === "handoff" ? { code: rep.code } : {}), approved: Boolean(approvedNow) && fileOk && Boolean(statement || !needFile), result, view };
   }
 }
 

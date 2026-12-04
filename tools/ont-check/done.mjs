@@ -20,12 +20,13 @@ import { workCommit } from "./merge-gate.mjs";
 import { outsideRecord } from "./manual-runs.mjs";
 import { TASK_NAME, evidenceNamed } from "./review-rounds.mjs";
 import { sealed, timeAfter } from "./seal.mjs";
-import { approvedHash, fixesRange, gitEnv, readStatement, readTaskInputs, reportingFrom, runAtCommit, spendOf, taskNext } from "./tasks.mjs";
+import { REPORTING_CODES, approvedHash, fixesRange, gitEnv, readStatement, readTaskInputs, reportingFrom, runAtCommit, spendOf, taskNext } from "./tasks.mjs";
 
 const argv = process.argv.slice(2);
 const value = (flag) => (argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : undefined);
-const refuse = (why) => {
-  console.log(`ERROR · no record of done written: ${why}`);
+// A refusal of a gate gives its code first, "ERROR · <code> · …", the line the writer of gate proofs reads (D-202, D-291).
+const refuse = (why, code = null) => {
+  console.log(`ERROR · ${code ? `${code} · ` : ""}no record of done written: ${why}`);
   process.exit(1);
 };
 const task = argv[0];
@@ -58,7 +59,7 @@ if (spendNow?.missing?.length) refuse(`the spend cannot be counted: the environm
 const next = taskNext({ rounds, spend: records.spend, done: records.done, approvals, task, statement, malformed, needFile: true, gatesFrom: cfg.reviewRounds.gatesFrom, forWork: true, tickets: records.tickets, acceptTasks: records.acceptTasks, reporting: reportingFrom(records) });
 // Done is recorded only on an action of kind work, never by the name of a branch (D-152).
 if (next.kind === "correct" && malformed.length) refuse(`${next.say}: ${malformed.join("; ")}`);
-if (next.kind !== "work") refuse(`the task's next action is not work on the result: ${next.say}`);
+if (next.kind !== "work") refuse(`the task's next action is not work on the result: ${next.say}`, next.code);
 // Safety nets after the action, which refuses both first: a statement with no command of done, and a line
 // of it the tool cannot read.
 if (!statement.doneWhen.length) refuse("the statement has no line Done-when: with a command of done");
@@ -88,7 +89,7 @@ if (argv.includes("--evidence")) {
   if (!evidence.length) refuse(`the evidence ${evidenceFile} has no line that is not blank`);
   // Each claim names its evidence or a label (docs/parts/agent-workflow.md:109, D-291).
   const bare = evidence.filter((l) => !evidenceNamed(l));
-  if (bare.length) refuse(`EVIDENCE_UNNAMED · a line of evidence names no path of the repository, check of the catalogue, command with its result or label measured, inferred or guessed: ${bare.join("; ")}`);
+  if (bare.length) refuse(`a line of evidence names no path of the repository, check of the catalogue, command with its result or label measured, inferred or guessed: ${bare.join("; ")}`, REPORTING_CODES.evidence);
 }
 const git = (...a) => spawnSync("git", ["-C", cfg.base, ...a], { encoding: "utf8", env: gitEnv() });
 const top = git("rev-parse", "--show-toplevel").stdout.trim();

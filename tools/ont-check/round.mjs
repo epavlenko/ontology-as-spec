@@ -57,8 +57,8 @@ export function briefAllowed({ cfg, task, step, statement, inputs, head, git }) 
   // outcomes after the ceiling of rounds refuses it until the owner's answer gives one round (D-210).
   const args = { rounds, spend: records.spend, done: records.done, approvals: records.approvals, task, statement, malformed, needFile: true, gatesFrom: cfg.reviewRounds.gatesFrom, head, tickets: records.tickets, acceptTasks: records.acceptTasks, reporting: reportingFrom(records) };
   const next = taskNext(args);
-  const refuse = (why) => ({ refused: why });
-  if (["question", "correct", "done"].includes(next.kind)) return refuse(`the task's next action is not a round: ${next.say}`);
+  const refuse = (why, code = null) => ({ refused: why, code });
+  if (["question", "correct", "done"].includes(next.kind)) return refuse(`the task's next action is not a round: ${next.say}`, next.code);
   const of = rounds.filter((r) => r.task === task && r.step === step).sort((a, b) => a.time.localeCompare(b.time));
   const nextOf = (narrow) => Math.max(0, ...of.filter((r) => r.narrow === narrow).map((r) => r.number)) + 1;
   if (step === "statement-review") {
@@ -300,7 +300,8 @@ function recordCorrected({ cfg, task, value, inputs, refuse }) {
 function main(argv) {
   const [mode, task] = argv;
   const value = (flag) => (argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : undefined);
-  const refuse = (why) => (console.log(`ERROR · ${mode === "brief" ? "no brief written" : "no record written"}: ${why}`), 1);
+  // A refusal of a gate gives its code first, "ERROR · <code> · …", the line the writer of gate proofs reads (D-202, D-291).
+  const refuse = (why, code = null) => (console.log(`ERROR · ${code ? `${code} · ` : ""}${mode === "brief" ? "no brief written" : "no record written"}: ${why}`), 1);
   if (!["brief", "record", "fixes", "corrected"].includes(mode)) return console.log(`ERROR · the mode ${mode ?? "(none)"} is not brief, record, fixes or corrected`), 1;
   if (!task || !TASK_NAME.test(task)) return refuse(`give the task after the mode, lower-case letters, digits and hyphens: round.mjs ${mode} <task>`);
   const cfg = loadConfig(value("--config") ?? "ont.config.json");
@@ -395,7 +396,7 @@ function main(argv) {
     if (sp?.missing?.length) return refuse(`the spend cannot be counted: the environment does not give ${sp.missing.join("; ")}`);
     const head = run("rev-parse", "--verify", "HEAD").stdout.trim() || null;
     const ok = briefAllowed({ cfg, task, step, statement, inputs, head, git });
-    if (ok.refused) return refuse(ok.refused);
+    if (ok.refused) return refuse(ok.refused, ok.code);
     // The analysis of the cause after stagnation (D-182, D-183): required when the next action names it,
     // refused where it does not, so that no round carries an analysis of a stagnation there was not.
     const causeFile = value("--cause");
@@ -457,7 +458,11 @@ function main(argv) {
     const missing = asked.filter((id) => !given.some((r) => r.check === id && !(r.carried && NEVER_CARRIED.has(id)) && r.time >= brief["Brief-time"]));
     if (missing.length) return refuse(`the round needs the verdicts of the record of a round, given for it after its brief at ${brief["Brief-time"]}: ${missing.join(", ")}; the reviewer gives them in the table of verdicts, recorded with ont-check --review --record (rule.round-verdicts)`);
   }
-  if (reply.wrong.length) return refuse(reply.wrong.join("; "));
+  if (reply.wrong.length) {
+    // The code of a gate a line of the reply breaks goes first, the rest of the line after it (D-291).
+    const coded = reply.wrong.find((w) => /^[A-Z][A-Z0-9_]* · /.test(w));
+    return refuse(reply.wrong.map((w) => (w === coded ? w.replace(/^[A-Z][A-Z0-9_]* · /, "") : w)).join("; "), coded?.split(" · ")[0] ?? null);
+  }
   const triageFile = value("--triage");
   const all = [...reply.findings.map((f) => ({ ...f, at: "merge" })), ...reply.acceptFindings.map((f) => ({ ...f, at: "acceptance" }))];
   if (all.length && (!triageFile || !existsSync(triageFile))) return refuse("give the executor's triage of every finding with --triage FILE");
