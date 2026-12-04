@@ -605,12 +605,29 @@ test("[check.review-round.accept-merge-gate] the real sequence of task enforceme
   writeFileSync(join(dir, "reviews/tasks/20261202T203000Z-enforcement-tests-evidence-rest-gate-answer.md"), sealed(body));
   git("add", "-A");
   git("commit", "-q", "-m", "the answer with the outcome");
-  const guard = (head) => {
-    const r = spawnSync(process.execPath, [join(TOOLS, "merge-gate.mjs"), "guard", "--base", mb, "--head", head, "--config", join(dir, "ont.config.json")], { encoding: "utf8", env: GIT_ENV, cwd: dir });
+  // The guard of this tree, with the approach's checks of review and of run of the sequence's own commit: the
+  // reviewers of its rounds gave verdicts to the checks the tool listed then, and a check of review the
+  // approach gained later (task enforcement-gates-catalog added check.concept.id-changed-retired, D-251) has
+  // no verdict in that history. The code of the guard is this tree's; only approach.json, its data, is the
+  // sequence's.
+  const then = temp("ont-rest-tool-");
+  cpSync(TOOLS, then, { recursive: true, filter: (src) => !/[\\/]test([\\/]|$)|[\\/]node_modules([\\/]|$)/.test(src.slice(TOOLS.length)) });
+  writeFileSync(join(then, "approach.json"), git("show", `${REST}:tools/ont-check/approach.json`) + "\n");
+  const guard = (head, tools = then) => {
+    const r = spawnSync(process.execPath, [join(tools, "merge-gate.mjs"), "guard", "--base", mb, "--head", head, "--config", join(dir, "ont.config.json")], { encoding: "utf8", env: GIT_ENV, cwd: dir });
     return { out: r.stdout, codes: [...r.stdout.matchAll(/^CODE (\S+)$/gm)].map((m) => m[1]) };
   };
   const ok = guard(git("rev-parse", "HEAD"));
   assert.ok(!ok.codes.some((c) => /^TASK_|^GATE_PATH|^VERDICT_|^FIX_/.test(c)), ok.out);
+  // With this tree's approach.json the guard requires a verdict of each check of review the approach gained
+  // after the sequence that the change selects, and of nothing else: the only VERDICT_ codes are missing
+  // verdicts of checks the sequence's approach.json does not have.
+  const ids = (text) => new Set(JSON.parse(text).checks.map((c) => c.id));
+  const before = ids(git("show", `${REST}:tools/ont-check/approach.json`));
+  const now = guard(git("rev-parse", "HEAD"), TOOLS);
+  const missing = [...now.out.matchAll(/^\s*VERDICT_MISSING: (\S+):/gm)].map((m) => m[1]);
+  assert.ok(missing.length > 0 && missing.every((c) => !before.has(c) && ids(readFileSync(join(TOOLS, "approach.json"), "utf8")).has(c)), now.out);
+  assert.ok(!now.codes.some((c) => /^TASK_|^GATE_PATH|^FIX_/.test(c) || (/^VERDICT_/.test(c) && c !== "VERDICT_MISSING")), now.out);
   writeFileSync(join(dir, "docs/limitations.md"), `${readFileSync(join(dir, "docs/limitations.md"), "utf8")}\nAnother change.\n`);
   git("add", "-A");
   git("commit", "-q", "-m", "another change");

@@ -1420,8 +1420,17 @@ test("[check.tool-copy.error-fails-run] every ERROR of a flag or of the configur
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-  // Every ERROR of the check is printed by fail or by report, the two functions that count it.
+  // Every ERROR of the check is printed by fail or by report, the two functions that count it. The line of
+  // the code of a gate (D-251, task enforcement-gates-catalog) is printed by report too, only for a fatal error
+  // that report counts on its next line, so it is no ERROR of its own: the test holds that it stays inside
+  // report, under its fatal branch, before the error is counted.
   const source = readFileSync(join(TOOLS, "ont-check.mjs"), "utf8");
   const printed = source.split("\n").filter((l) => /console\.log\(.*ERROR/.test(l));
-  assert.deepEqual(printed.map((l) => l.trim()), ["console.log(`ERROR · ${message}`);", 'console.log(`${fatal ? "ERROR" : "info"} · ${label} (${items.length}):\\n  ${shown.join("\\n  ")}`);']);
+  const gateLine = 'if (held.length) console.log(`ERROR · ${code} · ${what}: ${held.join(", ")}`);';
+  assert.deepEqual(printed.map((l) => l.trim()), ["console.log(`ERROR · ${message}`);", 'console.log(`${fatal ? "ERROR" : "info"} · ${label} (${items.length}):\\n  ${shown.join("\\n  ")}`);', gateLine]);
+  const body = source.slice(source.indexOf("const report = (label, items, fatal = true, limit = Infinity) => {"));
+  const end = body.indexOf("\n};\n");
+  assert.ok(end > 0 && body.slice(0, end).includes(gateLine), "the line of the code of a gate is printed inside report");
+  const fatalBranch = body.slice(body.indexOf("if (fatal)\n    for (const [re, code, what, of] of GATE_CODES)"), end);
+  assert.ok(fatalBranch.includes(gateLine) && fatalBranch.indexOf(gateLine) < fatalBranch.indexOf("if (fatal) errors.push(label);"), "the line of the code of a gate is printed under the fatal branch, before the error is counted");
 });

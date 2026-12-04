@@ -47,7 +47,8 @@
     "file": "checks.md",
     "require": [
       "inv",
-      "rule"
+      "rule",
+      "action"
     ]
   },
   "testSuites": [
@@ -180,6 +181,7 @@
       ],
       "enforcement-verdicts-tests": ["VERDICT_MISSING", "VERDICT_FAILED", "VERDICT_UNREASONED", "VERDICT_NOT_OF_CHANGE", "ISSUE_MISSING", "FIX_UNTESTED"],
       "enforcement-tests-evidence": ["TEST_UNPROVEN", "SUITE_EMPTY", "SUITE_MISSING", "REPORT_MISSING", "MUTANT_SURVIVED"],
+      "enforcement-gates-catalog": ["ACTION_UNCHECKED", "CONCEPT_UNRETIRED", "CHECK_ROW_MALFORMED"],
       "enforcement-config-release": {
         "composition": {
           "codes": [
