@@ -569,6 +569,11 @@
           "x-ont": "field.review-round.condition",
           "type": "string"
         },
+        "acceptanceEvidence": {
+          "description": "On a review of the result whose reply gives Acceptance: clean or Condition: holds, the block Evidence: of the reply: - commit <hex>, the commit of the brief, and at least one of - ran <command> · <result>, a command the reviewer ran, - run <the executor's run> · <result> on <hex>, the executor's full run on the same commit, or - read <path>:<line>, a place read; a finding of a refused acceptance names its evidence or a label measured, inferred or guessed after its origin; round.mjs record refuses a reply without them, ACCEPTANCE_EVIDENCE, and keeps them in the notes of the round (docs/parts/agent-workflow.md, Reporting back, D-291)",
+          "x-ont": "field.review-round.acceptance-evidence",
+          "type": "string"
+        },
         "briefTime": {
           "description": "When round.mjs brief gave the round's brief, copied from it by round.mjs record; the start of the unit of spend is the earliest of them.",
           "x-ont": "field.review-round.brief-time",
@@ -882,7 +887,7 @@
           "type": "string"
         },
         "evidence": {
-          "description": "What the approved statement asks the record of done to name besides the commands of done, such as each row of the catalogue the task changed, one line each under a line Evidence: after the checks, as done.mjs --evidence FILE copies them from the file's lines that are not blank; a reviewer of acceptance reads it there. Where the configuration sets records.latinOnly, its lines hold only English text and paths of the repository, as a record of a gate change does (rule.records-english-in-repo): done.mjs refuses such a file and writes nothing, and the check refuses a record of done whose evidence does not, naming the letter or the path and its line. A record made without it carries none (D-166).",
+          "description": "What the approved statement asks the record of done to name besides the commands of done, such as each row of the catalogue the task changed, one line each under a line Evidence: after the checks, as done.mjs --evidence FILE copies them from the file's lines that are not blank; a reviewer of acceptance reads it there. Where the configuration sets records.latinOnly, its lines hold only English text and paths of the repository, as a record of a gate change does (rule.records-english-in-repo): done.mjs refuses such a file and writes nothing, and the check refuses a record of done whose evidence does not, naming the letter or the path and its line. A record made without it carries none (D-166). Each line names its evidence or a label (docs/parts/agent-workflow.md, Reporting back, D-291): a path of the repository, with or without its line, an ID of a check of the catalogue, a command with its result after  · , or a label measured, inferred or guessed first; done.mjs refuses a line with none of them, EVIDENCE_UNNAMED, and writes no record; a record written before reads as it did.",
           "x-ont": "field.task-result.evidence",
           "type": "string"
         },
@@ -964,6 +969,47 @@
         "contribution",
         "start",
         "end",
+        "task"
+      ]
+    },
+    "reporting-record": {
+      "title": "Reporting record",
+      "description": "A record of Reporting back (docs/parts/agent-workflow.md): the task, its kind, its fields and its time, one file <time>-<task>-<kind>.md in the directory the configuration names under taskRecords, written by task-record.mjs with its seal and never by hand (rule.records-by-tool, D-291).",
+      "x-ont": "ent.reporting-record",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "description": "unattended, the start of a long run of an executor on the task with no one watching; handoff, that run handed back and taken by another executor; pause, the task paused by the word of the owner or of the thread of its goal, with who paused it, By:, and the word, Source:; resume-note, the resume note left on the ticket; resume, the task resumed, with who resumed it, By:. A handoff follows only a long unattended run with no handoff after it, a resume note only a pause with no resume after it, a resume only a note after the last pause.",
+          "x-ont": "field.reporting-record.kind",
+          "type": "string"
+        },
+        "executor": {
+          "description": "The sessions of an executor, as ONT_EXECUTOR_SESSIONS lists them: of the run on Executor: of unattended; of the run, From:, and of the executor who takes it, To:, on handoff. A new session of the same executor keeps its earlier sessions in the list.",
+          "x-ont": "field.reporting-record.executor",
+          "type": "string"
+        },
+        "ticket": {
+          "description": "The ticket of the task, on unattended, handoff and resume-note, and on handoff where on it the decision trail is, Trail:, both in words, never a path outside the repository (rule.records-english-in-repo): the trail and the note live on the ticket.",
+          "x-ont": "field.reporting-record.ticket",
+          "type": "string"
+        },
+        "note": {
+          "description": "On resume-note and handoff, the branch, Branch:; on resume-note, what is done and verified, Done:, what is open, Open:, and the first action on resume, First:; the writer refuses a note with no ticket or any of these fields.",
+          "x-ont": "field.reporting-record.note",
+          "type": "string"
+        },
+        "task": {
+          "description": "The task the record is of, named as in its rounds, which names its file too.",
+          "x-ont": "edge.reporting-record.task",
+          "type": "string",
+          "x-ont-ref": "ent.task-statement"
+        }
+      },
+      "required": [
+        "kind",
+        "executor",
+        "ticket",
+        "note",
         "task"
       ]
     },

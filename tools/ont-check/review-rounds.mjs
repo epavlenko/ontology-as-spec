@@ -81,6 +81,16 @@ export const parseContribution = (v) => {
 export const SHA256 = /^[0-9a-f]{64}$/;
 // A task's name: lower-case letters, digits and hyphens, since it names files of records (D-115).
 export const TASK_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+// A claim names its evidence or a label (docs/parts/agent-workflow.md:109, D-291): a label measured, inferred
+// or guessed first; or a path of the repository, with or without its line; an ID of a check of the catalogue,
+// which names its test too; or a command with its result after " · ". A line with none of them is a claim with
+// no evidence.
+// ont: field.task-result.evidence, field.review-round.acceptance-evidence
+export const EVIDENCE_LABEL = /^(measured|inferred|guessed)\b/i;
+export const evidenceNamed = (line) => {
+  const l = String(line ?? "").replace(/^-\s*/, "").trim();
+  return EVIDENCE_LABEL.test(l) || /(^|[\s`'"(])(?:[\w.-]+\/)+[\w.-]+\.[a-z0-9]+(?::\d+)?(?=$|[\s`'"),;:.])/i.test(l) || /\bcheck\.[a-z0-9-]+\.[a-z0-9.-]+/.test(l) || / · (pass|passed|fail|failed|refused|success|failure|ok)$/i.test(l);
+};
 // The lines of a block: after a line "Name:" alone, the lines "- …" up to the first other line.
 export const blockLines = (text, name) => blockAt(text, name)?.map((b) => b.line) ?? null;
 // The same, with the number of each line in the file, from 1.

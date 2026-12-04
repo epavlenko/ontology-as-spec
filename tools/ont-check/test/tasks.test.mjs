@@ -870,7 +870,8 @@ test("[check.task-result.evidence] done.mjs writes the evidence a statement asks
   const good = join(outside, "good.txt");
   writeFileSync(good, "check.task-result.evidence, a row changed in checks.md\n\n- the code at tools/ont-check/done.mjs\n");
   const cyrillic = join(outside, "cyrillic.txt");
-  writeFileSync(cyrillic, "check.task-result.evidence\nряд каталога\n");
+  // Each line names its evidence or a label (D-291): the second, a label.
+  writeFileSync(cyrillic, "check.task-result.evidence\ninferred: ряд каталога\n");
   try {
     const english = project(true);
     // A Cyrillic line is refused, naming its letter and its line in the file, and nothing is written.
@@ -905,7 +906,7 @@ test("[check.task-result.evidence] done.mjs writes the evidence a statement asks
     const other = project(false);
     const free = other.done(cyrillic);
     assert.equal(free.status, 0, free.stdout);
-    assert.deepEqual(parseTaskRecords(join(other.repo, "tasks")).done[0].evidence, ["check.task-result.evidence", "ряд каталога"]);
+    assert.deepEqual(parseTaskRecords(join(other.repo, "tasks")).done[0].evidence, ["check.task-result.evidence", "inferred: ряд каталога"]);
     // A record of done made without it carries none.
     assert.deepEqual(parseTaskRecords(join(TOOLS, "../../reviews/tasks"), { latinOnly: true }).done.find((d) => d.task === "enforcement-merge-gate").evidence, []);
   } finally {

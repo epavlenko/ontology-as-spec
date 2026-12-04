@@ -79,7 +79,7 @@ import { parseAnchors, renderReference, stampOf, undeclaredSections } from "./do
 import { CAUSE_CHECK, renderReview, reviewChange } from "./review.mjs";
 import { currentRun, latestRecordTime, parseRunTexts, parseRuns, recordVerdicts, runStamp, runsDue } from "./manual-runs.mjs";
 import { renderRounds } from "./review-rounds.mjs";
-import { acceptanceProblems, failedCause, fixesRange, gitEnv, heldByFixes, openWindow, overlaps, parseTaskRecords, readStatement, readTaskInputs, resolveRecords, spendOf, taskIds, taskState } from "./tasks.mjs";
+import { acceptanceProblems, failedCause, fixesRange, gitEnv, heldByFixes, openWindow, overlaps, parseTaskRecords, readStatement, readTaskInputs, reportingFrom, resolveRecords, spendOf, taskIds, taskState } from "./tasks.mjs";
 import { goalLineProblem } from "./spend.mjs";
 import { compareRules, configAt, githubRepo, localRecordNotes, mainRef, recordDirs, rulesInForce, workCommit } from "./merge-gate.mjs";
 import { briefsDir, pendingBriefs } from "./briefs.mjs";
@@ -1898,7 +1898,7 @@ if (cfg.reviewRounds) {
       const sp = spendOf({ cfg, task: t, inputs });
       return sp && (sp.used || sp.errors?.length) ? sp : null;
     };
-    const stateOf = (t) => taskState({ rounds, spend: records.spend, done: records.done, approvals: records.approvals, task: t, statement: null, malformed, gatesFrom, needFile: false, head, spendNow: shownSpend(t), tickets: records.tickets, acceptTasks: records.acceptTasks }).lines;
+    const stateOf = (t) => taskState({ rounds, spend: records.spend, done: records.done, approvals: records.approvals, task: t, statement: null, malformed, gatesFrom, needFile: false, head, spendNow: shownSpend(t), tickets: records.tickets, acceptTasks: records.acceptTasks, reporting: reportingFrom(records) }).lines;
     // The tokens of each round by its full identity: those of its snapshot of spend where it names one.
     const tokensOf = (r) => (r.spendRecord ? (records.snapshots.find((x) => x.file === r.spendRecord)?.sums.round ?? r.tokens) : r.tokens);
     console.log(renderRounds(rounds, { tasks: taskIds({ rounds, spend: records.spend, done: records.done, approvals: records.approvals }), stateOf, malformed, tokensOf }));
@@ -1945,7 +1945,7 @@ if (cfg.reviewRounds) {
       if (r.pending.length) return { ...say(`RULES ${task}: ${r.pending.join(", ")} of main's rule file is not on GitHub yet: the step of switching it on`), switchOn: r.pending };
       return say(`RULES ${task}: the rules of main on ${repo} are main's rule file's, ${r.read.length} fields${r.notRead.length ? `; not read: ${r.notRead.join("; ")}` : ""}`);
     })();
-    const st = taskState({ rounds, spend: records.spend, done: records.done, approvals: records.approvals, task, statement, malformed, gatesFrom, head, spendNow, tickets: records.tickets, acceptTasks: records.acceptTasks, rules: rulesNow?.drift || rulesNow?.switchOn ? { drift: rulesNow.drift ?? [], switchOn: rulesNow.switchOn ?? [] } : null });
+    const st = taskState({ rounds, spend: records.spend, done: records.done, approvals: records.approvals, task, statement, malformed, gatesFrom, head, spendNow, tickets: records.tickets, acceptTasks: records.acceptTasks, reporting: reportingFrom(records), rules: rulesNow?.drift || rulesNow?.switchOn ? { drift: rulesNow.drift ?? [], switchOn: rulesNow.switchOn ?? [] } : null });
     const shown = [...st.lines];
     if (rulesNow) shown.splice(shown.length - 1, 0, rulesNow.line);
     console.log(shown.join("\n"));

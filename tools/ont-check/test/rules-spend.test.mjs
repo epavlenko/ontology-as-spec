@@ -134,7 +134,16 @@ function statement({ budget = true, reserve = "1.5", done = "true", goal = "g" }
   return { file: f, hash: sha256(readFileSync(f)) };
 }
 const briefLines = (out) => out.split("\n").filter((l) => /^(Task|Step|Narrow|Number|Statement-hash|Goal|Budget-new-input|Budget-output|Budget-reserve|Gate-paths|Commits|Done|Cause|Round-checks|Brief-time): /.test(l)).join("\n");
-const reply = (lines, rest) => writeFile(`${lines}\n${rest}\n`);
+// The evidence of acceptance a reply names since D-291, which the tests of task enforcement-gates-reporting
+// prove: the commit of the brief and a place read for a verdict clean or a confirmed condition, and a label for
+// a finding of a refused acceptance.
+const withEvidence = (lines, rest) => {
+  const commit = String(lines).match(/^Commits: (\S+)/m)?.[1];
+  let out = String(rest).replace(/^(- [^·\n|]+ · (?:important|nit) · (?:change|before))$/gm, "$1 · inferred: the reviewer read the diff");
+  if (commit && /^(Acceptance: (clean|pass)|Condition: holds)\s*$/m.test(out) && !/^Evidence:/m.test(out)) out += `\nEvidence:\n- commit ${commit}\n- read tools/ont-check/tasks.mjs:1`;
+  return out;
+};
+const reply = (lines, rest) => writeFile(`${lines}\n${withEvidence(lines, rest)}\n`);
 // The configuration's key spend.fromLogs switched on, after the rounds a test writes without logs.
 function fromLogs(p) {
   const cfg = JSON.parse(readFileSync(join(p.dir, "ont.config.json"), "utf8"));
