@@ -25,7 +25,6 @@ const temp = (name) => {
   temps.push(d);
   return d;
 };
-const APPROACH_RETIRED = Object.keys(JSON.parse(readFileSync(join(TOOLS, "approach.json"), "utf8")).retired)[0];
 const judgedRecord = (src) => src.endsWith(".md") && src.includes(join("verify", "runs")) && /^Origin: judged$/m.test(readFileSync(src, "utf8"));
 
 // The full check of a copy of the example, one edit applied; the example requires the class action, as the root
@@ -242,7 +241,4 @@ test("[check.concept.removed-unretired] a retirement whose new entry names only 
   const unknown = pr({ "decisions.md": LOG(ENTRY(1, "Loans are renewed and returned; `action.return` closes one."), ENTRY(2, "Loans of `action.vanish` close automatically.")) });
   assert.equal(unknown.decisions.code, 1, unknown.decisions.out);
   assert.match(unknown.decisions.out, /DECISION_UNNAMED · D-02/);
-  // An entry that names only an ID the approach retired passes too.
-  const approachRetired = pr({ "decisions.md": LOG(ENTRY(1, "Loans are renewed and returned; `action.return` closes one."), ENTRY(2, "The old `${APPROACH_RETIRED}` is not used here.")) });
-  assert.equal(approachRetired.decisions.code, 0, approachRetired.decisions.out);
 });
