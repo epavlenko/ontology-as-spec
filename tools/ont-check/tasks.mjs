@@ -710,12 +710,27 @@ export function goalProofLacks({ task, expected, proofs, done = [], rawAt, isAnc
     if (seen.has(sig(p))) lacks.push(`${task}: two expected probes that no field of a record tells apart: ${what(p)}`);
     seen.add(sig(p));
   }
+  // One record counts for one probe: the records are assigned to the probes as a largest matching, by augmenting
+  // paths, never the first record that meets each probe in turn, so that a refusal with several codes of its gate, or
+  // a pass that meets several probes, never leaves a probe without a record while an assignment of all of them
+  // exists, whatever the order of the records; a probe the largest matching leaves out is named.
   const left = proofs.filter((r) => r.gate === task);
-  for (const p of expected) {
-    const i = left.findIndex(meets(p));
-    if (i < 0) lacks.push(`${task}: no record of a gate proof in the tree of ${short(head)} for the probe ${what(p)}`);
-    else left.splice(i, 1);
-  }
+  const fits = expected.map((p) => left.map(meets(p)));
+  const holder = new Array(left.length).fill(-1);
+  const take = (i, tried) => {
+    for (let j = 0; j < left.length; j++) {
+      if (!fits[i][j] || tried.has(j)) continue;
+      tried.add(j);
+      if (holder[j] < 0 || take(holder[j], tried)) {
+        holder[j] = i;
+        return true;
+      }
+    }
+    return false;
+  };
+  expected.forEach((p, i) => {
+    if (!take(i, new Set())) lacks.push(`${task}: no record of a gate proof in the tree of ${short(head)} for the probe ${what(p)}`);
+  });
   return lacks;
 }
 
