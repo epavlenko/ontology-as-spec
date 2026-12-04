@@ -588,6 +588,8 @@ export function gateProofOf(text, name, { latinOnly = false } = {}) {
     kind === "pass" && probe === "push" && "a pass is a merge of a pull request, not a push",
     f.Kind === "refusal" && !f["Refused-by"] && "a refusal names no check or rule that refused it",
     f.Kind === "refusal" && !f.Answer && (step ? "a refusal of a step has no line of diagnostics that refused it" : "a refusal has no answer of GitHub"),
+    // A refusal of a step is read by the code of its gate, on its line of diagnostics (D-280).
+    step && f.Kind === "refusal" && f.Answer && !/\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b/.test(f.Answer) && "a refusal of a step names no code of a gate in its answer",
     behind && !f["Main-after"] && "a refusal for being behind has no Main-after: the tip of main read after it moved on",
     f["Main-after"] && !behind && "Main-after is the tip of main of a refusal for being behind, and this record is none",
     f["Main-after"] && !FULL_COMMIT.test(f["Main-after"]) && `main-after ${f["Main-after"]} is not a full commit`,
