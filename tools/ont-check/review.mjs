@@ -506,7 +506,7 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
       add(names);
     }
   }
-  // A change of a task: under mergeGate.taskState, a change of any file that is no record (D-185); its
+  // A change of a task: under mergeGate.taskState, a change of any file that is no record (D-260); its
   // reviewer judges that the task started from the IDs it touches and that the reviewer did not write it (D-251).
   if (approachRoot && cfg.mergeGate?.taskState && changed.length) nameAll(TASK_CHECKS);
   // A changed sentence of an obligation lists the checks of review of the rules it names (D-251).

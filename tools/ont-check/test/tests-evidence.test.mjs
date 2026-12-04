@@ -1739,7 +1739,10 @@ test("[check.agent-rules.audit-rows-held] the marks at the place of fixtures of 
   const of = (id) => placeMarks.find((m) => m.row.id === id);
   const review = of("rule.cite-decisions");
   const rare = of("rule.reread-then-stamp");
-  const waits = AUDIT.rows.find((r) => r.id === "rule.run-settles-question");
+  // A row whose record still waits for the task of its gate, whichever it is: a task that writes the gate of a
+  // row makes its record a gate, so the row is found by its record, never named.
+  const waits = AUDIT.rows.find((r) => RECORDS.get(r.id)?.hold.form === "waits" && r.triggers?.length);
+  assert.ok(waits, "no row of the table whose record waits for the task of its gate");
   const REFUSED = [
     ["a check the catalogue does not hold", review, { heldBy: [...review.mark.heldBy, "check.decision.no-such-check"] }, /check\.decision\.no-such-check is no check of the catalogue/],
     ["a test its file does not hold", review, { heldBy: ["tools/ont-check/test/docs-anchors.test.mjs :: no test of this name"] }, /is no test of its file/],
@@ -1748,7 +1751,7 @@ test("[check.agent-rules.audit-rows-held] the marks at the place of fixtures of 
     ["a check of kind auto as held by a verdict", review, { verdicts: ["check.merge-gate.verdict-missing"] }, /a check of kind auto as held by its verdict/],
     ["a kind other than the record's", review, { kind: "proved by a test of the tool" }, /not the kind of the record of its row, caught by other gates/],
     ["a holder the record does not name", review, { heldBy: [...review.mark.heldBy, "check.decision.has-reason"] }, /names the holder check\.decision\.has-reason, which the record of its row does not name/],
-    ["a mark where the record waits for the task of its gate", { row: waits, trigger: waits.triggers[0] }, { quote: waits.triggers[0].quote, kind: "caught by other gates", heldBy: ["check.decision.one-choice"] }, /stands where the record of its row is waits for enforcement-review-selector-gates/],
+    ["a mark where the record waits for the task of its gate", { row: waits, trigger: waits.triggers[0] }, { quote: waits.triggers[0].quote, kind: "caught by other gates", heldBy: ["check.decision.one-choice"] }, new RegExp(`stands where the record of its row is waits for ${RECORDS.get(waits.id).hold.task}`)],
     ["a mark with no holder", review, { heldBy: [] }, /names no holder/],
     ["a mark with no quote", review, { quote: "" }, /does not quote its part of the gap/],
     ["a mark whose quote is no part of the gap", review, { quote: "a quote of no gap" }, /does not quote its part of the gap/],
