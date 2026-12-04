@@ -185,7 +185,8 @@
     "gatesFrom": "2026-11-21T09:35:15Z"
   },
   "taskRecords": {
-    "dir": "reviews/tasks"
+    "dir": "reviews/tasks",
+    "pathsFrom": true
   },
   "mergeGate": {
     "paths": [
@@ -302,7 +303,8 @@
         "ticket": { "codes": ["TICKET_UNBOUNDED"] },
         "copy": { "codes": ["COPY_UNPINNED"] }
       },
-      "enforcement-decision-guard": ["VERDICT_MISSING", "DECISION_UNNAMED"]
+      "enforcement-decision-guard": ["VERDICT_MISSING", "DECISION_UNNAMED"],
+      "enforcement-gates-done-commit": ["DONE_NOT_COMMITTED"]
     },
     "taskState": true,
     "verdicts": true,

@@ -175,3 +175,144 @@ test("[check.gate-proof.step-probe] the reader takes a step's records, and those
     else for (const re of expected) assert.ok(wrong.some((w) => re.test(w)), `${lines.join("\n")}\n${wrong.join("\n")}`);
   }
 });
+
+// The gate of done.mjs (D-280) refuses outside a pull request too, at the record of done: its refusal is the command
+// of an attack the writer runs itself in a temporary worktree of main, never in the checkout, and its pass the next
+// record of done of another task on main after the merge of the task whose gate it is.
+function approveOnMain(p, task) {
+  const st = join(temp("ont-statement-"), "statement.md");
+  writeFileSync(st, `# A statement of ${task}\n\n## What to do\n\n1. one\n\nDone-when: true\nGoal: g\n`);
+  const brief = p.tool("round.mjs", ["brief", task, "--step", "statement", "--statement", st]);
+  assert.equal(brief.code, 0, brief.out);
+  const rec = p.tool("round.mjs", ["record", task, "--from", writeFile(`${briefLines(brief.out)}\nBy: m (p)\n`)]);
+  assert.equal(rec.code, 0, rec.out);
+  p.commit(`a round of the statement of ${task}`);
+  return st;
+}
+const doneGate = () => {
+  const p = merged();
+  p.config((cfg) => (cfg.mergeGate.codes = { t: ["DONE_NOT_COMMITTED"], u: ["VERDICT_MISSING"] }));
+  p.commit("the code of the gate of done");
+  return p;
+};
+const worktrees = (p) => p.git("worktree", "list", "--porcelain").split("\n").filter((l) => l.startsWith("worktree ")).length;
+
+test("[check.gate-proof.step-probe] the refusal of done.mjs on a copy of main: the writer runs the attack in a temporary worktree of main, never the checkout, and records it by the code of the gate", () => {
+  const p = doneGate();
+  const st = approveOnMain(p, "u");
+  const work = readFileSync(join(p.dir, "docs/work.md"), "utf8");
+  const attack = `sh -c 'echo attack >> docs/work.md; node tools/ont-check/done.mjs u --statement ${st}'`;
+  const before = proofs(p);
+  const r = p.tool("gate-record.mjs", ["proof", "t", "--gate", "t", "--step", attack, "--kind", "refusal"]);
+  assert.equal(r.code, 0, r.out);
+  // The checkout is untouched, and the temporary worktree is gone.
+  assert.equal(readFileSync(join(p.dir, "docs/work.md"), "utf8"), work);
+  assert.equal(p.git("status", "--porcelain", "--untracked-files=no"), "");
+  assert.equal(worktrees(p), 1);
+  const written = proofs(p).filter((f) => !before.includes(f));
+  assert.equal(written.length, 1, r.out);
+  const text = readFileSync(join(p.dir, "reviews/tasks", written[0]), "utf8");
+  assert.match(text, /^Probe: step sh -c /m);
+  assert.match(text, /^Result: refused$/m);
+  assert.match(text, new RegExp(`^Head: ${p.git("rev-parse", "HEAD")}$`, "m"));
+  assert.match(text, /^Answer: DONE_NOT_COMMITTED · [^\n]*docs\/work\.md/m);
+  assert.deepEqual(gateProofOf(text, written[0]).wrong, [], text);
+  // An attack that does not refuse, or refuses by another gate's code, writes nothing.
+  for (const command of [`node tools/ont-check/done.mjs u --statement ${st}`, `node -e "console.log('ERROR · VERDICT_MISSING · x'); process.exit(1)"`]) {
+    const n = p.tool("gate-record.mjs", ["proof", "t", "--gate", "t", "--step", command, "--kind", "refusal"]);
+    assert.notEqual(n.code, 0, n.out);
+    assert.match(n.out, /^ERROR · no record written: /m);
+  }
+  assert.equal(worktrees(p), 1);
+});
+
+test("[check.gate-proof.step-probe] the pass of done.mjs: the next record of done of another task on main after the merge of the task is recorded as step done, passed; none yet, or a refusal claimed by it, writes nothing", () => {
+  const p = doneGate();
+  const proof = (kind) => p.tool("gate-record.mjs", ["proof", "t", "--gate", "t", "--step", "done", "--kind", kind]);
+  const none = proof("pass");
+  assert.notEqual(none.code, 0, none.out);
+  assert.match(none.out, /^ERROR · no record written: [^\n]*no record of done of another task/m);
+  const st = approveOnMain(p, "u");
+  const d = p.tool("done.mjs", ["u", "--statement", st]);
+  assert.equal(d.code, 0, d.out);
+  p.commit("done of u");
+  // The commit the record of done of u names: the one that ended the work, under the commits of records alone.
+  const doneOfU = readdirSync(join(p.dir, "reviews/tasks")).find((f) => f.endsWith("-u-done.md"));
+  const at = readFileSync(join(p.dir, "reviews/tasks", doneOfU), "utf8").match(/^Commit: (\S+)$/m)[1];
+  assert.match(proof("refusal").out, /^ERROR · no record written: [^\n]*pass/m);
+  const before = proofs(p);
+  const r = proof("pass");
+  assert.equal(r.code, 0, r.out);
+  const written = proofs(p).filter((f) => !before.includes(f));
+  assert.equal(written.length, 1, r.out);
+  const text = readFileSync(join(p.dir, "reviews/tasks", written[0]), "utf8");
+  assert.match(text, /^Probe: step done$/m);
+  assert.match(text, /^Result: passed$/m);
+  assert.match(text, new RegExp(`^Head: ${at}$`, "m"));
+  assert.match(text, /^Check: done\.mjs u [^\n]*-u-done\.md · success$/m);
+  assert.deepEqual(gateProofOf(text, written[0]).wrong, [], text);
+});
+
+// The class "the pass of the gate of done counts a done that is no run after the gate reached main" (round 2 of the
+// review of the result): a record of done counts only when its commit follows the commit of main's first-parent
+// history that brought the task in, and is not before it. Each row starts from main before the merge of t.
+const finish = (p, task) => {
+  const st = approveOnMain(p, task);
+  p.put(`docs/${task}.md`, `# ${task}\n`);
+  p.commit(`the work of ${task}`);
+  const d = p.tool("done.mjs", [task, "--statement", st]);
+  assert.equal(d.code, 0, d.out);
+  p.commit(`done of ${task}`);
+};
+const mergeInto = (p, into, from, ff = false) => (p.git("checkout", "-q", into), p.git("merge", "-q", ff ? "--ff-only" : "--no-ff", "--no-edit", from));
+// [row, what is done from main before the merge of t, the task whose done the pass names, or null for a refusal]
+const DONE_ROWS = [
+  ["a dependent task done on a branch of the gate before the merge, merged with it", (p) => (p.git("checkout", "-q", "-b", "dep", "task"), finish(p, "u"), mergeInto(p, "main", "dep")), null],
+  ["a dependent task done on a side branch that merged the gate before main did", (p) => (p.git("checkout", "-q", "-b", "side", "main"), p.git("merge", "-q", "--no-ff", "--no-edit", "task"), finish(p, "u"), mergeInto(p, "main", "side")), null],
+  ["a task done on a branch merged into main before the gate", (p) => (p.git("checkout", "-q", "-b", "early", "main"), finish(p, "u"), mergeInto(p, "main", "early"), mergeInto(p, "main", "task")), null],
+  ["a done before the merge, then an ordinary done after it", (p) => (p.git("checkout", "-q", "-b", "dep", "task"), finish(p, "u"), mergeInto(p, "main", "dep"), finish(p, "v")), "v"],
+  ["an ordinary done after a merge of the gate", (p) => (mergeInto(p, "main", "task"), finish(p, "u")), "u"],
+  ["an ordinary done after a fast-forward of main to the gate", (p) => (mergeInto(p, "main", "task", true), finish(p, "u")), "u"],
+  ["an ordinary done on a branch from main after the merge, merged", (p) => (mergeInto(p, "main", "task"), p.git("checkout", "-q", "-b", "late", "main"), finish(p, "u"), mergeInto(p, "main", "late")), "u"],
+];
+for (const [row, prepare, counted] of DONE_ROWS)
+  test(`[check.gate-proof.step-probe] the pass of done after the gate reached main: ${row}: ${counted ? `recorded, the done of ${counted}` : "refused, nothing written"}`, () => {
+    const p = merged();
+    p.git("reset", "-q", "--hard", "HEAD^1");
+    // The configuration of the gate on the branch of t, so that main can still be fast-forwarded to it.
+    p.git("checkout", "-q", "task");
+    p.config((cfg) => ((cfg.mergeGate.codes = { t: ["DONE_NOT_COMMITTED"], u: ["VERDICT_MISSING"] }), (cfg.goals = { g: ["t", "u", "v"] })));
+    p.commit("the code of the gate of done");
+    p.git("checkout", "-q", "main");
+    prepare(p);
+    p.git("checkout", "-q", "main");
+    const before = proofs(p);
+    const r = p.tool("gate-record.mjs", ["proof", "t", "--gate", "t", "--step", "done", "--kind", "pass"]);
+    const written = proofs(p).filter((f) => !before.includes(f));
+    if (!counted) {
+      assert.notEqual(r.code, 0, r.out);
+      assert.match(r.out, /^ERROR · no record written: /m);
+      assert.deepEqual(written, [], r.out);
+      return;
+    }
+    assert.equal(r.code, 0, r.out);
+    assert.equal(written.length, 1, r.out);
+    const text = readFileSync(join(p.dir, "reviews/tasks", written[0]), "utf8");
+    assert.match(text, new RegExp(`^Check: done\\.mjs ${counted} [^\\n]*-${counted}-done\\.md · success$`, "m"));
+  });
+
+test("[check.gate-proof.step-probe] the reader refuses a step's record of a refusal with no code of a gate in its answer, and one with no commit of main", () => {
+  const C = "a".repeat(40);
+  const name = "20261203T120000Z-t-gate-proof.md";
+  const rec = (lines) => `Record: gate-proof\nGate: t\n${lines.join("\n")}\nTime: 2026-12-03T12:00:00Z\n`;
+  const rows = [
+    [["Kind: pass", "Probe: step done", "Result: passed", `Head: ${C}`, "Check: done.mjs u 20261203T110000Z-u-done.md · success"], []],
+    [["Kind: refusal", "Probe: step sh -c attack", "Result: refused", "Refused-by: sh -c attack", `Head: ${C}`, "Check: sh -c attack · failure", "Answer: refused, with no code"], [/no code/]],
+    [["Kind: refusal", "Probe: step sh -c attack", "Result: refused", "Refused-by: sh -c attack", "Check: sh -c attack · failure", "Answer: DONE_NOT_COMMITTED · a file"], [/head/]],
+  ];
+  for (const [lines, expected] of rows) {
+    const { wrong } = gateProofOf(rec(lines), name);
+    if (!expected.length) assert.deepEqual(wrong, [], lines.join("\n"));
+    else for (const re of expected) assert.ok(wrong.some((w) => re.test(w)), `${lines.join("\n")}\n${wrong.join("\n")}`);
+  }
+});
