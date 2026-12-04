@@ -193,7 +193,7 @@ export const CONFIG_KEYS = [
   "decisions.file", "decisions.entry", "decisions.ref", "decisions.accepted", "decisions.supersedes", "decisions.source",
   "decisions.returnWhen", "decisions.processLayer", "decisions.extends", "decisions.overrides", "decisions.fromAcceptance",
   "code[].dir", "code[].match", "reviewPaths[].dir", "reviewPaths[].concepts",
-  "manualRuns.dir", "manualRuns.require", "verdicts.dir", "verdicts.require", "records.latinOnly", "records.sealsFrom", "spend.fromLogs", "goals", "statements.todoHeadings", "reviewRounds.dir", "reviewRounds.gatesFrom", "taskRecords.dir", "mergeGate.paths", "mergeGate.rules", "mergeGate.codes", "mergeGate.taskState", "mergeGate.verdicts", "mergeGate.releases", "mergeGate.products", "narrowing", "ci.workflow", "budget.newInput", "budget.output", "budget.reserve", "protocolReleases.file", "protocolReleases.evidence", "releases.dir", "releases.pin", "releases.tool", "releases.evidence", "codeNames.require", "codeNames.owner", "approachIds.out",
+  "manualRuns.dir", "manualRuns.require", "verdicts.dir", "verdicts.require", "records.latinOnly", "records.sealsFrom", "spend.fromLogs", "goals", "statements.todoHeadings", "reviewRounds.dir", "reviewRounds.gatesFrom", "taskRecords.dir", "taskRecords.pathsFrom", "mergeGate.paths", "mergeGate.rules", "mergeGate.codes", "mergeGate.taskState", "mergeGate.verdicts", "mergeGate.releases", "mergeGate.products", "narrowing", "ci.workflow", "budget.newInput", "budget.output", "budget.reserve", "protocolReleases.file", "protocolReleases.evidence", "releases.dir", "releases.pin", "releases.tool", "releases.evidence", "codeNames.require", "codeNames.owner", "approachIds.out",
   "contracts.out", "contracts.classes", "contracts.propertyCase", "map.file", "map.idColumn", "features.dir", "features.cover",
   "tests.dir", "tests.match", "tests.cover", "tests.checks",
   "testSuites[].name", "testSuites[].dir", "testSuites[].match", "testSuites[].cover", "testSuites[].checks", "testSuites[].screens", "testSuites[].proofByChecks", "testReport.exclude", "mutate.survivors",
@@ -349,7 +349,9 @@ export function loadConfig(configPath, text) {
       })(),
     },
     // Records of a task's done and of the executor's spend, one file each (D-107, D-108).
-    taskRecords: raw.taskRecords && { dir: at(raw.taskRecords.dir) },
+    // pathsFrom: where the configuration of main sets it, a statement first approved after the commit of main that
+    // brought the key in names its own paths, or done.mjs refuses it (field.task-statement.paths-from, D-280).
+    taskRecords: raw.taskRecords && { dir: at(raw.taskRecords.dir), pathsFrom: raw.taskRecords.pathsFrom === true },
     // The merge gate on the server (D-158): the gate paths, which the guard holds, as paths from the root of
     // the repository, and the rule file of the ruleset of main and the permissions of Actions.
     // ont: field.merge-gate.gate-paths, field.merge-gate.rule-file, field.merge-gate.ci-workflow
@@ -1118,6 +1120,7 @@ export const CONFIG_COVER = {
   "reviewRounds.dir": { kind: "value" },
   "reviewRounds.gatesFrom": { kind: "value" },
   "taskRecords.dir": { kind: "value" },
+  "taskRecords.pathsFrom": { kind: "gate" },
   "mergeGate.paths": { kind: "list" },
   "mergeGate.rules": { kind: "value" },
   "mergeGate.codes": { kind: "none", why: "the names of the codes of each gate, which the writer of proofs reads" },

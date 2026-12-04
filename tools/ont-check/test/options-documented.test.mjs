@@ -117,7 +117,7 @@ test("[check.tool-copy.options-documented] a configuration with every key of the
       goals: { g: ["t"] },
       statements: { todoHeadings: ["What to do"] },
       reviewRounds: { dir: "rounds", gatesFrom: "2026-11-21T09:35:15Z" },
-      taskRecords: { dir: "tasks" },
+      taskRecords: { dir: "tasks", pathsFrom: true },
       mergeGate: { paths: [".github/"], rules: ".github/merge-gate.json", codes: { t: ["SEAL_MISSING"] }, taskState: true, verdicts: true, releases: true, products: ["ont.config.json"] },
       ci: { workflow: ".github/workflows/ont-check.yml" },
       protocolReleases: { file: "releases.md", evidence: ["ont.config.json"] },
