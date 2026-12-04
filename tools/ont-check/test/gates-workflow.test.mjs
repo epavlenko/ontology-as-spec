@@ -1,4 +1,4 @@
-// The gates of the close of a slice (task enforcement-gates-workflow, D-251): `--gap <ticket>` prints SLICE_DONE
+// The gates of the close of a slice (task enforcement-gates-workflow, D-295): `--gap <ticket>` prints SLICE_DONE
 // only when the ticket's control test is named and passed in the run of its file, and each ticket its Depends on
 // names is itself a slice done, through the chain. The cases cross the state of the control test with the state of
 // what the ticket depends on, for tickets in the form of the approach's, of the example's and of the template.

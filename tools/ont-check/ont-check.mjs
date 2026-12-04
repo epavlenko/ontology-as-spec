@@ -265,11 +265,26 @@ const HELD_BY = [
   [/^concepts under reviewPaths without a check of review or run/, ["check.agent-rules.review-path-unchecked"]],
   [/^tests of systemTests registered twice under one title/, ["check.test-report.custom-not-trace"]],
 ];
+// The codes of the gates an error of the full check holds (D-251), each printed on a line of diagnostics
+// "ERROR · <code> · …" after the error, which the writer of gate proofs reads (diagnosticCodes): an action
+// with no check where the configuration requires the class action (action.add-concept), and a row of the
+// catalogue out of form (inv.check-well-formed). The items an error names that are the gate's, or none.
+// ont: action.add-concept, inv.check-well-formed
+const GATE_CODES = [
+  [/^concepts without a check$/, "ACTION_UNCHECKED", "actions without a check, which the configuration requires (action.add-concept)", (items) => items.filter((x) => x.startsWith("action."))],
+  [/^rows of the catalogue that look like a check/, "CHECK_ROW_MALFORMED", "rows of the catalogue out of form (inv.check-well-formed)", (items) => items],
+  [/^malformed checks: /, "CHECK_ROW_MALFORMED", "rows of the catalogue out of form (inv.check-well-formed)", (items) => items],
+];
 const report = (label, items, fatal = true, limit = Infinity) => {
   if (!items.length) return;
   const shown = items.length > limit ? [...items.slice(0, limit), `… ${items.length - limit} more`] : items;
   console.log(`${fatal ? "ERROR" : "info"} · ${label} (${items.length}):\n  ${shown.join("\n  ")}`);
   if (fatal) for (const id of HELD_BY.find(([re]) => re.test(label))?.[1] ?? []) console.log(`CHECK ${id}`);
+  if (fatal)
+    for (const [re, code, what, of] of GATE_CODES) {
+      const held = re.test(label) ? of(items) : [];
+      if (held.length) console.log(`ERROR · ${code} · ${what}: ${held.join(", ")}`);
+    }
   if (fatal) errors.push(label);
 };
 
@@ -962,7 +977,7 @@ if (cfg.tickets) {
     for (const c of checkIds(text)) if (!checkById.has(c)) unknownChecks.push(`${name(f)}: ${c}`);
     for (const c of listed)
       if (checkById.has(c) && !checkById.get(c).concepts.some((x) => own.has(x))) unrelated.push(`${name(f)}: ${c}`);
-    // The control test and what the ticket depends on, which --gap reads (D-251): the `Control test:` lines, and
+    // The control test and what the ticket depends on, which --gap reads (D-295): the `Control test:` lines, and
     // the text of the section `## Depends on`, null when the ticket has none.
     const control = [...text.matchAll(/^Control test:(.*)$/gm)].map((m) => m[1].trim());
     const depends = /^## Depends on[ \t]*$/m.test(text) ? section(text.slice(text.search(/^## Depends on[ \t]*$/m)), "## Depends on").slice("## Depends on".length).trim() : null;
@@ -1508,7 +1523,7 @@ if (flag("--gap") > 0) {
   for (const heading of sections.keys())
     for (const c of checks) if (!sectionOf.has(c.id) && c.section === sectionKey(heading)) sectionOf.set(c.id, heading);
   // The gap of one ticket's slice, or of the whole when there is none: its lines and how many of them keep the
-  // slice open. A ticket it depends on is weighed by the same function (D-251).
+  // slice open. A ticket it depends on is weighed by the same function (D-295).
   const gapOf = (ticket) => {
     let open = 0;
     const inScope = (x) => !ticket || ticket.own.has(x);
@@ -1566,7 +1581,7 @@ if (flag("--gap") > 0) {
       out.push("GAP · deferred, with no concept yet", ...deferredApart.map((e) => `  ${e.id}: ${e.body.match(cfg.decisions.returnWhen)[1]}`));
     return { out, open };
   };
-  // The control test of a ticket (field.ticket.control-test, D-251): its file run alone with the TAP reporter in
+  // The control test of a ticket (field.ticket.control-test, D-295): its file run alone with the TAP reporter in
   // the directory of the configuration, read by the one reader of a report, reportTests, and the one test the
   // part of a name selects; why it did not pass, or null when it passed. A file runs once for every ticket.
   const runs = new Map();
@@ -1591,7 +1606,7 @@ if (flag("--gap") > 0) {
     if (state === "absent") return `${shown}: not found in the run of its file`;
     return `${shown}: ${{ fail: "failed", skip: "skipped", todo: "marked todo" }[state] ?? state}`;
   };
-  // What a ticket depends on (edge.ticket.depends-on, D-251): the tickets its section `## Depends on` names by
+  // What a ticket depends on (edge.ticket.depends-on, D-295): the tickets its section `## Depends on` names by
   // the number of their heading, #<n>, or by their file name; a section that starts with "Nothing", or none, names
   // none. A reference to no ticket, or a section that names none at all, is a ticket that is not there.
   const dependsOf = (t) => {
@@ -1606,7 +1621,7 @@ if (flag("--gap") > 0) {
     // Each file name the section names, bare or in backticks, with or without its directory and whatever its
     // extension, is one reference: it resolves only to the ticket whose file, one that `tickets.match` admits, has
     // exactly that name. So a known ticket beside it never hides a name that resolves to none, a known name inside a
-    // longer one is not that file, and the name of a file the configuration does not admit is no ticket (D-251).
+    // longer one is not that file, and the name of a file the configuration does not admit is no ticket (D-295).
     // An abbreviation whose parts are single letters, e.g. or i.e., is no file name.
     for (const m of t.depends.matchAll(/(?<![\w.\/-])((?:[\w.-]+\/)*([\w-]+(?:\.[\w-]+)*\.[A-Za-z]\w*))(?![\w\/-]|\.\w)/g)) {
       if (/^(?:[A-Za-z]\.)+[A-Za-z]$/.test(m[2])) continue;
@@ -1619,7 +1634,7 @@ if (flag("--gap") > 0) {
     return { tickets: unique, missing };
   };
   // Whether a ticket is a slice done by the whole of derived.slice-done: its gap, its control test and each ticket
-  // it depends on, through the chain (D-251). A ticket met again on the chain is a ring and is not done.
+  // it depends on, through the chain (D-295). A ticket met again on the chain is a ring and is not done.
   const named = (t) => `${t.number ? `#${t.number}` : relative(cfg.base, t.file)} (${relative(cfg.base, t.file)})`;
   const doneOf = (t, chain = []) => {
     if (chain.includes(t)) return { done: false, why: "ring" };
@@ -1636,7 +1651,7 @@ if (flag("--gap") > 0) {
   const { out, open } = gapOf(ticket);
   sliceOpen += open;
   if (ticket) {
-    // The gate of the control test, at --gap <ticket>, the condition of the end of a slice (D-251).
+    // The gate of the control test, at --gap <ticket>, the condition of the end of a slice (D-295).
     const control = controlOf(ticket);
     if (control !== null) {
       out.push("GAP · control test · SLICE_CONTROL_TEST", `  ${control}`);

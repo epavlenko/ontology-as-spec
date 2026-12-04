@@ -15,8 +15,6 @@ import { MARK_KINDS, STAGES, loadConfig, parseObligationRecords, readAuditKeys }
 const TOOLS = fileURLToPath(new URL("../", import.meta.url));
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const EXAMPLE = join(ROOT, "example");
-// The tasks of goal enforcement that have written their gates: their keys hold the record gate, no wait.
-const GATES_WRITTEN = new Set(["enforcement-gates-workflow"]);
 const judgedRecord = (src) => src.endsWith(".md") && src.includes(join("verify", "runs")) && /^Origin: judged$/m.test(readFileSync(src, "utf8"));
 
 // The keys of the fixture: one ID of each class of obligations, a retired ID, a key of text, and a key whose
@@ -230,11 +228,19 @@ test("[check.audit-key.gates-listed] --gates fails on a list or a section it can
   }
 });
 
-test("[check.audit-key.gates-listed] the root: each of the 284 keys has one record, of its decision, and each of the 40 gates waits for its task or holds the gate its task wrote", () => {
+test("[check.audit-key.gates-listed] the root: each of the 284 keys has one record, of its decision, and 40 wait by the tasks of their gates or are gates those tasks switched on", () => {
   const cfg = loadConfig(join(ROOT, "ont.config.json"));
   assert.equal(cfg.headings.gates, "## Stages and gates");
   const list = readAuditKeys(cfg.auditKeys);
   assert.equal(list.size, 284);
+  // The keys whose gates a task of the goal switched on: their record is a gate with its holder, no longer a
+  // wait. Each key is named by the task the list gives it, so a record turned into a gate by another task, or
+  // a key of the list not turned, fails (tasks enforcement-gates-catalog, D-251, and enforcement-gates-workflow, D-295).
+  const SWITCHED_ON = {
+    "enforcement-gates-catalog": ["action.add-concept", "action.remove-concept", "inv.check-well-formed"],
+    "enforcement-gates-workflow": ["docs/parts/agent-workflow.md:12#1", "docs/parts/agent-workflow.md:102#1"],
+  };
+  for (const [task, keys] of Object.entries(SWITCHED_ON)) for (const key of keys) assert.equal(list.get(key)?.task, task, key);
   const ids = [...list.keys()].filter((k) => !k.includes(":"));
   assert.equal(ids.length, 215);
   assert.deepEqual(Object.fromEntries(["G1", "G2", "G3", "G4", "G5", "G6"].map((g) => [g, [...list.values()].filter((k) => k.group === g).length])), { G1: 46, G2: 51, G3: 48, G4: 36, G5: 34, G6: 69 });
@@ -247,8 +253,7 @@ test("[check.audit-key.gates-listed] the root: each of the 284 keys has one reco
     assert.equal(byKey.get(key)?.length, 1, key);
     const [r] = byKey.get(key);
     assert.equal(r.stage, k.stage, key);
-    // A key whose task has written its gate holds the record gate; the others wait for their task (D-250, D-251).
-    if (k.decision === "gate" && GATES_WRITTEN.has(k.task)) assert.equal(r.hold.form, "gate", key);
+    if (k.decision === "gate" && SWITCHED_ON[k.task]?.includes(key)) assert.deepEqual([r.hold.form, r.holder.length > 0], ["gate", true], key);
     else if (k.decision === "gate") assert.deepEqual([r.hold.form, r.hold.task], ["waits", k.task], key);
     else assert.deepEqual([r.hold.form, r.hold.kind], ["mark", k.decision], key);
   }
@@ -266,7 +271,6 @@ test("[check.audit-key.gates-listed] the root: each of the 284 keys has one reco
     "enforcement-gates-reporting": 3,
     "enforcement-prose": 7,
     "enforcement-templates-e2e": 4,
-    "enforcement-gates-catalog": 3,
     "enforcement-gates-done-commit": 1,
     "enforcement-process-page": 1,
   });

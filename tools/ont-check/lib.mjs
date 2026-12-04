@@ -1313,7 +1313,7 @@ export function fixTestState(given, part) {
   return ["fail", "skip", "todo"].find((x) => held.some((c) => c.state === x)) ?? (held.length ? "fail" : "absent");
 }
 
-// The state of the control test of a ticket in what reportTests gives of the run of its file (D-251): the part of a
+// The state of the control test of a ticket in what reportTests gives of the run of its file (D-295): the part of a
 // name the ticket gives selects the tests that hold it in their own name; the control test passed only when exactly
 // one test holds it and its own state is passed. None is absent, two or more are many, whatever their states: unlike
 // fixTestState, a passing twin never stands for a failing control test.
