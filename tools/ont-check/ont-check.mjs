@@ -1643,17 +1643,31 @@ if (flag("--gap") > 0) {
       if (of.length === 1) found.push(of[0]);
       else missing.push(of.length ? ` #${m[1]}, which ${of.length} tickets carry` : ` #${m[1]}`);
     }
-    // A ticket named by its file name is found as the name of a ticket loaded, never read by a grammar of names: each
-    // file name of a ticket `tickets.match` admitted, compared after Unicode normalization (NFC), is looked for in the
-    // section, longest first, as a whole name, with or without its directory, in backticks or not, and resolves to that
-    // ticket. So any name the loader admits, with combining marks, of any script, with spaces or dots, with or without an
-    // extension, resolves beside other references, and a known name inside a longer one is not that file (D-295).
-    // What is left once those names are taken out is read as before: a file name there names no ticket, so a known
-    // ticket beside it never hides it, and the name of a file the configuration does not admit is no ticket. An
-    // abbreviation whose parts are single letters, e.g. or i.e., is no file name.
+    // A ticket named by its file name is found as the name of a ticket loaded, never read by a grammar of names, each
+    // compared after Unicode normalization (NFC) (D-295). First the text in backticks: each span is one reference,
+    // compared whole with the file name of each ticket `tickets.match` admitted, or with its path from the directory of
+    // the configuration; a span that is not, whole, such a name names no ticket, even when the name of another ticket
+    // stands inside it, and a span that starts with # is a number, read above. Every span is then taken out of the
+    // text. Only outside backticks is each file name of a ticket loaded looked for, longest first, as a whole name, with
+    // or without its directory, and resolves to that ticket; so any name the loader admits, with combining marks, of any
+    // script, with spaces or dots, with or without an extension, resolves beside other references, and a known name
+    // inside a longer one is not that file. What is left once those names are taken out is read as before: a file name
+    // there names no ticket, so a known ticket beside it never hides it, and the name of a file the configuration does
+    // not admit is no ticket. An abbreviation whose parts are single letters, e.g. or i.e., is no file name.
     const baseOf = (file) => file.split(/[\\/]/).at(-1).normalize("NFC");
+    const pathOf = (file) => relative(cfg.base, file).split(/[\\/]/).join("/").normalize("NFC");
     const escape = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const quoted = /`([^`\n]+)`/g;
     let rest = t.depends.normalize("NFC");
+    for (const m of rest.matchAll(quoted)) {
+      const ref = m[1].trim();
+      if (/^#/.test(ref)) continue;
+      const byPath = tickets.filter((x) => pathOf(x.file) === ref);
+      const of = byPath.length ? byPath : tickets.filter((x) => baseOf(x.file) === ref);
+      if (of.length === 1) found.push(of[0]);
+      else missing.push(of.length ? ` ${ref}, which ${of.length} tickets carry` : ` ${ref}`);
+    }
+    rest = rest.replace(quoted, (m) => " ".repeat(m.length));
     for (const base of [...new Set(tickets.map((x) => baseOf(x.file)))].sort((a, b) => b.length - a.length)) {
       const whole = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_.-])${escape(base)}(?![\\p{L}\\p{M}\\p{N}_\\/-]|\\.[\\p{L}\\p{M}\\p{N}_])`, "gu");
       rest = rest.replace(whole, (m) => {
@@ -1663,12 +1677,7 @@ if (flag("--gap") > 0) {
         return " ".repeat(m.length);
       });
     }
-    const quoted = /`([^`\n]+)`/g;
-    for (const m of rest.matchAll(quoted)) {
-      const path = m[1].trim();
-      if (/^[^\/]*[^\/\s.]\.\p{L}[\p{L}\p{M}\p{N}_]*$/u.test(path.split("/").at(-1)) && !/^#/.test(path)) missing.push(` ${path}`);
-    }
-    const bare = rest.replace(quoted, " ");
+    const bare = rest;
     for (const m of bare.matchAll(/(?<![\p{L}\p{M}\p{N}_.\/-])((?:[\p{L}\p{M}\p{N}_.-]+\/)*([\p{L}\p{M}\p{N}_-]+(?:\.[\p{L}\p{M}\p{N}_-]+)*\.\p{L}[\p{L}\p{M}\p{N}_]*))(?![\p{L}\p{M}\p{N}_\/-]|\.[\p{L}\p{M}\p{N}_])/gu)) {
       if (/^(?:\p{L}\.)+\p{L}$/u.test(m[2])) continue;
       missing.push(` ${m[1]}`);

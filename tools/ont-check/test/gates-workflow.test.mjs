@@ -187,6 +187,10 @@ const CLASS_FORMS = [
   { form: "dots, bare", file: "issues/0012.stage.two.txt", ref: "0012.stage.two.txt" },
   { form: "a decomposed accent, a space and its directory, in backticks", file: "issues/0012-cafe\u0301 deux.md", ref: "`issues/0012-cafe\u0301 deux.md`" },
   { form: "no extension, bare", file: "issues/0012-etape", ref: "0012-etape" },
+  { form: "an emoji joined by ZWJ, bare", file: "issues/0012-\u{1F469}\u200D\u{1F4BB}.md", ref: "0012-\u{1F469}\u200D\u{1F4BB}.md" },
+  { form: "Sundanese combining signs, bare", file: "issues/0012-\u1B9E\u1BA5\u1B94\u1BAA\u1B93.md", ref: "0012-\u1B9E\u1BA5\u1B94\u1BAA\u1B93.md" },
+  { form: "dots, a decomposed accent and a space, bare", file: "issues/0012.e\u0301tape deux.txt", ref: "0012.e\u0301tape deux.txt" },
+  { form: "dots, a decomposed accent and a space, in backticks", file: "issues/0012.e\u0301tape deux.txt", ref: "`0012.\u00e9tape deux.txt`" },
   { form: "Devanagari vowel signs and no extension, bare", file: "issues/0012-\u0915\u0932\u093e", ref: "0012-\u0915\u0932\u093e" },
 ];
 for (const f of CLASS_FORMS) {

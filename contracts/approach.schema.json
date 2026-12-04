@@ -1544,7 +1544,7 @@
           }
         },
         "dependsOn": {
-          "description": "Slices that must be done first, under a section every ticket cut from the template has, which says \"Nothing open\" where none is: each by the number of its heading, #<n>, or by its file name in the directory of tickets: the name of a ticket loaded, any name the configuration admits, found in the section as that whole name after Unicode normalization, bare or in backticks. A section that starts with \"Nothing\" names none; one that names no ticket the configuration knows names a ticket that is not there.",
+          "description": "Slices that must be done first, under a section every ticket cut from the template has, which says \"Nothing open\" where none is: each by the number of its heading, #<n>, or by its file name in the directory of tickets: the name of a ticket loaded, any name the configuration admits, compared after Unicode normalization: the text in backticks only as a whole, so a text there that is not the whole name of a ticket names none, and only outside backticks found as that whole name. A section that starts with \"Nothing\" names none; one that names no ticket the configuration knows names a ticket that is not there.",
           "x-ont": "edge.ticket.depends-on",
           "type": "array",
           "items": {
