@@ -2,7 +2,8 @@
 // each stage with the obligations on it and their gate or mark as their records give them, every transition of
 // the next action of a task, of a step and of a round, each a branch with its outcome, its condition, where it
 // leads and what holds its bypass, the records of the process with the actions that write them, the codes of the
-// gates of the tasks and the rules of the server the rule file holds. Nothing on it is written by hand: a change of
+// gates of the tasks, the rules of the server the rule file holds, and the inputs of other tasks the base may not
+// hold yet, such as the rows of prose, where they are present. Nothing on it is written by hand: a change of
 // the ontology, of the configuration or of the lists of transitions the code takes changes the page. It is not kept
 // in the repository. It is written on demand with --out, or by --refresh, which the protocol's hooks run after each
 // usual path that moves main, at the place a clone names in its own Git configuration (ont.processOut), from the
@@ -32,6 +33,19 @@ export const TRANSITION_LISTS = [
   { of: "derived.step", title: "A step of a task before the machine of rounds", list: STEP_TRANSITIONS },
   { of: "derived.next-round", title: "The next round of a step", list: ROUND_TRANSITIONS },
 ];
+// The inputs of other tasks that the base may not hold yet (ent.process-page): each a file at its path from the
+// directory of the configuration, with the task that brings it. Absent, the page is built without it; present, the
+// page shows it, its rows as they are.
+export const OPTIONAL_INPUTS = [{ task: "enforcement-prose", path: "tools/ont-check/test/prose-rows.json", title: "Rows of prose and their gates" }];
+// An optional input on the page: a list of rows as a table of their fields, an object as its entries, anything else
+// as its text.
+const cell = (v) => esc(typeof v === "string" ? v : JSON.stringify(v));
+const inputHtml = ({ task, path, title }, value) => {
+  const rows = Array.isArray(value) ? value : value && typeof value === "object" ? Object.entries(value).map(([key, v]) => ({ key, value: v })) : [{ value }];
+  const keys = [...new Set(rows.flatMap((r) => (r && typeof r === "object" && !Array.isArray(r) ? Object.keys(r) : ["value"])))];
+  const row = (r) => (r && typeof r === "object" && !Array.isArray(r) ? r : { value: r });
+  return `<section data-input="${esc(path)}"><h3>${esc(title)} <small><code>${esc(path)}</code> · ${esc(task)} · ${rows.length}</small></h3><table class="tr"><tr>${keys.map((k) => `<th>${esc(k)}</th>`).join("")}</tr>${rows.map((r) => `<tr>${keys.map((k) => `<td>${row(r)[k] === undefined ? "" : cell(row(r)[k])}</td>`).join("")}</tr>`).join("")}</table></section>`;
+};
 // The key of a transition on the page.
 export const transitionKey = (of, t) => `${of}|${t.branch}|${t.outcome}`;
 
@@ -84,7 +98,8 @@ export function codeDiffers(top, head, files = codeFiles()) {
 // lists: the lists of transitions, the code's by default; a test gives others to see the page follow them. In the
 // working tree the code of the page is an input too, so that a page on demand whose code is not the commit's is
 // marked +working-tree.
-export function buildProcess(configPath, source = workingTree(), lists = TRANSITION_LISTS) {
+// optional: the inputs of other tasks the page shows when present, OPTIONAL_INPUTS by default.
+export function buildProcess(configPath, source = workingTree(), lists = TRANSITION_LISTS, optional = OPTIONAL_INPUTS) {
   if (source.start !== "") for (const f of codeFiles()) source.inputs.push({ path: f.path, bytes: f.bytes, linked: false });
   const configAt = source.at(source.start, configPath);
   const configText = source.read(configAt);
@@ -150,6 +165,19 @@ export function buildProcess(configPath, source = workingTree(), lists = TRANSIT
     return `<li data-ruleset="${esc(key)}"><b>${esc(r.name ?? key)}</b> <small>${esc(r.target ?? "")} ${refs.map((x) => esc(x)).join(", ")}</small>: ${r.rules.map((x) => `<span class="p">${esc(x.type)}</span>`).join(" ")}${required.length ? ` · required ${required.map((c) => `<code data-required="${esc(c)}">${esc(c)}</code>`).join(" ")}` : ""}</li>`;
   });
 
+  // The inputs of other tasks, each where it is present, read as any input is.
+  const present = optional.map((o) => ({ ...o, at: source.at(source.dir(configAt), o.path) })).filter((o) => source.has(o.at));
+  const optionalHtml = present.map((o) => {
+    const text = source.read(o.at);
+    let value;
+    try {
+      value = JSON.parse(text);
+    } catch (e) {
+      throw new Error(`${o.path}, the input of ${o.task}, is not JSON: ${e.message}`);
+    }
+    return inputHtml(o, value);
+  });
+
   const title = (md.match(/^# (.+)$/m) ?? [, "Ontology"])[1];
   const html = [
     `<section><h3>Stages <small>${STAGES.length} · ${records.length} records of stages and gates${unrecorded.length ? ` · ${unrecorded.length} obligations with none` : ""}</small></h3><ul class="tree">${stageHtml.join("")}</ul></section>`,
@@ -157,8 +185,9 @@ export function buildProcess(configPath, source = workingTree(), lists = TRANSIT
     `<section><h3>Records and their writers <small>${writers.length}</small></h3><ul>${recordHtml.join("")}</ul></section>`,
     `<section><h3>Codes of the gates of the tasks <small>${Object.keys(codes).length}</small></h3><ul>${codeHtml.join("")}</ul></section>`,
     `<section><h3>Rules of the server <small>${rulesets.length}</small></h3><ul>${serverHtml.join("")}</ul></section>`,
+    ...optionalHtml,
   ];
-  return { title: `${title} — the process`, html, inputs: source.inputs, files: [ontologyAt, ...(rulesAt ? [rulesAt] : [])], configAt };
+  return { title: `${title} — the process`, html, inputs: source.inputs, files: [ontologyAt, ...(rulesAt ? [rulesAt] : []), ...present.map((o) => o.at)], configAt };
 }
 
 const STYLE = `:root{--fg:#1f2328;--muted:#656d76;--line:#d0d7de;--accent:#0969da}

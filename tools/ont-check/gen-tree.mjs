@@ -281,6 +281,8 @@ export const workingTree = ({ cwd = process.cwd(), onRead } = {}) => {
     at: asked,
     dir: dirname,
     file: (path) => path,
+    // Whether anything is at the path, for an optional input: what is there is then read as any input is.
+    has: (path) => lstatSync(path, { throwIfNoEntry: false }) !== undefined,
     read(path) {
       const before = inputAt(path).why;
       const { bytes, st } = readRegular(path);
@@ -339,6 +341,8 @@ export const fromCommit = (top, sha) => ({
   },
   dir: (path) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : ""),
   file: (path) => join(top, path),
+  // Whether the commit holds anything at the path, for an optional input: what it holds is then read as any input is.
+  has: (path) => !/^the commit holds no /.test(inCommit(top, sha, path).why ?? ""),
   read(path) {
     const { bytes, why } = inCommit(top, sha, path);
     if (why) throw new Error(`${path} in commit ${sha}: ${why}`);
