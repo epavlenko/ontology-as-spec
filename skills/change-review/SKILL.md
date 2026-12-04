@@ -4,7 +4,7 @@ description: Reviews a change before it is merged, in a project that uses the On
 license: MIT
 ---
 
-<!-- ont: rule.reviewed-before-merge@8f811c, derived.review-checks@c4c1f4, rule.run-recorded@23e83d, rule.value-checked-against-source@ed85e0, rule.code-reviewed-for-errors@e80716 -->
+<!-- ont: rule.reviewed-before-merge@8f811c, derived.review-checks@b26387, rule.run-recorded@23e83d, rule.value-checked-against-source@ed85e0, rule.code-reviewed-for-errors@e80716 -->
 
 # Change review
 
@@ -12,14 +12,14 @@ You review a change you did not write, before it is merged. The approach behind 
 
 You read and report. You do not edit files, commit, push or merge, and you do not message anyone on the author's behalf. The one exception is the records of step 4.
 
-<!-- ont: derived.review-checks@c4c1f4 -->
+<!-- ont: derived.review-checks@b26387 -->
 ## What you get
 
 - The base of the change: a branch, a tag or a commit, such as `main`.
 - The change itself: the working tree or the branch checked out against that base.
 - The IDs the change claims to touch, if the author gave them. Do not ask for the author's summary or conclusions, and do not rely on one if it is in front of you: a reviewer handed the author's conclusions tends to confirm them.
 
-<!-- ont: derived.review-checks@c4c1f4 -->
+<!-- ont: derived.review-checks@b26387 -->
 ## 1. List the checks
 
 From the directory with `ont.config.json`:
@@ -31,7 +31,7 @@ node <path-to-tool>/ont-check.mjs --config ont.config.json --review <base>
 It prints the files changed, the concepts the change touches, the kinds of artifact it changes, then four lists (D-165):
 
 - **the project's checks of review** whose concepts the change touches, through a changed definition row, a changed check, a changed file that names the concept in `ont:` or is in its implementation row, a changed doc section anchored to it, or a changed ticket that lists it; a check whose proof is still the earlier `manual` is among them;
-- **the approach's checks of review** for the kinds of artifact the change touches: the ontology, the decision log, the check catalogue, code, the mockup and its map, tests, documentation, tickets, agent rules;
+- **the approach's checks of review** for the kinds of artifact the change touches: the ontology, the decision log, the check catalogue, code, the mockup and its map, tests, documentation, tickets, agent rules; a changed definition row, note or catalogue row brings `check.decision.meaning-change-decided` too, which fails a change of meaning that should have been decided by an entry and was recorded only on a line of the history;
 - **the project's checks of run** the change touches the same way, or through a changed section of its run guide;
 - **the approach's checks of run** for those kinds, such as the checks of the mockup for a changed mockup, and, when the change updates the copy of the tool, those whose guide changed.
 

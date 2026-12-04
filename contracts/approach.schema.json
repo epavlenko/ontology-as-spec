@@ -1143,12 +1143,12 @@
     },
     "gate-proof": {
       "title": "Gate proof",
-      "description": "The record of a live probe of a gate on GitHub: one file <time>-<task>-gate-proof.md, named by the task whose gate it probes, in the directory the configuration names under taskRecords, Record: gate-proof.",
+      "description": "The record of a live probe of a gate: on GitHub, of a pull request or of a push, or of a step of the tool that refuses outside a pull request, run on main after the merge of the task whose gate it is; one file <time>-<task>-gate-proof.md, named by the task whose gate it probes, in the directory the configuration names under taskRecords, Record: gate-proof.",
       "x-ont": "ent.gate-proof",
       "type": "object",
       "properties": {
         "kind": {
-          "description": "A refusal is proven by an attack the gate refused; a pass by an ordinary merge through it.",
+          "description": "A refusal is proven by an attack the gate refused; a pass by an ordinary merge through it, or for a step by an ordinary run of that step.",
           "x-ont": "field.gate-proof.kind",
           "enum": [
             "refusal",
@@ -1156,17 +1156,18 @@
           ]
         },
         "probe": {
-          "description": "pr <number> for a pull request, push <ref> for a push. step <command> for a refusal of a step of the tool outside a pull request, on a copy of main, such as judge.mjs record or release.mjs <version>, whose output the writer reads from a file.",
+          "description": "pr <number> for a pull request, push <ref> for a push. step <command> for a refusal of a step of the tool outside a pull request, on a copy of main, such as judge.mjs record or release.mjs <version>, whose output the writer reads from a file; step <step>, with no Within:, for a step of the tool the writer runs itself outside a pull request, a refusal or a pass, such as step next for --next (D-270).",
           "x-ont": "field.gate-proof.probe",
           "type": "string"
         },
         "result": {
-          "description": "What GitHub did with the attempt; a proof counts only when it agrees with its kind.",
+          "description": "What GitHub or the step did with the attempt; a proof counts only when it agrees with its kind: a refusal refused, a pass of a pull request merged, a pass of a step passed.",
           "x-ont": "field.gate-proof.result",
           "enum": [
             "refused",
             "merged",
-            "pushed"
+            "pushed",
+            "passed"
           ]
         },
         "refusedBy": {
@@ -1175,7 +1176,7 @@
           "type": "string"
         },
         "head": {
-          "description": "For a pull request, the commit of its head, in full.",
+          "description": "For a pull request, the commit of its head, in full; for a step, the commit of main it ran on, in full.",
           "x-ont": "field.gate-proof.head",
           "type": "string"
         },
@@ -1190,7 +1191,7 @@
           "type": "string"
         },
         "check": {
-          "description": "For a pull request, the check that ran on its head and its result, <name> · <result>.",
+          "description": "For a pull request, the check that ran on its head and its result, <name> · <result>; for a step, the command of the step and its result, <command> · <failure or success>.",
           "x-ont": "field.gate-proof.check",
           "type": "string"
         },
@@ -1205,7 +1206,7 @@
           "type": "string"
         },
         "answer": {
-          "description": "For a refusal, GitHub's answer to the attempt to merge or to push.",
+          "description": "For a refusal, GitHub's answer to the attempt to merge or to push, or for a step the line of diagnostics with the code that refused it.",
           "x-ont": "field.gate-proof.answer",
           "type": "string"
         },

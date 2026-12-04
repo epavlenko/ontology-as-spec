@@ -22,7 +22,8 @@
   "decisions": {
     "file": "decisions.md",
     "entry": "^### (D-\\d+) \u00b7 .+$",
-    "ref": "\\bD-\\d+\\b"
+    "ref": "\\bD-\\d+\\b",
+    "fromAcceptance": true
   },
   "narrowing": true,
   "glossaryOut": "mockup/ontology.js",
