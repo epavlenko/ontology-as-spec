@@ -307,14 +307,14 @@ const EXPECTED = [
 
 // The templates with the tool in a repository: main's first commit holds the gate's codes, the second the records
 // of gate proofs records(main) gives; goalEnd and taskRecords as given; origin/main at the last commit unless off.
-function goalRepo({ records, expected = EXPECTED, taskRecords = false, codes = { t: ["DECISION_UNNAMED"] }, origin = true, offMain = false }) {
+function goalRepo({ records, expected = EXPECTED, taskRecords = false, codes = { t: ["DECISION_UNNAMED"] }, origin = true, offMain = false, tasks = ["t"], gatesByTests }) {
   const dir = temp("goal-end-");
   cpSync(join(TOP, "templates"), dir, { recursive: true });
   cpSync(TOOLS, join(dir, "tools/ont-check"), { recursive: true, filter: (src) => !src.includes(join("tools", "ont-check", "test")) });
   const cfgPath = join(dir, "ont.config.json");
   const cfg = JSON.parse(readFileSync(cfgPath, "utf8"));
   const write = (c) => writeFileSync(cfgPath, JSON.stringify(c, null, 2));
-  const base = { ...cfg, reviewRounds: { dir: "reviews/rounds" }, taskRecords: { dir: "reviews/tasks" }, goals: { g: ["t"] }, goalEnd: { g: { taskRecords, proofs: { t: expected } } } };
+  const base = { ...cfg, reviewRounds: { dir: "reviews/rounds" }, taskRecords: { dir: "reviews/tasks" }, goals: { g: tasks }, goalEnd: { g: { taskRecords, ...(gatesByTests ? { gatesByTests } : {}), proofs: { t: expected } } } };
   write({ ...base, mergeGate: { ...(cfg.mergeGate ?? {}), paths: ["tools/ont-check/"], codes: {} } });
   for (const d of ["reviews/rounds", "reviews/tasks"]) {
     mkdirSync(join(dir, d), { recursive: true });
@@ -527,6 +527,21 @@ test("[check.goal-end.lacks-named] a record of the tree that cannot be read is n
   assert.ok(lacks(r.out).some((l) => l.startsWith("a record of the tree of") && l.includes("cannot be read")), r.out);
 });
 
+// The owner's answer 1400 b: a task whose gate the goal holds by the tests of its attack and its usual path alone is
+// listed under gatesByTests, expects no probe and is named as information, never passed over in silence; one the goal
+// does not list is a lack, and the probes of the other tasks are still read.
+test("[check.goal-end.lacks-named] a task under gatesByTests expects no probe and is named, and one the goal does not list is a lack", () => {
+  const ok = goalRepo({ records: FULL, tasks: ["t", "u"], gatesByTests: ["u"] });
+  assert.equal(ok.code, 0, ok.out);
+  assert.match(ok.out, /^info · the gates of these tasks of the goal g are held by the tests of their attack and their usual path, with no records of gate proofs expected \(goalEnd\.g\.gatesByTests\): u$/m);
+  const stray = goalRepo({ records: FULL, gatesByTests: ["u"] });
+  assert.equal(stray.code, 1, stray.out);
+  assert.ok(lacks(stray.out).includes("u: a gate held by its tests of a task the goal g does not list"), stray.out);
+  const short = goalRepo({ records: (c) => FULL(c).slice(1), tasks: ["t", "u"], gatesByTests: ["u"] });
+  assert.equal(short.code, 1, short.out);
+  assert.ok(lacks(short.out).some((l) => l.startsWith("t: no record of a gate proof")), short.out);
+});
+
 test("[check.goal-end.lacks-named] goalEnd out of form is refused when the configuration is loaded", () => {
   const cfgPath = join(EXAMPLE, "ont.config.json");
   const raw = JSON.parse(readFileSync(cfgPath, "utf8"));
@@ -538,6 +553,9 @@ test("[check.goal-end.lacks-named] goalEnd out of form is refused when the confi
     ["a field of no probe", { g: { proofs: { t: [{ kind: "pass", check: "x", note: "y" }] } } }],
     ["taskRecords not a boolean", { g: { taskRecords: "no", proofs: {} } }],
     ["a key of no end", { g: { tasks: [] } }],
+    ["gatesByTests not a list", { g: { gatesByTests: "u", proofs: {} } }],
+    ["gatesByTests with an empty name", { g: { gatesByTests: [""], proofs: {} } }],
+    ["a task under both gatesByTests and proofs", { g: { gatesByTests: ["t"], proofs: { t: [{ kind: "pass", check: "x" }] } } }],
   ])
     assert.throws(load(goalEnd), /goalEnd/, what);
 });

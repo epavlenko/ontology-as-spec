@@ -1651,6 +1651,11 @@
           "x-ont": "field.goal-end.proofs",
           "type": "string"
         },
+        "gatesByTests": {
+          "description": "The tasks of the goal whose gates it holds by the tests of their attack and their usual path, which the full check runs on every pull request, with no records of gate proofs expected; --goal names them as information, and a task the goal does not list as a lack; a task is never also under proofs. The goal enforcement lists the tasks of its restart, version 9, while the five tasks before it keep their probes (the owner's answer 1400 b).",
+          "x-ont": "field.goal-end.gates-by-tests",
+          "type": "string"
+        },
         "gateProofs": {
           "description": "The records of gate proofs that meet its expected probes, one record for each probe.",
           "x-ont": "edge.goal-end.gate-proofs",

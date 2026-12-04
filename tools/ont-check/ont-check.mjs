@@ -2610,7 +2610,9 @@ if (flag("--report") > 0) {
 // a line, and the run fails while one is there: the commit off the first-parent line of origin/main; a task not done
 // by its records, where they are read; an expected probe no record of a gate proof of its own meets; two expected
 // probes of one gate no field tells apart; a record that cannot be read.
-// ont: action.check-goal, derived.goal-done, field.goal-end.task-records, field.goal-end.proofs, edge.goal-end.gate-proofs, field.gate-proof.codes
+// A task whose gate the goal holds by the tests of its attack and its usual path alone, under gatesByTests, expects no
+// probe and is named as information; one the goal does not list is a lack (the owner's answer 1400 b).
+// ont: action.check-goal, derived.goal-done, field.goal-end.task-records, field.goal-end.proofs, field.goal-end.gates-by-tests, edge.goal-end.gate-proofs, field.gate-proof.codes
 if (flag("--goal") > 0) {
   const goal = process.argv[flag("--goal") + 1];
   if (!goal || goal.startsWith("--")) fail("--goal needs the name of a goal of the configuration", 2);
@@ -2632,7 +2634,7 @@ if (flag("--goal") > 0) {
   if (!rawAt) lacks.push(`the configuration ${cfgPath} cannot be read in the tree of ${short(head)}`);
   const tasksAt = rawAt?.goals?.[goal];
   if (rawAt && !Array.isArray(tasksAt)) lacks.push(`the configuration in the tree of ${short(head)} lists no goal ${goal} under goals`);
-  let end = { taskRecords: true, proofs: {} };
+  let end = { taskRecords: true, gatesByTests: [], proofs: {} };
   try {
     end = rawAt ? (loadConfig(cfg.file, JSON.stringify({ ...rawAt, goalEnd: { [goal]: rawAt.goalEnd?.[goal] ?? {} } })).goalEnd[goal] ?? end) : end;
   } catch (e) {
@@ -2668,6 +2670,8 @@ if (flag("--goal") > 0) {
     }
     // The probes of gates the goal expects (field.goal-end.proofs, derived.goal-done), each met by one record of its own.
     const isAncestor = (a, b) => Boolean(a && b) && g("merge-base", "--is-ancestor", a, b).status === 0;
+    if (end.gatesByTests.length) console.log(`info · the gates of these tasks of the goal ${goal} are held by the tests of their attack and their usual path, with no records of gate proofs expected (goalEnd.${goal}.gatesByTests): ${end.gatesByTests.join(", ")}`);
+    for (const task of end.gatesByTests) if (!tasks.includes(task)) lacks.push(`${task}: a gate held by its tests of a task the goal ${goal} does not list`);
     for (const [task, ps] of Object.entries(end.proofs)) {
       if (!tasks.includes(task)) lacks.push(`${task}: probes expected of a task the goal ${goal} does not list`);
       lacks.push(...goalProofLacks({ task, expected: ps, proofs: records.gateProofs ?? [], done: records.done ?? [], rawAt: rawOf, isAncestor, head }));

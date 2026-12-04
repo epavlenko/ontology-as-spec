@@ -247,6 +247,7 @@
     "field.gate-proof.run",
     "field.gate-proof.time",
     "field.gate-proof.within",
+    "field.goal-end.gates-by-tests",
     "field.goal-end.proofs",
     "field.goal-end.task-records",
     "field.implementation-row.files",

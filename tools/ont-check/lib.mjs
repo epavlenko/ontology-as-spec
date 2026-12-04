@@ -340,14 +340,17 @@ export function loadConfig(configPath, text) {
     gatesRequired: raw.gatesRequired === true,
     // The end of each goal (ent.goal-end, D-298): whether its tasks are read by their records, and the probes of
     // gates it expects by task, each an object of its kind, check, gate within, code, probe or head, and about.
-    // ont: ent.goal-end, field.goal-end.task-records, field.goal-end.proofs
+    // ont: ent.goal-end, field.goal-end.task-records, field.goal-end.proofs, field.goal-end.gates-by-tests
     goalEnd: (() => {
       const g = raw.goalEnd ?? {};
       const PROBE_KEYS = ["kind", "check", "within", "code", "probe", "head", "about"];
       for (const [goal, e] of Object.entries(g)) {
-        if (!e || typeof e !== "object" || Array.isArray(e)) throw new Error(`goalEnd.${goal} is not an object of taskRecords and proofs (D-298)`);
-        for (const k of Object.keys(e)) if (!["taskRecords", "proofs"].includes(k)) throw new Error(`goalEnd.${goal}.${k} is neither taskRecords nor proofs (D-298)`);
+        if (!e || typeof e !== "object" || Array.isArray(e)) throw new Error(`goalEnd.${goal} is not an object of taskRecords, proofs and gatesByTests (D-298)`);
+        for (const k of Object.keys(e)) if (!["taskRecords", "proofs", "gatesByTests"].includes(k)) throw new Error(`goalEnd.${goal}.${k} is none of taskRecords, proofs and gatesByTests (D-298)`);
         if (e.taskRecords !== undefined && typeof e.taskRecords !== "boolean") throw new Error(`goalEnd.${goal}.taskRecords is not true or false (D-298)`);
+        // A task whose gate is held by its tests alone is listed by name, and never also expects probes (answer 1400 b).
+        if (e.gatesByTests !== undefined && (!Array.isArray(e.gatesByTests) || e.gatesByTests.some((t) => typeof t !== "string" || !t))) throw new Error(`goalEnd.${goal}.gatesByTests is not a list of tasks (D-298)`);
+        for (const t of e.gatesByTests ?? []) if (Object.hasOwn(e.proofs ?? {}, t)) throw new Error(`goalEnd.${goal}: ${t} is under both gatesByTests and proofs (D-298)`);
         for (const [task, ps] of Object.entries(e.proofs ?? {})) {
           if (!Array.isArray(ps)) throw new Error(`goalEnd.${goal}.proofs.${task} is not a list of probes (D-298)`);
           for (const p of ps) {
@@ -356,7 +359,7 @@ export function loadConfig(configPath, text) {
           }
         }
       }
-      return Object.fromEntries(Object.entries(g).map(([goal, e]) => [goal, { taskRecords: e.taskRecords !== false, proofs: Object.fromEntries(Object.entries(e.proofs ?? {}).map(([t, ps]) => [t, ps.map((p) => ({ ...p }))])) }]));
+      return Object.fromEntries(Object.entries(g).map(([goal, e]) => [goal, { taskRecords: e.taskRecords !== false, gatesByTests: [...(e.gatesByTests ?? [])], proofs: Object.fromEntries(Object.entries(e.proofs ?? {}).map(([t, ps]) => [t, ps.map((p) => ({ ...p }))])) }]));
     })(),
     // The headings of the section What to do of a task's statement, whose numbered items a record of a gate
     // change names (D-170); "What to do" by default.
