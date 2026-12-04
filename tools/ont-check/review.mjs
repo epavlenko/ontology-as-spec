@@ -86,15 +86,17 @@ const DEFER_HEADING = /\b(?:out of scope|limitations?|deferred|put off)\b/i;
 const QUESTION_HEADING = /\bopen questions?\b/i;
 const SOURCED = /^\s*(?:[-*]\s*)?Source:|\]\(https?:\/\/|<https?:\/\//;
 const RULE_CLASSES = /^(?:rule|inv|action)\./;
-// The code of a source file, its comments taken out and each string literal replaced by "S<n>", with the
-// strings by n (D-251, result round 1): a diagnostic is read from the code alone, so that a comment, or a string
-// that only shows an example, adds none. Comments are // and /* */ in a file of JavaScript and its kin, # in
-// one of Python, Ruby or the shell; a regular expression literal of JavaScript stays in the code, whole.
+// The code of a source file as its tokens, its comments taken out and each string literal replaced by "S<n>",
+// with the strings by n (D-251, result rounds 1 and 2): a diagnostic is read from the code alone, so that a
+// comment, or a string that only shows an example, adds none; and from its tokens, joined by one space, so that
+// spaces, line breaks or comments between them change none. A token is a run of letters, digits, _ and $, a
+// string, a regular expression literal of JavaScript, whole, or any other character. Comments are // and /* */
+// in a file of JavaScript and its kin, # in one of Python, Ruby or the shell.
 const HASH_COMMENTS = /\.(?:py|rb|sh)$/;
 export function sourceCode(text, file = "") {
   const hash = HASH_COMMENTS.test(file);
   const strings = [];
-  let out = "";
+  const tokens = [];
   let i = 0;
   // The last character of the code before a slash, which tells a regular expression from a division.
   let prev = "";
@@ -108,13 +110,15 @@ export function sourceCode(text, file = "") {
     }
     if (!hash && c === "/" && next === "*") {
       const end = text.indexOf("*/", i + 2);
-      const body = text.slice(i, end < 0 ? n : end + 2);
-      out += body.replace(/[^\n]/g, " ");
       i = end < 0 ? n : end + 2;
       continue;
     }
     if (hash && c === "#") {
       while (i < n && text[i] !== "\n") i++;
+      continue;
+    }
+    if (/\s/.test(c)) {
+      i++;
       continue;
     }
     if (c === '"' || c === "'" || c === "`") {
@@ -129,7 +133,7 @@ export function sourceCode(text, file = "") {
         } else body += text[j++];
       }
       strings.push(body);
-      out += `"S${strings.length - 1}"`;
+      tokens.push(`"S${strings.length - 1}"`);
       i = j + close.length;
       prev = '"';
       continue;
@@ -149,27 +153,29 @@ export function sourceCode(text, file = "") {
       if (text[j] === "/") {
         j++;
         while (j < n && /[a-z]/i.test(text[j])) j++;
-        out += text.slice(i, j);
+        tokens.push(text.slice(i, j));
         i = j;
         prev = "/";
         continue;
       }
     }
-    out += c;
-    if (!/\s/.test(c)) prev = c;
-    i++;
+    const word = text.slice(i).match(/^[\w$]+/)?.[0];
+    const token = word ?? c;
+    tokens.push(token);
+    prev = token.at(-1);
+    i += token.length;
   }
-  return { code: out, strings };
+  return { code: tokens.join(" "), strings };
 }
 // The diagnostics a file of the checker prints or maps to a check, read from its code (sourceCode): the label of
-// a report, the pattern of a label mapped to its checks, and a code. A comment, a space or a string that only
-// shows one changes none of them.
+// a report, the pattern of a label mapped to its checks, and a code, each matched on the tokens of the code.
+// A comment, a space or a string that only shows one changes none of them.
 const diagnostics = (t, file = "") => {
   const { code, strings } = sourceCode(t, file);
   return new Set([
-    ...[...code.matchAll(/\breport\(\s*"S(\d+)"/g)].map((m) => `report ${strings[Number(m[1])]}`),
-    ...[...code.matchAll(/\[\/\^(.+?)\$\/[a-z]*,\s*\[/g)].map((m) => `map ${m[1]}`),
-    ...[...code.matchAll(/\bcode:\s*"S(\d+)"/g)].map((m) => strings[Number(m[1])]).filter((x) => /^[A-Z][A-Z0-9_]+$/.test(x)).map((x) => `code ${x}`),
+    ...[...code.matchAll(/(?<![^ ])report \( "S(\d+)"/g)].map((m) => `report ${strings[Number(m[1])]}`),
+    ...[...code.matchAll(/(?<![^ ])\[ \/\^(.+?)\$\/[a-z]* , \[/g)].map((m) => `map ${m[1]}`),
+    ...[...code.matchAll(/(?<![^ ])code : "S(\d+)"/g)].map((m) => strings[Number(m[1])]).filter((x) => /^[A-Z][A-Z0-9_]+$/.test(x)).map((x) => `code ${x}`),
   ]);
 };
 // Each line of a markdown text that is no heading, with the headings above it, nearest last.
@@ -507,7 +513,10 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
   add([...sentence]);
   nameAll((approachChecks ?? []).filter((c) => c.concepts.some((x) => sentence.has(x))).map((c) => c.id));
   // A changed section of a run guide lists the checks of run its anchor names.
-  const project = checks.filter((c) => untested(c.proof) && (c.concepts.some((x) => touched.has(x)) || held.has(c.id) || (c.proof === "run" && inGuide.has(c.id))));
+  // In the repository of the approach the check of a mechanism decided first is listed only by its events, in the
+  // project's own catalogue as in the approach's, never by a concept the change touches (D-251, result round 2).
+  const byConcepts = (c) => (approachRoot && c.id === MECHANISM_CHECK ? named.has(c.id) : c.concepts.some((x) => touched.has(x)));
+  const project = checks.filter((c) => untested(c.proof) && (byConcepts(c) || held.has(c.id) || (c.proof === "run" && inGuide.has(c.id))));
   const sections = new Set([...kinds].flatMap((k) => KIND_SECTIONS[k]));
   const taken = new Set(project.map((c) => c.id));
   if ([...touched].some((x) => x.startsWith("view."))) screens = true;
