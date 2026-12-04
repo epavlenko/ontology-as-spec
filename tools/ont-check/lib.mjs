@@ -191,7 +191,7 @@ export const CONFIG_KEYS = [
   "classes", "scoped", "ontology", "root", "agentInstructions", "glossaryOut", "mockup", "notYetShown", "oracle", "adapter", "systemTests",
   "headings.implementation", "headings.retired", "headings.otherWords", "headings.divergences", "headings.history", "headings.gates", "auditKeys",
   "decisions.file", "decisions.entry", "decisions.ref", "decisions.accepted", "decisions.supersedes", "decisions.source",
-  "decisions.returnWhen", "decisions.processLayer", "decisions.extends", "decisions.overrides",
+  "decisions.returnWhen", "decisions.processLayer", "decisions.extends", "decisions.overrides", "decisions.fromAcceptance",
   "code[].dir", "code[].match", "reviewPaths[].dir", "reviewPaths[].concepts",
   "manualRuns.dir", "manualRuns.require", "verdicts.dir", "verdicts.require", "records.latinOnly", "records.sealsFrom", "spend.fromLogs", "goals", "statements.todoHeadings", "reviewRounds.dir", "reviewRounds.gatesFrom", "taskRecords.dir", "mergeGate.paths", "mergeGate.rules", "mergeGate.codes", "mergeGate.taskState", "mergeGate.verdicts", "mergeGate.releases", "mergeGate.products", "narrowing", "ci.workflow", "budget.newInput", "budget.output", "budget.reserve", "protocolReleases.file", "protocolReleases.evidence", "releases.dir", "releases.pin", "releases.tool", "releases.evidence", "codeNames.require", "codeNames.owner", "approachIds.out",
   "contracts.out", "contracts.classes", "contracts.propertyCase", "map.file", "map.idColumn", "features.dir", "features.cover",
@@ -301,6 +301,9 @@ export function loadConfig(configPath, text) {
       processLayer: new RegExp(raw.decisions.processLayer ?? DEFAULT_PROCESS_LAYER, "im"),
       extends: new RegExp(raw.decisions.extends ?? DEFAULT_EXTENDS, "im"),
       overrides: new RegExp(raw.decisions.overrides ?? DEFAULT_OVERRIDES, "im"),
+      // The guard compares an accepted entry with its acceptance from the oldest commit that sets this
+      // (rule.guard-from-acceptance, D-270).
+      fromAcceptance: raw.decisions.fromAcceptance === true,
     },
     // Files of the agents' instructions, such as AGENTS.md, whose IDs and entries the check resolves.
     agentInstructions: (raw.agentInstructions ?? []).map(at),
@@ -1500,8 +1503,9 @@ export function decisionEntries(cfg, dec) {
   const supersededBy = new Map();
   const badSupersedes = [];
   for (const e of log) {
-    const line = e.body.match(cfg.decisions.supersedes);
-    for (const old of line ? refIn(line[1]) : []) {
+    // Every Supersedes: line of the entry, not only its first (inv.supersedes-older, D-270).
+    const every = new RegExp(cfg.decisions.supersedes.source, cfg.decisions.supersedes.flags.includes("g") ? cfg.decisions.supersedes.flags : `${cfg.decisions.supersedes.flags}g`);
+    for (const old of [...new Set([...e.body.matchAll(every)].flatMap((line) => refIn(line[1])))]) {
       if (!entries.includes(old)) badSupersedes.push(`${e.id} names ${old}, which has no entry`);
       else if (number(old) !== null && number(e.id) !== null && number(old) >= number(e.id))
         badSupersedes.push(`${e.id} names ${old}, which is not older`);

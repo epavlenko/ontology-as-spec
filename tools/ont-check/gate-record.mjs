@@ -9,6 +9,8 @@
 // (field.gate-proof.within, D-260): a refusal counts only when the output holds that gate's own diagnostic, its
 // code and what it names, and codes of the task's gates after it alone; --step runs a command of a step outside a
 // pull request, on main or on main and commits of records alone, and records its refusal as Probe: step.
+//   node tools/ont-check/gate-record.mjs proof <task> --gate <gate> --step next --kind refusal|pass [--config ont.config.json]
+//   node tools/ont-check/gate-record.mjs proof <task> --gate <gate> --step done --kind pass [--config ont.config.json]
 // change writes a record of a gate change for those gate paths of the final diff of the branch, from the
 // merge base of --base and HEAD to HEAD, with HEAD as the commit of the change, named
 // <time>-<task>-gate-change-<item>.md; it refuses with no approval in force for the version of the
@@ -29,12 +31,16 @@
 // of the head; of a refusal, the commit --base gives, read before main moves on, or else the base of the
 // open pull request. The run is the workflow run of the check's own check suite. It is allowed whenever
 // the task has a record of done whose commit is on main, never by the task's next action.
+// proof --step writes a record of a gate proof of a step of the tool that refuses outside a pull request, --next
+// (D-270): the writer runs the step itself on HEAD, which holds the task's record of done, with nothing uncommitted,
+// and records a refusal only when the step exits 1 with a code of this gate's and none of another's on a line of
+// diagnostics, and a pass only when it exits 0 with no code of this gate; Probe: step next, Head: the commit.
 // ont: action.record-gate-change, action.record-gate-proof, ent.gate-change, ent.gate-proof, inv.gate-change-approved, rule.records-by-tool
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { gitEnv, loadConfig } from "./lib.mjs";
 import { GUARD_CODES, RECORDS_DIR, ghApi, isGatePath, isRecordPath, recordDirs } from "./merge-gate.mjs";
 import { TASK_NAME } from "./review-rounds.mjs";
@@ -258,7 +264,7 @@ function pushMode({ cfg, value, refuse, gate, repo, records, rules }) {
 // A refusal of a step outside a pull request (field.gate-proof.probe, D-260): the writer runs the command itself,
 // at the top of the clone, on main or on main and commits of records alone, and counts it only when it fails with
 // the own diagnostic of the gate within the task.
-function stepMode({ cfg, value, refuse, git, task, gate, within, records }) {
+function commandStep({ cfg, value, refuse, git, task, gate, within, records }) {
   const command = value("--step");
   const top = git("rev-parse", "--show-toplevel").stdout.trim();
   const main = ["origin/main", "main"].find((ref) => git("rev-parse", "--verify", "--quiet", ref).status === 0);
@@ -278,7 +284,7 @@ function stepMode({ cfg, value, refuse, git, task, gate, within, records }) {
   const g = gates.find((x) => x.gate === within);
   const answer = diagnostics(output, g.codes).filter((d) => !d.summary && (!g.names || d.text.includes(g.names))).map((d) => `${d.code} · ${d.text}`).join(" / ").replace(/\s+/g, " ").trim();
   const time = timeAfter(...records.gateProofs.filter((x) => x.gate === gate).map((x) => x.time));
-  const body = ["Record: gate-proof", `Gate: ${gate}`, `Within: ${within}`, "Kind: refusal", `Probe: step ${command.replace(/\s+/g, " ").trim()}`, "Result: refused", `Refused-by: ${command.replace(/\s+/g, " ").trim()}`, `Head: ${head}`, `Base: ${base}`, `Answer: ${answer}`, `Time: ${time}`, ""].join("\n");
+  const body = ["Record: gate-proof", `Gate: ${gate}`, `Within: ${within}`, "Kind: refusal", `Probe: step ${command.replace(/\s+/g, " ").trim()}`, "Result: refused", `Refused-by: ${command.replace(/\s+/g, " ").trim()}`, `Head: ${head}`, `Base: ${base}`, `Check: ${command.replace(/\s+/g, " ").trim()} · failure`, `Answer: ${answer}`, `Time: ${time}`, ""].join("\n");
   const name = writeSealed(cfg.taskRecords.dir, (i) => `${compact(time)}-${gate}-gate-proof${i > 1 ? `-${i}` : ""}.md`, body);
   console.log(`RECORDED ${relative(process.cwd(), join(cfg.taskRecords.dir, name))}`);
   return 0;
@@ -299,7 +305,7 @@ function proofMode({ cfg, argv, value, refuse, git }) {
     const main = ["origin/main", "main"].find((ref) => git("rev-parse", "--verify", "--quiet", ref).status === 0);
     const ofMain = main ? recordsOfMain(git, main, relative(git("rev-parse", "--show-toplevel").stdout.trim(), cfg.taskRecords.dir).split("\\").join("/"), cfg) : { done: [] };
     if (!ofMain.done.some((d) => d.task === task && git("merge-base", "--is-ancestor", d.commit, main).status === 0)) return refuse(`the task ${task} is not merged: no record of done of it has its commit on main`);
-    return stepMode({ cfg, value, refuse, git, task: gate, gate, within, records });
+    return commandStep({ cfg, value, refuse, git, task: gate, gate, within, records });
   }
   if (value("--push") !== undefined) {
     if (!TASK_NAME.test(gate ?? "")) return refuse("give the gate with --gate <task whose gate is probed>");
@@ -411,6 +417,61 @@ function proofMode({ cfg, argv, value, refuse, git }) {
   return 0;
 }
 
+// The steps of the tool a gate may refuse outside a pull request, each with the arguments the writer runs it with.
+const STEPS = { next: ["--next"] };
+const CHECK_TOOL = fileURLToPath(new URL("./ont-check.mjs", import.meta.url));
+function namedStep({ cfg, argv, value, refuse, git }) {
+  const task = argv[1];
+  const [gate, step, kind] = [value("--gate"), value("--step"), value("--kind")];
+  if (!TASK_NAME.test(gate ?? "")) return refuse("give the gate with --gate <task whose gate is probed>");
+  if (!Object.hasOwn(STEPS, step ?? "")) return refuse(`the step ${step ?? "(none)"} is not one the writer runs: ${Object.keys(STEPS).join(", ")}`);
+  if (!["refusal", "pass"].includes(kind)) return refuse("give --kind refusal or --kind pass");
+  // After the merge of the task: its record of done, read from main's tree, whose commit is on main and on HEAD.
+  const main = ["origin/main", "main"].find((ref) => git("rev-parse", "--verify", "--quiet", ref).status === 0);
+  const ofMain = main ? recordsOfMain(git, main, relative(git("rev-parse", "--show-toplevel").stdout.trim(), cfg.taskRecords.dir).split("\\").join("/"), cfg) : { done: [] };
+  const done = ofMain.done.filter((d) => d.task === task && git("merge-base", "--is-ancestor", d.commit, main).status === 0);
+  if (!done.length) return refuse(`the task ${task} is not merged: no record of done of it has its commit on main`);
+  if (!done.some((d) => git("merge-base", "--is-ancestor", d.commit, "HEAD").status === 0)) return refuse(`HEAD does not hold the merge of ${task}: the step runs on main after it`);
+  const dirty = git("status", "--porcelain", "--untracked-files=no").stdout.trim();
+  if (dirty) return refuse(`the checkout has changes not committed, so the step would not run on the commit the record names:\n  ${dirty.split("\n").join("\n  ")}`);
+  const head = git("rev-parse", "HEAD").stdout.trim();
+  const command = `ont-check ${STEPS[step].join(" ")}`;
+  const r = spawnSync(process.execPath, [CHECK_TOOL, "--config", cfg.file, ...STEPS[step]], { cwd: cfg.base, encoding: "utf8", env: process.env, maxBuffer: 1 << 28 });
+  const out = `${r.stdout ?? ""}${r.stderr ?? ""}`;
+  const gateCodes = cfg.mergeGate?.codes?.[gate] ?? [];
+  const allCodes = [...new Set([...GUARD_CODES, ...Object.values(cfg.mergeGate?.codes ?? {}).flat()])];
+  const found = diagnosticCodes(out, allCodes);
+  const own = found.filter((c) => gateCodes.includes(c));
+  if (kind === "refusal") {
+    if (r.status !== 1) return refuse(`${command} ended ${r.status ?? r.error?.message}, not 1: a step that passed proves no refusal`);
+    if (!own.length) return refuse(`the output of ${command} holds no code of this gate (${gateCodes.join(", ") || "none is set under mergeGate.codes"})`);
+    const foreign = found.filter((c) => !gateCodes.includes(c));
+    if (foreign.length) return refuse(`the output of ${command} holds ${foreign.join(", ")}, a code of another rule: the refusal is not of this gate alone`);
+  } else {
+    if (r.status !== 0) return refuse(`${command} ended ${r.status ?? r.error?.message}, not 0: a pass is an ordinary run of the step`);
+    if (own.length) return refuse(`the output of ${command} holds ${own.join(", ")}, a code of this gate: it refused`);
+  }
+  const answer = kind === "refusal" ? out.split("\n").find((l) => own.some((c) => l.startsWith(`ERROR · ${c} · `))) : null;
+  const { records } = readTaskInputs(cfg);
+  const time = timeAfter(...records.gateProofs.filter((g) => g.gate === gate).map((g) => g.time));
+  const body = [
+    "Record: gate-proof",
+    `Gate: ${gate}`,
+    `Kind: ${kind}`,
+    `Probe: step ${step}`,
+    `Result: ${kind === "refusal" ? "refused" : "passed"}`,
+    ...(kind === "refusal" ? [`Refused-by: ${command}`] : []),
+    `Head: ${head}`,
+    `Check: ${command} · ${kind === "refusal" ? "failure" : "success"}`,
+    ...(answer ? [`Answer: ${answer.replace(/\s+/g, " ").trim()}`] : []),
+    `Time: ${time}`,
+    "",
+  ].join("\n");
+  const name = writeSealed(cfg.taskRecords.dir, (i) => `${compact(time)}-${gate}-gate-proof${i > 1 ? `-${i}` : ""}.md`, body);
+  console.log(`RECORDED ${relative(process.cwd(), join(cfg.taskRecords.dir, name))}`);
+  return 0;
+}
+
 function main(argv) {
   const [mode, task] = argv;
   const value = (flag) => (argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : undefined);
@@ -422,7 +483,7 @@ function main(argv) {
   const git = (...a) => spawnSync("git", ["-C", cfg.base, ...a], { encoding: "utf8", env: gitEnv(), maxBuffer: 1 << 28 });
   const top = git("rev-parse", "--show-toplevel").stdout?.trim();
   if (!top) return refuse("not in a Git repository");
-  return mode === "change" ? changeMode({ cfg, argv, value, refuse, git, top }) : proofMode({ cfg, argv, value, refuse, git });
+  return mode === "change" ? changeMode({ cfg, argv, value, refuse, git, top }) : Object.hasOwn(STEPS, value("--step") ?? "") ? namedStep({ cfg, argv, value, refuse, git }) : proofMode({ cfg, argv, value, refuse, git });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) process.exitCode = main(process.argv.slice(2));

@@ -556,42 +556,50 @@ export function gateChangeOf(text, name, { latinOnly = false } = {}) {
 // never by a name every object inherits, such as constructor. A refusal for being behind, whose
 // Refused-by names the branch up to date with main, out of date or behind, keeps the base read before
 // main moved on and the tip of main after, Main-after, as two commits: a base equal to the tip was read
-// after main moved on.
+// after main moved on. A probe of a step of the tool outside a pull request, `step <step>` (D-270), is a refusal,
+// refused, or a pass, passed: an ordinary run of the step; it names the commit it ran on and the step's result.
 export const PROOF_KINDS = { refusal: "refused", pass: "merged" };
+const STEP_KINDS = { refusal: "refused", pass: "passed" };
 export function gateProofOf(text, name, { latinOnly = false } = {}) {
   const f = Object.fromEntries(["Gate", "Within", "Kind", "Probe", "Result", "Refused-by", "Head", "Base", "Main-after", "Check", "Run", "Required", "Answer", "Merge", "Time"].map((k) => [k, lineOf(text, k)]));
   const pr = f.Probe?.match(/^pr (\d+)$/);
   const push = f.Probe?.match(/^push (\S+)$/);
-  // A refusal of a step outside a pull request, the command the writer ran on a copy of main (D-260).
+  // A probe of a step outside a pull request: a step the writer names, such as next (D-270), or the command it ran
+  // on a copy of main (D-260).
   // ont: field.gate-proof.within, field.gate-proof.probe
   const step = f.Probe?.match(/^step (\S.*)$/);
   const pair = (v) => /^\S.* · \S+$/.test(v ?? "");
   const runOk = /^\d+ · https:\/\/\S+$/.test(f.Run ?? "");
-  const results = ["refused", "merged", "pushed"];
+  const results = ["refused", "merged", "pushed", "passed"];
   const kind = Object.hasOwn(PROOF_KINDS, f.Kind ?? "") ? f.Kind : null;
   const probe = pr ? "pr" : push ? "push" : step ? "step" : null;
-  const expected = kind ? PROOF_KINDS[kind] : null;
+  const expected = kind ? (step ? STEP_KINDS : PROOF_KINDS)[kind] : null;
   const behind = f.Kind === "refusal" && /up to date|out of date|\bbehind\b/i.test(f["Refused-by"] ?? "");
   const wrong = [
     !f.Gate && "no gate: the task whose gate was probed",
     f.Gate && !TASK_NAME.test(f.Gate) && `gate ${f.Gate} is not lower-case letters, digits and hyphens`,
     f.Gate && TASK_NAME.test(f.Gate) && !new RegExp(`^\\d{8}T\\d{6}Z-${f.Gate}-gate-proof\\.md$`).test(name) && `the file is not named <time>-${f.Gate}-gate-proof.md`,
     !kind && `kind ${f.Kind ?? "(none)"} is not refusal or pass`,
-    !probe && `probe ${f.Probe ?? "(none)"} is not "pr <number>", "push <ref>" or "step <command>"`,
+    !probe && `probe ${f.Probe ?? "(none)"} is not "pr <number>", "push <ref>" or "step <step or command>"`,
     f.Within !== null && !TASK_NAME.test(f.Within) && `within ${f.Within} is not lower-case letters, digits and hyphens: the gate within the task`,
-    probe === "step" && kind !== "refusal" && "a step is a probe of a refusal",
-    probe === "step" && !FULL_COMMIT.test(f.Head ?? "") && `head ${f.Head ?? "(none)"} is not a full commit`,
-    probe === "step" && !FULL_COMMIT.test(f.Base ?? "") && `base ${f.Base ?? "(none)"} is not a full commit, the tip of main`,
-    !results.includes(f.Result) && `result ${f.Result ?? "(none)"} is not refused, merged or pushed`,
+    step && f.Base && !FULL_COMMIT.test(f.Base) && `base ${f.Base} is not a full commit, the tip of main`,
+    !results.includes(f.Result) && `result ${f.Result ?? "(none)"} is not refused, merged, pushed or passed`,
     expected && results.includes(f.Result) && f.Result !== expected && `result ${f.Result} disagrees with the kind ${kind}, whose result is ${expected}`,
     kind === "pass" && probe === "push" && "a pass is a merge of a pull request, not a push",
     f.Kind === "refusal" && !f["Refused-by"] && "a refusal names no check or rule that refused it",
-    f.Kind === "refusal" && !f.Answer && (probe === "step" ? "a refusal of a step has no answer, the diagnostic of its gate" : "a refusal has no answer of GitHub"),
+    f.Kind === "refusal" && !f.Answer && (step ? "a refusal of a step has no line of diagnostics that refused it" : "a refusal has no answer of GitHub"),
     behind && !f["Main-after"] && "a refusal for being behind has no Main-after: the tip of main read after it moved on",
     f["Main-after"] && !behind && "Main-after is the tip of main of a refusal for being behind, and this record is none",
     f["Main-after"] && !FULL_COMMIT.test(f["Main-after"]) && `main-after ${f["Main-after"]} is not a full commit`,
     behind && f["Main-after"] && f.Base === f["Main-after"] && "the base is the tip of main after it moved on: it was read after main moved, not before",
-    f.Kind === "pass" && !FULL_COMMIT.test(f.Merge ?? "") && `a pass has no merge commit in full (${f.Merge ?? "none"})`,
+    f.Kind === "pass" && !step && !FULL_COMMIT.test(f.Merge ?? "") && `a pass has no merge commit in full (${f.Merge ?? "none"})`,
+    ...(step
+      ? [
+          !FULL_COMMIT.test(f.Head ?? "") && `head ${f.Head ?? "(none)"} is not the full commit of main the step ran on`,
+          !pair(f.Check) && `check ${f.Check ?? "(none)"} is not "<command> · <result>"`,
+          f.Merge && "a probe of a step has no merge",
+        ]
+      : []),
     ...(pr
       ? [
           !FULL_COMMIT.test(f.Head ?? "") && `head ${f.Head ?? "(none)"} is not a full commit`,
