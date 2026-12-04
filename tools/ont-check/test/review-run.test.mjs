@@ -800,6 +800,56 @@ test("[check.check.no-manual-left] a message or a comment of the tool written ac
   }
 });
 
+// The class of the narrow round 3 of the review of the result: a sentence that ends in the three named as a
+// choice, and before them gives a check the earlier kind in other words or by a reference to a step, or puts
+// the three aside for another place. The first three beginnings are the reviewer's probes, the rest this
+// test's own. The form of the three is closed over the whole sentence: its beginning passes only as a place
+// of a closed list, by its file and its words, so with every list empty no beginning passes, whatever it says.
+const ROUND_3_BEGINNINGS = [
+  "Checks assessed from the diff have the kind by-hand, while run checks execute ",
+  "Checks assessed from the diff retain the label shown in step 2, while run checks execute ",
+  "A check of run is performed against staging rather than ",
+  "A check of run is performed against staging as opposed to ",
+  "A check of run goes to the live site in place of running ",
+  "Record a reviewer's verdict under the legacy label, and carry a check of run out ",
+  "Assertions settled from the change are operator-confirmed, and executed ones happen ",
+  "A check of run is carried out ",
+  "",
+];
+const ROUND_3_WAYS = ["on the working product, in the mockup or blind.", "in the mockup, blind or on the working product, or by a person where the project chooses so."];
+const ROUND_3_FILES = ["docs/page.md", "ont.config.json", "tools/ont-check/tool.mjs", "tools/ont-check/test/x.test.mjs"];
+test("[check.check.run-ways-named] a sentence that ends in the three as a choice passes only by a beginning of the closed list: with every list empty, each beginning of round 3 is refused in every place", () => {
+  for (const b of ROUND_3_BEGINNINGS) {
+    for (const w of ROUND_3_WAYS) {
+      const v = `${b}${w}`.replace(/^./, (c) => c.toUpperCase());
+      for (const [where, texts] of placesFor(v)) assert.ok(refusedIn(texts).length >= 1, `not refused, ${where}: ${v}`);
+    }
+  }
+});
+test("[check.check.run-ways-named] a beginning of the closed list passes in its files only, word for word: each beginning that adds, drops, changes or follows a word of it is refused", () => {
+  const listed = "A check of run is carried out ";
+  const lists = { ...NO_LISTS, three: [{ files: ROUND_3_FILES, text: listed, why: "the beginning of this test" }] };
+  const edits = [
+    `Checks assessed from the diff have the kind by-hand, while ${listed.toLowerCase()}`,
+    `Checks assessed from the diff retain the label shown in step 2, and ${listed.toLowerCase()}`,
+    "A check of run is carried out against staging rather than ",
+    "A check of run is carried out against staging instead of ",
+    "A check of run is out ",
+    "A check of run is sometimes carried out ",
+    "A check of review is carried out ",
+  ];
+  for (const w of ROUND_3_WAYS) {
+    for (const [where, texts] of placesFor(`${listed}${w}`)) assert.deepEqual(refusedIn(texts, lists), [], `${where}: ${listed}${w}`);
+    for (const e of edits) {
+      const v = `${e}${w}`.replace(/^./, (c) => c.toUpperCase());
+      for (const [where, texts] of placesFor(v)) assert.ok(refusedIn(texts, lists).length >= 1, `not refused, ${where}: ${v}`);
+    }
+    // A beginning listed for another file does not pass in this one.
+    const other = { ...NO_LISTS, three: [{ files: ["docs/other.md"], text: listed, why: "the beginning of another file" }] };
+    assert.ok(refusedIn([["docs/page.md", `${listed}${w}\n`]], other).length >= 1, `passed by another file's beginning: ${listed}${w}`);
+  }
+});
+
 test("[check.check.coverage-kinds] --coverage counts the checks of review and of run of a concept apart", () => {
   inExample(
     (dir) => {
