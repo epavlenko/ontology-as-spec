@@ -8,8 +8,13 @@ What must hold, in the product's own terms, for any implementation. Tests implem
 
 ## Thing
 
-| Check                        | Concepts                            | GIVEN             | WHEN                       | THEN                                       | Proof  |
-| ---------------------------- | ----------------------------------- | ----------------- | -------------------------- | ------------------------------------------ | ------ |
-| `check.thing.close`          | `action.close`, `field.thing.state` | an open thing     | its owner closes it        | its state is closed                        | auto   |
-| `check.thing.stays-closed`   | `inv.closed-is-final`               | a closed thing    | anyone tries to reopen it  | the request is refused with the reason     | auto   |
-| `check.thing.close-is-clear` | `action.close`                      | a first-time user | they look at an open thing | they can tell how to close it without help | run    |
+Outcomes: the checks of every action cover success, refusal, empty, error and silence, each named in the Covers column, or a Cannot occur line says why one cannot happen.
+
+- Cannot occur: `action.close` empty — the page closes the one thing it shows, so there is always a thing to act on; a project whose action finds a thing by a name writes the check of a name it does not know.
+- Cannot occur: `action.close` error, silence — the placeholder action reads no stored state and calls no other service; a project whose action does writes the check of that outcome.
+
+| Check                        | Concepts                                | GIVEN             | WHEN                                       | THEN                                       | Proof  | Covers  |
+| ---------------------------- | --------------------------------------- | ----------------- | ------------------------------------------ | ------------------------------------------ | ------ | ------- |
+| `check.thing.close`          | `action.close`, `field.thing.state`     | an open thing     | its owner closes it                        | its state is closed                        | auto   | success |
+| `check.thing.stays-closed`   | `inv.closed-is-final`, `action.close`   | a closed thing    | anyone tries to close it again or reopen it | the request is refused with the reason     | auto   | refusal |
+| `check.thing.close-is-clear` | `action.close`                          | a first-time user | they look at an open thing                 | they can tell how to close it without help | run    |         |

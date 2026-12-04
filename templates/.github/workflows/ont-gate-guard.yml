@@ -1,0 +1,53 @@
+# The guard of a project's merge gate, from the templates of the approach (D-158, D-232). Copy it to
+# .github/workflows/ont-gate-guard.yml with the workflow of the full check, and write in the values of env
+# below as in that one: the directory of the copy of the tool and the configuration, which names mergeGate.
+# Keep it only while the configuration turns the guard on with mergeGate: the rule file .github/merge-gate.json
+# requires this check, and its Actions policy allows pull_request_target for this file alone.
+# pull_request_target runs this file and the guard's code as the base has them, never as the pull request
+# does. The pull request is fetched as data, its commits by the event's own values, and nothing of it is
+# checked out or run: the guard reads the paths the diff changes and the records at the head from Git's
+# objects. Its last step compares the rules of main on GitHub with the rule file, the fields this read-only
+# token reads, and runs whatever the guard found.
+# ont: rule.template-guard-from-base, field.merge-gate.guard, rule.ci-from-main, inv.rules-match-file
+name: ont-gate-guard
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+env:
+  ONT_TOOL: tools/ontology-as-spec
+  ONT_CONFIG: ont.config.json
+
+jobs:
+  ont-gate-guard:
+    name: ont-gate-guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Fetch the pull request's commits as data
+        env:
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: git fetch --no-tags --quiet "https://github.com/$REPO" "$HEAD_SHA" "$BASE_SHA"
+      - name: Gate paths changed only with an approval
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node "$ONT_TOOL/merge-gate.mjs" guard --base "$BASE_SHA" --head "$HEAD_SHA" --config "$ONT_CONFIG"
+      - name: The rules of main on GitHub are the rule file's
+        if: success() || failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: node "$ONT_TOOL/merge-gate.mjs" rules --repo "$REPO" --fields token --config "$ONT_CONFIG"
