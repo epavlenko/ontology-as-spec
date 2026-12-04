@@ -197,6 +197,12 @@ test("[check.ticket.control-test] the example's tickets name their control test,
   assert.equal(r.code, 1, r.out);
   assert.doesNotMatch(r.out, /SLICE_CONTROL_TEST|SLICE_ORDER/);
   assert.match(r.out, /SLICE_OPEN: 3\n/);
+  // The ticket of the hold queue: its slice is not built yet in the example, so --gap shows it open by its concepts
+  // alone, with its control test passed and nothing it depends on open (owner's answer 1388).
+  const queue = spawnSync("node", [join(TOOLS, "ont-check.mjs"), "--config", join(EXAMPLE, "ont.config.json"), "--gap", join(EXAMPLE, "issues", "0003-serve-the-hold-queue.md")], { encoding: "utf8", env });
+  assert.equal(queue.status, 1, queue.stdout + queue.stderr);
+  assert.match(queue.stdout, /\nSLICE_OPEN: \d+\n/);
+  assert.doesNotMatch(queue.stdout + queue.stderr, /SLICE_CONTROL_TEST|SLICE_ORDER/);
   const broken = gap([], "issues/0004-suspend-instead-of-fines.md", (dir) => {
     const f = join(dir, "issues", "0004-suspend-instead-of-fines.md");
     writeFileSync(f, readFileSync(f, "utf8").replace(/^(Control test: `[^·]+· )[^`]+`/m, "$1a test nobody wrote`"));
