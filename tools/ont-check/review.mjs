@@ -9,7 +9,7 @@
 // A project the configuration names under external with its own configuration beside its ontology, as the
 // example and the templates in the approach, has its changed files read by that configuration too, and some
 // checks are listed by name for the part of an artifact they concern (D-202).
-// ont: derived.review-checks
+// ont: derived.review-checks, field.agent-rules.text-checks
 import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, readlinkSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -28,6 +28,9 @@ export const KIND_SECTIONS = {
   docs: ["Doc section"],
   tickets: ["Ticket"],
   "agent rules": ["Agent rules"],
+  // A record of a product's release goes to its section, whose check of run says its reviewer verified it
+  // (rule.intact-is-not-run, issue 12, D-261).
+  releases: ["Product release"],
 };
 // Checks of the Concept section that concern the code rather than the rows (D-73).
 // The check of errors and security in code goes with every change of code too (D-81).
@@ -47,10 +50,25 @@ const IMPLEMENTATION_TABLE_CHECKS = ["check.implementation-row.true", "check.imp
 const DIVERGENCE_CHECKS = ["check.divergence.only-contradictions", "check.divergence.becomes-work"];
 const ONTOLOGY_DECISION_CHECKS = ["check.decision.cited-where-arbitrary", "check.decision.deferral-returns", "check.decision.number-by-role"];
 const TICKET_DECISION_CHECKS = ["check.decision.deferral-returns"];
+// A change of meaning, of a definition row, of a note under a table of the glossary or of a row of the catalogue, of
+// the project or of a project under external: the check that one resting on a choice has its entry, so that the gate
+// of verdicts holds a change of meaning made with only a line of the history (inv.meaning-change-decided, D-270).
+export const MEANING_CHECKS = ["check.decision.meaning-change-decided"];
+const glossaryNotes = (md) => {
+  try {
+    return JSON.stringify([...parseGlossary(md).notes]);
+  } catch {
+    return md;
+  }
+};
 const PROFILE_CHECKS = ["check.profile.requires-checkable"];
 const MOCKUP_TARGET_CHECKS = ["check.mockup-element.one-plain-mockup"];
 const VALUE_CHECKS = ["check.agent-rules.value-checked-against-source"];
 const ORACLE_CHECKS = ["check.formal-form.code-compared", "check.formal-form.not-the-product", "check.formal-form.writes-reviewed"];
+// A change of a release record, an entry of the protocol's releases.md or a record of a product's release, lists
+// the check of the blind walk, required before a release and recorded by its verdict (rule.walk-before-release,
+// D-260).
+const WALK_CHECKS = ["check.divergence.walk-blind"];
 const CODE_FILE = /\.(?:[cm]?[jt]sx?|py|rb|go|rs|java|kt|sh)$/;
 // The check whose verdict the reviewer of a round briefed after stagnation gives on the analysis (D-184).
 export const CAUSE_CHECK = "check.review-round.redesign-after-stagnation";
@@ -151,7 +169,8 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
       (cfg.tickets && inDir(f, cfg.tickets.dir)) ||
       cfg.testSuites.some((s) => inDir(f, s.dir)) ||
       cfg.reviewPaths.some((p) => inDir(f, p.dir)) ||
-      cfg.code.some((c) => inDir(f, c.dir));
+      cfg.code.some((c) => inDir(f, c.dir)) ||
+      Boolean(cfg.releases && inDir(f, cfg.releases.dir));
     // A judge is touched by a judged suite, by judge.mjs itself, or by any file of code whose old or new
     // text names a judge at all, called, imported or passed on; in doubt the checks stay.
     const usesJudge = (t) => CODE_FILE.test(f) && /\bjudge\b/i.test(t);
@@ -181,8 +200,10 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
     if (cfg.oracle && (f === cfg.adapter || (CODE_FILE.test(f) && [before(f), now(f)].some((t) => /\b(?:Oracle|compareTest)\b|oracle\.mjs/.test(t))))) nameAll(ORACLE_CHECKS);
     if (f === cfg.ontology) {
       kinds.add("ontology");
-      add(changedKeys(signatures(before(f)), signatures(now(f))));
+      const defs = changedKeys(signatures(before(f)), signatures(now(f)));
+      add(defs);
       nameAll(ONTOLOGY_DECISION_CHECKS);
+      if (defs.length || glossaryNotes(before(f)) !== glossaryNotes(now(f))) nameAll(MEANING_CHECKS);
       if (cfg.oracle) nameAll(ORACLE_CHECKS);
       // A project with a mockup: the check that it shows the target, which a changed ontology can leave behind
       // (rule.mockup-shows-target, D-202).
@@ -198,6 +219,7 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
       const [a, b] = [before(f), now(f)].map((t) => new Map(parseChecks(t).map((c) => [c.id, c])));
       for (const id of changedKeys(new Map([...a].map(([k, c]) => [k, JSON.stringify(c)])), new Map([...b].map(([k, c]) => [k, JSON.stringify(c)])))) {
         add([...(a.get(id)?.concepts ?? []), ...(b.get(id)?.concepts ?? [])]);
+        nameAll(MEANING_CHECKS);
         if (a.get(id)?.proof === "judged" || b.get(id)?.proof === "judged") judged = true;
       }
     } else if (f === cfg.decisions?.file) kinds.add("decisions");
@@ -207,6 +229,9 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
       add(ids(diffLines(f)));
     }
     if (cfg.agentInstructions.includes(f)) kinds.add("agent rules");
+    // ont: derived.review-checks, rule.intact-is-not-run, rule.walk-before-release
+    if (cfg.releases && inDir(f, cfg.releases.dir) && /^\d+\.\d+\.\d+\.md$/.test(relative(cfg.releases.dir, f))) kinds.add("releases"), nameAll(WALK_CHECKS);
+    if (cfg.protocolReleases?.file && f === resolve(cfg.protocolReleases.file)) nameAll(WALK_CHECKS);
     if (cfg.tickets && inDir(f, cfg.tickets.dir) && cfg.tickets.match.test(relative(cfg.tickets.dir, f))) {
       kinds.add("tickets");
       for (const t of [before(f), now(f)]) add(ids(t.match(/^(?:Ontology )?IDs:(.*)$/m)?.[1] ?? ""));
@@ -301,6 +326,18 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
     if (own) project.push(own);
     else if (theirs) approach.push(theirs);
   }
+  // The checks of review of the text (field.agent-rules.text-checks, D-290): where the configuration names them,
+  // every change of a file of text, one that holds no zero byte before or now, lists each, the project's or
+  // else the approach's, whatever the change touches; a project read for another lists none of them.
+  const text = (t) => t !== "" && !t.includes("\0");
+  if (!within && changed.some((f) => text(now(f)) || text(before(f))))
+    for (const id of cfg.review?.textChecks ?? []) {
+      if (project.some((c) => c.id === id) || approach.some((c) => c.id === id)) continue;
+      const own = checks.find((c) => c.id === id && untested(c.proof));
+      const theirs = (approachChecks ?? []).find((c) => c.id === id);
+      if (own) project.push(own);
+      else if (theirs) approach.push(theirs);
+    }
   return { changed, touched: [...touched].sort(), kinds: [...kinds], project, approach, cause };
 }
 

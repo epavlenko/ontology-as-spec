@@ -160,8 +160,8 @@ test("[check.trace.runs-on-code] a registered test runs: a runner passed to skip
     const env = { ...process.env };
     delete env.NODE_TEST_CONTEXT;
     const r = spawnSync("node", ["--test", "--test-reporter=spec", join(dir, "traces/traces.test.mjs")], { encoding: "utf8", env });
-    assert.match(r.stdout, /ℹ pass 11/, r.stdout);
-    assert.match(r.stdout, /ℹ skipped 0/, r.stdout);
+    assert.match(r.stdout, /\u2139 pass 11/, r.stdout);
+    assert.match(r.stdout, /\u2139 skipped 0/, r.stdout);
     assert.equal(compareTestArity(), 2);
     // A comparison with options or without a function is refused when it is registered.
     assert.throws(() => compareTest("[x] a", { skip: true }), /takes a title and the function/);

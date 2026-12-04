@@ -13,6 +13,9 @@ import { fileURLToPath } from "node:url";
 import { parseAnchors } from "../docs.mjs";
 import { headingAnchor, parseChecks, parseGlossary, readApproach } from "../lib.mjs";
 import { parseRuns, recordVerdicts, runStamp } from "../manual-runs.mjs";
+// A record of a judged run, which names a commit of this repository's history: copies of the example leave it
+// out, as the records of releases, so that such records on main break no copy (D-261).
+const judgedRecord = (src) => src.endsWith(".md") && src.includes(join("verify", "runs")) && /^Origin: judged$/m.test(readFileSync(src, "utf8"));
 
 const TOOLS = fileURLToPath(new URL("../", import.meta.url));
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
@@ -31,7 +34,7 @@ const git = (dir, ...a) => spawnSync("git", ["-C", dir, ...a], { encoding: "utf8
 const inExample = (fn, { before, after } = {}) => {
   const dir = mkdtempSync(join(tmpdir(), "ont-kinds-"));
   try {
-    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) });
+    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     before?.(dir);
     git(dir, "init", "-q", "-b", "main");
     git(dir, "add", "-A");
@@ -585,9 +588,9 @@ test("[check.check.no-manual-left] every text that says what a check of run is n
 // an edit of every file it lists, and a fixture's edit of such a file would then be judged by the closed list of
 // the repository (the red CI of round 2 of the review of the result). The lists are data apart; the code names
 // only the modules it imports, runs or edits in a copy and the files whose reading it asserts.
-// The files of the example its cases edit in their copies, library.mjs and cli.test.mjs, are named as their code is,
+// The files of the example its cases edit in their copies, library.mjs, cli.test.mjs and adapter.mjs, are named as their code is,
 // and manual-runs.test.mjs as a name the rename kept, in the text of a case.
-const NAMED_AS_CODE = new Set(["docs.mjs", "lib.mjs", "manual-runs.mjs", "gen-approach.mjs", "ont-check.mjs", "tasks.mjs", "review-run.test.mjs", "library.mjs", "cli.test.mjs", "manual-runs.test.mjs"]);
+const NAMED_AS_CODE = new Set(["docs.mjs", "lib.mjs", "manual-runs.mjs", "gen-approach.mjs", "ont-check.mjs", "tasks.mjs", "review-run.test.mjs", "library.mjs", "cli.test.mjs", "adapter.mjs", "manual-runs.test.mjs"]);
 test("the code of the test of the words of review and run names as a module only what it imports, runs, edits in a copy or asserts it reads, never a file of its closed lists", () => {
   const files = new Set();
   const walk = (rel) => {
@@ -1323,7 +1326,11 @@ test("[check.tool-copy.tool-before-files] the earlier tool reads the earlier fil
     };
     archive("tools/ont-check", join(root, "old"));
     archive("example", join(root, "earlier"));
-    cpSync(EXAMPLE, join(root, "moved", "example"), { recursive: true });
+    // The earlier adapter cites D-101 of the approach's log, which the example's log lacks: since D-270 a reference
+    // in code resolves in the project's own log, so the fixture drops it, as the adapter of the working tree does.
+    const adapter = join(root, "earlier", "example", "app", "adapter.mjs");
+    writeFileSync(adapter, readFileSync(adapter, "utf8").replace("(rule.trace-runs-on-code, D-101):", "(rule.trace-runs-on-code):"));
+    cpSync(EXAMPLE, join(root, "moved", "example"), { recursive: true, filter: (src) => !judgedRecord(src) });
     for (const d of ["earlier", "moved"]) {
       rmSync(join(root, d, "example", "releases"), { recursive: true, force: true });
       git(join(root, d), "init", "-q", "-b", "main");

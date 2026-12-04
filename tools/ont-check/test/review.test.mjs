@@ -68,6 +68,8 @@ test("[check.agent-rules.review-definition-changed] lists the check of review of
   assert.match(out, /Touched concepts \(1\): action\.renew\n/);
   assert.deepEqual(listed(out, "project"), ["check.loan.renew-explained"]);
   assert.ok(listed(out, "approach").includes("check.concept.definition-says-what"), out);
+  // A changed definition is a change of meaning: whether it is decided is a check of review (D-270).
+  assert.ok(listed(out, "approach").includes("check.decision.meaning-change-decided"), out);
 });
 
 test("[check.agent-rules.review-code-changed] lists the checks of review and of run of the concepts a changed code file names, here one of run", () => {
@@ -105,12 +107,14 @@ test("[check.agent-rules.review-catalogue-changed] lists the approach's checks o
   assert.ok(listed(out, "approach").includes("check.check.product-terms"), out);
   assert.deepEqual(listed(out, "approach", "run"), ["check.check.blind-derivation"]);
   assert.ok(!listed(out, "approach").includes("check.check.blind-derivation"), out);
+  assert.ok(listed(out, "approach").includes("check.decision.meaning-change-decided"), out);
 });
 
 test("[check.agent-rules.review-ticket-changed] lists the approach's checks of tickets when a ticket changes", () => {
   const out = review({ after: (dir) => appendFileSync(join(dir, "issues/0003-serve-the-hold-queue.md"), "\nA note.\n") });
   assert.match(out, /Kinds of artifact: tickets\n/);
   assert.ok(listed(out, "approach").includes("check.ticket.no-behavior"), out);
+  assert.ok(!listed(out, "approach").includes("check.decision.meaning-change-decided"), out);
 });
 
 test("[check.agent-rules.review-doc-changed] counts a changed section as touched when another section of its page has the same anchor", () => {
@@ -384,4 +388,30 @@ test("[check.agent-rules.audit-rows-held] at the root, a changed section of the 
   const ownerless = rootReview((dir) => writeFileSync(join(dir, "tools/spend-total.mjs"), "export const total = (xs) => xs.reduce((a, b) => a + b, 0);\n"));
   assert.match(ownerless, /Kinds of artifact: code\n/);
   for (const id of ["check.concept.code-from-ontology", "check.implementation-row.code-names-concepts"]) assert.ok(all(ownerless).includes(id), `${id}\n${ownerless}`);
+});
+
+// The checks of review of the text of this repository, whose case is the repository of the approach (D-290):
+// their rows stand in a section of the catalogue that no kind of artifact selects, so the approach's IDs
+// copied with the tool carry them and a project's --review lists none of them.
+const TEXT_CHECKS = ["check.merge-gate.text-english", "check.merge-gate.text-source-product", "check.merge-gate.text-personal-data", "check.merge-gate.text-primary-source"];
+
+test("[check.merge-gate.text-checks-held] a check of review or of run whose case is the repository of the approach stands in a section of the catalogue no kind of artifact selects", async () => {
+  const { KIND_SECTIONS } = await import("../review.mjs");
+  const { readApproach } = await import("../lib.mjs");
+  const selected = new Set(Object.values(KIND_SECTIONS).flat());
+  const own = readApproach(readFileSync(join(TOOLS, "approach.json"), "utf8")).checks.filter((c) => ["review", "run"].includes(c.proof) && /\bthe repository of the approach\b/.test(c.given));
+  for (const id of TEXT_CHECKS) assert.ok(own.some((c) => c.id === id), `${id} is not in approach.json with its case in the repository of the approach`);
+  assert.deepEqual(own.filter((c) => selected.has(c.section)).map((c) => `${c.id} (${c.section})`), []);
+});
+
+test("[check.merge-gate.text-checks-held] a project's --review lists none of the checks of review of the text of the approach, for a change of a page and of its decision log", () => {
+  const out = review({
+    after: (dir) => {
+      appendFileSync(join(dir, "README.md"), "\nA new line of the page.\n");
+      appendFileSync(join(dir, "decisions.md"), "\nA new line of the log.\n");
+    },
+  });
+  const all = [...listed(out, "approach"), ...listed(out, "project")];
+  assert.ok(all.length, out);
+  assert.deepEqual(all.filter((id) => TEXT_CHECKS.includes(id)), [], out);
 });

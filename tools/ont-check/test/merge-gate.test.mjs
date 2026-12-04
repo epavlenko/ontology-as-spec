@@ -92,7 +92,7 @@ test("[check.merge-gate.full-check-steps] the full check runs on pull requests w
   assert.match(PKG.scripts["test:report"], /--config example\/ont\.config\.json --run --mutate --report test-report\/example \$\{BASE:\+--base "\$BASE"\}/);
   // test:report checks the example when the approach's report fails, and npm test reads the report when a
   // test failed; the steps before the report run whatever the steps before them ended with (D-202).
-  assert.match(PKG.scripts["test:report"], /^s=0; node [^;]*--config ont\.config\.json [^;]* \|\| s=1; node [^;]*--config example\/ont\.config\.json [^;]* \|\| s=1; exit \$s$/);
+  assert.match(PKG.scripts["test:report"], /^s=0; node [^;]*--config ont\.config\.json [^;]* \|\| s=1; node [^;]*--config example\/ont\.config\.json [^;]* \|\| s=1; node [^;]*--config templates\/ont\.config\.json \$\{BASE:\+--base "\$BASE"\} \|\| s=1; exit \$s$/);
   assert.match(PKG.scripts.test, /\(s=0; npm run --silent test:ci \|\| s=1; npm run --silent test:report \|\| s=1; exit \$s\)/);
   for (const step of ["Accepted decisions are not edited", "Tests of every suite but the judged"]) assert.match(stepBlock(FULL, step), /^ {8}if: \$\{\{ !cancelled\(\) \}\}$/m, step);
   // The runner leaves out of every configuration the suites testReport.exclude names, the judged one of the
@@ -462,7 +462,7 @@ test("[check.gate-change.read] a record of a gate change in its form is read, an
     "20261123T110002Z-t-gate-change.md": good.replace(C40, "abc1234"),
     "20261123T110003Z-t-gate-change.md": good.replace("Item: 2\n", ""),
     "20261123T110004Z-t-proof.md": good,
-    "20261123T110005Z-t-gate-change.md": good.replace("Item: 2", "Item: пункт 2"),
+    "20261123T110005Z-t-gate-change.md": good.replace("Item: 2", "Item: \u043f\u0443\u043d\u043a\u0442 2"),
   });
   assert.deepEqual(r.gateChanges, [{ file: "20261123T110000Z-t-gate-change.md", task: "t", statementHash: A, item: "2", paths: [".github/workflows/ont-check.yml", "example/app/library.test.mjs"], commit: C40, time: "2026-11-23T11:00:00Z" }]);
   const m = r.malformed.join("\n");
@@ -470,7 +470,7 @@ test("[check.gate-change.read] a record of a gate change in its form is read, an
   assert.match(m, /110002Z-t-gate-change\.md: commit abc1234 is not a full commit/);
   assert.match(m, /110003Z-t-gate-change\.md: no item of What to do/);
   assert.match(m, /110004Z-t-proof\.md: the file is not named <time>-t-gate-change\.md/);
-  assert.match(m, /110005Z-t-gate-change\.md: line 4: the letter п is not English text/);
+  assert.match(m, /110005Z-t-gate-change\.md: line 4: the letter \u043f is not English text/);
   assert.equal(r.malformed.length, 5);
 });
 
@@ -544,22 +544,22 @@ test("[check.gate-proof.read] a refusal for being behind keeps the base read bef
 });
 
 test("[check.owner-approval.read-as-before] where records are English only, the records of spend, of done and of approval are read as before, and only the records of a gate change and of a gate proof are held to it", () => {
-  const approval = ["Record: approval", "Task: t", `Statement-hash: ${A}`, "By: owner", 'Source: the owner\'s answer to question 1, "Да"', "Time: 2026-11-21T13:52:40Z", ""].join("\n");
-  const spend = ["Record: spend", "Task: t", "Contribution: сессия · s1", "Start: 2026-11-21T10:00:00Z", "End: 2026-11-21T10:30:00Z", "Tokens-new: 10", ""].join("\n");
-  const done = ["Record: done", "Task: t", `Commit: ${C40}`, `Statement-hash: ${A}`, "Time: 2026-11-21T11:00:00Z", "Checks:", "- npm test · pass", "Note: готово", ""].join("\n");
+  const approval = ["Record: approval", "Task: t", `Statement-hash: ${A}`, "By: owner", 'Source: the owner\'s answer to question 1, "\u0414\u0430"', "Time: 2026-11-21T13:52:40Z", ""].join("\n");
+  const spend = ["Record: spend", "Task: t", "Contribution: \u0441\u0435\u0441\u0441\u0438\u044f · s1", "Start: 2026-11-21T10:00:00Z", "End: 2026-11-21T10:30:00Z", "Tokens-new: 10", ""].join("\n");
+  const done = ["Record: done", "Task: t", `Commit: ${C40}`, `Statement-hash: ${A}`, "Time: 2026-11-21T11:00:00Z", "Checks:", "- npm test · pass", "Note: \u0433\u043e\u0442\u043e\u0432\u043e", ""].join("\n");
   const r = records({
     "20261121T135240Z-t-approval.md": approval,
     "20261121T100000Z-t-spend.md": spend,
     "20261121T110000Z-t-done.md": done,
-    "20261123T110000Z-t-gate-change.md": CHANGE({ commit: C40, paths: ["package.json"], item: "пункт 2" }),
-    "20261124T100000Z-enforcement-merge-gate-gate-proof.md": REFUSAL.replace("Refused-by: ont-check", "Refused-by: проверка"),
+    "20261123T110000Z-t-gate-change.md": CHANGE({ commit: C40, paths: ["package.json"], item: "\u043f\u0443\u043d\u043a\u0442 2" }),
+    "20261124T100000Z-enforcement-merge-gate-gate-proof.md": REFUSAL.replace("Refused-by: ont-check", "Refused-by: \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0430"),
   });
   assert.deepEqual(r.approvals.map((x) => x.file), ["20261121T135240Z-t-approval.md"]);
   assert.deepEqual(r.spend.map((x) => x.file), ["20261121T100000Z-t-spend.md"]);
   assert.deepEqual(r.done.map((x) => x.file), ["20261121T110000Z-t-done.md"]);
   assert.equal(r.malformed.length, 2, r.malformed.join("\n"));
-  assert.match(r.malformed.join("\n"), /20261123T110000Z-t-gate-change\.md: line 4: the letter п is not English text/);
-  assert.match(r.malformed.join("\n"), /20261124T100000Z-enforcement-merge-gate-gate-proof\.md: line \d+: the letter п is not English text/);
+  assert.match(r.malformed.join("\n"), /20261123T110000Z-t-gate-change\.md: line 4: the letter \u043f is not English text/);
+  assert.match(r.malformed.join("\n"), /20261124T100000Z-enforcement-merge-gate-gate-proof\.md: line \d+: the letter \u043f is not English text/);
   // The configuration names no start of a rule for the earlier kinds, and the loader reads no such key.
   assert.equal(ROOT_CFG.taskRecords.latinAfter, undefined);
   assert.equal(loadConfig(join(TOP, "ont.config.json")).taskRecords.latinAfter, undefined);
@@ -827,12 +827,18 @@ test("[check.merge-gate.switch-on-steps] switch-on prints the steps that switch 
     "3. Open the preflight pull request of the task's records alone and wait for both checks.",
     "4. Create the ruleset active from the rule file.",
     "5. Read the ruleset back and compare it with the rule file.",
-    "6. Make the three refusal probes.",
-    "7. Record a gate proof of each probe.",
-    "8. Close the probes' pull requests and delete their branches.",
+    "6. Create the environment release of the publication workflow, with main alone as its deployment branch.",
+    "7. Create the deploy key of the publication workflow and keep its private key only as the secret of the environment.",
+    "8. Create the tag ruleset release tags active from the rule file.",
+    "9. Read the tag ruleset back with its bypass actors and compare it with the rule file.",
+    "10. Make the probe of a push of a tag.",
+    "11. Make the three refusal probes.",
+    "12. Record a gate proof of each probe.",
+    "13. Close the probes' pull requests and delete their branches.",
   ]);
   for (const x of steps) assert.match(x.text, /^ {3}\$ .*gh api /m, `${x.title} has its gh api call`);
-  const [policy, readback, preflight, create, ruleset, probes, proofs, close] = steps.map((x) => x.text);
+  // The steps of the tag ruleset and the publication workflow, 6 to 10, are those of check.merge-gate.switch-on-tags.
+  const [policy, readback, preflight, create, ruleset, , , , , , probes, proofs, close] = steps.map((x) => x.text);
   // The event policy, before the preflight: its body is the rule file's, sent to the policies of Actions.
   const body = policy.match(/^ {3}\$ echo '(.*)' \| gh api -X POST repos\/owner\/repo\/actions\/policies --input -$/m);
   assert.ok(body, policy);
@@ -893,12 +899,13 @@ test("[check.merge-gate.commands-run] the commands of merge-gate.mjs the rules, 
   for (const file of ["AGENTS.md", "docs/lifecycle.md"]) for (const m of read(file).matchAll(/`([^`]*merge-gate\.mjs (?:guard|records-only|ruleset|switch-on|rules)[^`]*)`/g)) commands.push([file, m[1]]);
   for (const m of readme.matchAll(/^(node tools\/ont-check\/merge-gate\.mjs [^#\n]*)/gm)) commands.push(["tools/ont-check/README.md", m[1]]);
   // rules reads GitHub through gh api: here a command that answers as GitHub does when its rules are the
-  // rule file's (D-185).
+  // rule file's (D-260).
   const rules = JSON.parse(read(".github/merge-gate.json"));
   const stub = join(mkdtempSync(join(tmpdir(), "gh-rules-")), "gh.mjs");
   const answers = {
-    rulesets: [{ id: 1, name: rules.ruleset.name }],
+    rulesets: [{ id: 1, name: rules.ruleset.name }, { id: 2, name: rules.tagRuleset.name }],
     "rulesets/1": rules.ruleset,
+    "rulesets/2": rules.tagRuleset,
     "actions/permissions": rules.actions.permissions,
     "actions/permissions/workflow": rules.actions.workflow,
     "actions/policies": { policies: rules.actions.policies.map((x, i) => ({ id: 5 + i, name: x.name })) },

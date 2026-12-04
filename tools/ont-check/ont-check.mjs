@@ -24,11 +24,14 @@ import { spawn, spawnSync } from "node:child_process";
 import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import {
+  DEFAULT_REQUIRE,
+  agentPathProblems,
   backtickIds,
   codeNames,
   idPattern,
   listFiles,
   loadApproach,
+  latinTextProblems,
   loadConfig,
   axisValue,
   parseCannotOccur,
@@ -60,6 +63,8 @@ import {
   fixTestState,
   reportTests,
   configObligations,
+  configNarrowings,
+  narrowsOf,
   leftOut,
   reportGiven,
   docSetFiles,
@@ -75,18 +80,18 @@ import {
 import { REF_TYPE, buildContracts, parseShows, renderContracts } from "./contracts.mjs";
 import { parseAnchors, renderReference, stampOf, undeclaredSections } from "./docs.mjs";
 import { CAUSE_CHECK, renderReview, reviewChange } from "./review.mjs";
-import { currentRun, latestRecordTime, parseRunTexts, parseRuns, recordVerdicts, runShownWhy, runStamp, WAYS } from "./manual-runs.mjs";
+import { currentRun, latestRecordTime, parseRunTexts, parseRuns, recordVerdicts, runShownWhy, runStamp, runsDue, WAYS } from "./manual-runs.mjs";
 import { renderRounds } from "./review-rounds.mjs";
-import { acceptanceProblems, failedCause, fixesRange, gitEnv, heldByFixes, openWindow, overlaps, parseTaskRecords, readStatement, readTaskInputs, resolveRecords, spendOf, taskIds, taskState } from "./tasks.mjs";
+import { acceptanceProblems, failedCause, fixesRange, gitEnv, heldByFixes, openWindow, overlaps, parseTaskRecords, readStatement, readTaskInputs, resolveRecords, rulesInput, spendOf, taskIds, taskState } from "./tasks.mjs";
 import { goalLineProblem } from "./spend.mjs";
-import { compareRules, configAt, githubRepo, localRecordNotes, mainRef, recordDirs, workCommit } from "./merge-gate.mjs";
+import { compareRules, configAt, githubRepo, localRecordNotes, mainRef, recordDirs, rulesInForce, workCommit } from "./merge-gate.mjs";
 import { briefsDir, pendingBriefs } from "./briefs.mjs";
 import { sealed, timeAfter } from "./seal.mjs";
 import { PERFORMERS, outsideRecord as outsideRecordText } from "./manual-runs.mjs";
 const outsideRecordOf = (text) => outsideRecordText(text, 1, { latinOnly: true });
 import { createHash } from "node:crypto";
 import { readFileSync, rmSync } from "node:fs";
-import { parseProductRecords, productReleaseProblems, protocolReleaseProblems, releaseNews, runningNow } from "./releases.mjs";
+import { entriesHeldByEvidence, parseProductRecords, parseReleasesFile, productReleaseProblems, protocolEvidenceConfigs, protocolReleaseProblems, releaseHold, releaseNews, releaseScope, runningNow } from "./releases.mjs";
 import { emptyTests, mutate, registry } from "./code-traces.mjs";
 import { fileURLToPath } from "node:url";
 import { pathToFileURL } from "node:url";
@@ -214,6 +219,15 @@ if (process.argv.includes("--run-apart")) {
 // The checks of the approach's catalogue that an error of the full check holds, each printed on a line
 // "CHECK <id>" after the error, so that the output names the check that refused the edit (D-202).
 const HELD_BY = [
+  // The errors of the decision log, each with its check (D-270).
+  [/^duplicate entries in the decision log$/, ["check.decision.duplicate-number"]],
+  [/^decision references without an entry in the log$/, ["check.decision.unknown-reference"]],
+  [/^Supersedes lines that name no older entry$/, ["check.decision.supersedes-older"]],
+  [/^process entries that extend or override the approach wrongly$/, ["check.decision.departure-malformed"]],
+  [/^entries and headings of the decision log that its patterns do not read/, ["check.decision.form-unread"]],
+  [/^CONFIG_NARROWED · /, ["check.check.narrowed"]],
+  [/^RELEASE_(?:JUDGED_MISSING|RUN_DUE) · pending releases of the protocol/, ["check.protocol-release.publish-refuses"]],
+  [/^RELEASE_(?:JUDGED_MISSING|RUN_DUE) · records of releases/, ["check.product-release.evidence-consumed"]],
   [/^rows of the catalogue that look like a check/, ["check.check.row-unreadable"]],
   [/^duplicate checks in the catalogue$/, ["check.check.duplicate"]],
   [/^checks outside their section /, ["check.check.wrong-section"]],
@@ -250,14 +264,42 @@ const HELD_BY = [
   [/^implemented concepts without a test in the .* suite$/, ["check.test-suite.uncovered-concept"]],
   [/^checks in tickets but not in the catalogue$/, ["check.ticket.unknown-check"]],
   [/^ticket checks that name none of the ticket's IDs$/, ["check.ticket.unrelated-check"]],
+  [/^tickets added or changed without the sections of the template/, ["check.ticket.sections-kept"]],
+  [/^concepts that need a check, and no catalogue under checks in the configuration/, ["check.check.catalogue-configured"]],
   [/^concepts under reviewPaths without a check of review or run/, ["check.agent-rules.review-path-unchecked"]],
   [/^tests of systemTests registered twice under one title/, ["check.test-report.custom-not-trace", "check.trace.title-once"]],
+  // The gates of the text of this repository (D-290): the letters of its text and the paths its agent rules name.
+  [/^text in letters other than Latin /, ["check.agent-rules.english-text"]],
+  [/^paths the agent instructions name that do not exist/, ["check.agent-rules.paths-exist"]],
+];
+// The codes of the gates an error of the full check holds (D-251), each printed on a line of diagnostics
+// "ERROR · <code> · …" after the error, which the writer of gate proofs reads (diagnosticCodes): an action
+// with no check where the configuration requires the class action (action.add-concept), and a row of the
+// catalogue out of form (inv.check-well-formed). The items an error names that are the gate's, or none.
+// ont: action.add-concept, inv.check-well-formed
+const GATE_CODES = [
+  [/^concepts without a check$/, "ACTION_UNCHECKED", "actions without a check, which the configuration requires (action.add-concept)", (items) => items.filter((x) => x.startsWith("action."))],
+  [/^rows of the catalogue that look like a check/, "CHECK_ROW_MALFORMED", "rows of the catalogue out of form (inv.check-well-formed)", (items) => items],
+  [/^malformed checks: /, "CHECK_ROW_MALFORMED", "rows of the catalogue out of form (inv.check-well-formed)", (items) => items],
+  // The gates of task enforcement-templates-e2e (D-296): an outcome of an action neither covered nor ruled out
+  // (inv.axis-values-covered), concepts that need a check with no catalogue in the configuration
+  // (inv.required-concepts-checked), and a ticket added or changed without the sections of the template
+  // (action.cut-slice).
+  // ont: inv.axis-values-covered, inv.required-concepts-checked, action.cut-slice
+  [/^axis values that no check covers and no Cannot occur line rules out$/, "AXIS_UNCOVERED", "values of an axis that no check covers and no Cannot occur line rules out (inv.axis-values-covered)", (items) => items],
+  [/^concepts that need a check, and no catalogue under checks in the configuration/, "CHECKS_UNCONFIGURED", "concepts that need a check, with no catalogue to hold it (inv.required-concepts-checked)", (items) => items],
+  [/^tickets added or changed without the sections of the template/, "TICKET_UNBOUNDED", "tickets without the sections of their bounds and permissions (action.cut-slice)", (items) => items],
 ];
 const report = (label, items, fatal = true, limit = Infinity) => {
   if (!items.length) return;
   const shown = items.length > limit ? [...items.slice(0, limit), `… ${items.length - limit} more`] : items;
   console.log(`${fatal ? "ERROR" : "info"} · ${label} (${items.length}):\n  ${shown.join("\n  ")}`);
   if (fatal) for (const id of HELD_BY.find(([re]) => re.test(label))?.[1] ?? []) console.log(`CHECK ${id}`);
+  if (fatal)
+    for (const [re, code, what, of] of GATE_CODES) {
+      const held = re.test(label) ? of(items) : [];
+      if (held.length) console.log(`ERROR · ${code} · ${what}: ${held.join(", ")}`);
+    }
   if (fatal) errors.push(label);
 };
 
@@ -519,7 +561,7 @@ if (cfg.map) {
 }
 
 // Decision log: IDs exist, references point at real entries, entries are not duplicated.
-// ont: ent.decision, field.decision.number, field.decision.status, field.decision.date, field.decision.choice, field.decision.why, field.decision.rejected, field.decision.title, edge.decision.concepts, inv.decision-numbers-unique, inv.decision-references-resolve
+// ont: ent.decision, field.decision.number, field.decision.status, field.decision.date, field.decision.choice, field.decision.why, field.decision.rejected, field.decision.title, edge.decision.concepts, inv.decision-numbers-unique, inv.decision-references-resolve, inv.entry-form-read
 const decisionLog = [];
 if (cfg.decisions) {
   const dec = read(cfg.decisions.file);
@@ -530,9 +572,39 @@ if (cfg.decisions) {
     true,
   );
   const entries = [...dec.matchAll(cfg.decisions.entry)].map((m) => m[1]);
-  const refSources = [md, cfg.map ? read(cfg.map.file) : ""].join("\n");
-  const refs = new Set([...refSources.matchAll(cfg.decisions.ref)].map((m) => m[0]));
-  report("decision references without an entry in the log", diff(refs, new Set(entries)));
+  // The references of the ontology and the map, and of the tickets, the pages of the doc sets but the generated
+  // ones, and the files of code the check reads, those of the implementation table and those under `code`, each
+  // named by its file (inv.decision-references-resolve, D-270).
+  const generated = new Set([...cfg.references.map((r) => r.out), cfg.approachIds?.out, cfg.contracts?.out, cfg.glossaryOut, cfg.ontology, cfg.decisions.file].filter(Boolean).map((f) => resolve(f)));
+  const refFiles = [
+    ...(cfg.tickets ? listFiles(cfg.tickets.dir, cfg.tickets.match) : []),
+    ...cfg.docSets.flatMap((d) => docSetFiles(d)),
+    ...implRows.flatMap(([, files]) => files).map((f) => resolve(cfg.root, f)),
+    ...cfg.code.flatMap((c) => listFiles(c.dir, c.match)),
+  ].map((f) => resolve(f));
+  const known = new Set(entries);
+  const unresolved = [...diff(new Set([...[md, cfg.map ? read(cfg.map.file) : ""].join("\n").matchAll(cfg.decisions.ref)].map((m) => m[0])), known)];
+  for (const f of [...new Set(refFiles)].filter((x) => !generated.has(x) && isFile(x)))
+    for (const r of new Set([...read(f).matchAll(cfg.decisions.ref)].map((m) => m[0])))
+      if (!known.has(r)) unresolved.push(`${r} in ${relative(cfg.base, f)}`);
+  report("decision references without an entry in the log", [...new Set(unresolved)]);
+  // A heading that names an entry and misses the pattern of an entry, and an entry that says it is accepted where
+  // the pattern of acceptance does not read it, are read by no check and no guard (inv.entry-form-read, D-270).
+  const refAtStart = new RegExp(`^#{1,6}[ \\t]*(?:${cfg.decisions.ref.source})`);
+  const entryLine = new RegExp(cfg.decisions.entry.source);
+  const unread = dec
+    .split("\n")
+    .filter((l) => refAtStart.test(l) && !entryLine.test(l))
+    .map((l) => `the heading "${l.trim()}" misses the pattern of an entry`);
+  for (const m of dec.matchAll(cfg.decisions.entry)) {
+    const body = m[0] + dec.slice(m.index + m[0].length).split(/\n#{1,3} /)[0];
+    // Every line of the entry that carries the mark, wherever on the line, whatever its bullet, indent or colons,
+    // and the line itself read by the pattern of acceptance: a mark quoted as code is no status.
+    const pattern = new RegExp(cfg.decisions.accepted.source, cfg.decisions.accepted.flags.replace(/[gy]/g, ""));
+    const marked = body.split("\n").filter((l) => /\bStatus\b[ \t*_]*:?[ \t*_]*accepted\b/i.test(l.replace(/`[^`]*`/g, "")));
+    if (marked.some((l) => !pattern.test(l))) unread.push(`${m[1]}: a status accepted that the pattern of acceptance does not read`);
+  }
+  report("entries and headings of the decision log that its patterns do not read (inv.entry-form-read)", unread);
   report(
     "duplicate entries in the decision log",
     entries.filter((x, i) => entries.indexOf(x) !== i),
@@ -558,8 +630,9 @@ if (cfg.decisions) {
   const supersededBy = new Map();
   const badSupersedes = [];
   for (const e of log) {
-    const line = e.body.match(cfg.decisions.supersedes);
-    for (const old of line ? refIn(line[1]) : []) {
+    // Every Supersedes: line of the entry, not only its first (inv.supersedes-older, D-270).
+    const every = new RegExp(cfg.decisions.supersedes.source, cfg.decisions.supersedes.flags.includes("g") ? cfg.decisions.supersedes.flags : `${cfg.decisions.supersedes.flags}g`);
+    for (const old of [...new Set([...e.body.matchAll(every)].flatMap((line) => refIn(line[1])))]) {
       if (!entries.includes(old)) badSupersedes.push(`${e.id} names ${old}, which has no entry`);
       else if (number(old) !== null && number(e.id) !== null && number(old) >= number(e.id))
         badSupersedes.push(`${e.id} names ${old}, which is not older`);
@@ -684,6 +757,17 @@ if (cfg.agentInstructions.length) {
   report("superseded decision entries the agent instructions cite (cite the entry in force)", supersededEntries);
 }
 
+// English only (D-03, D-290): the text under the paths text.latinOnly names, in letters of the Latin script.
+// ont: rule.english-only
+if (cfg.text.latinOnly.length) {
+  report("text in letters other than Latin in the files text.latinOnly names (rule.english-only)", latinTextProblems(cfg));
+  report("files and directories text.latinOnly names that do not exist", cfg.text.latinOnly.filter((p) => !existsSync(p)).map((p) => relative(cfg.base, p)));
+  report("exceptions of text.latinExcept with no context, no reason or no file", cfg.text.latinExcept.filter((e) => !e.context || !e.reason || !existsSync(e.file)).map((e) => relative(cfg.base, e.file)));
+}
+// The paths the agent rules name exist (D-290), where the configuration sets agentPaths.
+// ont: inv.agent-rule-paths-exist
+report("paths the agent instructions name that do not exist (inv.agent-rule-paths-exist)", agentPathProblems(cfg));
+
 // Check catalogue: what must hold, in product terms, for any implementation. One row per check,
 // under the section of the entity it belongs to; every concept of a required class has a check.
 // ont: ent.check, field.check.given, field.check.when, field.check.then, field.check.proof, edge.check.concepts, inv.check-ids-unique, inv.check-in-its-section, inv.check-well-formed, inv.required-concepts-checked, inv.section-keys-match
@@ -691,6 +775,17 @@ const checks = cfg.checks ? parseChecks(read(cfg.checks.file)) : [];
 const checkById = new Map(checks.map((c) => [c.id, c]));
 const checkConcepts = new Set(checks.flatMap((c) => c.concepts));
 const fullyImplemented = (c) => c.concepts.every((x) => implemented.has(x));
+// A configuration with no key checks, while the ontology has rows of the classes the loader requires a check of by
+// default, inv and rule, is an error, not silence (inv.required-concepts-checked, D-296): a project that starts
+// without the catalogue would hold none of its rules.
+// ont: inv.required-concepts-checked
+if (!cfg.checks) {
+  const byDefault = new RegExp(`^(?:${DEFAULT_REQUIRE.join("|")})\\.`);
+  report(
+    `concepts that need a check, and no catalogue under checks in the configuration to hold it (the classes ${DEFAULT_REQUIRE.join(", ")} by default; add "checks": { "file": "checks.md" })`,
+    [...glossary].filter((x) => byDefault.test(x)).sort(),
+  );
+}
 if (cfg.checks) {
   // ont: inv.check-row-readable
   report("rows of the catalogue that look like a check and give no ID of a check in backticks, or are indented or have no final pipe (inv.check-row-readable)", checks.unreadable);
@@ -899,6 +994,21 @@ if (cfg.checks)
 // Older tickets may still carry tagged one-line scenarios under "## Scenarios"; those are validated
 // as before.
 // ont: ent.ticket, edge.ticket.concepts, edge.ticket.checks, inv.ticket-has-ids, inv.ticket-checks-related
+// The sections of a ticket's bounds and permissions, in the template's words (field.ticket.out-of-scope,
+// edge.ticket.depends-on, field.ticket.pre-authorized, action.cut-slice, D-296).
+const TICKET_SECTIONS = ["Out of scope", "Depends on", "Pre-authorized"];
+// The tickets added or changed against the base (action.cut-slice, D-296), as absolute paths: against the base of
+// the pull request, --base, where it is given; otherwise against HEAD, as the pre-commit hook and a local run see
+// the commit to come; null, every ticket, where there is no history to compare with. A ticket not tracked yet is
+// added.
+function ticketsChanged() {
+  const at = process.argv.indexOf("--base");
+  const ref = at > 0 ? process.argv[at + 1] : "HEAD";
+  const top = spawnSync("git", ["-C", cfg.base, "rev-parse", "--show-toplevel"], { encoding: "utf8", env: gitEnv() }).stdout?.trim();
+  if (!top || spawnSync("git", ["-C", top, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`], { env: gitEnv() }).status !== 0) return null;
+  const listed = (...a) => spawnSync("git", ["-C", top, ...a], { encoding: "utf8", env: gitEnv(), maxBuffer: 1 << 28 }).stdout.split("\n").filter(Boolean);
+  return new Set([...listed("diff", "--name-only", "--no-renames", ref, "--"), ...listed("ls-files", "--others", "--exclude-standard")].map((x) => resolve(top, x)));
+}
 let ticketIds = new Set();
 const tickets = [];
 if (cfg.tickets) {
@@ -909,10 +1019,18 @@ if (cfg.tickets) {
   const outside = [];
   const unknownChecks = [];
   const unrelated = [];
+  const unbounded = [];
+  const changed = ticketsChanged();
   for (const f of files) {
     const text = read(f);
     const line = text.match(/^(?:Ontology )?IDs:(.*)$/m);
     if (!line) noLine.push(name(f));
+    // The sections of the template a ticket cut from it keeps (action.cut-slice, D-296): a ticket added or changed
+    // against the base, or all tickets where there is no history, with the line IDs: and without one of them.
+    if (line && (!changed || changed.has(resolve(f)))) {
+      const lack = TICKET_SECTIONS.filter((s) => !new RegExp(`^## ${s}[ \\t]*$`, "m").test(text));
+      if (lack.length) unbounded.push(`${name(f)}: no section ${lack.join(", ")}`);
+    }
     const own = new Set(line ? ids(line[1]) : []);
     const checkIds = (s) => [...new Set([...s.matchAll(/`(check\.[a-z0-9.-]+)`/g)].map((m) => m[1]))];
     const listed = checkIds(text.match(/^Checks:(.*)$/m)?.[1] ?? "");
@@ -933,6 +1051,7 @@ if (cfg.tickets) {
     ids(text).forEach((t) => ticketIds.add(t));
   }
   report("tickets without an `IDs:` line", noLine);
+  report("tickets added or changed without the sections of the template, Out of scope, Depends on and Pre-authorized, each of which says \"Nothing\" where it has nothing (action.cut-slice)", unbounded);
   report("ticket scenarios without an ID tag or GIVEN … WHEN … THEN", malformed);
   report("scenario tags not on the ticket's `IDs:` line", outside);
   report("checks in tickets but not in the catalogue", unknownChecks);
@@ -1380,9 +1499,12 @@ if (flag("--decisions") > 0) {
 // only tentative entries name it, or while an accepted entry that names it names a tentative entry.
 // It waits for another target that its definition row or one of its checks names and that is not ready
 // itself. The rest is ready to build, and --next proposes the next slice of it.
-// ont: derived.readiness
+// A tentative entry in force that names no concept of its project or of the approach by ID is tied to no target,
+// so while one is in force no target is ready, each waiting for the owner of it (inv.entry-names-concept, D-270).
+// ont: derived.readiness, inv.entry-names-concept
 const readiness = new Map();
 const dependsOn = new Map();
+const unnamedEntries = decisionLog.filter((e) => e.state === "tentative" && !ids(e.body).some((x) => glossary.has(x) || Boolean(approach?.ids.has(x))));
 {
   const targets = rows.filter((r) => !implemented.has(r.id));
   const isTarget = new Set(targets.map((r) => r.id));
@@ -1427,7 +1549,9 @@ const dependsOn = new Map();
         }
       }
   }
-  for (const r of targets) if (!readiness.has(r.id)) readiness.set(r.id, { kind: "ready", text: "ready" });
+  const unnamed = unnamedEntries.map((e) => e.id).join(", ");
+  for (const r of targets)
+    if (!readiness.has(r.id)) readiness.set(r.id, unnamed ? { kind: "owner", text: `waits for the owner of ${unnamed}, which names no concept by ID` } : { kind: "ready", text: "ready" });
 }
 // A deferral that names no target concept is work put off too; --gap and --next show it apart.
 const deferredApart = decisionLog.filter(
@@ -1516,8 +1640,12 @@ if (flag("--gap") > 0) {
 // has any, the ready targets they depend on, and the checks whose concepts the slice and the code
 // cover. With nothing ready, what the targets wait for; with no target left, what else the gap holds
 // and what is deferred, so that the end of the targets is not taken for the end of the work.
-// ont: derived.next-slice
+// ont: derived.next-slice, inv.entry-names-concept
 if (flag("--next") > 0) {
+  // A tentative entry that names no concept by ID, the last cheap point before a target described only in words is
+  // taken as ready (D-270).
+  for (const e of unnamedEntries)
+    fail(`DECISION_UNNAMED · ${e.id}: a tentative entry in force that names no concept of the project or of the approach by ID, so no target is ready; name the concepts it decides on its Concepts line`);
   const ready = rows.filter((r) => readiness.get(r.id)?.kind === "ready");
   if (!ready.length) {
     const waiting = groupBy(
@@ -1665,12 +1793,7 @@ if (cfg.manualRuns) {
     }
     return parseRunTexts(listed.map((m, k) => ({ name: m[2].split("/").at(-1), text: texts[k] ?? "" })), known, { latinOnly: cfg.records.latinOnly }).runs;
   })();
-  const dueOf = (from) =>
-    checks
-      .filter((c) => c.proof === "run")
-      .map((c) => [c, from.filter((r) => r.check === c.id && r.stamp === stampFor(c) && !r.carried).sort((a, b) => a.time.localeCompare(b.time) || a.file.localeCompare(b.file)).at(-1)])
-      .filter(([, r]) => r?.verdict === "not-run")
-      .map(([c, r]) => `${c.id} (${r.file})`);
+  const dueOf = (from) => runsDue({ runs: from, checks, stampFor });
   if (mainRuns) report(`checks of run due before a release: their latest record on ${mainOfRuns} at their stamp now, carried records aside, is not-run (derived.run-due)`, dueOf(mainRuns), false);
   else report("checks of run that may be due before a release, by the records of this checkout: the clone has no main branch, whose records say what is due (derived.run-due)", dueOf(runs), false);
   report(
@@ -1921,7 +2044,7 @@ if (cfg.reviewRounds) {
     // The spend from the session logs first, where the configuration counts it so (D-169).
     const spendNow = spendOf({ cfg, task, statement, inputs: { rounds, records } });
     // The rules of main on GitHub compared with the rule file, every field, with the executor's gh, before
-    // each step (inv.rules-match-file, D-185): a difference is the question to the owner; where they cannot
+    // each step (inv.rules-match-file, D-260): a difference is the question to the owner; where they cannot
     // be compared, a line says why, and the next action stays.
     // ont: inv.rules-match-file, action.compare-rules
     const rulesNow = (() => {
@@ -1929,18 +2052,29 @@ if (cfg.reviewRounds) {
       const top = spawnSync("git", ["-C", cfg.base, "rev-parse", "--show-toplevel"], { encoding: "utf8", env: gitEnv() }).stdout?.trim();
       const repo = top ? githubRepo(top) : null;
       if (!repo) return { line: `RULES ${task}: rules not compared: the clone has no remote origin on GitHub` };
-      let file;
+      // Main's rule file is the one in force (derived.rules-in-force, D-260): a ruleset the working copy adds
+      // waits for the merge, and one the last change on main added that GitHub lacks is the step of switching on.
+      // ont: derived.rules-in-force
+      let force;
       try {
-        file = JSON.parse(readFileSync(cfg.mergeGate.rules, "utf8"));
+        force = rulesInForce(cfg, top);
       } catch (e) {
         return { line: `RULES ${task}: rules not compared: the rule file cannot be read: ${e.message}` };
       }
-      const r = compareRules({ rules: file, repo, fields: "all" });
-      if (r.drift.length) return { line: `RULES ${task}: the rules of main on ${repo} differ from the rule file: ${r.drift.join("; ")}`, drift: r.drift };
-      if (r.unread.length) return { line: `RULES ${task}: rules not compared: ${r.unread.join("; ")}` };
-      return { line: `RULES ${task}: the rules of main on ${repo} are the rule file's, ${r.read.length} fields${r.notRead.length ? `; not read: ${r.notRead.join("; ")}` : ""}` };
+      const r = compareRules({ rules: force.rules, repo, fields: "all", pending: force.pending });
+      const lines = [];
+      if (force.waiting.length) lines.push(`RULES ${task}: the rule file of the working copy adds ${force.waiting.join(", ")}, which waits to be switched on after the merge; the rules are compared with main's rule file`);
+      // The bypass actors of the tag ruleset not read: a line of its own, the publication refusing it (D-260).
+      const tagUnread = force.rules.tagRuleset && r.notRead.some((x) => x.startsWith("tagRuleset.bypass_actors"));
+      if (tagUnread) lines.push(`RULES ${task}: the bypass actors of the tag ruleset ${force.rules.tagRuleset.name} were not read with this gh: the check before the publication refuses it until they are`);
+      const say = (main) => ({ line: [main, ...lines].join("\n") });
+      // The input of the next action is the one rulesInput gives, which the test of the transitions takes too.
+      if (r.drift.length) return { ...say(`RULES ${task}: the rules of main on ${repo} differ from main's rule file: ${r.drift.join("; ")}`), input: rulesInput(r) };
+      if (r.unread.length) return say(`RULES ${task}: rules not compared: ${r.unread.join("; ")}`);
+      if (r.pending.length) return { ...say(`RULES ${task}: ${r.pending.join(", ")} of main's rule file is not on GitHub yet: the step of switching it on`), input: rulesInput(r) };
+      return say(`RULES ${task}: the rules of main on ${repo} are main's rule file's, ${r.read.length} fields${r.notRead.length ? `; not read: ${r.notRead.join("; ")}` : ""}`);
     })();
-    const st = taskState({ rounds, spend: records.spend, done: records.done, approvals: records.approvals, task, statement, malformed, gatesFrom, head, spendNow, tickets: records.tickets, acceptTasks: records.acceptTasks, rules: rulesNow?.drift ? { drift: rulesNow.drift } : null });
+    const st = taskState({ rounds, spend: records.spend, done: records.done, approvals: records.approvals, task, statement, malformed, gatesFrom, head, spendNow, tickets: records.tickets, acceptTasks: records.acceptTasks, rules: rulesNow?.input ?? null });
     const shown = [...st.lines];
     if (rulesNow) shown.splice(shown.length - 1, 0, rulesNow.line);
     console.log(shown.join("\n"));
@@ -1948,15 +2082,48 @@ if (cfg.reviewRounds) {
   }
 } else if (flag("--rounds") > 0 || flag("--task") > 0) fail("--rounds and --task need reviewRounds in the configuration");
 
-// Releases (D-109, D-110, D-111). In the approach's repository, every entry of releases.md has its tag
-// and every tag its entry. In a project with a copy of the tool, the releases its approach clone knows
+// Releases (D-260, D-110, D-111). In the approach's repository, every tag v* but v0.1 has its entry, and an
+// entry has its tag once the publication workflow sets it: until then it is pending, information and no error,
+// though it needs its release commit, which the publication tags. In a project with a copy of the tool, the releases its approach clone knows
 // that are newer than the pin, as information. With releases in the configuration, every record of a
 // release is intact and every deployment names a release; --releases prints them and what runs now.
 // ont: inv.release-tagged, derived.newer-releases, field.tool-copy.approach-clone, inv.product-release-intact, inv.deployment-of-release, derived.running-now
 const gitOut = (...a) => spawnSync("git", ["-C", cfg.base, ...a], { encoding: "utf8", env: gitEnv() }).stdout?.trim() ?? "";
+// A pending entry, with no tag yet, is information, its tag waiting for the publication workflow
+// (derived.release-pending, D-260); one the rule of evidence holds is refused while its evidence at the
+// verified commit does not hold, each with its code, and, given the base of the pull request that adds it, while a
+// check of run is due at HEAD, by the one function of every point that admits or publishes a release; an entry
+// the base holds already is only held by such a check, its tag waiting (rule.release-needs-evidence, D-261).
+// ont: derived.release-pending, rule.release-needs-evidence
 if (cfg.protocolReleases) {
   const top = gitOut("rev-parse", "--show-toplevel");
-  report("releases of the protocol that do not hold", top ? protocolReleaseProblems(top, relative(top, cfg.protocolReleases.file).split("\\").join("/")).problems : ["not in a Git repository"]);
+  const rel = top ? relative(top, cfg.protocolReleases.file).split("\\").join("/") : null;
+  const r = top ? protocolReleaseProblems(top, rel) : { problems: ["not in a Git repository"], pending: [] };
+  report("releases of the protocol that do not hold", r.problems);
+  report("RELEASE_ENTRY_WRONG · pending releases of the protocol that the publication cannot tag (inv.release-tagged)", r.unpublishable ?? []);
+  report(
+    "releases of the protocol pending publication: the entry is on main, and its tag waits for the publication workflow ont-release, started with the owner's permission of the release (derived.release-pending)",
+    r.pending.map((e) => `v${e.version} · verified ${e.verified.slice(0, 12)} · permission ${releaseScope(e.version)}`),
+    false,
+  );
+  const cfgRel = top ? relative(top, cfg.file).split("\\").join("/") : null;
+  const held = top && r.pending.length ? entriesHeldByEvidence(top, cfgRel, rel, r.pending) : [];
+  const missing = [];
+  const due = [];
+  const held2 = [];
+  // The entries the pull request adds, those not in releases.md at its base, --base REF.
+  const baseRef = flag("--base") >= 0 ? process.argv[flag("--base") + 1] : null;
+  const onBase = new Set(baseRef && top ? parseReleasesFile(gitOut("show", `${baseRef}:${rel}`)).entries.map((e) => e.version) : []);
+  for (const e of held) {
+    const ev = releaseHold({ top, commit: e.verified, configs: protocolEvidenceConfigs(cfg, top), tip: "HEAD" });
+    missing.push(...ev.missing.map((x) => `v${e.version} at ${e.verified.slice(0, 12)}: ${x}`));
+    due.push(...ev.due.map((x) => `v${e.version} at ${e.verified.slice(0, 12)}: ${x}`));
+    if (baseRef && !onBase.has(e.version)) due.push(...ev.dueNow.map((x) => `v${e.version}, added since ${baseRef}, ${x}`));
+    else held2.push(...ev.dueNow.map((x) => `v${e.version} · ${x}`));
+  }
+  report("RELEASE_JUDGED_MISSING · pending releases of the protocol whose verified commit has no fresh record of a judged run of each judged check (rule.release-needs-evidence)", missing);
+  report("RELEASE_RUN_DUE · pending releases of the protocol with a check of run due at their verified commit, or, added by the pull request, at HEAD (rule.release-needs-evidence)", due);
+  report("pending releases of the protocol whose tag held while a check of run is due at HEAD: the publication tags them once it is cleared (rule.release-needs-evidence)", held2, false);
 }
 // The pin is the one the configuration names under releases, or upstream.json in the copy's directory.
 // The workflow of the project's full check in CI (D-158): a configuration that names none is reported,
@@ -1987,10 +2154,12 @@ if (cfg.releases) {
   report("records of releases that cannot be read", malformed);
   const rel = (p) => relative(top, p).split("\\").join("/");
   // Integrity rests on the project's history: a copy of the files outside it cannot be checked.
-  report(
-    "records of releases and deployments that do not hold",
-    !releases.length && !deployments.length ? [] : top ? productReleaseProblems({ top, cfgRel: rel(cfg.file), releases, deployments }) : ["the records cannot be checked outside the project's Git repository"],
-  );
+  const held = !releases.length && !deployments.length ? [] : top ? productReleaseProblems({ top, cfgRel: rel(cfg.file), releases, deployments }) : ["the records cannot be checked outside the project's Git repository"];
+  // The evidence of a record the rule holds, each with its code (rule.release-needs-evidence, D-261).
+  const coded = (code) => held.filter((x) => x.includes(`${code} · `));
+  report("records of releases and deployments that do not hold", held.filter((x) => !/RELEASE_(JUDGED_MISSING|RUN_DUE) · /.test(x)));
+  report("RELEASE_JUDGED_MISSING · records of releases of a skipped judged suite with no fresh record of a judged run of each of its checks at their commit (rule.release-needs-evidence)", coded("RELEASE_JUDGED_MISSING"));
+  report("RELEASE_RUN_DUE · records of releases with a check of run due at their commit (rule.release-needs-evidence)", coded("RELEASE_RUN_DUE"));
   if (flag("--releases") > 0) {
     for (const r of releases) console.log(`RELEASE ${r.version} · ${r.commit.slice(0, 7)} · ${r.date} · ${r.checks.map((c) => `${c.check} ${c.result}`).join(", ")}`);
     for (const [env, d] of runningNow(deployments)) console.log(`RUNNING ${env}: ${d.release}, since ${d.time}`);
@@ -2226,6 +2395,46 @@ const obligationsAtBase = (() => {
     fail(`--base: the configuration at the base ${baseOf.ref} cannot be loaded: ${e.message}`, 2);
   }
 })();
+// The narrowings of the configuration (derived.config-narrowing, rule.narrowing-by-entry, D-262): where the
+// configuration at the base sets narrowing, each narrowing from the base is CONFIG_NARROWED unless an entry
+// added since the base to the log the base's configuration names, read by its patterns, is accepted, has a
+// source and names it on its line Narrows:. An obligation lost stays the error of inv.required-classes-kept below,
+// whatever entry names it: no entry waives one.
+// ont: derived.config-narrowing, rule.narrowing-by-entry, field.decision.narrows
+const narrowed = (() => {
+  if (!baseOf || baseOf.raw.narrowing !== true) return null;
+  const top = spawnSync("git", ["-C", cfg.base, "rev-parse", "--show-toplevel"], { encoding: "utf8", env: gitEnv() }).stdout.trim();
+  const cfgRel = relative(top, cfg.file).split("\\").join("/");
+  let baseCfg;
+  try {
+    baseCfg = loadConfig(cfg.file, JSON.stringify(baseOf.raw));
+  } catch (e) {
+    fail(`--base: the configuration at the base ${baseOf.ref} cannot be loaded: ${e.message}`, 2);
+  }
+  const list = configNarrowings({ baseCfg, nowCfg: cfg, baseRaw: baseOf.raw, nowRaw: JSON.parse(read(cfg.file)) });
+  // The entries of the log the base's configuration names, at the base and now, by the base's patterns.
+  const allowed = new Set();
+  const d = baseCfg.decisions;
+  if (d?.file) {
+    const rel = relative(top, d.file).split("\\").join("/");
+    const then = spawnSync("git", ["-C", top, "show", `${baseOf.ref}:${rel}`], { encoding: "utf8", env: gitEnv(), maxBuffer: 1 << 28 });
+    const entriesOf = (text) => {
+      const re = new RegExp(d.entry.source, "gm");
+      const heads = [...text.matchAll(re)];
+      return new Map(heads.map((m, i) => [m[1] ?? m[0], text.slice(m.index, heads[i + 1]?.index ?? text.length)]));
+    };
+    const accepted = (b) => new RegExp(d.accepted.source, "im").test(b);
+    const before = then.status === 0 ? entriesOf(then.stdout) : new Map();
+    const now = existsSync(d.file) ? entriesOf(read(d.file)) : new Map();
+    for (const [id, body] of now) {
+      if (!accepted(body) || (before.has(id) && accepted(before.get(id)))) continue;
+      if (!new RegExp(d.sourceLine.source, "im").test(body)) continue;
+      for (const n of narrowsOf(body)) if (n.config === cfgRel) allowed.add(n.key);
+    }
+  }
+  return { cfgRel, list, allowed, refused: list.filter((n) => !allowed.has(n.key)) };
+})();
+if (narrowed) report(`CONFIG_NARROWED · narrowings of the configuration ${narrowed.cfgRel} from the base ${baseOf.ref} that no accepted entry with a source, added since the base, names on its line Narrows: as \`${narrowed.cfgRel}#<narrowing>\` (rule.narrowing-by-entry)`, narrowed.refused.map((n) => `${narrowed.cfgRel}#${n.key}: ${n.text}`));
 const obligationsLost = [...obligationsAtBase].filter(([k]) => !obligationsNow.has(k)).map(([, o]) => o);
 if (baseOf) report(`obligations the configuration at the base ${baseOf.ref} gives, and this one no longer does, however the edit took them away (inv.required-classes-kept)`, obligationsLost.filter((o) => o.kind !== "cover").map((o) => o.text));
 // Judged checks named apart (inv.judged-named-apart, D-202): where the configuration sets testReport, a judged

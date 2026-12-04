@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import fs, { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { createHash } from "node:crypto";
-import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const read = (path) => readFileSync(path, "utf8");
@@ -191,9 +191,9 @@ export const CONFIG_KEYS = [
   "classes", "scoped", "ontology", "root", "agentInstructions", "glossaryOut", "mockup", "notYetShown", "oracle", "adapter", "systemTests",
   "headings.implementation", "headings.retired", "headings.otherWords", "headings.divergences", "headings.history", "headings.gates", "auditKeys",
   "decisions.file", "decisions.entry", "decisions.ref", "decisions.accepted", "decisions.supersedes", "decisions.source",
-  "decisions.returnWhen", "decisions.processLayer", "decisions.extends", "decisions.overrides",
+  "decisions.returnWhen", "decisions.processLayer", "decisions.extends", "decisions.overrides", "decisions.fromAcceptance",
   "code[].dir", "code[].match", "reviewPaths[].dir", "reviewPaths[].concepts",
-  "manualRuns.dir", "manualRuns.require", "verdicts.dir", "verdicts.require", "records.latinOnly", "records.sealsFrom", "spend.fromLogs", "goals", "statements.todoHeadings", "reviewRounds.dir", "reviewRounds.gatesFrom", "taskRecords.dir", "mergeGate.paths", "mergeGate.rules", "mergeGate.codes", "mergeGate.taskState", "mergeGate.verdicts", "ci.workflow", "budget.newInput", "budget.output", "budget.reserve", "protocolReleases.file", "releases.dir", "releases.pin", "releases.tool", "codeNames.require", "codeNames.owner", "approachIds.out",
+  "manualRuns.dir", "manualRuns.require", "verdicts.dir", "verdicts.require", "records.latinOnly", "records.sealsFrom", "text.latinOnly", "text.latinExcept[].file", "text.latinExcept[].context", "text.latinExcept[].reason", "agentPaths.outside", "review.textChecks", "spend.fromLogs", "goals", "statements.todoHeadings", "reviewRounds.dir", "reviewRounds.gatesFrom", "taskRecords.dir", "mergeGate.paths", "mergeGate.rules", "mergeGate.codes", "mergeGate.taskState", "mergeGate.verdicts", "mergeGate.releases", "mergeGate.products", "narrowing", "ci.workflow", "budget.newInput", "budget.output", "budget.reserve", "protocolReleases.file", "protocolReleases.evidence", "releases.dir", "releases.pin", "releases.tool", "releases.evidence", "codeNames.require", "codeNames.owner", "approachIds.out",
   "contracts.out", "contracts.classes", "contracts.propertyCase", "map.file", "map.idColumn", "features.dir", "features.cover",
   "tests.dir", "tests.match", "tests.cover", "tests.checks",
   "testSuites[].name", "testSuites[].dir", "testSuites[].match", "testSuites[].cover", "testSuites[].checks", "testSuites[].screens", "testSuites[].proofByChecks", "testReport.exclude", "mutate.survivors",
@@ -247,6 +247,15 @@ export function guardConfig(value, path = "") {
 
 // Loads ont.config.json and resolves every path against the config file's directory. text, when given,
 // is the configuration to use instead of the file's content, such as its staged version.
+// The gates within a task's codes under mergeGate.codes (field.gate-proof.within, D-260): a list of codes is one
+// gate of the task, named by none; an object gives its gates in their order, each { codes, names }, names being
+// what the gate's own diagnostic names, such as the ID of the check of the blind walk.
+// ont: field.gate-proof.within
+export function gatesOfCodes(v) {
+  if (Array.isArray(v)) return [{ gate: null, codes: [...v], names: null }];
+  return Object.entries(v ?? {}).map(([gate, g]) => ({ gate, codes: [...(Array.isArray(g) ? g : (g?.codes ?? []))], names: Array.isArray(g) ? null : (g?.names ?? null) }));
+}
+
 export function loadConfig(configPath, text) {
   const file = resolve(configPath);
   const base = dirname(file);
@@ -292,6 +301,9 @@ export function loadConfig(configPath, text) {
       processLayer: new RegExp(raw.decisions.processLayer ?? DEFAULT_PROCESS_LAYER, "im"),
       extends: new RegExp(raw.decisions.extends ?? DEFAULT_EXTENDS, "im"),
       overrides: new RegExp(raw.decisions.overrides ?? DEFAULT_OVERRIDES, "im"),
+      // The guard compares an accepted entry with its acceptance from the oldest commit that sets this
+      // (rule.guard-from-acceptance, D-270).
+      fromAcceptance: raw.decisions.fromAcceptance === true,
     },
     // Files of the agents' instructions, such as AGENTS.md, whose IDs and entries the check resolves.
     agentInstructions: (raw.agentInstructions ?? []).map(at),
@@ -307,6 +319,16 @@ export function loadConfig(configPath, text) {
     // sealsFrom: where it is set at the base of a pull request, the guard requires a seal of every record
     // of the process written after the commit that brought the key into main (D-167).
     records: { latinOnly: raw.records?.latinOnly === true, sealsFrom: raw.records?.sealsFrom === true },
+    // The text of the repository in letters of the Latin script, by the paths named and with the exceptions named,
+    // each a context of a line of a file with its reason (rule.english-only, D-290).
+    text: {
+      latinOnly: (raw.text?.latinOnly ?? []).map(at),
+      latinExcept: (raw.text?.latinExcept ?? []).map((e) => ({ file: at(e.file), context: String(e.context ?? ""), reason: String(e.reason ?? "") })),
+    },
+    // The paths the agent rules name exist, but those under the prefixes named outside the project (inv.agent-rule-paths-exist, D-290).
+    agentPaths: raw.agentPaths ? { outside: [...(raw.agentPaths.outside ?? [])] } : null,
+    // The checks of review --review lists for every change of text (field.agent-rules.text-checks, D-290).
+    review: { textChecks: [...(raw.review?.textChecks ?? [])] },
     // Spend counted from the session logs, and the goals with their tasks, the units of spend (D-169).
     spend: { fromLogs: raw.spend?.fromLogs === true },
     goals: (() => {
@@ -342,17 +364,21 @@ export function loadConfig(configPath, text) {
     // the repository, and the rule file of the ruleset of main and the permissions of Actions.
     // ont: field.merge-gate.gate-paths, field.merge-gate.rule-file, field.merge-gate.ci-workflow
     // codes: for each task whose gate a gate proof probes, the codes of the guard that refuse by its rules
-    // (D-170). taskState: the guard holds the merge by the state of the task where the configuration at the
-    // base of a pull request sets it (D-185); the guard reads it from the base, never from here.
+    // (D-170), all of them; gates: the gates within it, in their order, where the configuration gives them as
+    // an object of gates, each with its codes and what its own diagnostic names (field.gate-proof.within, D-260). taskState: the guard holds the merge by the state of the task where the configuration at the
+    // base of a pull request sets it (D-260); the guard reads it from the base, never from here.
     // ont: field.merge-gate.task-state
-    mergeGate: raw.mergeGate && { paths: [...(raw.mergeGate.paths ?? [])], rules: at(raw.mergeGate.rules), codes: Object.fromEntries(Object.entries(raw.mergeGate.codes ?? {}).map(([k, v]) => [k, [...v]])), taskState: raw.mergeGate.taskState === true, verdicts: raw.mergeGate.verdicts === true },
+    mergeGate: raw.mergeGate && { paths: [...(raw.mergeGate.paths ?? [])], rules: at(raw.mergeGate.rules), codes: Object.fromEntries(Object.entries(raw.mergeGate.codes ?? {}).map(([k, v]) => [k, gatesOfCodes(v).flatMap((g) => g.codes)])), gates: Object.fromEntries(Object.entries(raw.mergeGate.codes ?? {}).map(([k, v]) => [k, gatesOfCodes(v)])), taskState: raw.mergeGate.taskState === true, verdicts: raw.mergeGate.verdicts === true, releases: raw.mergeGate.releases === true, products: [...(raw.mergeGate.products ?? [])].map(at) },
     // The workflow file of the project's full check in CI (D-158); a configuration without it is reported.
     ci: raw.ci && { workflow: at(raw.ci.workflow) },
-    // The approach's own releases (D-109): the file of their entries, in the approach's repository only.
-    protocolReleases: raw.protocolReleases && { file: at(raw.protocolReleases.file ?? "releases.md") },
+    // Where it is set at the base of a pull request, a narrowing of this configuration needs an accepted
+    // entry that names it (rule.narrowing-by-entry, D-262); the check reads it from the base.
+    narrowing: raw.narrowing === true,
+    // The approach's own releases (D-260): the file of their entries, in the approach's repository only.
+    protocolReleases: raw.protocolReleases && { file: at(raw.protocolReleases.file ?? "releases.md"), evidence: [...(raw.protocolReleases.evidence ?? [])].map(at) },
     // A product's releases and deployments, one file each, and the pin of the protocol whose hash a
     // release records (D-111).
-    releases: raw.releases && { dir: at(raw.releases.dir), pin: at(raw.releases.pin) },
+    releases: raw.releases && { dir: at(raw.releases.dir), pin: at(raw.releases.pin), evidence: raw.releases.evidence === true },
     // The keys budget.newInput, budget.output and budget.reserve are retired (D-209): a task has no limit,
     // reserve or stop by tokens; each given gives a line of information on the error stream, so that no
     // output a command prints for a machine changes, and the command goes on.
@@ -402,7 +428,7 @@ export function loadConfig(configPath, text) {
     ),
     checks: raw.checks && {
       file: at(raw.checks.file),
-      require: raw.checks.require ?? ["inv", "rule"],
+      require: raw.checks.require ?? DEFAULT_REQUIRE,
       // Axes the catalogue must cover (D-62): "outcome" for the outcome axis of every action, or
       // { "name", "values", "each" } for an axis of the project's own.
       axes: (raw.checks.axes ?? []).map((a) => (a === "outcome" ? OUTCOME_AXIS : { name: a.name, values: a.values, each: a.each ?? [] })),
@@ -615,6 +641,157 @@ export function parseGlossary(md) {
   return { ONT, rows, notes };
 }
 
+// English only (D-03, D-290): the files under the paths text.latinOnly names, every file that is no binary one
+// (it holds no zero byte) outside .git and node_modules, hold letters of the Latin script only, outside the links
+// of the web and the contexts text.latinExcept names in their file. The configuration the check runs with is
+// read by its values, not by its bytes: a writer that rewrites it through JSON.stringify turns its \u escapes
+// into letters, so every key and string value of it is held, escaped or not, but the contexts of
+// text.latinExcept and the headings of statements.todoHeadings, which name text in another language on purpose;
+// a configuration that does not parse is read as text. That a text in Latin letters is English is the
+// reviewer's, by the check of review of English text the root lists for every change of text.
+// ont: rule.english-only
+const NOT_LATIN = /[^\P{L}\p{Script=Latin}]/u;
+const WEB_LINK = /\bhttps?:\/\/[^\s<>`"'|,;()\[\]]+/gi;
+// A destination of a Markdown link in angle brackets is read whole, to its closing bracket.
+const WEB_BRACKETED = /<https?:\/\/[^<>\s]*>/gi;
+const UNWALKED = new Set([".git", "node_modules"]);
+const ESCAPE = /\\u([0-9a-fA-F]{4})/g;
+// The values of the configuration that name text in another language on purpose, by their path of keys.
+const FOREIGN_ON_PURPOSE = [/^text\.latinExcept\.\d+\.context$/, /^statements\.todoHeadings\.\d+$/];
+const configValueProblems = (text, rel, except) => {
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const lines = text.split("\n").map((l) => l.replace(ESCAPE, (_, h) => String.fromCharCode(parseInt(h, 16))));
+  const lineOf = (s, letter) => {
+    const quoted = JSON.stringify(s).slice(1, -1);
+    const at = lines.findIndex((l) => l.includes(quoted));
+    return (at >= 0 ? at : Math.max(0, lines.findIndex((l) => l.includes(letter)))) + 1;
+  };
+  const out = [];
+  const hold = (s) => {
+    let v = s.replace(WEB_BRACKETED, " ").replace(WEB_LINK, " ");
+    for (const e of except) v = v.split(e.context).join(" ");
+    const m = v.match(NOT_LATIN);
+    if (m) out.push(`${rel}:${lineOf(s, m[0])}: the letter ${m[0]} is not Latin`);
+  };
+  const walk = (v, path) => {
+    if (typeof v === "string") {
+      if (!FOREIGN_ON_PURPOSE.some((p) => p.test(path))) hold(v);
+    } else if (v && typeof v === "object") {
+      for (const [k, x] of Object.entries(v)) {
+        hold(k);
+        walk(x, path ? `${path}.${k}` : k);
+      }
+    }
+  };
+  walk(parsed, "");
+  return out;
+};
+export function latinTextProblems(cfg, { read = (f) => readFileSync(f), extra = [] } = {}) {
+  const files = new Set(extra);
+  const walk = (p) => {
+    if (!existsSync(p)) return;
+    if (statSync(p).isDirectory()) {
+      for (const e of readdirSync(p)) if (!UNWALKED.has(e)) walk(join(p, e));
+    } else files.add(p);
+  };
+  (cfg.text?.latinOnly ?? []).forEach(walk);
+  const out = [];
+  for (const f of [...files].sort()) {
+    const raw = read(f);
+    const buf = typeof raw === "string" ? Buffer.from(raw, "utf8") : raw;
+    if (buf.includes(0)) continue;
+    const except = (cfg.text?.latinExcept ?? []).filter((e) => e.file === f && e.context);
+    const rel = relative(cfg.base, f).split(sep).join("/");
+    const byValues = f === cfg.file ? configValueProblems(buf.toString("utf8"), rel, except) : null;
+    if (byValues) {
+      out.push(...byValues);
+      continue;
+    }
+    buf
+      .toString("utf8")
+      .split("\n")
+      .forEach((l, i) => {
+        let line = l.replace(WEB_BRACKETED, " ").replace(WEB_LINK, " ");
+        for (const e of except) line = line.split(e.context).join(" ");
+        const m = line.match(NOT_LATIN);
+        if (m) out.push(`${rel}:${i + 1}: the letter ${m[0]} is not Latin`);
+      });
+  }
+  return out;
+}
+
+// The paths the agent rules name exist (D-290): a code span of a file of agentInstructions that is a path of
+// the repository, two parts or more joined by slashes, or one part ending with a slash, with no space, no
+// scheme and no part "." or "..", a line number after a colon left aside, exists from the file's directory or
+// from the root, unless it starts with a prefix agentPaths.outside names, a path of the approach outside the
+// project. A span of one file name, with an extension some file of the root's tree has, is a path too: it
+// exists in the file's directory, the root, a directory a file of the instructions names with its slash, or a
+// directory of agentPaths.outside in the repository of the approach this tool runs from. The file of the releases of the
+// protocol the configuration names, which its first release writes, exists before it. A command, a pattern of
+// names, a URL and a dotted ID or key, whose last part is no extension of the tree, are no paths.
+// ont: inv.agent-rule-paths-exist
+const PATH_SPAN = /`([^`\n]+)`/g;
+const A_PATH = /^(?:[A-Za-z0-9_.@-]+\/)+(?:[A-Za-z0-9_.@-]+)?$/;
+const A_NAME = /^[A-Za-z0-9_@-][A-Za-z0-9_.@-]*\.([A-Za-z0-9]+)$/;
+const SKIP_DIRS = new Set([".git", "node_modules"]);
+const APPROACH_ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const treeExtensions = (root) => {
+  const out = new Set();
+  const walk = (d) => {
+    let entries = [];
+    try {
+      entries = readdirSync(d, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      if (e.isDirectory()) {
+        if (!SKIP_DIRS.has(e.name)) walk(join(d, e.name));
+      } else if (e.name.lastIndexOf(".") > 0) out.add(e.name.slice(e.name.lastIndexOf(".") + 1));
+    }
+  };
+  walk(root);
+  return out;
+};
+export function agentPathProblems(cfg, { read = (f) => readFileSync(f, "utf8"), exists = existsSync, extensions = null } = {}) {
+  if (!cfg.agentPaths) return [];
+  const exts = extensions ?? treeExtensions(cfg.root);
+  // The file of the releases of the protocol, which the first release writes, is no stale path before it.
+  const named = new Set([cfg.protocolReleases?.file].filter(Boolean));
+  const spans = cfg.agentInstructions.filter((f) => exists(f)).map((f) => ({
+    f,
+    lines: read(f).split("\n").map((l) => [...l.matchAll(PATH_SPAN)].map((m) => m[1].replace(/:\d+(?:[-\u2013]\d+)?$/, ""))),
+  }));
+  const isPath = (p) => A_PATH.test(p) && !p.split("/").some((x) => x === "." || x === "..");
+  // The directories the instructions name with their slash, and those of the approach outside the project, in
+  // the repository of the approach this tool runs from.
+  const dirs = new Set();
+  for (const { f, lines } of spans)
+    for (const p of lines.flat())
+      if (isPath(p) && p.endsWith("/")) for (const d of [dirname(f), cfg.root]) if (exists(join(d, p))) dirs.add(join(d, p));
+  for (const o of cfg.agentPaths.outside) if (exists(join(APPROACH_ROOT, o))) dirs.add(join(APPROACH_ROOT, o));
+  const out = [];
+  for (const { f, lines } of spans) {
+    const rel = relative(cfg.root, f).split(sep).join("/");
+    lines.forEach((ps, i) => {
+      for (const p of ps) {
+        const name = !p.includes("/") && p.match(A_NAME);
+        if (name ? !exts.has(name[1]) : !isPath(p)) continue;
+        if (cfg.agentPaths.outside.some((o) => p.startsWith(o))) continue;
+        const from = name ? [dirname(f), cfg.root, ...dirs] : [dirname(f), cfg.root];
+        if (from.some((d) => named.has(join(d, p)) || exists(join(d, p)))) continue;
+        out.push(`${rel}:${i + 1}: ${p}`);
+      }
+    });
+  }
+  return out;
+}
+
 // The check catalogue: | `check.section.name` | `id`, `id` | GIVEN | WHEN | THEN | auto, judged, review or run |,
 // under one "## Section" per entity. A check states what must hold in product terms, for any
 // implementation; tests implement it and carry its ID in their title.
@@ -626,6 +803,10 @@ export const slug = (heading) => heading.toLowerCase().replace(/[^a-z0-9]+/g, "-
 export const keySpans = (heading) => [...heading.matchAll(/`([^`]*)`/g)].map((m) => m[1]);
 export const SECTION_KEY = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const sectionKey = (heading) => slug(keySpans(heading)[0] ?? heading);
+// The classes a check of each is required of where checks.require is not set (inv.required-concepts-checked); with no
+// key checks at all, the full check refuses rows of these classes (D-296).
+export const DEFAULT_REQUIRE = ["inv", "rule"];
+
 // Completeness axes (D-62): the forks along which behavior diverges. Every action has the outcome axis,
 // which a configuration turns on by listing "outcome"; a project may add axes of its own. A value is
 // written `axis: value`, or alone for the outcome axis.
@@ -1040,6 +1221,204 @@ export function configObligations(cfg) {
   for (const t of suites.filter((t) => left.has(t.name))) for (const x of t.checks) out.set(`judged ${x}`, { kind: "judged", check: x, text: `${x}, named by the ${name(t)} suite, run apart` });
   return out;
 }
+
+// The narrowings of a configuration (derived.config-narrowing, D-262): what an edit takes away from the
+// configuration at the base of a pull request to this one, each with the name an entry gives it on its line
+// Narrows: and what it is, from the JSON of each, as it is written. The obligations of derived.config-obligations
+// are not among them: inv.required-classes-kept holds each lost one, and no entry waives it.
+// ont: derived.config-narrowing
+const dirOf = (d) => posix.normalize(String(d ?? ".").split("\\").join("/")).replace(/\/+$/, "") || ".";
+// What each key the loader reads bounds of the cover of the check (derived.config-narrowing, D-262), by its class:
+// on, a key whose presence turns a check on, narrowed when it is removed; gate, a flag the loader reads as true
+// that turns a check or a rule on, narrowed when it is not true; path, a file the check reads or writes where it is
+// given, narrowed when it is changed or removed, given anew a widening; value, a path, a pattern or a name that says what is read, narrowed by any change,
+// since what another one reads cannot be told; list, a list whose elements each the check covers, narrowed by each
+// element of the base not kept, an element kept when the head has one of its name, out or ontology whose lists hold
+// the base's, whose flags that widen the cover stay on, whose flags that narrow it stay off, and whose other values
+// are the same, prose aside, or by the whole list removed; grow, a list of what is left out, narrowed by an element
+// added; obligation, held by derived.config-obligations and never listed here, since no entry waives one; classes, held apart below; none, which bounds no cover,
+// with why. Every key of CONFIG_KEYS has its class, found by its path, the list it is an item of, or the nearest key
+// above it, and a test holds that, so that a key added later is classed or named.
+// ont: derived.config-narrowing
+export const CONFIG_COVER = {
+  classes: { kind: "classes" },
+  scoped: { kind: "list" },
+  ontology: { kind: "value" },
+  root: { kind: "value" },
+  agentInstructions: { kind: "list" },
+  glossaryOut: { kind: "path" },
+  mockup: { kind: "list" },
+  notYetShown: { kind: "grow" },
+  oracle: { kind: "on" },
+  adapter: { kind: "path" },
+  systemTests: { kind: "list" },
+  "headings.implementation": { kind: "value" },
+  "headings.retired": { kind: "value" },
+  "headings.otherWords": { kind: "value" },
+  "headings.divergences": { kind: "value" },
+  "headings.history": { kind: "value" },
+  "headings.gates": { kind: "value" },
+  auditKeys: { kind: "path" },
+  "decisions.file": { kind: "value" },
+  "decisions.entry": { kind: "value" },
+  "decisions.ref": { kind: "value" },
+  "decisions.accepted": { kind: "value" },
+  "decisions.supersedes": { kind: "value" },
+  "decisions.source": { kind: "value" },
+  "decisions.returnWhen": { kind: "value" },
+  "decisions.processLayer": { kind: "value" },
+  "decisions.extends": { kind: "value" },
+  "decisions.overrides": { kind: "value" },
+  "decisions.fromAcceptance": { kind: "gate" },
+  code: { kind: "list" },
+  reviewPaths: { kind: "list" },
+  "manualRuns.dir": { kind: "value" },
+  "manualRuns.require": { kind: "gate" },
+  "verdicts.dir": { kind: "value" },
+  "verdicts.require": { kind: "gate" },
+  "records.latinOnly": { kind: "gate" },
+  "records.sealsFrom": { kind: "gate" },
+  // The gates of the text of this repository (D-290): a path taken from text.latinOnly, an exception added, the
+  // check of the paths of the agent rules turned off or a prefix added outside it, and a check of review of the
+  // text taken from review.textChecks, each narrows.
+  "text.latinOnly": { kind: "list" },
+  "text.latinExcept": { kind: "grow" },
+  agentPaths: { kind: "on" },
+  "agentPaths.outside": { kind: "grow" },
+  "review.textChecks": { kind: "list" },
+  spend: { kind: "none", why: "how the spend of a task is read, no check of the product" },
+  goals: { kind: "none", why: "which tasks a permission covers, read from the base by the guard" },
+  statements: { kind: "none", why: "how the items of a statement are read, no check of the product" },
+  "reviewRounds.dir": { kind: "value" },
+  "reviewRounds.gatesFrom": { kind: "value" },
+  "taskRecords.dir": { kind: "value" },
+  "mergeGate.paths": { kind: "list" },
+  "mergeGate.rules": { kind: "value" },
+  "mergeGate.codes": { kind: "none", why: "the names of the codes of each gate, which the writer of proofs reads" },
+  "mergeGate.taskState": { kind: "gate" },
+  "mergeGate.verdicts": { kind: "gate" },
+  "mergeGate.releases": { kind: "gate" },
+  "mergeGate.products": { kind: "list" },
+  narrowing: { kind: "gate" },
+  "ci.workflow": { kind: "path" },
+  budget: { kind: "none", why: "the limits of the spend of a task, no check of the product" },
+  "protocolReleases.file": { kind: "value" },
+  "protocolReleases.evidence": { kind: "list" },
+  "releases.dir": { kind: "value" },
+  "releases.pin": { kind: "value" },
+  "releases.tool": { kind: "value" },
+  "releases.evidence": { kind: "gate" },
+  "codeNames.require": { kind: "gate" },
+  "codeNames.owner": { kind: "gate" },
+  "approachIds.out": { kind: "path" },
+  contracts: { kind: "on" },
+  "contracts.out": { kind: "value" },
+  "contracts.classes": { kind: "list", default: ["field", "edge"] },
+  "contracts.propertyCase": { kind: "none", why: "the case of the names of the properties the contract writes, not what it covers" },
+  map: { kind: "on" },
+  "map.file": { kind: "value" },
+  "map.idColumn": { kind: "value" },
+  features: { kind: "on" },
+  "features.dir": { kind: "value" },
+  "features.cover": { kind: "list" },
+  tests: { kind: "obligation", why: "the suite of the key tests, its cover and its checks are obligations of derived.config-obligations" },
+  "tests.dir": { kind: "value" },
+  "tests.match": { kind: "value" },
+  testSuites: { kind: "list", skip: ["cover", "checks"] },
+  "testSuites[].cover": { kind: "obligation", why: "the classes a suite covers are obligations of derived.config-obligations" },
+  "testSuites[].checks": { kind: "obligation", why: "the checks a suite names, judged ones among them, are obligations of derived.config-obligations" },
+  "testReport.exclude": { kind: "grow" },
+  "mutate.survivors": { kind: "none", why: "read from the base of the pull request (D-202), so an edit of the head moves nothing" },
+  "checks.file": { kind: "value" },
+  "checks.require": { kind: "obligation", why: "the classes a check of each must hold are obligations of derived.config-obligations" },
+  "checks.axes": { kind: "list" },
+  "checks.cannotOccur": { kind: "value" },
+  tickets: { kind: "on" },
+  "tickets.dir": { kind: "value" },
+  "tickets.match": { kind: "value" },
+  docSets: { kind: "list" },
+  references: { kind: "list" },
+  external: { kind: "list" },
+};
+// The class of a key of CONFIG_KEYS: by its path, the list it is an item of, or the nearest key above it.
+export function coverOf(key) {
+  if (CONFIG_COVER[key]) return { path: key, ...CONFIG_COVER[key] };
+  const item = key.match(/^(.*?)\[\]/)?.[1];
+  if (item && CONFIG_COVER[item]) return { path: item, ...CONFIG_COVER[item] };
+  const parts = key.split(".");
+  for (let i = parts.length - 1; i > 0; i--) {
+    const up = parts.slice(0, i).join(".");
+    if (CONFIG_COVER[up]) return { path: up, ...CONFIG_COVER[up] };
+  }
+  return null;
+}
+// The fields of an element of a list that narrow the cover when turned on, and those that are prose.
+const NARROWING_FLAGS = new Set(["implementedOnly", "proofByChecks"]);
+const PROSE = new Set(["title", "intro"]);
+const sameJSON = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// Whether the element b of the base is kept by an element of the list now.
+function keptIn(b, now, skip = []) {
+  if (!b || typeof b !== "object") return now.some((x) => sameJSON(x, b));
+  const id = ["name", "out", "ontology"].find((f) => b[f] !== undefined);
+  return now.some((x) => {
+    if (!x || typeof x !== "object" || (id && x[id] !== b[id])) return false;
+    for (const f of new Set([...Object.keys(b), ...Object.keys(x)])) {
+      if (PROSE.has(f) || skip.includes(f)) continue;
+      const [u, v] = [b[f], x[f]];
+      if (NARROWING_FLAGS.has(f)) {
+        if (v === true && u !== true) return false;
+      } else if (typeof u === "boolean" || typeof v === "boolean") {
+        if (u === true && v !== true) return false;
+      } else if (Array.isArray(u)) {
+        if (!Array.isArray(v) || !u.every((e) => v.some((w) => sameJSON(w, e)))) return false;
+      } else if (u === undefined) {
+        // A list absent at the base covers everything: one given now narrows it.
+        if (Array.isArray(v)) return false;
+      } else if (f === "dir" ? dirOf(u) !== dirOf(v) : !sameJSON(u, v)) return false;
+    }
+    return true;
+  });
+}
+const labelOf = (path, b) => (b && typeof b === "object" ? (path === "code" ? `${dirOf(b.dir)} ${b.match ?? "."}` : String(b.name ?? b.out ?? b.ontology ?? b.dir ?? JSON.stringify(b))) : String(b));
+export function configNarrowings({ baseCfg, nowCfg, baseRaw, nowRaw }) {
+  const out = [];
+  const at = (raw, key) => key.split(".").reduce((o, k) => (o && typeof o === "object" ? o[k] : undefined), raw);
+  const set = (v) => v !== undefined && v !== null && v !== false && !(Array.isArray(v) && !v.length) && !(typeof v === "object" && !Array.isArray(v) && !Object.keys(v).length);
+  for (const [k, c] of Object.entries(CONFIG_COVER)) {
+    const [u, v] = [at(baseRaw, k), at(nowRaw, k)];
+    if (c.kind === "on" && set(u) && !set(v)) out.push({ key: k, text: `${k}: set at the base, turning its check on, and not now` });
+    if (c.kind === "gate" && u === true && v !== true) out.push({ key: k, text: `${k}: true at the base, and not now` });
+    if (c.kind === "path" && set(u) && !sameJSON(u, v)) out.push({ key: k, text: `${k}: ${JSON.stringify(u)} at the base, ${JSON.stringify(v ?? null)} now, and what another one reads cannot be told` });
+    // A value narrows where it was in force at the base, given or by default under a parent given there.
+    const up = k.split(".").slice(0, -1).join(".");
+    const inForce = up ? at(baseRaw, up) !== undefined : true;
+    if (c.kind === "value" && inForce && (u !== undefined || v !== undefined) && !sameJSON(u, v)) out.push({ key: k, text: `${k}: ${JSON.stringify(u)} at the base, ${JSON.stringify(v ?? null)} now, and what another one reads cannot be told` });
+    // A list of what is left out narrows where it was in force at the base: one given with a key that turns its
+    // check on, as testReport.exclude with testReport, is part of a widening.
+    if (c.kind === "grow" && inForce) for (const e of Array.isArray(v) ? v : []) if (!(Array.isArray(u) ? u : []).some((x) => sameJSON(x, e))) out.push({ key: `${k} ${labelOf(k, e)}`, text: `${k} ${labelOf(k, e)}: left out now, and not at the base` });
+    if (c.kind === "list") {
+      // A list with a default where its parent is given, contracts.classes, is that default when absent.
+      const eff = (x, raw) => (x === undefined && c.default && up && at(raw, up) !== undefined ? c.default : x);
+      const [bu, nv] = [eff(u, baseRaw), eff(v, nowRaw)];
+      if (!Array.isArray(bu) || !bu.length) continue;
+      if (!set(nv)) {
+        out.push({ key: k, text: `${k}: set at the base, turning its check on, and not now` });
+        continue;
+      }
+      for (const b of bu) if (!keptIn(b, Array.isArray(nv) ? nv : [], c.skip)) out.push({ key: `${k} ${labelOf(k, b)}`, text: `${k} ${labelOf(k, b)}: at the base, and not kept now; a widening adds an element beside it` });
+    }
+  }
+  const objectOf = (c) => (c && typeof c === "object" && !Array.isArray(c) ? c : null);
+  if (objectOf(baseRaw.classes) && !objectOf(nowRaw.classes)) out.push({ key: "classes", text: "classes: an object at the base, whose labels the check holds the kind cells to, and not now" });
+  const baseClasses = objectOf(baseRaw.classes) ? Object.keys(baseRaw.classes) : Array.isArray(baseRaw.classes) ? baseRaw.classes : [];
+  const nowClasses = new Set(objectOf(nowRaw.classes) ? Object.keys(nowRaw.classes) : Array.isArray(nowRaw.classes) ? nowRaw.classes : []);
+  for (const c of baseClasses) if (!nowClasses.has(c)) out.push({ key: `classes.${c}`, text: `the class ${c}: at the base, and not now` });
+  return out;
+}
+// The narrowings an entry allows (field.decision.narrows): each `<configuration>#<narrowing>` in backticks on
+// its line Narrows:.
+// ont: field.decision.narrows
+export const narrowsOf = (body) => [...(body.match(/^- Narrows:(.*)$/m)?.[1] ?? "").matchAll(/`([^`#]+)#([^`]+)`/g)].map((m) => ({ config: m[1].trim(), key: m[2].trim() }));
 
 // Whether the report of one file is given (inv.report-given, D-202): the one decider for each file of each
 // suite and of systemTests. No file at its place, or a file that is no TAP report of node --test, such as

@@ -11,7 +11,7 @@ export const STEPS = ["statement-review", "result-review"];
 // The line Ceiling: of a record made before D-152 is read, as a whole number, and decides nothing.
 // Seal:, Brief-time:, Done:, Spend-record: and Cause: are written by round.mjs record (D-167, D-183, D-169):
 // Cause: is the SHA-256 of the analysis of the cause a round briefed after stagnation was given (D-182);
-// Gate-paths:, the statement's gate paths on a round of its review, from the brief (D-185).
+// Gate-paths:, the statement's gate paths on a round of its review, from the brief (D-260).
 const FIELDS = ["Seal", "Task", "Step", "Narrow", "Number", "Ceiling", "Start", "Time", "Commits", "Done", "By", "Contribution", "Statement-hash", "Gate-paths", "Brief-time", "Tokens-new", "Tokens-cached", "Tokens-out", "Checks-listed", "Checks-given", "Checks-carried", "Runs", "Spend-record", "Overspend", "Condition", "Cause", "Round-checks", "Approval-rule"];
 const COUNTS = ["number", "ceiling", "tokens-new", "tokens-cached", "tokens-out", "checks-listed", "checks-given", "checks-carried"];
 const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
@@ -242,7 +242,7 @@ export function parseRounds(dir, opts = {}) {
       briefTime: fields["brief-time"] ?? null,
       spendRecord: fields["spend-record"] ?? null,
       doneFile: fields.done ?? null,
-      // The gate paths of the version the round read, apart by ", " (field.review-round.gate-paths, D-185).
+      // The gate paths of the version the round read, apart by ", " (field.review-round.gate-paths, D-260).
       gatePaths: fields["gate-paths"] === undefined ? null : [...new Set(fields["gate-paths"].split(/[\s,]+/).filter(Boolean))],
       cause: fields.cause ?? null,
       // The rule of one review, which a round of the statement written since D-219 carries (D-219), and the
@@ -344,7 +344,7 @@ export const gateSay = (notFixable) => `${GATE} (${notFixable.join(", ")})`;
 // The rounds of a step that hold an open gate: a finding of the change `not fixable`, not filed, in a round
 // after the owner's last record of approval for the task, whose time is since (D-152). The owner's answer to
 // the gate of that round closes it alone, and his newer approval of a version closes every gate before it; the
-// answer approves no version, so the version keeps the approval it had, or its lack of one (D-185). tasks.mjs
+// answer approves no version, so the version keeps the approval it had, or its lack of one (D-260). tasks.mjs
 // openGates gives them over both steps of a task.
 export const notFixableIn = (rounds, since = null) => rounds.filter((r) => (since === null || r.time > since) && ofChange(r).some((x) => !x.fixable)).map((r) => r.file);
 export const GATE = "a question to the owner: a finding cannot be fixed without changing what the owner decided; his answer to the gate of the round, recorded with approve.mjs --kind gate --round, closes that gate alone, and the version keeps its approval or its lack of one";
@@ -362,6 +362,38 @@ export const GATE = "a question to the owner: a finding cannot be fixed without 
 export const isLegacy = (record, gatesFrom) => Boolean(gatesFrom) && record.time < gatesFrom;
 
 export const BRANCHES = ["open gate", "merge as is", "no round", "condition confirmed", "no acceptance", "acceptance refused", "clean", "ceiling", "stagnation", "next round"];
+// The transitions of derived.next-round (concept.transition, inv.transitions-listed): each pair of a branch and an
+// outcome it gives, the value of next but for the first round after the owner's approval, with what in the rounds
+// selects it, where it leads, and what holds its bypass: the codes of the gates that refuse it (holds.codes), or a
+// mark of the closed list with its reason (holds.mark). nextRound gives no outcome a branch's list does not hold,
+// and the page of the process shows these pairs as they are here.
+// ont: concept.transition, inv.transitions-listed
+const HELD = { codes: ["TASK_NOT_DONE"] };
+export const ROUND_TRANSITIONS = [
+  { branch: "open gate", outcome: "question", when: "a round of the step after the owner's last approval has a finding not fixable that no answer of his closed", to: "a question to the owner at that gate; his answer, recorded by approve.mjs --kind gate, closes it alone", holds: HELD },
+  { branch: "merge as is", outcome: "tickets", when: "the owner's answer merges the last round as is, and a finding left of it has no ticket later yet", to: "a ticket later under issues/ for each finding left, then the merge", holds: HELD },
+  { branch: "merge as is", outcome: "clean", when: "the owner's answer merges the last round as is, and every finding left of it has its ticket later", to: "the merge, the findings left in their tickets", holds: HELD },
+  { branch: "no round", outcome: "first round", when: "the step has no round yet", to: "its first full round: of the statement at once, of the result after the work and its record of done", holds: { codes: ["WORK_BEFORE_APPROVAL", "TASK_NOT_DONE"] } },
+  { branch: "no round", outcome: "first round after the owner's approval", when: "rounds of the step came before the owner's last approval, and none after it", to: "the work under the version he approved, then the next full round", holds: HELD },
+  { branch: "condition confirmed", outcome: "acceptance", when: "the one narrow round after the confirmed condition has no verdict of acceptance, or one the tool refuses", to: "its reviewer's verdict of acceptance on the same result, with no new round", holds: { codes: ["TASK_NOT_DONE", "VERDICT_MISSING"] } },
+  { branch: "condition confirmed", outcome: "clean", when: "a record of done ends the range of fixes after the narrow round, whose verdict of acceptance holds", to: "the merge of the change, with no new round", holds: { codes: ["ISSUE_MISSING", "FIX_UNTESTED", "TASK_HEAD_UNREVIEWED"] } },
+  { branch: "condition confirmed", outcome: "question", when: "a round after the one narrow round after the confirmed condition, or the confirmed condition itself at a spent ceiling or in a narrow round, does not end the step", to: "the outcome of each finding left: a question to the owner at the gate of approval of work, a limitation or a ticket later", holds: HELD },
+  { branch: "condition confirmed", outcome: "cause", when: "the reviewer confirmed the goal's condition in a round that stagnates against the rounds before it", to: "an analysis of the cause, then the one narrow round after it", holds: { codes: ["TASK_NOT_DONE", "VERDICT_MISSING"] } },
+  { branch: "condition confirmed", outcome: "narrow", when: "the reviewer confirmed the goal's condition in a round of the result, and no round follows it", to: "the one narrow round after it, on the fixes and the filings", holds: HELD },
+  { branch: "no acceptance", outcome: "acceptance", when: "the last round of the result is clean and gives no verdict of acceptance", to: "the reviewer's verdict of acceptance", holds: { codes: ["TASK_NOT_DONE", "VERDICT_MISSING"] } },
+  { branch: "acceptance refused", outcome: "refused", when: "the clean verdict of acceptance of the last round does not hold for the latest record of done", to: "a verdict of acceptance that holds for it", holds: { codes: ["TASK_NOT_DONE", "TASK_HEAD_UNREVIEWED"] } },
+  { branch: "clean", outcome: "clean", when: "the last round is clean, and of the result with its verdict of acceptance holding", to: "the end of the step: the version approved, or the merge", holds: { codes: ["VERDICT_MISSING", "TASK_NOT_DONE"] } },
+  { branch: "ceiling", outcome: "question", when: "the ceiling of two full rounds and one narrow is spent, or the last round is a narrow one, and it did not end the step", to: "the outcome of each finding left; never another round without the owner's answer", holds: HELD },
+  { branch: "stagnation", outcome: "cause", when: "the last round repeats an important class of a round compared before it, or finds no fewer important classes than the round before", to: "an analysis of the cause, then the next round the ceiling allows", holds: { codes: ["VERDICT_MISSING"] } },
+  { branch: "next round", outcome: "narrow", when: "every finding of the last round has a test of its fix, or the ceiling allows no third full round", to: "a narrow round on the fixes of the last round", holds: { codes: ["FIX_UNTESTED", "TASK_NOT_DONE"] } },
+  { branch: "next round", outcome: "full", when: "a finding of the last round has no test of its fix, or the ceiling allows no second narrow round", to: "the next full round", holds: HELD },
+];
+// An outcome a function gives that its list does not hold is an error, never a silent new transition
+// (inv.transitions-listed).
+export const checkTransition = (list, what, branch, outcome) => {
+  if (!list.some((t) => t.branch === branch && t.outcome === outcome)) throw new Error(`${what}: the branch ${branch} gives the outcome ${outcome}, which its list of transitions does not hold (inv.transitions-listed)`);
+  return outcome;
+};
 
 // The ceiling of the review of a result (rule.rounds-converge, D-210): two full rounds and one narrow, counted
 // over the rounds of the step since its last end, whatever version each read. The one function every
@@ -429,7 +461,7 @@ export const ticketOf = (tickets, cls) => tickets.find((t) => t.text.includes(cl
 // round only, when it is the last.
 // gateSince: the owner's last approval, from which a finding not fixable is a gate; since by default.
 // answered: the files of the rounds whose gate the owner's answer closed, which hold no gate, the last round
-// either (D-185).
+// either (D-260).
 // numbered: every round of the step, over which a next round takes the next free number of its kind.
 // approved: the files of the rounds after which the owner approved a version, for a caller with rounds alone;
 // stepNext reads none, as the window of the new version holds no round before that approval (D-215).
@@ -532,7 +564,7 @@ export function nextRound(stepRounds, { refused = () => null, held = () => true,
   };
   for (const name of BRANCHES) {
     const out = branch[name]();
-    if (out) return { ...out, branch: name };
+    if (out) return { ...out, branch: name, outcome: checkTransition(ROUND_TRANSITIONS, "derived.next-round", name, name === "no round" && out.number ? "first round after the owner's approval" : out.next) };
   }
 }
 

@@ -164,7 +164,10 @@ export function parseRunTexts(entries, known, opts = {}) {
       ...outsideRecord(text, 1, opts),
     ].filter(Boolean);
     if (wrong.length) malformed.push(`${name}: ${wrong.join("; ")}`);
-    else runs.push({ file: name, ...fields, origin: fields.origin ?? "review" });
+    // The screens a record of a judged run names, one line Screen: <view> · <state> · <capture> · <hash of its
+    // output> for each view of its check (field.manual-run.screen, D-261).
+    // ont: field.manual-run.screen
+    else runs.push({ file: name, ...fields, origin: fields.origin ?? "review", screens: [...text.matchAll(/^Screen:[ \t]*(\S+) · (\S+) · (\S+) · ([0-9a-f]{64})\s*$/gm)].map((m) => ({ view: m[1], state: m[2], capture: m[3], output: m[4] })) });
   }
   const seen = new Map();
   const ambiguous = [];
@@ -184,6 +187,16 @@ export function parseRunTexts(entries, known, opts = {}) {
 // A record of a run outside a review, Origin: run, is current only while fresh(run) holds: no file outside
 // the directories of records of the process changed since its commit, in a commit or in the working copy
 // (D-171), so that a change of the mockup or of the map, whatever the stamp says, makes it no longer current.
+// The checks of run due (derived.run-due, D-202): each check of run whose latest record at its stamp now,
+// carried records aside, is not-run, named with that record; the one function of the full check and of the
+// evidence of a release (derived.release-evidence, D-261).
+// ont: derived.run-due
+export const runsDue = ({ runs, checks, stampFor }) =>
+  checks
+    .filter((c) => c.proof === "run")
+    .map((c) => [c, runs.filter((r) => r.check === c.id && r.stamp === stampFor(c) && !r.carried).sort((a, b) => a.time.localeCompare(b.time) || a.file.localeCompare(b.file)).at(-1)])
+    .filter(([, r]) => r?.verdict === "not-run")
+    .map(([c, r]) => `${c.id} (${r.file})`);
 export const currentRun = (runs, id, stamp, held = () => false, fresh = () => true) =>
   runs
     .filter((r) => r.check === id && (r.stamp === stamp || held(r)) && (r.verdict === "pass" || r.verdict === "fail") && (r.origin !== "run" || fresh(r)))

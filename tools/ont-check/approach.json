@@ -10,6 +10,7 @@
     "action.critique-change",
     "action.cut-slice",
     "action.derive-blind",
+    "action.publish-release",
     "action.record-approval",
     "action.record-correction",
     "action.record-done",
@@ -27,6 +28,7 @@
     "action.rename-term",
     "action.run-apart",
     "action.run-suites",
+    "action.start-publication",
     "action.start-run",
     "action.supersede-decision",
     "action.update-copy",
@@ -39,9 +41,11 @@
     "concept.ontology-layer",
     "concept.oracle",
     "concept.product-layer",
+    "concept.transition",
     "derived.approval",
     "derived.change-list",
     "derived.change-verdict",
+    "derived.config-narrowing",
     "derived.config-obligations",
     "derived.current-run",
     "derived.deferral-in-force",
@@ -56,9 +60,13 @@
     "derived.next-round",
     "derived.next-slice",
     "derived.pr-task",
+    "derived.process-stale",
     "derived.readiness",
+    "derived.release-evidence",
+    "derived.release-pending",
     "derived.report-proven",
     "derived.review-checks",
+    "derived.rules-in-force",
     "derived.run-due",
     "derived.running-now",
     "derived.slice-done",
@@ -99,12 +107,14 @@
     "edge.ontology-tree.concepts",
     "edge.other-word.concept",
     "edge.owner-approval.statement",
+    "edge.process-page.obligations",
     "edge.process-record.guard",
     "edge.product-release.pin",
     "edge.profile.section",
     "edge.protocol-release.changes",
     "edge.publish-permission.guard",
     "edge.reference-page.concepts",
+    "edge.release-run.release",
     "edge.retired-id.decision",
     "edge.retired-id.replaced-by",
     "edge.review-round.runs",
@@ -147,12 +157,14 @@
     "ent.ontology-tree",
     "ent.other-word",
     "ent.owner-approval",
+    "ent.process-page",
     "ent.process-record",
     "ent.product-release",
     "ent.profile",
     "ent.protocol-release",
     "ent.publish-permission",
     "ent.reference-page",
+    "ent.release-run",
     "ent.retired-id",
     "ent.review-round",
     "ent.round-brief",
@@ -168,6 +180,7 @@
     "ent.tool-copy",
     "ent.trace",
     "field.agent-rules.files",
+    "field.agent-rules.text-checks",
     "field.audit-key.decision",
     "field.audit-key.group",
     "field.audit-key.key",
@@ -187,6 +200,7 @@
     "field.decision.choice",
     "field.decision.date",
     "field.decision.layer",
+    "field.decision.narrows",
     "field.decision.number",
     "field.decision.rejected",
     "field.decision.return-when",
@@ -224,6 +238,7 @@
     "field.gate-proof.result",
     "field.gate-proof.run",
     "field.gate-proof.time",
+    "field.gate-proof.within",
     "field.implementation-row.files",
     "field.implementation-row.note",
     "field.manual-run.base",
@@ -234,6 +249,7 @@
     "field.manual-run.evidence",
     "field.manual-run.origin",
     "field.manual-run.performer",
+    "field.manual-run.screen",
     "field.manual-run.stamp",
     "field.manual-run.time",
     "field.manual-run.verdict",
@@ -244,7 +260,10 @@
     "field.merge-gate.full-check",
     "field.merge-gate.gate-paths",
     "field.merge-gate.guard",
+    "field.merge-gate.release-workflow",
+    "field.merge-gate.releases",
     "field.merge-gate.rule-file",
+    "field.merge-gate.tag-ruleset",
     "field.merge-gate.task-state",
     "field.merge-gate.verdicts",
     "field.ontology-tree.built-from",
@@ -259,12 +278,16 @@
     "field.owner-approval.source",
     "field.owner-approval.task",
     "field.owner-approval.time",
+    "field.process-page.built-from",
+    "field.process-page.place",
     "field.process-record.refusal-code",
     "field.process-record.seal",
     "field.process-record.seals-from",
     "field.product-release.checks",
     "field.product-release.commit",
     "field.product-release.date",
+    "field.product-release.evidence",
+    "field.product-release.seal",
     "field.product-release.tool",
     "field.product-release.version",
     "field.protocol-release.date",
@@ -346,6 +369,7 @@
     "field.tool-copy.pin",
     "inv.acceptance-after-done",
     "inv.accepted-never-edited",
+    "inv.agent-rule-paths-exist",
     "inv.agent-rule-references-resolve",
     "inv.anchors-resolve",
     "inv.approach-ids-current",
@@ -373,6 +397,8 @@
     "inv.doc-set-covers",
     "inv.doc-set-names-unique",
     "inv.dynamic-ids-declared",
+    "inv.entry-form-read",
+    "inv.entry-names-concept",
     "inv.error-fails-run",
     "inv.field-in-its-entity",
     "inv.form-names-defined",
@@ -448,10 +474,12 @@
     "inv.trace-per-check",
     "inv.trace-run-on-code",
     "inv.traces-pass",
+    "inv.transitions-listed",
     "inv.tree-complete",
     "inv.typed-fields",
     "inv.writes-in-type",
     "rule.acceptance-against-approved",
+    "rule.adoption-checked",
     "rule.agent-rule-source",
     "rule.agent-rules-point-at-files",
     "rule.agent-rules-short",
@@ -476,6 +504,7 @@
     "rule.divergence-becomes-work",
     "rule.divergence-contradicts",
     "rule.early-pre-commit",
+    "rule.english-only",
     "rule.executor-triage",
     "rule.findings-filed",
     "rule.findings-mislead",
@@ -483,9 +512,11 @@
     "rule.form-follows-rows",
     "rule.gate-switched-on",
     "rule.guard-from-acceptance",
+    "rule.guard-reads-base",
     "rule.guide-runs-check",
     "rule.intact-is-not-run",
     "rule.judge-sees-the-check",
+    "rule.judged-records-pr",
     "rule.kind-order",
     "rule.limits-in-ontology",
     "rule.link-is-real",
@@ -496,6 +527,9 @@
     "rule.merge-what-was-checked",
     "rule.mockup-data-fictional",
     "rule.mockup-shows-target",
+    "rule.narrowing-by-entry",
+    "rule.no-personal-data",
+    "rule.nothing-from-source-product",
     "rule.number-by-role",
     "rule.one-choice",
     "rule.one-issue-after-narrow",
@@ -505,6 +539,7 @@
     "rule.oracle-not-the-product",
     "rule.other-thing-new-id",
     "rule.partial-noted",
+    "rule.primary-sources-cited",
     "rule.product-decisions-only",
     "rule.profile-requires-checkable",
     "rule.question-as-tentative",
@@ -513,6 +548,9 @@
     "rule.records-by-tool",
     "rule.records-english-in-repo",
     "rule.records-only-pr",
+    "rule.release-needs-evidence",
+    "rule.release-record-pr",
+    "rule.release-run-proven",
     "rule.reread-then-stamp",
     "rule.reviewed-before-merge",
     "rule.round-recorded",
@@ -530,6 +568,7 @@
     "rule.strongest-step",
     "rule.table-with-code",
     "rule.take-ready",
+    "rule.template-guard-from-base",
     "rule.test-fails-on-mutant",
     "rule.ticket-closed-on-done",
     "rule.ticket-without-behavior",
@@ -547,6 +586,7 @@
     "rule.verdict-kept",
     "rule.verdicts-hold-merge",
     "rule.view-state-judged",
+    "rule.walk-before-release",
     "rule.whole-class",
     "rule.work-under-approval"
   ],
@@ -604,9 +644,10 @@
       "id": "check.concept.rename-keeps-id",
       "section": "Concept",
       "concepts": [
-        "inv.ids-permanent"
+        "inv.ids-permanent",
+        "action.rename-term"
       ],
-      "given": "a term is renamed",
+      "given": "an agent renames a term",
       "when": "a reviewer reads the change",
       "then": "the ID is the same and only the row's text changed",
       "proof": "review"
@@ -711,6 +752,17 @@
       "proof": "review"
     },
     {
+      "id": "check.concept.id-changed-retired",
+      "section": "Concept",
+      "concepts": [
+        "action.change-id"
+      ],
+      "given": "an agent changes the ID of a concept",
+      "when": "a reviewer reads the change",
+      "then": "the new ID replaces the old one everywhere but the decision log, the old one has a row of the retired IDs with its replacement, and a new entry says why",
+      "proof": "review"
+    },
+    {
       "id": "check.decision.one-choice",
       "section": "Decision",
       "concepts": [
@@ -725,9 +777,10 @@
       "id": "check.decision.adds-or-supersedes",
       "section": "Decision",
       "concepts": [
-        "inv.superseded-whole"
+        "inv.superseded-whole",
+        "action.supersede-decision"
       ],
-      "given": "a new entry that touches something an earlier entry decided",
+      "given": "an agent writes a new entry that touches something an earlier entry decided",
       "when": "a reviewer reads both",
       "then": "the new entry only adds and the earlier one stays in force, or it supersedes the earlier one whole on its `Supersedes:` line",
       "proof": "review"
@@ -805,8 +858,8 @@
       "concepts": [
         "inv.meaning-change-decided"
       ],
-      "given": "a change to the ontology that rests on a choice",
-      "when": "a reviewer reads the change",
+      "given": "an agent changes a definition, a note under a table of the glossary or a row of the catalogue by a choice of their own, and adds only a line of the history",
+      "when": "a reviewer reads the change, which `--review` lists this check for",
       "then": "a decision entry records the choice",
       "proof": "review"
     },
@@ -1208,6 +1261,54 @@
       "proof": "review"
     },
     {
+      "id": "check.merge-gate.text-english",
+      "section": "Merge gate",
+      "concepts": [
+        "rule.english-only",
+        "field.agent-rules.text-checks"
+      ],
+      "given": "in the repository of the approach, a change that adds or changes text, such as a line in French in a page of `docs/` and, apart, the same line in English",
+      "when": "the reviewer reads the diff",
+      "then": "the text it adds or changes is in English: a text in another language, in Latin letters or not, fails, and its English fix passes",
+      "proof": "review"
+    },
+    {
+      "id": "check.merge-gate.text-source-product",
+      "section": "Merge gate",
+      "concepts": [
+        "rule.nothing-from-source-product",
+        "field.agent-rules.text-checks"
+      ],
+      "given": "in the repository of the approach, a change that adds or changes text, such as a page that names a placeholder for the product where the approach emerged and, apart, the same page with the fictional lending library in its place",
+      "when": "the reviewer reads the diff",
+      "then": "the change copies no content, name, concept, decision or screen of the product where the approach emerged and does not name it: the first fails, and its fix passes",
+      "proof": "review"
+    },
+    {
+      "id": "check.merge-gate.text-personal-data",
+      "section": "Merge gate",
+      "concepts": [
+        "rule.no-personal-data",
+        "field.agent-rules.text-checks"
+      ],
+      "given": "in the repository of the approach, a change that adds or changes text, such as a page with an invented contractor's name and an address of `example.com` and, apart, the same page without them",
+      "when": "the reviewer reads the diff",
+      "then": "the change brings no personal data and no name of a partner or contractor: the first fails, and its fix passes",
+      "proof": "review"
+    },
+    {
+      "id": "check.merge-gate.text-primary-source",
+      "section": "Merge gate",
+      "concepts": [
+        "rule.primary-sources-cited",
+        "field.agent-rules.text-checks"
+      ],
+      "given": "in the repository of the approach, a change that adds or changes text, such as a claim about another tool with no link and, apart, the same claim with a link to its primary source",
+      "when": "the reviewer reads the diff",
+      "then": "each claim it adds about another tool or practice links to its primary source and each quote is verbatim: the first fails, and its fix passes",
+      "proof": "review"
+    },
+    {
       "id": "check.test.does-what-it-says",
       "section": "Test",
       "concepts": [
@@ -1293,6 +1394,17 @@
       "given": "a ticket cut from what `--next` proposed",
       "when": "a reviewer reads the change that closes it",
       "then": "it is one change the reviewer can follow with its tests; if not, the ticket should have been split along the dependencies, the part the rest depends on first",
+      "proof": "review"
+    },
+    {
+      "id": "check.ticket.slice-cut-bounded",
+      "section": "Ticket",
+      "concepts": [
+        "action.cut-slice"
+      ],
+      "given": "an agent cuts a slice of the gap into a ticket",
+      "when": "a reviewer reads the ticket",
+      "then": "it names the IDs it takes on its `IDs:` line, what is out of scope, what it depends on and what the agent may do without asking",
       "proof": "review"
     },
     {

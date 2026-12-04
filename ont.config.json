@@ -29,11 +29,56 @@
     "skills/ontology-as-spec/SKILL.md",
     "skills/change-review/SKILL.md"
   ],
+  "agentPaths": { "outside": [] },
+  "text": {
+    "latinOnly": [
+      "AGENTS.md",
+      "CLAUDE.md",
+      "CONTRIBUTING.md",
+      "README.md",
+      "LICENSE",
+      "LICENSE-CC-BY-4.0",
+      "ontology.md",
+      "checks.md",
+      "decisions.md",
+      "package.json",
+      "ont.config.json",
+      "docs",
+      "skills",
+      "templates",
+      "example",
+      "issues",
+      "tools",
+      ".github",
+      ".githooks"
+    ],
+    "latinExcept": [
+      {
+        "file": "decisions.md",
+        "context": "\"\u0421\u043e\u0441\u0442\u043e\u044f\u043d\u0438\u0435 Loan\"",
+        "reason": "the accepted entry D-39 quotes a heading in Russian as its example, and an accepted entry is never edited"
+      },
+      {
+        "file": "decisions.md",
+        "context": "\"\u0430\", to",
+        "reason": "the accepted entry D-230 quotes the owner's answer word for word, and an accepted entry is never edited"
+      }
+    ]
+  },
+  "review": {
+    "textChecks": [
+      "check.merge-gate.text-english",
+      "check.merge-gate.text-source-product",
+      "check.merge-gate.text-personal-data",
+      "check.merge-gate.text-primary-source"
+    ]
+  },
   "approachIds": {
     "out": "tools/ont-check/approach.json"
   },
   "decisions": {
-    "file": "decisions.md"
+    "file": "decisions.md",
+    "fromAcceptance": true
   },
   "contracts": {
     "out": "contracts/approach.schema.json",
@@ -46,7 +91,8 @@
     "file": "checks.md",
     "require": [
       "inv",
-      "rule"
+      "rule",
+      "action"
     ]
   },
   "testSuites": [
@@ -179,17 +225,99 @@
       ],
       "enforcement-verdicts-tests": ["VERDICT_MISSING", "VERDICT_FAILED", "VERDICT_UNREASONED", "VERDICT_NOT_OF_CHANGE", "ISSUE_MISSING", "FIX_UNTESTED"],
       "enforcement-tests-evidence": ["TEST_UNPROVEN", "SUITE_EMPTY", "SUITE_MISSING", "REPORT_MISSING", "MUTANT_SURVIVED"],
-      "enforcement-review-run-wording": ["VERDICT_RUN_UNSHOWN"]
+      "enforcement-review-run-wording": ["VERDICT_RUN_UNSHOWN"],
+      "enforcement-gates-catalog": ["ACTION_UNCHECKED", "CONCEPT_UNRETIRED", "CHECK_ROW_MALFORMED"],
+      "enforcement-config-release": {
+        "composition": {
+          "codes": [
+            "RELEASE_PR_FOREIGN"
+          ]
+        },
+        "entry": {
+          "codes": [
+            "RELEASE_ENTRY_WRONG"
+          ]
+        },
+        "run": {
+          "codes": [
+            "RELEASE_RUN_UNPROVEN",
+            "RELEASE_TESTS_FAILED"
+          ]
+        },
+        "walk": {
+          "codes": [
+            "VERDICT_MISSING",
+            "VERDICT_FAILED",
+            "RELEASE_UNVERIFIED"
+          ],
+          "names": "check.divergence.walk-blind"
+        },
+        "verified": {
+          "codes": [
+            "VERDICT_MISSING",
+            "VERDICT_FAILED",
+            "RELEASE_UNVERIFIED"
+          ],
+          "names": "check.product-release.verified-by-reviewer"
+        },
+        "judged": {
+          "codes": [
+            "RELEASE_JUDGED_MISSING"
+          ]
+        },
+        "screens": {
+          "codes": [
+            "RELEASE_SCREEN_MISSING"
+          ]
+        },
+        "debt": {
+          "codes": [
+            "RELEASE_RUN_DUE"
+          ]
+        },
+        "permission": {
+          "codes": [
+            "RELEASE_UNPERMITTED"
+          ]
+        },
+        "judged-records": {
+          "codes": [
+            "JUDGED_RECORDS_WRONG"
+          ]
+        },
+        "screens-record": {
+          "codes": [
+            "JUDGED_SCREEN_MISSING"
+          ]
+        },
+        "narrowing": {
+          "codes": [
+            "CONFIG_NARROWED"
+          ]
+        }
+      },
+      "enforcement-prose": ["VERDICT_SKIPPED"],
+      "enforcement-templates-e2e": {
+        "axis": { "codes": ["AXIS_UNCOVERED"] },
+        "catalogue": { "codes": ["CHECKS_UNCONFIGURED"] },
+        "ticket": { "codes": ["TICKET_UNBOUNDED"] },
+        "copy": { "codes": ["COPY_UNPINNED"] }
+      },
+      "enforcement-decision-guard": ["VERDICT_MISSING", "DECISION_UNNAMED"]
     },
     "taskState": true,
-    "verdicts": true
+    "verdicts": true,
+    "releases": true,
+    "products": ["example/ont.config.json"]
   },
   "ci": {
     "workflow": ".github/workflows/ont-check.yml"
   },
   "protocolReleases": {
-    "file": "releases.md"
+    "file": "releases.md",
+    "evidence": ["ont.config.json", "example/ont.config.json"]
   },
+  "narrowing": true,
   "records": {
     "latinOnly": true,
     "sealsFrom": true

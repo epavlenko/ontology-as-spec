@@ -1,4 +1,4 @@
-// The adapter between the example's code and the approach's oracle (rule.trace-runs-on-code, D-101):
+// The adapter between the example's code and the approach's oracle (rule.trace-runs-on-code):
 // how each implemented action is called in the code, how a refusal of the code reads in the ontology's
 // terms, and the code's state as records of the ontology, so that a trace runs on the code as it runs on
 // the oracle. It translates and hides nothing: what the code does not keep is left empty.

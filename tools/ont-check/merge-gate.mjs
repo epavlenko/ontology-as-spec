@@ -4,8 +4,9 @@
 // and the ruleset of main to send to GitHub.
 //   node tools/ont-check/merge-gate.mjs guard --base <commit> --head <commit> [--config ont.config.json]
 //   node tools/ont-check/merge-gate.mjs records-only --reviewed <commit> --head <commit> [--base <commit>] [--config ont.config.json]
-//   node tools/ont-check/merge-gate.mjs ruleset [--config ont.config.json]
+//   node tools/ont-check/merge-gate.mjs ruleset [--tags] [--config ont.config.json]
 //   node tools/ont-check/merge-gate.mjs switch-on [--repo <owner>/<repo>] [--config ont.config.json]
+//   node tools/ont-check/merge-gate.mjs rules --repo <owner>/<repo> [--fields token|all] [--bypass] [--config ont.config.json]
 //   node tools/ont-check/merge-gate.mjs rules --repo <owner>/<repo> [--fields token|all] [--config ont.config.json]
 //   node tools/ont-check/merge-gate.mjs gate-touched --base <commit> --head <commit> [--config ont.config.json]
 // guard reads the pull request only as data: the paths of the diff from the merge base of --base and
@@ -29,7 +30,7 @@
 // the configuration at the base sets records.sealsFrom, a record it adds whose time is after the start of
 // seals has a valid seal. It prints one code for each rule a pull request breaks (field.process-record.refusal-code).
 // Where the configuration at the base sets mergeGate.taskState, the guard holds the merge by the state of the
-// task too (rule.merge-by-task-state, D-185): a pull request that changes a path that is no record of the
+// task too (rule.merge-by-task-state, D-260): a pull request that changes a path that is no record of the
 // process is a change of a task, named by the records of done and of gate changes it adds, whose next action
 // at the head, by tasks.mjs taskNext on the records at the head, is the merge, whose head outside the
 // records is the commit that ended the task merged with main, none of whose commits outside the records was
@@ -38,7 +39,7 @@
 // request of records alone needs a permission to publish on the base (rule.records-only-pr); and a gate path
 // changes only within the gate paths of the approval in force (inv.gate-path-in-approval).
 // rules reads the ruleset of main, and with --fields all the settings of Actions, through gh api (the command
-// ONT_GH_CMD names, gh by default), and compares them with the rule file (inv.rules-match-file, D-185):
+// ONT_GH_CMD names, gh by default), and compares them with the rule file (inv.rules-match-file, D-260):
 // RULES_DRIFT for a difference, RULES_UNREAD for a field of the token's that it could not read.
 // gate-touched says whether the diff of a pull request, from the merge base of --base and --head to --head, touches a
 // gate path of mergeGate.paths of the configuration at --base, by isGatePath, the guard's own function
@@ -50,14 +51,16 @@
 // ont: rule.ci-from-main, inv.gate-change-approved, rule.merge-what-was-checked, rule.main-through-gate, rule.gate-switched-on, rule.fixes-held-by-tests
 // ont: field.merge-gate.full-check
 // ont: field.merge-gate.task-state, edge.publish-permission.guard, rule.merge-by-task-state, rule.records-only-pr, derived.pr-task, inv.gate-path-in-approval, inv.rules-match-file, action.compare-rules
+// ont: rule.template-guard-from-base
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { OUTSIDE_EXIT, OUTSIDE_LINE, gitEnv, loadConfig, outsideOf } from "./lib.mjs";
+import { OUTSIDE_EXIT, OUTSIDE_LINE, gitEnv, loadConfig, outsideOf, parseGlossary, parseRetired } from "./lib.mjs";
 import { CLASS_SEP, CODE_CHECK, NEVER_CARRIED, originOf, parseRuns, reasonOf, runHeld, runShownWhy } from "./manual-runs.mjs";
 import { LATER_DIR, LIMITATIONS_FILE, parseRounds, ticketOf } from "./review-rounds.mjs";
+import { RELEASE_RUN_FILE, RELEASE_SCOPE, START_VERSION, appendEntry, compareVersions, fileAt, parseReleasesFile, protocolChecks, releaseCommitOf, releaseFileName, releaseHold, releaseRunsAt, releaseScope, repoPath, runProofWrong } from "./releases.mjs";
 import { recordTime, sealState, sealsStart } from "./seal.mjs";
 import { CAUSE_ROUND_CHECK, approvalEvents, causeFailures, approvalInForce, approvedHash, fixesRange, parseTaskRecords, readTaskInputs, reviewedCommit, roundWindow, taskNext } from "./tasks.mjs";
 
@@ -69,14 +72,54 @@ export const RECORDS_DIR = "reviews/";
 // one that is not its text's; a record of the base, or one the pull request added earlier, changed; and
 // one removed. A gate proof of a refusal names the gate whose code alone is in the guard's output.
 // Where the configuration at the base sets mergeGate.taskState, the codes of the merge by the state of the
-// task (D-185): a change of a task no record of done names, or whose records name two tasks; a task whose
+// task (D-260): a change of a task no record of done names, or whose records name two tasks; a task whose
 // next action at the head is not the merge; a head outside the records that is not the commit that ended the
 // task merged with main; a commit of the work made before the task's first approval; no permission to
 // publish; a gate path outside the gate paths of the approval in force. And the codes of the comparison of
 // the rules of main on GitHub with the rule file: a difference, and a field the token's reading did not give.
 export const TASK_CODES = ["TASK_UNNAMED", "TASK_NOT_DONE", "TASK_HEAD_UNREVIEWED", "WORK_BEFORE_APPROVAL", "MERGE_UNPERMITTED", "GATE_PATH_OUTSIDE_APPROVAL"];
 export const RULES_CODES = ["RULES_DRIFT", "RULES_UNREAD"];
-export const GUARD_CODES = ["GATE_PATH_UNAPPROVED", "SEAL_MISSING", "SEAL_WRONG", "RECORD_CHANGED", "RECORD_REMOVED", ...TASK_CODES, "VERDICT_MISSING", "VERDICT_FAILED", "VERDICT_UNREASONED", "VERDICT_RUN_UNSHOWN", "VERDICT_NOT_OF_CHANGE", "ISSUE_MISSING", "FIX_UNTESTED", ...RULES_CODES];
+// Where the configuration at the base sets mergeGate.releases, the codes of the pull requests of the records of
+// a release and of judged runs (rule.release-record-pr, rule.judged-records-pr, D-260): an entry or a record
+// that is not one appended release; a file that is not of the release; no permission of that very release; the
+// verification of a product release not passed; npm test or the check failed on the verified commit of an
+// entry; no fresh record of a judged run, or a check of run due, at its commit or at the base; records of judged
+// runs that are not one run of every judged check; no tool's record of the run of its checks on the commit it
+// releases (D-261); a judged check of a view whose record names no screen (rule.screens-kept).
+export const RELEASE_CODES = ["RELEASE_ENTRY_WRONG", "RELEASE_PR_FOREIGN", "RELEASE_UNPERMITTED", "RELEASE_UNVERIFIED", "RELEASE_TESTS_FAILED", "RELEASE_RUN_UNPROVEN", "RELEASE_JUDGED_MISSING", "RELEASE_SCREEN_MISSING", "RELEASE_RUN_DUE", "JUDGED_RECORDS_WRONG"];
+// The order of the gates of a pull request of a release record (D-260), by the codes each gives: its
+// composition, its entry and the verified commit on main's first-parent history, the proof of the run, the
+// verdicts of --review with the blind walk, the judged evidence with its screens, the runs due, and the owner's
+// permission last. Each gate that fails is reported, in this order, whatever the later ones say.
+// ont: rule.release-record-pr, rule.release-run-proven, rule.walk-before-release
+const RELEASE_ORDER = ["RELEASE_PR_FOREIGN", "RELEASE_ENTRY_WRONG", "RELEASE_RUN_UNPROVEN", "RELEASE_TESTS_FAILED", "VERDICT_MISSING", "VERDICT_FAILED", "VERDICT_UNREASONED", "VERDICT_NOT_OF_CHANGE", "RELEASE_UNVERIFIED", "RELEASE_JUDGED_MISSING", "RELEASE_SCREEN_MISSING", "RELEASE_RUN_DUE", "RELEASE_UNPERMITTED"];
+// The checks whose verdict only a pass satisfies on a release record: the reviewer verified the release of a
+// product (rule.intact-is-not-run), and the blind walk before any release (rule.walk-before-release).
+export const WALK_CHECK = "check.divergence.walk-blind";
+const PASS_ONLY = ["check.product-release.verified-by-reviewer", WALK_CHECK];
+export const GUARD_CODES = ["GATE_PATH_UNAPPROVED", "CONCEPT_UNRETIRED", "SEAL_MISSING", "SEAL_WRONG", "RECORD_CHANGED", "RECORD_REMOVED", ...TASK_CODES, "VERDICT_MISSING", "VERDICT_FAILED", "VERDICT_UNREASONED", "VERDICT_RUN_UNSHOWN", "VERDICT_SKIPPED", "VERDICT_NOT_OF_CHANGE", "ISSUE_MISSING", "FIX_UNTESTED", ...RELEASE_CODES, ...RULES_CODES];
+
+// The checks a rule file may require and the event it may allow, by what the configuration turns on
+// (rule.template-guard-from-base, D-296): ont-check where the configuration names the workflow of the full check
+// under ci.workflow; ont-gate-guard, and an Actions policy that allows pull_request_target, only where it turns the
+// guard on with gate paths, the merge by the state of the task or the gate of verdicts under mergeGate; and each of
+// them required wherever it is on. A rule file of the templates copied into a project that leaves the guard off
+// would otherwise require a check that never runs, and allow an event nothing needs.
+export const FULL_CHECK = "ont-check";
+export const GUARD_CHECK = "ont-gate-guard";
+export function ruleFileProblems(cfg, rules) {
+  const required = (rules?.ruleset?.rules ?? []).find((r) => r.type === "required_status_checks")?.parameters?.required_status_checks?.map((c) => c.context) ?? [];
+  const guardOn = Boolean(cfg.mergeGate && ((cfg.mergeGate.paths ?? []).length || cfg.mergeGate.taskState || cfg.mergeGate.verdicts));
+  const fullOn = Boolean(cfg.ci?.workflow);
+  const on = [...(fullOn ? [FULL_CHECK] : []), ...(guardOn ? [GUARD_CHECK] : [])];
+  const targets = (rules?.actions?.policies ?? []).filter((p) => (p.rules ?? []).some((r) => r.type === "restrict_action_events" && (r.parameters?.allowed_events ?? []).includes("pull_request_target")));
+  return [
+    ...required.filter((c) => !on.includes(c)).map((c) => `the rule file requires ${c}, which the configuration does not turn on (${c === GUARD_CHECK ? "no gate paths, taskState or verdicts under mergeGate" : c === FULL_CHECK ? "no ci.workflow" : "no check of the approach has that name"})`),
+    ...(guardOn && !required.includes(GUARD_CHECK) ? [`the configuration turns the guard on and the rule file does not require ${GUARD_CHECK}`] : []),
+    ...(fullOn && !required.includes(FULL_CHECK) ? [`the configuration names the workflow of the full check and the rule file does not require ${FULL_CHECK}`] : []),
+    ...(!guardOn ? targets.map((p) => `the Actions policy ${p.name} allows pull_request_target, which only the guard needs, and the configuration does not turn it on`) : []),
+  ];
+}
 
 // Whether a path of the repository is a gate path: a pattern ending in "/" names everything under it,
 // and "*" any name within one part of a path; any other pattern names that path alone.
@@ -231,7 +274,7 @@ function recordsAt({ cfg, top, head, tmp }) {
   if (roundsDir) for (const filed of [LIMITATIONS_FILE, LATER_DIR.replace(/\/$/, "")]) filesAt(top, head, filed, tmp);
   const rounds = roundsDir && existsSync(roundsDir) ? parseRounds(roundsDir, { latinOnly: cfg.records.latinOnly, root: tmp, hashFrom: cfg.reviewRounds.gatesFrom ?? "" }).rounds : [];
   const records = tasksDir && existsSync(tasksDir) ? parseTaskRecords(tasksDir, { latinOnly: cfg.records.latinOnly }) : { gateChanges: [], approvals: [], publications: [], done: [], malformed: [] };
-  // Every record a task's next action reads, as --task reads them, by the one function, at the head (D-185).
+  // Every record a task's next action reads, as --task reads them, by the one function, at the head (D-260).
   const inputs = () => readTaskInputs(cfg, { roundsDir: roundsDir && existsSync(roundsDir) ? roundsDir : join(tmp, "absent"), tasksDir: tasksDir && existsSync(tasksDir) ? tasksDir : join(tmp, "absent"), root: tmp, top });
   return { rounds, records, inputs, root: tmp, recordsPath: cfg.taskRecords ? rel(cfg.taskRecords.dir) : null };
 }
@@ -275,21 +318,32 @@ export function comparedWith({ cfg, top, reviewed, head }) {
 export const recordDirs = (cfg, top) =>
   [cfg.reviewRounds?.dir, cfg.taskRecords?.dir, cfg.manualRuns?.dir].filter(Boolean).map((d) => `${relative(top, d).split("\\").join("/")}/`);
 // The commit that ended the work at ref, which the record of done, the brief, the writer of verdicts and the
-// guard all name (derived.change-verdict, D-187): ref, or, while ref is a commit of records alone over one
-// parent, the commit under it that changed something else; the full commit, or null outside Git.
-// ont: derived.change-verdict
-export function workCommit(cfg, ref = "HEAD") {
+// guard all name (field.task-result.commit, derived.change-verdict, D-187, D-260): ref, or, while ref is no
+// commit of the work, the one under it that is. A commit is no commit of the work when its own changes are
+// records of the process alone: against its one parent, or, for a merge, against each parent the branch did
+// not get from main, a parent main holds being one it got from there; a merge of main that brings records
+// alone is none, and the walk goes on down the first parent main does not hold. A merge with no such parent,
+// or with no main to tell them by, is the work. main is the clone's main branch, or the base of a pull
+// request the guard gives. The full commit, or null outside Git.
+// ont: field.task-result.commit, derived.change-verdict
+export function workCommit(cfg, ref = "HEAD", base = null) {
   const g = (...a) => spawnSync("git", ["-C", cfg.base, ...a], { encoding: "utf8", env: gitEnv() });
   const top = g("rev-parse", "--show-toplevel").stdout?.trim();
   let c = top && g("rev-parse", "--verify", "--quiet", `${ref}^{commit}`).stdout?.trim();
   if (!c) return null;
   const dirs = recordDirs(cfg, top);
+  let main;
   for (;;) {
     const parents = g("rev-list", "--parents", "-n", "1", c).stdout.trim().split(" ").slice(1);
-    if (parents.length !== 1) break;
-    const paths = g("diff", "--no-renames", "--name-only", parents[0], c).stdout.split("\n").filter(Boolean);
-    if (paths.some((p) => !isRecordPath(p, dirs))) break;
-    c = parents[0];
+    if (!parents.length) break;
+    let own = parents;
+    if (parents.length > 1) {
+      if (main === undefined) main = base ?? mainRef(cfg, top);
+      own = main ? parents.filter((p) => !isAncestor(top, p, main)) : [];
+      if (!own.length) break;
+    }
+    if (own.some((p) => g("diff", "--no-renames", "--name-only", p, c).stdout.split("\n").filter(Boolean).some((x) => !isRecordPath(x, dirs)))) break;
+    c = own[0];
   }
   return c;
 }
@@ -403,7 +457,7 @@ export function localRecordNotes(cfg) {
 }
 
 // The configuration at a commit, read from Git's objects as data, or null where it has none or it is not
-// JSON: the base's decides which rules the guard holds and which goals a task is part of (D-185).
+// JSON: the base's decides which rules the guard holds and which goals a task is part of (D-260).
 export function configAt(top, commit, cfgPath) {
   const r = git(top, "show", `${commit}:${cfgPath}`);
   if (r.status !== 0) return null;
@@ -414,7 +468,7 @@ export function configAt(top, commit, cfgPath) {
   }
 }
 
-// The task of a pull request (derived.pr-task, D-185): the one task its records of done and of gate changes
+// The task of a pull request (derived.pr-task, D-260): the one task its records of done and of gate changes
 // it adds name, from the records at the head; the description of the pull request is never read. null with
 // why, when it adds no record of done, or its records name more than one task.
 export function prTask({ done = [], gateChanges = [] }) {
@@ -425,7 +479,7 @@ export function prTask({ done = [], gateChanges = [] }) {
 }
 
 // What the merge by the state of the task refuses in the pull request from b to h, with merge base mb, each
-// with its code (rule.merge-by-task-state, rule.records-only-pr, D-185), where the configuration at the base,
+// with its code (rule.merge-by-task-state, rule.records-only-pr, D-260), where the configuration at the base,
 // baseCfg, sets mergeGate.taskState: changed is its paths, at the records at the head, read by recordsAt.
 function taskStateProblems({ cfg, top, b, h, mb, changed, at, baseCfg, tmp, out = {} }) {
   const dirs = recordDirs(cfg, top);
@@ -437,6 +491,12 @@ function taskStateProblems({ cfg, top, b, h, mb, changed, at, baseCfg, tmp, out 
   const problems = [];
   // A pull request that changes nothing publishes nothing.
   if (!changed.length) return problems;
+  // The pull requests of the records of a release and of judged runs, where the base sets mergeGate.releases
+  // (D-260): never a change of a task.
+  if (baseCfg.mergeGate?.releases === true && taskPaths.length) {
+    const routed = releaseRoute({ cfg, top, b, h, mb, changed, taskPaths, at, baseCfg, basePubs, tmp, dirs });
+    if (routed) return routed;
+  }
   if (!taskPaths.length) {
     // A pull request of records alone: no chain, and a permission to publish of any goal or task on the base.
     if (!basePubs.length) problems.push({ code: "MERGE_UNPERMITTED", why: "a pull request of records alone passes on a permission to publish of the owner that the base holds, of a goal or of a task, and the base holds none" });
@@ -476,7 +536,7 @@ function taskStateProblems({ cfg, top, b, h, mb, changed, at, baseCfg, tmp, out 
   }
   // No commit of the work before the task's first approval, by the committer's time. The files a filed
   // finding of a round of the review of its statement names, the limitations and the tickets, are written
-  // before the approval by the rounds that file them, and are no work (D-185).
+  // before the approval by the rounds that file them, and are no work (D-260).
   const first = approvalEvents(rounds, task, records.approvals).find((e) => e.hash);
   if (first) {
     const filed = new Set(rounds.filter((r) => r.task === task && r.step === "statement-review").flatMap((r) => r.findings.filter((x) => x.filed && x.file).map((x) => x.file)));
@@ -500,6 +560,202 @@ function taskStateProblems({ cfg, top, b, h, mb, changed, at, baseCfg, tmp, out 
   return problems;
 }
 
+// ── The records of a release and of judged runs (rule.release-record-pr, rule.judged-records-pr, D-260) ──
+// The places the configuration at the base gives: releases.md of the approach, and for each product
+// mergeGate.products names, its directory of releases, its directory of verdicts and the judged checks of its
+// suites, each read at the base.
+// ont: field.merge-gate.releases, rule.release-record-pr, rule.judged-records-pr
+function releasePlaces(top, b, cfgPath, baseCfg) {
+  const base = dirname(cfgPath) === "." ? "" : dirname(cfgPath);
+  const at = (from, p) => repoPath(from, p);
+  const protocol = baseCfg.protocolReleases ? at(base, baseCfg.protocolReleases.file ?? "releases.md") : null;
+  const products = (baseCfg.mergeGate?.products ?? []).flatMap((p) => {
+    const rel = at(base, p);
+    const raw = rel && configAt(top, b, rel);
+    if (!raw) return [];
+    const dir = dirname(rel) === "." ? "" : dirname(rel);
+    const suites = [...(raw.tests ? [raw.tests] : []), ...(raw.testSuites ?? [])];
+    return [{ config: rel, releases: raw.releases?.dir ? at(dir, raw.releases.dir) : null, verdicts: raw.verdicts?.dir ?? raw.manualRuns?.dir ? at(dir, raw.verdicts?.dir ?? raw.manualRuns?.dir) : null, judged: suites.flatMap((s) => s.checks ?? []) }];
+  });
+  return { protocol, products };
+}
+const under = (p, dir) => Boolean(dir) && p.startsWith(`${dir}/`);
+
+// The route of a pull request that changes, outside the records, a record of a release, or else a record of
+// a judged run, whatever else it changes: its problems, [] when it passes, or null when it changes neither,
+// and goes the way of a task. Any other path is foreign to it, so that no change of a task carries a record
+// of a release or of a judged run past its rule (D-260).
+function releaseRoute({ cfg, top, b, h, mb, changed, taskPaths, at, baseCfg, basePubs, tmp, dirs }) {
+  const cfgPath = relative(top, cfg.file).split("\\").join("/");
+  const places = releasePlaces(top, b, cfgPath, baseCfg);
+  const ofRelease = (p) => p === places.protocol || places.products.some((x) => under(p, x.releases));
+  const ofJudged = (p) => places.products.some((x) => under(p, x.verdicts));
+  const kind = taskPaths.some(ofRelease) ? "release" : taskPaths.some(ofJudged) ? "judged" : null;
+  if (!kind) return null;
+  const problems = [];
+  // The paths outside the records that are no part of a pull request of this kind.
+  const strangers = taskPaths.filter((p) => !(kind === "release" ? ofRelease(p) : ofJudged(p)));
+  const recordsPath = at.recordsPath;
+  const added = (x) => recordsPath && changed.includes(`${recordsPath}/${x.file}`);
+  const pubsAdded = (at.records.publications ?? []).filter(added);
+  const runsRel = cfg.manualRuns ? relative(top, cfg.manualRuns.dir).split("\\").join("/") : null;
+  // The records of the root the pull request changes, other than its permission and, for a release, its verdicts.
+  const records = changed.filter((p) => isRecordPath(p, dirs));
+  const own = new Set(pubsAdded.map((x) => `${recordsPath}/${x.file}`));
+  const verdictFiles = kind === "release" ? records.filter((p) => under(p, runsRel)) : [];
+  // The records of the run of an entry's checks the pull request adds, which the gate of the run reads (D-261).
+  const runFiles = kind === "release" && recordsPath ? records.filter((p) => under(p, recordsPath) && RELEASE_RUN_FILE.test(p.split("/").at(-1)) && !out(git(top, "rev-parse", "--verify", "--quiet", `${mb}:${p}`))) : [];
+  const foreign = [...strangers, ...records.filter((p) => !own.has(p) && !verdictFiles.includes(p) && !runFiles.includes(p))];
+  const permitted = (scope) => [...basePubs, ...pubsAdded].some((x) => (scope ? x.scope === scope : RELEASE_SCOPE.test(x.scope ?? "")));
+  if (kind === "judged") {
+    const wrong = [];
+    const ofPub = pubsAdded.filter((x) => !RELEASE_SCOPE.test(x.scope ?? ""));
+    if (pubsAdded.length > 1 || ofPub.length) foreign.push(...pubsAdded.filter((x) => pubsAdded.length > 1 || !RELEASE_SCOPE.test(x.scope ?? "")).map((x) => `${recordsPath}/${x.file}`));
+    for (const product of places.products) {
+      const files = taskPaths.filter((p) => under(p, product.verdicts));
+      if (!files.length) continue;
+      const read = files.map((p) => {
+        const before = out(git(top, "rev-parse", "--verify", "--quiet", `${mb}:${p}`));
+        const text = out(git(top, "cat-file", "blob", `${h}:${p}`));
+        const field = (k) => text?.match(new RegExp(`^${k}:[ \\t]*(.*?)\\s*$`, "m"))?.[1] ?? null;
+        return { p, before, text, check: field("Check"), commit: field("Commit"), origin: field("Origin"), verdict: field("Verdict") };
+      });
+      for (const r of read) {
+        if (r.before) wrong.push(`${r.p}: a record the base holds is changed`);
+        else if (!r.text) wrong.push(`${r.p}: removed`);
+        else if (r.origin !== "judged" || r.verdict !== "pass") wrong.push(`${r.p}: not a record of a judged run that passed, Origin: judged`);
+        else if (sealState(r.text).state !== "valid") wrong.push(`${r.p}: no valid seal: records of judged runs are written by judge.mjs record`);
+      }
+      const commits = new Set(read.map((r) => r.commit).filter(Boolean));
+      if (commits.size > 1) wrong.push(`records of ${commits.size} commits of runs, not of one run: ${[...commits].map((c) => c.slice(0, 12)).join(", ")}`);
+      for (const c of product.judged) {
+        const n = read.filter((r) => r.check === c).length;
+        if (n !== 1) wrong.push(`${c}: ${n} records, not one`);
+      }
+      for (const r of read) if (r.check && !product.judged.includes(r.check)) wrong.push(`${r.p}: ${r.check} is no judged check of ${product.config}`);
+    }
+    if (wrong.length) problems.push({ code: "JUDGED_RECORDS_WRONG", why: `the records of judged runs are not one run of every judged check, each with its seal: ${wrong.join("; ")}` });
+    if (foreign.length) problems.push({ code: "RELEASE_PR_FOREIGN", why: `a pull request of records of judged runs holds only them and at most one permission of a release: ${foreign.join(", ")}` });
+    // The permission of a release still to come: one of a version greater than every release of its kind the base
+    // holds, an entry of releases.md or a record of a product's release, so that the permission of a release made
+    // already admits no records of a later run (rule.judged-records-pr, D-260).
+    const lsTree = (dir) => (dir ? (out(git(top, "ls-tree", "--name-only", `${b}:${dir}`)) ?? "").split("\n").filter(Boolean) : []);
+    const made = {
+      protocol: [START_VERSION, ...(places.protocol ? parseReleasesFile(fileAt(top, b, places.protocol) ?? "").entries.map((e) => e.version) : [])],
+      product: places.products.flatMap((x) => lsTree(x.releases).map((f) => f.replace(/\.md$/, "")).filter((v) => /^\d+\.\d+\.\d+$/.test(v))),
+    };
+    const toCome = (scope) => {
+      const m = /^(product-)?release-(\d+)-(\d+)-(\d+)$/.exec(scope ?? "");
+      if (!m) return false;
+      const v = `${m[2]}.${m[3]}.${m[4]}`;
+      return (m[1] ? made.product : made.protocol).every((x) => compareVersions(v, x) > 0);
+    };
+    if (![...basePubs, ...pubsAdded].some((x) => toCome(x.scope))) problems.push({ code: "RELEASE_UNPERMITTED", why: "no permission of the owner to publish a release still to come, release-<version> or product-release-<version> greater than every release of its kind on the base, is on the base or added by the pull request: a permission of a goal, or of a release made already, publishes no later run" });
+    return problems;
+  }
+  // A release: one entry appended to releases.md, or one record of a product's release added.
+  const wrong = [];
+  const releases = [];
+  if (taskPaths.includes(places.protocol)) {
+    const before = fileAt(top, mb, places.protocol);
+    const after = fileAt(top, h, places.protocol) ?? "";
+    const [pb, pa] = [parseReleasesFile(before ?? ""), parseReleasesFile(after)];
+    const e = pa.entries.at(-1);
+    if (pa.malformed.length) wrong.push(`entries that cannot be read: ${pa.malformed.join("; ")}`);
+    else if (!e || pa.entries.length !== pb.entries.length + 1 || after !== appendEntry(before, e)) wrong.push(`${places.protocol} does not append exactly one entry to the base's, as the release action appends it, every entry and the text before them kept`);
+    else {
+      const known = [START_VERSION, ...pb.entries.map((x) => x.version)];
+      if (known.some((v) => compareVersions(e.version, v) <= 0)) wrong.push(`v${e.version} is not greater than every release, ${known.sort(compareVersions).at(-1)}`);
+      const line = must(top, "rev-list", "--first-parent", b).split("\n");
+      if (!line.includes(e.verified)) wrong.push(`the verified commit ${e.verified.slice(0, 12)} of v${e.version} is not on the first-parent history of the base, main`);
+      // Its release commit, which the publication tags, is in the pull request (inv.release-tagged, D-260).
+      else if (!releaseCommitOf(top, h, e, places.protocol)) wrong.push(`v${e.version} has no release commit in the pull request, the child of its verified commit ${e.verified.slice(0, 12)} that adds only its entry, which the publication tags: release.mjs ${e.version} makes it`);
+      releases.push({ version: e.version, scope: releaseScope(e.version), verified: e.verified });
+    }
+  }
+  for (const product of places.products) {
+    const files = taskPaths.filter((p) => under(p, product.releases));
+    if (!files.length) continue;
+    for (const p of files) {
+      const name = p.split("/").at(-1);
+      const was = out(git(top, "rev-parse", "--verify", "--quiet", `${mb}:${p}`));
+      const text = out(git(top, "cat-file", "blob", `${h}:${p}`));
+      const version = text?.match(/^Version:[ \t]*(\S+)\s*$/m)?.[1];
+      if (was) wrong.push(`${p}: a record the base holds is changed or removed`);
+      else if (!text || !version || name !== releaseFileName(version)) wrong.push(`${p}: not a record of a release named by its version`);
+      else releases.push({ version, scope: releaseScope(version, true), commit: text.match(/^Commit:[ \t]*([0-9a-f]{40})\s*$/m)?.[1] ?? null, config: product.config, path: p, sealed: sealState(text).state === "valid" });
+    }
+  }
+  if (releases.length > 1) wrong.push(`${releases.length} releases, ${releases.map((x) => x.scope).join(", ")}: a pull request of a release record holds one`);
+  if (wrong.length) problems.push({ code: "RELEASE_ENTRY_WRONG", why: wrong.join("; ") });
+  // The proof of the run (rule.release-run-proven, D-261): for an entry, the tool's sealed record of the run of
+  // npm test, test:audit and the check on its verified commit, which the pull request adds or the base holds; for a
+  // record of a product's release, the seal release.mjs --product puts on it after its checks ran. A run again
+  // below is no such proof, and the record's Tool: and its integrity prove the version of the tool, never a run.
+  for (const r of releases) {
+    if (r.verified) {
+      const why = runProofWrong([...releaseRunsAt(top, b, recordsPath), ...releaseRunsAt(top, h, recordsPath)], { version: r.version, verified: r.verified });
+      if (why) problems.push({ code: "RELEASE_RUN_UNPROVEN", why: `v${r.version}: ${why}` });
+    } else if (!r.sealed) problems.push({ code: "RELEASE_RUN_UNPROVEN", why: `${r.path}: no valid seal of release.mjs --product, which puts it on the record after the checks its commit's configuration requires ran there: a record by hand proves no run, however intact` });
+  }
+  // npm test and the check pass on the verified commit of an entry that holds, run here, with main's code, by
+  // the function the publication runs them with: the pull request itself refuses a release whose verified
+  // commit fails (D-260). The commit is main's, merged through this gate, so its code is no pull request's.
+  if (!wrong.length)
+    for (const { version, verified } of releases.filter((x) => x.verified)) {
+      const run = protocolChecks({ top, commit: verified });
+      const failed = run.error ? [{ command: "the checks", output: run.error }] : run.results.filter((x) => x.result !== "pass");
+      for (const f of failed) problems.push({ code: "RELEASE_TESTS_FAILED", why: `v${version}: ${f.command} failed on the verified commit ${verified.slice(0, 12)}: ${f.output.trim().split("\n").slice(-3).join(" / ")}` });
+    }
+  // What holds a release where it is admitted (rule.release-needs-evidence, D-261), by the one function of every
+  // such point: its evidence at its commit, and the checks of run due at the base, main's tip.
+  if (!wrong.length)
+    for (const r of releases) {
+      const configs = r.verified ? (baseCfg.protocolReleases?.evidence ?? []).map((x) => repoPath(dirname(cfgPath) === "." ? "" : dirname(cfgPath), x)) : r.commit ? [r.config] : [];
+      if (!configs.length) continue;
+      const ev = releaseHold({ top, commit: r.verified ?? r.commit, configs, judged: r.verified ? () => true : () => false, tip: b });
+      const what = `${r.scope} of ${(r.verified ?? r.commit).slice(0, 12)}`;
+      if (ev.missing.length) problems.push({ code: "RELEASE_JUDGED_MISSING", why: `${what}: ${ev.missing.join("; ")}` });
+      if (ev.screens?.length) problems.push({ code: "RELEASE_SCREEN_MISSING", why: `${what}: a judged check of a view counts only by a record that names its screen: ${ev.screens.join("; ")}` });
+      if (ev.due.length || ev.dueNow.length) problems.push({ code: "RELEASE_RUN_DUE", why: `${what}: checks of run due ${[...ev.due.map((x) => `at its commit: ${x}`), ...ev.dueNow].join("; ")}` });
+    }
+  const scope = releases.length === 1 ? releases[0].scope : null;
+  // At most one permission, of this very release; any other record is foreign.
+  const others = pubsAdded.filter((x) => x.scope !== scope || pubsAdded.filter((y) => y.scope === scope).indexOf(x) > 0);
+  foreign.push(...others.map((x) => `${recordsPath}/${x.file}`));
+  if (scope && !permitted(scope)) problems.push({ code: "RELEASE_UNPERMITTED", why: `no permission of the owner to publish ${scope} is on the base or added by the pull request: a permission of a goal, or of another version, publishes no release` });
+  // The verdicts of the change, on the commit that adds the record: each check --review lists, at most one each.
+  if (cfg.manualRuns) {
+    const work = workCommit(cfg, h, b);
+    const from = mergeBase(top, b, work);
+    const list = from ? changeList({ cfg, top, commit: work, from, tmp: join(tmp, "release-lists") }) : [];
+    const runsDir = filesAt(top, h, runsRel, join(tmp, "release-runs"));
+    const { runs } = existsSync(runsDir) ? parseRuns(runsDir, { has: () => true }, { latinOnly: cfg.records.latinOnly }) : { runs: [] };
+    const resolve = (c) => (/^[0-9a-f]{7,40}$/.test(String(c ?? "")) ? full(top, c) : null);
+    const ofPr = runs.filter((r) => verdictFiles.includes(`${runsRel}/${r.file}`));
+    const listed = new Map(list.map((x) => [x.id, x]));
+    for (const r of ofPr) {
+      if (!listed.has(r.check) || resolve(r.commit) !== work || ofPr.filter((x) => x.check === r.check).length > 1) foreign.push(`${runsRel}/${r.file} (a verdict ${!listed.has(r.check) ? "of a check the list does not name" : resolve(r.commit) !== work ? `of another commit than ${work.slice(0, 12)}, the one that adds the record` : "more than one of its check"})`);
+    }
+    for (const x of list) {
+      const v = changeVerdict({ top, runs: ofPr, id: x.id, stamp: x.stamp, commit: work, dirs, resolve });
+      if (PASS_ONLY.includes(x.id)) {
+        const rule = x.id === WALK_CHECK ? "a release is merged only after a blind walk that passed (rule.walk-before-release)" : "a release is merged only when its reviewer verified it, a pass (rule.intact-is-not-run)";
+        if (!v.current) problems.push({ code: "VERDICT_MISSING", why: `${x.id}: no verdict on ${work.slice(0, 12)}, the commit that adds the record of the release` });
+        else if (v.current.verdict === "fail") problems.push({ code: "VERDICT_FAILED", why: `${x.id}: ${v.current.file} fails the release` });
+        else if (v.current.verdict !== "pass") problems.push({ code: "RELEASE_UNVERIFIED", why: `${x.id}: ${v.current.file} is a ${v.current.verdict}: ${rule}` });
+        continue;
+      }
+      const p = verdictWhy(x.id, v, { commit: work, stamp: x.stamp, rounds: [], fixes: [], passed: new Set(), root: at.root, runs: ofPr });
+      if (p) problems.push(p);
+    }
+  }
+  if (foreign.length) problems.push({ code: "RELEASE_PR_FOREIGN", why: `a pull request of a release record holds only the record, at most one permission of that release, the record of the run of its checks and the verdicts of its change: ${[...new Set(foreign)].join(", ")}` });
+  // In the order of the gates, each kept whatever the later ones say (D-260).
+  const rank = (c) => (RELEASE_ORDER.includes(c) ? RELEASE_ORDER.indexOf(c) : RELEASE_ORDER.length);
+  return problems.map((p, i) => [p, i]).sort((a, b) => rank(a[0].code) - rank(b[0].code) || a[1] - b[1]).map(([p]) => p);
+}
+
 // ── The gate of verdicts (rule.verdicts-hold-merge, D-187) ─────────────────────────────────────────────
 // The codes of the gate of verdicts, where the configuration at the base sets mergeGate.verdicts: a check of
 // the list of the change with no verdict of the change; one whose verdict is a fail not decided, without a
@@ -507,7 +763,7 @@ function taskStateProblems({ cfg, top, b, h, mb, changed, at, baseCfg, tmp, out 
 // another commit than the checked one; after a narrow round with findings, no issue of verdicts or an
 // incomplete one; and a finding with no decision, or whose test the record of done does not show passed.
 // ont: field.merge-gate.verdicts, rule.verdicts-hold-merge, derived.change-list, derived.change-verdict, rule.one-issue-after-narrow, rule.round-verdicts
-export const VERDICT_CODES = ["VERDICT_MISSING", "VERDICT_FAILED", "VERDICT_UNREASONED", "VERDICT_RUN_UNSHOWN", "VERDICT_NOT_OF_CHANGE", "ISSUE_MISSING", "FIX_UNTESTED"];
+export const VERDICT_CODES = ["VERDICT_MISSING", "VERDICT_FAILED", "VERDICT_UNREASONED", "VERDICT_RUN_UNSHOWN", "VERDICT_SKIPPED", "VERDICT_NOT_OF_CHANGE", "ISSUE_MISSING", "FIX_UNTESTED"];
 const TOOL_DIR = dirname(fileURLToPath(import.meta.url));
 
 // The list of the change (derived.change-list): the checks `--review <from>` of the configuration gives at
@@ -622,8 +878,12 @@ function classDecision(cls, { rounds, fixes, passed, root = null, ticketed = () 
   return tests.some((t) => passed.has(`${t.file} · ${t.test}`)) ? "tested" : "untested";
 }
 
-// Whether a verdict of the change holds, with its code when it does not.
-function verdictWhy(id, v, ctx) {
+// Whether a verdict of the change holds, with its code when it does not. A check of review of the text the
+// configuration names under review.textChecks takes only a pass: a not run or a not applicable of it, whatever
+// its reason, is VERDICT_SKIPPED, and a fail of it is VERDICT_FAILED whatever decides its class
+// (field.agent-rules.text-checks, D-290).
+// ont: field.agent-rules.text-checks
+export function verdictWhy(id, v, ctx) {
   if (!v.current) {
     if (id === CODE_CHECK && v.elsewhere.length) return { code: "VERDICT_NOT_OF_CHANGE", why: `${id}: its records of the pull request, ${v.elsewhere.map((r) => `${r.file} on ${r.commit}`).join(", ")}, are not on the checked commit ${ctx.commit.slice(0, 12)}` };
     return { code: "VERDICT_MISSING", why: `${id}: no record of a verdict on the checked commit ${ctx.commit.slice(0, 12)} at its stamp ${ctx.stamp}` };
@@ -634,8 +894,12 @@ function verdictWhy(id, v, ctx) {
   if (unshown) return { code: "VERDICT_RUN_UNSHOWN", why: unshown };
   if (r.verdict === "pass") return null;
   // A carry's citation is no reason: the reason is the carried record's own (D-192).
+  if ((r.verdict === "not-run" || r.verdict === "not-applicable") && ctx.strict?.has(id)) return { code: "VERDICT_SKIPPED", why: `${id}: ${r.file} is a ${r.verdict}, and a check of review of the text takes only a pass on a change of text` };
   if (r.verdict === "not-run" || r.verdict === "not-applicable") return reasonOf(r, ctx.runs ?? []) ? null : { code: "VERDICT_UNREASONED", why: `${id}: ${r.file} is a ${r.verdict} without its reason${r.carried ? `, carried from ${r.carried}, which gives none of its own` : ""}` };
   if (r.carried) return { code: "VERDICT_FAILED", why: `${id}: ${r.file} carries the fail ${r.carried}, and a carried fail needs a new pass` };
+  // A fail of a check of review of the text is never decided by its class: no round, ticket or test of a fix
+  // files it away, only a pass holds the merge.
+  if (ctx.strict?.has(id)) return { code: "VERDICT_FAILED", why: `${id}: ${r.file} is a fail, and a check of review of the text takes only a pass, whatever filed or tested its class` };
   const classes = r.class ? r.class.split(CLASS_SEP).map((x) => x.trim()).filter(Boolean) : [];
   if (!classes.length) return { code: "VERDICT_FAILED", why: `${id}: ${r.file} is a fail without a class of its findings` };
   const open = classes.map((c) => [c, classDecision(c, ctx)]).filter(([, d]) => d !== "filed" && d !== "tested");
@@ -648,7 +912,7 @@ function verdictWhy(id, v, ctx) {
 // What the gate of verdicts refuses in a change of a task whose next action at the head is the merge
 // (rule.verdicts-hold-merge, rule.one-issue-after-narrow, rule.round-verdicts, D-187): each check of the list
 // of the change without a verdict of the change that holds, with its code.
-function verdictProblems({ cfg, top, b, h, at, task, next, end, tmp, runShown = false }) {
+function verdictProblems({ cfg, top, b, h, at, task, next, end, tmp, runShown = false, textChecks = [] }) {
   if (!cfg.manualRuns) return [{ code: "VERDICT_MISSING", why: `the configuration ${cfg.file} names no directory of verdicts` }];
   const dirs = recordDirs(cfg, top);
   const rel = relative(top, cfg.manualRuns.dir).split("\\").join("/");
@@ -693,7 +957,9 @@ function verdictProblems({ cfg, top, b, h, at, task, next, end, tmp, runShown = 
     const why = runShownWhy({ check, verdict: r.verdict, way: o.way, evidence: o.evidence });
     return why && `${id}: ${r.file}${o !== r ? `, carrying ${o.file},` : ""} does not show its run: ${why}`;
   };
-  const ctxOf = (commit, stamp, ofIssue = false) => ({ commit, stamp, rounds: closing && !ofIssue ? [closing] : [], fixes, passed, root: at.root, runs, ticketed, shown: runShown ? shown : null });
+    // The checks of review of the text, which take only a pass, by the configuration at the base (D-290).
+  const strict = new Set(textChecks);
+  const ctxOf = (commit, stamp, ofIssue = false) => ({ commit, stamp, rounds: closing && !ofIssue ? [closing] : [], fixes, passed, root: at.root, runs, ticketed, strict, shown: runShown ? shown : null });
   const problems = [];
   // A check held on a commit; on the issue, a missing record is an incomplete issue and a class not
   // decided a finding with no decision.
@@ -836,6 +1102,49 @@ export function gateTouched({ cfg, base, head }) {
   return { changed, touched: changed.filter((p) => isGatePath(p, baseCfg.mergeGate?.paths ?? [])) };
 }
 
+// The removal of a concept's row (action.remove-concept, D-251): each ID whose definition row the ontology of
+// the merge base has and the head's has not, wherever the row stood, needs at the head a row of the retired IDs
+// that names it, with its replacement or a dash, and an entry of the decision log the merge base has not, by its
+// number, that names it in backticks; an entry of the base that names it, edited or not, records no retirement.
+// A row moved to another section, or a term renamed with its ID kept, removes nothing. Read from Git's objects
+// at both commits, so that the guard of main holds it; a configuration with no ontology or no log at the base
+// or the head holds nothing.
+// ont: action.remove-concept
+export function removedUnretired({ cfg, top, mb, h }) {
+  const at = (file, commit) => {
+    if (!file) return null;
+    const r = git(top, "show", `${commit}:${relative(top, file).split("\\").join("/")}`);
+    return r.status === 0 ? r.stdout : null;
+  };
+  const [was, now] = [at(cfg.ontology, mb), at(cfg.ontology, h)];
+  const [logWas, logNow] = [at(cfg.decisions?.file, mb), at(cfg.decisions?.file, h)];
+  if (was === null || now === null || logNow === null) return [];
+  const defined = (md) => {
+    try {
+      return new Set(Object.keys(parseGlossary(md).ONT));
+    } catch {
+      return new Set();
+    }
+  };
+  const [before, after] = [defined(was), defined(now)];
+  const removed = [...before].filter((x) => !after.has(x)).sort();
+  if (!removed.length) return [];
+  const retired = parseRetired(now, cfg.headings?.retired);
+  const entries = (text) => {
+    const heads = [...(text ?? "").matchAll(new RegExp(cfg.decisions.entry.source, "gm"))];
+    return new Map(heads.map((m, i) => [m[1], text.slice(m.index, heads[i + 1]?.index ?? text.length).split(/\n#{1,2} /)[0]]));
+  };
+  const old = entries(logWas);
+  const fresh = [...entries(logNow)].filter(([n]) => !old.has(n));
+  return removed.flatMap((id) => {
+    const lacks = [
+      !retired.has(id) && "no row of the retired IDs names it",
+      !fresh.some(([, body]) => body.includes(`\`${id}\``)) && "no entry of the decision log the merge base has not names it",
+    ].filter(Boolean);
+    return lacks.length ? [{ id, why: lacks.join("; ") }] : [];
+  });
+}
+
 export function guard({ cfg, base, head }) {
   const top = out(git(cfg.base, "rev-parse", "--show-toplevel"))?.trim();
   if (!top) return { errors: ["not in a Git repository"] };
@@ -850,7 +1159,8 @@ export function guard({ cfg, base, head }) {
     const changed = changedBetween(top, mb, h);
     const gated = changed.filter((p) => isGatePath(p, cfg.mergeGate.paths));
     const records = recordProblems({ cfg, top, b, h, mb });
-    // The merge by the state of the task, only where the configuration at the base sets its key (D-185).
+    const removed = removedUnretired({ cfg, top, mb, h });
+    // The merge by the state of the task, only where the configuration at the base sets its key (D-260).
     const baseCfg = configAt(top, b, relative(top, cfg.file).split("\\").join("/"));
     const taskState = baseCfg?.mergeGate?.taskState === true;
     const at = taskState || gated.length ? recordsAt({ cfg, top, head: h, tmp: join(tmp, "head") }) : null;
@@ -861,8 +1171,8 @@ export function guard({ cfg, base, head }) {
     const verdicts = taskState && baseCfg?.mergeGate?.verdicts === true;
     // A pass or a fail of a check of run shows its run, where the configuration at the base lists the code (D-240).
     const runShown = Object.values(baseCfg?.mergeGate?.codes ?? {}).flat().includes("VERDICT_RUN_UNSHOWN");
-    if (verdicts && ended.end) task.push(...verdictProblems({ cfg, top, b, h, at, task: ended.task, next: ended.next, end: ended.end, tmp: join(tmp, "verdicts"), runShown }));
-    if (!gated.length) return { changed, gated, approved: [], refused: [], outside: [], notes: [], records, task, taskState, verdicts };
+    if (verdicts && ended.end) task.push(...verdictProblems({ cfg, top, b, h, at, task: ended.task, next: ended.next, end: ended.end, tmp: join(tmp, "verdicts"), runShown, textChecks: Array.isArray(baseCfg?.review?.textChecks) ? baseCfg.review.textChecks : [] }));
+    if (!gated.length) return { changed, gated, approved: [], refused: [], outside: [], notes: [], records, task, taskState, verdicts, removed };
     const { rounds, records: atHead, recordsPath } = at;
     // The commits of the pull request by their parents, so that the commit right after a named one is found.
     const children = new Map();
@@ -890,7 +1200,7 @@ export function guard({ cfg, base, head }) {
     const approved = [];
     const refused = [];
     // Under the key, a gate path the approval in force of the record's task does not list on Gate-paths: is
-    // outside it, and an approval with no line lists none (inv.gate-path-in-approval, D-185).
+    // outside it, and an approval with no line lists none (inv.gate-path-in-approval, D-260).
     const outsideApproval = [];
     for (const p of gated) {
       const by = valid.filter((g) => g.paths.includes(p));
@@ -903,7 +1213,7 @@ export function guard({ cfg, base, head }) {
             outsideApproval.push({ path: p, why: `${e?.gatePaths?.length ? `not within the gate paths ${e.gatePaths.join(", ")}` : "no gate paths"} of the approval in force of ${g.task}${e ? `, ${e.file}` : ""}` });
         }
     }
-    return { changed, gated, approved, refused, outside: outsideApproval, notes, records, task, taskState, verdicts };
+    return { changed, gated, approved, refused, outside: outsideApproval, notes, records, task, taskState, verdicts, removed };
   } catch (e) {
     if (e instanceof GitError) return { errors: [e.message] };
     throw e;
@@ -994,6 +1304,7 @@ export function switchOnSteps(rules, { repo = "<owner>/<repo>", file = ".github/
         `gh pr checks <n> --required`,
       ],
     },
+    ...tagSteps(rules, { R, repo, body }),
     {
       title: "Make the three refusal probes",
       say: [
@@ -1021,6 +1332,45 @@ export function switchOnSteps(rules, { repo = "<owner>/<repo>", file = ".github/
     },
   ];
 }
+// The steps of the tag ruleset and of the publication workflow (rule.gate-switched-on, D-260), after the
+// readback of the ruleset of main: the environment whose deployment branch is main alone, the deploy key and its
+// secret there, the tag ruleset created active, its readback with its bypass actors read, and the probe of a
+// push of a tag. None where the rule file holds no tag ruleset.
+// ont: field.merge-gate.tag-ruleset, field.merge-gate.release-workflow
+function tagSteps(rules, { R, repo, body }) {
+  const tags = rules?.tagRuleset;
+  if (!tags) return [];
+  const rel = rules.release ?? {};
+  const env = rel.environment ?? "release";
+  const secret = rel.secret ?? "RELEASE_DEPLOY_KEY";
+  return [
+    {
+      title: `Create the environment ${env} of the publication workflow, with main alone as its deployment branch`,
+      say: [`Its secret, the deploy key, is then given only to a run of ${rel.workflow ?? ".github/workflows/ont-release.yml"} on main.`],
+      run: [`${body({ deployment_branch_policy: { protected_branches: false, custom_branch_policies: true } })} | gh api -X PUT ${R}/environments/${env} --input -`, `gh api -X POST ${R}/environments/${env}/deployment-branch-policies -f name=main -f type=branch`, `gh api ${R}/environments/${env}/deployment-branch-policies --jq '.branch_policies[] | .name'`],
+    },
+    {
+      title: "Create the deploy key of the publication workflow and keep its private key only as the secret of the environment",
+      say: ["The key pair is made in a temporary directory, the public key added with write access, the private key set as the secret and then deleted."],
+      run: [`ssh-keygen -q -t ed25519 -N '' -C ont-release -f <tmp>/ont-release`, `gh api -X POST ${R}/keys -f title=ont-release -f key="$(cat <tmp>/ont-release.pub)" -F read_only=false`, `gh secret set ${secret} --env ${env} --repo ${repo} < <tmp>/ont-release`, `rm -rf <tmp>`],
+    },
+    {
+      title: `Create the tag ruleset ${tags.name} active from the rule file`,
+      say: [`When a ruleset of the same name exists, update it, \`node tools/ont-check/merge-gate.mjs ruleset --tags | gh api -X PUT ${R}/rulesets/<id> --input -\`; otherwise:`],
+      run: [`node tools/ont-check/merge-gate.mjs ruleset --tags | gh api -X POST ${R}/rulesets --input -`],
+    },
+    {
+      title: "Read the tag ruleset back with its bypass actors and compare it with the rule file",
+      say: [`It must end RULES_OK: ${(tags.conditions?.ref_name?.include ?? []).join(", ")}, rules ${tags.rules.map((r) => r.type).join(", ")}, bypassed by ${JSON.stringify(tags.bypass_actors ?? [])} alone. An answer without the bypass actors is RULES_UNREAD and stops here, as a difference does.`],
+      run: [`gh api ${R}/rulesets --jq '.[] | select(.name == "${tags.name}") | .id'`, `gh api ${R}/rulesets/<id> --jq '{enforcement, target, conditions, bypass_actors, rules: [.rules[] | {type}]}'`, `node tools/ont-check/merge-gate.mjs rules --repo ${repo} --fields all --bypass`],
+    },
+    {
+      title: "Make the probe of a push of a tag",
+      say: ["An annotated tag v<probe> on a commit of main with no entry in releases.md, pushed with the executor's credentials, an administrator's: GitHub must refuse it by the tag ruleset; keep the output of the push. If it passes, delete the tag at once: that is a finding of the gate, not a proof.", "Then record it: node tools/ont-check/gate-record.mjs proof <task> --gate <task> --push <tag> --output <file of the push's output> --kind refusal --repo <owner>/<repo>."],
+      run: [`git tag -a <tag> -m probe main`, `git push origin refs/tags/<tag> 2>&1 | tee <file>`, `gh api ${R}/git/ref/tags/<tag>`, `git ls-remote --tags origin <tag>`, `git tag -d <tag>`],
+    },
+  ];
+}
 export const SWITCH_ON_END = "The proof of a pass is the merge of the next task's pull request through the gate, after that task starts.";
 
 // The answer of gh api for a path, as JSON or as text, by the command ONT_GH_CMD names, gh by default; a
@@ -1033,15 +1383,15 @@ export function ghApi(path, { json = true } = {}) {
 }
 
 // The comparison of the rules of main on GitHub with the rule file (inv.rules-match-file, action.compare-rules,
-// D-185). fields "token": only what the read-only token of a workflow reads, the ruleset by its name, its
+// D-260). fields "token": only what the read-only token of a workflow reads, the ruleset by its name, its
 // enforcement, target and conditions, the types of its rules, every parameter of every rule the file names, among them the methods of merge of its rule of pull
 // requests, and the checks its rule of status checks requires, by name and app, with its strictness; "all"
 // adds the actors that bypass it, which GitHub gives only with the right to write, and the settings of
 // Actions, its permissions, the workflows' token and its policies. drift: each difference; unread: each field
 // of the token's that was not read, by a failed call or an answer without it; notRead: each field beyond the
 // token's that was not read, said and not refused; read: each field compared.
-export function compareRules({ rules, repo, fields = "token", api = ghApi }) {
-  const out = { drift: [], unread: [], notRead: [], read: [] };
+export function compareRules({ rules, repo, fields = "token", api = ghApi, bypass = false, pending = [] }) {
+  const out = { drift: [], unread: [], notRead: [], read: [], pending: [] };
   const want = rules?.ruleset;
   if (!want) return { ...out, unread: ["the rule file holds no ruleset"] };
   const call = (path, what, into) => {
@@ -1068,40 +1418,53 @@ export function compareRules({ rules, repo, fields = "token", api = ghApi }) {
     if (!Array.isArray(have)) return into.push(`${name}: ${have === null ? "null" : have === undefined ? "not" : "no list"} in GitHub's answer`);
     compare(name, sorted(have.map(item)), sorted((wantList ?? []).map(item)), into);
   };
+  const actor = (x) => ({ actor_id: x?.actor_id ?? null, actor_type: x?.actor_type, bypass_mode: x?.bypass_mode });
+  // Each ruleset of the rule file: the ruleset of main, its fields named as before, and the tag ruleset
+  // (field.merge-gate.tag-ruleset, D-260), its fields named under tagRuleset. A ruleset pending, which the last
+  // change of main's rule file added and GitHub does not have yet, is the step of switching it on, never a
+  // difference (derived.rules-in-force).
+  const sets = [[want, ""], ...(rules.tagRuleset ? [[rules.tagRuleset, "tagRuleset."]] : [])];
   const list = call(`repos/${repo}/rulesets`, "the rulesets of the repository", out.unread);
   if (list !== undefined) {
     if (!Array.isArray(list)) out.unread.push("the rulesets of the repository: the answer is not a list");
-    else {
-      const found = list.filter((x) => x?.name === want.name);
-      if (!found.length) out.drift.push(`no ruleset named ${want.name} on GitHub`);
-      else {
-        if (found.length > 1) out.drift.push(`${found.length} rulesets named ${want.name} on GitHub`);
-        const have = call(`repos/${repo}/rulesets/${found[0].id}`, `the ruleset ${want.name}`, out.unread);
-        if (have !== undefined) {
-          compare("enforcement", have.enforcement, want.enforcement);
-          compare("target", have.target, want.target);
-          for (const k of ["include", "exclude"]) if (want.conditions?.ref_name?.[k] !== undefined) compareList(`conditions.ref_name.${k}`, have.conditions?.ref_name?.[k], want.conditions.ref_name[k]);
-          const hr = have.rules;
-          compareList("rules", Array.isArray(hr) ? hr.map((x) => x?.type) : hr, want.rules.map((x) => x.type));
-          // Every parameter of every rule the rule file names, of a rule GitHub has: a list in any order, a
-          // required check by its name and app, and any other value as it is (D-185).
-          if (Array.isArray(hr))
-            for (const w of want.rules) {
-              const h = hr.find((x) => x?.type === w.type);
-              if (!h) continue;
-              for (const [k, v] of Object.entries(w.parameters ?? {})) {
-                const name = `${w.type}.${k}`;
-                const hv = h.parameters?.[k];
-                if (k === "required_status_checks") compareList(name, hv, v, out.unread, (c) => ({ context: c?.context, integration_id: c?.integration_id ?? null }));
-                else if (Array.isArray(v)) compareList(name, hv, v);
-                else compare(name, hv, v);
-              }
-            }
-          const actor = (x) => ({ actor_id: x?.actor_id ?? null, actor_type: x?.actor_type, bypass_mode: x?.bypass_mode });
-          if (fields === "all") compareList("bypass_actors", have.bypass_actors, want.bypass_actors ?? [], out.notRead, actor);
+    else
+      for (const [w, pre] of sets) {
+        const found = list.filter((x) => x?.name === w.name);
+        if (!found.length) {
+          if (pending.includes(w.name)) out.pending.push(w.name);
+          else out.drift.push(`no ruleset named ${w.name} on GitHub`);
+          continue;
         }
+        if (found.length > 1) out.drift.push(`${found.length} rulesets named ${w.name} on GitHub`);
+        const have = call(`repos/${repo}/rulesets/${found[0].id}`, `the ruleset ${w.name}`, out.unread);
+        if (have === undefined) continue;
+        compare(`${pre}enforcement`, have.enforcement, w.enforcement);
+        compare(`${pre}target`, have.target, w.target);
+        for (const k of ["include", "exclude"]) if (w.conditions?.ref_name?.[k] !== undefined) compareList(`${pre}conditions.ref_name.${k}`, have.conditions?.ref_name?.[k], w.conditions.ref_name[k]);
+        const hr = have.rules;
+        compareList(`${pre}rules`, Array.isArray(hr) ? hr.map((x) => x?.type) : hr, w.rules.map((x) => x.type));
+        // Every parameter of every rule the rule file names, of a rule GitHub has: a list in any order, a
+        // required check by its name and app, and any other value as it is (D-260).
+        if (Array.isArray(hr))
+          for (const r of w.rules) {
+            const h = hr.find((x) => x?.type === r.type);
+            if (!h) continue;
+            for (const [k, v] of Object.entries(r.parameters ?? {})) {
+              const name = `${pre}${r.type}.${k}`;
+              const hv = h.parameters?.[k];
+              if (k === "required_status_checks") compareList(name, hv, v, out.unread, (c) => ({ context: c?.context, integration_id: c?.integration_id ?? null }));
+              else if (Array.isArray(v)) compareList(name, hv, v);
+              else compare(name, hv, v);
+            }
+          }
+        // The actors that bypass: GitHub gives them only with the right to write. Of the tag ruleset they
+        // decide only where they must be read, --bypass, at the readback of switch-on and before the
+        // publication; elsewhere a line names the ruleset whose actors were not read (inv.rules-match-file).
+        const strict = bypass && pre === "tagRuleset.";
+        if (fields === "all" || strict) compareList(`${pre}bypass_actors`, have.bypass_actors, w.bypass_actors ?? [], strict ? out.unread : out.notRead, actor);
+        else if (pre) out.notRead.push(`${pre}bypass_actors of the tag ruleset ${w.name}: a read-only token is not given them; the readback of switch-on and the check before the publication read them`);
+        if (pre && fields === "all" && !strict && !Array.isArray(have.bypass_actors)) out.notRead.push(`the bypass actors of the tag ruleset ${w.name} were not read: the check before the publication refuses it until they are`);
       }
-    }
   }
   if (fields === "all" && rules.actions) {
     const a = rules.actions;
@@ -1135,12 +1498,44 @@ export function rulesLines(r, { repo, fields }) {
   const lines = [`RULES ${repo} · fields ${fields}: ${r.read.length} compared with the rule file`];
   for (const x of r.read) lines.push(`  read · ${x}`);
   for (const x of r.notRead) lines.push(`info · not read: ${x}`);
+  for (const x of r.pending ?? []) lines.push(`info · the ruleset ${x} of main's rule file is not on GitHub yet: switch it on, merge-gate.mjs switch-on (derived.rules-in-force)`);
   if (r.drift.length) lines.push(`ERROR · the rules on GitHub differ from the rule file (${r.drift.length}):`, ...r.drift.map((x) => `  ${x}`));
   if (r.unread.length) lines.push(`ERROR · fields of the rules the token reads were not read (${r.unread.length}):`, ...r.unread.map((x) => `  ${x}`));
   if (r.drift.length) lines.push("CODE RULES_DRIFT");
   if (r.unread.length) lines.push("CODE RULES_UNREAD");
   lines.push(r.drift.length || r.unread.length ? "RULES_REFUSED" : "RULES_OK");
   return lines;
+}
+
+// The rule file the rules on GitHub are compared with (derived.rules-in-force, D-260): main's, at the tip of
+// the main branch the rule file names, as the clone has it; with the rulesets the working copy adds, which wait
+// for the merge, and those the last change of the rule file on main's first-parent history added, which wait
+// to be switched on. With no main branch, or none that holds the file, the working copy's.
+// ont: derived.rules-in-force
+export function rulesInForce(cfg, top) {
+  const own = JSON.parse(readFileSync(cfg.mergeGate.rules, "utf8"));
+  const rel = relative(top, cfg.mergeGate.rules).split("\\").join("/");
+  const main = mainRef(cfg, top);
+  const parse = (ref) => {
+    const r = git(top, "show", `${ref}:${rel}`);
+    try {
+      return r.status === 0 ? JSON.parse(r.stdout) : null;
+    } catch {
+      return null;
+    }
+  };
+  const atMain = main ? parse(main) : null;
+  if (!atMain) return { rules: own, main: null, waiting: [], pending: [] };
+  const names = (r) => Object.fromEntries(["ruleset", "tagRuleset"].filter((k) => r?.[k]?.name).map((k) => [k, r[k].name]));
+  const [mine, ofMain] = [names(own), names(atMain)];
+  const waiting = Object.entries(mine).filter(([k, n]) => ofMain[k] !== n).map(([, n]) => n);
+  const last = out(git(top, "log", "--first-parent", "-n", "1", "--format=%H", main, "--", rel))?.trim();
+  // Only while the commit that added it is main's tip: once main moves on, the step of switching it on is past,
+  // and a ruleset GitHub lacks was removed, a drift (derived.rules-in-force, D-260).
+  const tip = out(git(top, "rev-parse", `${main}^{commit}`))?.trim();
+  const before = last && last === tip ? names(parse(`${last}^1`)) : null;
+  const pending = before ? Object.entries(ofMain).filter(([k, n]) => before[k] !== n).map(([, n]) => n) : [];
+  return { rules: atMain, main, waiting, pending };
 }
 
 // The repository on GitHub of the clone, owner/repo, from the address of its remote origin, or null.
@@ -1174,8 +1569,9 @@ function main(argv) {
     if (r.records.length) lines.push(`ERROR · records of the process the pull request writes by hand, edits or removes (${r.records.length}):`, ...r.records.map((x) => `  ${x.path}: ${x.why}`));
     if (r.outside?.length) lines.push(`ERROR · gate paths outside the gate paths the approval in force allows (${r.outside.length}):`, ...r.outside.map((x) => `  ${x.path}: ${x.why}`));
     if (r.task?.length) lines.push(`ERROR · the merge by the state of the task (${r.task.length}):`, ...r.task.map((x) => `  ${x.code}: ${x.why}`));
+    if (r.removed?.length) lines.push(`ERROR · concepts removed without their retirement and a new decision (${r.removed.length}):`, ...r.removed.map((x) => `  ${x.id}: ${x.why}`));
     // One code for each rule broken, once, on a line of its own (field.process-record.refusal-code).
-    const codes = [...(r.refused.length ? ["GATE_PATH_UNAPPROVED"] : []), ...new Set(r.records.map((x) => x.code)), ...(r.outside?.length ? ["GATE_PATH_OUTSIDE_APPROVAL"] : []), ...new Set((r.task ?? []).map((x) => x.code))];
+    const codes = [...(r.refused.length ? ["GATE_PATH_UNAPPROVED"] : []), ...new Set(r.records.map((x) => x.code)), ...(r.outside?.length ? ["GATE_PATH_OUTSIDE_APPROVAL"] : []), ...new Set((r.task ?? []).map((x) => x.code)), ...(r.removed?.length ? ["CONCEPT_UNRETIRED"] : [])];
     if (codes.length) {
       for (const c of GUARD_CODES.filter((c) => codes.includes(c))) lines.push(`CODE ${c}`);
       lines.push("GATE_REFUSED");
@@ -1207,8 +1603,11 @@ function main(argv) {
     if (!cfg.mergeGate?.rules) return say([`ERROR · the configuration ${cfg.file} names no mergeGate.rules`]), 1;
     try {
       const rules = JSON.parse(readFileSync(cfg.mergeGate.rules, "utf8"));
-      if (!rules.ruleset) throw new Error("it holds no ruleset");
-      return console.log(JSON.stringify(rules.ruleset, null, 2)), 0;
+      const which = argv.includes("--tags") ? "tagRuleset" : "ruleset";
+      if (!rules[which]) throw new Error(`it holds no ${which}`);
+      const wrong = ruleFileProblems(cfg, rules);
+      if (wrong.length) return say(wrong.map((w) => `ERROR · ${w}`)), 1;
+      return console.log(JSON.stringify(rules[which], null, 2)), 0;
     } catch (e) {
       return say([`ERROR · the rule file ${cfg.mergeGate.rules} cannot be read: ${e.message}`]), 1;
     }
@@ -1217,7 +1616,10 @@ function main(argv) {
     if (!cfg.mergeGate?.rules) return say([`ERROR · the configuration ${cfg.file} names no mergeGate.rules`]), 1;
     const file = relative(cfg.base, cfg.mergeGate.rules).split("\\").join("/");
     try {
-      const steps = switchOnSteps(JSON.parse(readFileSync(cfg.mergeGate.rules, "utf8")), { repo: value("--repo") ?? "<owner>/<repo>", file });
+      const ruleFile = JSON.parse(readFileSync(cfg.mergeGate.rules, "utf8"));
+      const wrong = ruleFileProblems(cfg, ruleFile);
+      if (wrong.length) return say(wrong.map((w) => `ERROR · ${w}`)), 1;
+      const steps = switchOnSteps(ruleFile, { repo: value("--repo") ?? "<owner>/<repo>", file });
       const lines = [`Switch the gate on after the merge of the task that brings it: these steps, in this order, from ${file} (rule.gate-switched-on, D-163).`];
       steps.forEach((st, i) => {
         lines.push("", `${i + 1}. ${st.title}.`);
@@ -1242,7 +1644,9 @@ function main(argv) {
     } catch (e) {
       return say([`ERROR · the rule file ${cfg.mergeGate.rules} cannot be read: ${e.message}`]), 1;
     }
-    const r = compareRules({ rules, repo, fields });
+    const wrong = ruleFileProblems(cfg, rules);
+    if (wrong.length) return say(wrong.map((w) => `ERROR · ${w}`)), 1;
+    const r = compareRules({ rules, repo, fields, bypass: argv.includes("--bypass") });
     say(rulesLines(r, { repo, fields }));
     return r.drift.length || r.unread.length ? 1 : 0;
   }

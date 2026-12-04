@@ -9,7 +9,8 @@ import { fileURLToPath } from "node:url";
 const GUARD = fileURLToPath(new URL("../guard-decisions.mjs", import.meta.url));
 const EXAMPLE = fileURLToPath(new URL("../../../example/", import.meta.url));
 
-// Each case commits the example to a throwaway repository, changes the decision log one way and
+// New entries name a concept by ID: the example sets decisions.fromAcceptance, and from its start the guard refuses
+// an entry the log gains that names none (D-270). Each case commits the example to a throwaway repository, changes the decision log one way and
 // runs the guard against that commit, on the working tree and on the staged version. prepare(dir)
 // may change the copy before the base commit.
 const run = (edit, prepare = () => {}) => {
@@ -44,7 +45,7 @@ const run = (edit, prepare = () => {}) => {
 };
 
 const allowed = [
-  ["[check.decision.free-sections] a new accepted entry", (t) => t.replace("## Tentative", "### D-17 · A new rule\n\n- Date: 2026-10-21 · Status: accepted\n- Source: the owner's answer of 2026-10-21\n- Decision: x.\n\n## Tentative")],
+  ["[check.decision.free-sections] a new accepted entry", (t) => t.replace("## Tentative", "### D-17 · A new rule\n\n- Date: 2026-10-21 · Status: accepted\n- Source: the owner's answer of 2026-10-21\n- Decision: x, of `rule.renewal`.\n\n## Tentative")],
   ["[check.decision.free-sections] an edit of a tentative entry", (t) => t.replace("a week may be needed", "two weeks may be needed")],
   ["[check.decision.free-sections] a new open question", (t) => t.replace("## Open questions\n", "## Open questions\n\n- Another question?\n")],
 ];
@@ -83,6 +84,10 @@ test("[check.decision.accepted-edited] refuses an edit that a local replacement 
   };
   try {
     cpSync(EXAMPLE, dir, { recursive: true });
+    // The comparison with one base, without the rule of acceptance, which compares from the commit that sets it.
+    const cfg = JSON.parse(readFileSync(join(dir, "ont.config.json"), "utf8"));
+    delete cfg.decisions.fromAcceptance;
+    writeFileSync(join(dir, "ont.config.json"), JSON.stringify(cfg, null, 2));
     git("init", "-q");
     git("add", ".");
     git("commit", "-q", "-m", "base");
@@ -134,7 +139,7 @@ test("[check.decision.guard-off] says GUARD_OFF before the first commit", () => 
 });
 
 test("[check.decision.uncommitted-named] names accepted entries that are not committed yet", () => {
-  const [plain, staged] = run((t) => t.replace("## Tentative", "### D-17 · A new rule\n\n- Date: 2026-10-21 · Status: accepted\n- Source: the owner's answer of 2026-10-21\n- Decision: x.\n\n## Tentative"));
+  const [plain, staged] = run((t) => t.replace("## Tentative", "### D-17 · A new rule\n\n- Date: 2026-10-21 · Status: accepted\n- Source: the owner's answer of 2026-10-21\n- Decision: x, of `rule.renewal`.\n\n## Tentative"));
   assert.equal(plain.code, 0, plain.out);
   assert.match(plain.out, /accepted entries not in HEAD yet, protected once committed \(1\): D-17/);
   assert.match(plain.out, /GUARD_OK/);
@@ -151,11 +156,11 @@ const unsourced = (dir) => {
 // tentative one accepted now. A log that names no source is not asked for one.
 const sourced = (dir) => {
   const log = join(dir, "decisions.md");
-  const entry = "### D-17 · A sourced rule\n\n- Date: 2026-10-26 · Status: accepted\n- Source: the owner's message of 2026-10-26\n- Decision: x.\n\n";
+  const entry = "### D-17 · A sourced rule\n\n- Date: 2026-10-26 · Status: accepted\n- Source: the owner's message of 2026-10-26\n- Decision: x, of `rule.renewal`.\n\n";
   writeFileSync(log, readFileSync(log, "utf8").replace("## Tentative", `${entry}## Tentative`));
 };
 const another = (source) => (t) =>
-  t.replace("## Tentative", `### D-18 · Another rule\n\n- Date: 2026-10-26 · Status: accepted\n${source}- Decision: y.\n\n## Tentative`);
+  t.replace("## Tentative", `### D-18 · Another rule\n\n- Date: 2026-10-26 · Status: accepted\n${source}- Decision: y, of \`rule.renewal\`.\n\n## Tentative`);
 test("[check.decision.unsourced-acceptance] refuses an entry accepted without a source once the log names sources", () => {
   for (const r of run(another(""), sourced)) {
     assert.equal(r.code, 1, r.out);
@@ -177,7 +182,7 @@ test("[check.decision.unsourced-acceptance] asks a source only after the first o
   const two = (a, b) => (t) =>
     t.replace(
       "## Tentative",
-      `### D-17 · One\n\n- Date: 2026-10-26 · Status: accepted\n${a}- Decision: x.\n\n### D-18 · Two\n\n- Date: 2026-10-26 · Status: accepted\n${b}- Decision: y.\n\n## Tentative`,
+      `### D-17 · One\n\n- Date: 2026-10-26 · Status: accepted\n${a}- Decision: x, of \`rule.renewal\`.\n\n### D-18 · Two\n\n- Date: 2026-10-26 · Status: accepted\n${b}- Decision: y, of \`rule.renewal\`.\n\n## Tentative`,
     );
   for (const r of run(two("", src), unsourced)) assert.equal(r.code, 0, r.out);
   for (const r of run(two(src, ""), unsourced)) {
@@ -200,7 +205,7 @@ test("[check.decision.unsourced-acceptance] checks the sources of a log that is 
       log,
       text.replace(
         "## Tentative",
-        "### D-17 · One\n\n- Date: 2026-10-26 · Status: accepted\n- Source: the owner's message of 2026-10-26\n- Decision: x.\n\n### D-18 · Two\n\n- Date: 2026-10-26 · Status: accepted\n- Decision: y.\n\n## Tentative",
+        "### D-17 · One\n\n- Date: 2026-10-26 · Status: accepted\n- Source: the owner's message of 2026-10-26\n- Decision: x, of `rule.renewal`.\n\n### D-18 · Two\n\n- Date: 2026-10-26 · Status: accepted\n- Decision: y, of `rule.renewal`.\n\n## Tentative",
       ),
     );
     const r = spawnSync("node", [GUARD, "--config", join(dir, "ont.config.json")], { cwd: dir, encoding: "utf8" });
@@ -286,12 +291,12 @@ test("[check.decision.meaning-changed] compares a renamed ontology with its old 
     // Moved with its configuration into a directory whose name git quotes: git's rename is followed all the same.
     const moved = repo(["."]);
     const cfg = JSON.parse(readFileSync(join(moved, "ont.config.json"), "utf8"));
-    mkdirSync(join(moved, "модель"));
-    writeFileSync(join(moved, "модель", "ont.config.json"), JSON.stringify({ ...cfg, decisions: { ...cfg.decisions, file: "../decisions.md" } }));
-    writeFileSync(join(moved, "модель", "ontology.md"), changed);
+    mkdirSync(join(moved, "\u043c\u043e\u0434\u0435\u043b\u044c"));
+    writeFileSync(join(moved, "\u043c\u043e\u0434\u0435\u043b\u044c", "ont.config.json"), JSON.stringify({ ...cfg, decisions: { ...cfg.decisions, file: "../decisions.md" } }));
+    writeFileSync(join(moved, "\u043c\u043e\u0434\u0435\u043b\u044c", "ontology.md"), changed);
     for (const f of ["ont.config.json", "ontology.md"]) rmSync(join(moved, f));
     assert.equal(spawnSync("git", ["add", "-A"], { cwd: moved }).status, 0);
-    for (const r of [guard(moved, "модель/ont.config.json"), guard(moved, "модель/ont.config.json", "--staged")]) {
+    for (const r of [guard(moved, "\u043c\u043e\u0434\u0435\u043b\u044c/ont.config.json"), guard(moved, "\u043c\u043e\u0434\u0435\u043b\u044c/ont.config.json", "--staged")]) {
       assert.equal(r.code, 1, r.out);
       assert.match(r.out, /ontology\.md: definitions changed since HEAD with no decision entry or history line naming them \(1\): rule\.renewal/);
     }
@@ -316,7 +321,7 @@ test("[check.decision.meaning-changed] compares a renamed ontology with its old 
 // status line.
 const localized = (setting) => (dir) => {
   const log = join(dir, "decisions.md");
-  writeFileSync(log, readFileSync(log, "utf8").replaceAll("Status: accepted", "Статус: принято"));
+  writeFileSync(log, readFileSync(log, "utf8").replaceAll("Status: accepted", "\u0421\u0442\u0430\u0442\u0443\u0441: \u043f\u0440\u0438\u043d\u044f\u0442\u043e"));
   const config = join(dir, "ont.config.json");
   const cfg = JSON.parse(readFileSync(config, "utf8"));
   if (setting) cfg.decisions.accepted = setting;
@@ -325,7 +330,7 @@ const localized = (setting) => (dir) => {
 const edit = (t) => t.replace("members remember one number", "members like one number");
 test("reads the accepted status from decisions.accepted", () => {
   for (const r of run(edit, localized(null))) assert.equal(r.code, 0, r.out);
-  for (const r of run(edit, localized("^- Date:.*Статус:\\s*принято"))) {
+  for (const r of run(edit, localized("^- Date:.*\u0421\u0442\u0430\u0442\u0443\u0441:\\s*\u043f\u0440\u0438\u043d\u044f\u0442\u043e"))) {
     assert.equal(r.code, 1, r.out);
     assert.ok(r.out.includes("accepted entries edited"), r.out);
   }
@@ -371,55 +376,261 @@ test("[check.decision.guard-in-hook] in a hook of a linked worktree the guard re
   }
 });
 
-// What the guard sees of an edit committed with the hook skipped depends on the base: with the commit
-// that accepted the entry, the edit is refused; with a base from before the entry, as CI has for a pull
-// request that both adds the entry and edits it, the entry is new and nothing is refused. The pages
-// that tell of a commit made with --no-verify say so, rather than that CI always catches it.
-test("[inv.accepted-never-edited] an entry accepted after the base and edited with the hook skipped is not seen with that base, and the pages say so", () => {
-  const dir = mkdtempSync(join(tmpdir(), "guard-"));
+// The guard compares an accepted entry with its acceptance from the commit that sets decisions.fromAcceptance
+// (rule.guard-from-acceptance, D-131, D-270): an edit committed with the hook skipped is refused whatever the base,
+// the restore of the accepted text is not, history before the start is not judged again, a head that drops the key
+// keeps the rule, and a log whose history never set the key is compared with its base, as before.
+const ENTRY = "### D-17 · A new rule\n\n- Date: 2026-10-21 · Status: accepted\n- Source: the owner's answer of 2026-10-21\n- Decision: x. Names `rule.renewal`.\n\n";
+// A repository of the example; key: whether its configuration sets decisions.fromAcceptance in the first commit.
+function history({ key = true } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "guard-acc-"));
   const git = (...args) => {
     const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: dir, encoding: "utf8" });
-    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.status, 0, `git ${args.join(" ")}: ${r.stderr}`);
     return r.stdout.trim();
   };
-  const guard = (base) => {
-    const r = spawnSync("node", [GUARD, "--config", join(dir, "ont.config.json"), "--base", base], { cwd: dir, encoding: "utf8" });
+  cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) });
+  const cfgPath = join(dir, "ont.config.json");
+  const setKey = (on) => {
+    const cfg = JSON.parse(readFileSync(cfgPath, "utf8"));
+    if (on === undefined) delete cfg.decisions.fromAcceptance;
+    else cfg.decisions.fromAcceptance = on;
+    writeFileSync(cfgPath, `${JSON.stringify(cfg, null, 2)}\n`);
+  };
+  setKey(key ? true : undefined);
+  const log = join(dir, "decisions.md");
+  const edit = (from, to) => writeFileSync(log, readFileSync(log, "utf8").replace(from, to));
+  git("init", "-q", "-b", "main");
+  git("add", ".");
+  git("commit", "-q", "-m", "base");
+  const commit = (msg) => (git("commit", "-q", "--no-verify", "-am", msg), git("rev-parse", "HEAD"));
+  const guard = (...extra) => {
+    const r = spawnSync("node", [GUARD, "--config", cfgPath, ...extra], { cwd: dir, encoding: "utf8" });
     return { code: r.status, out: r.stdout + r.stderr };
   };
+  return { dir, git, commit, edit, setKey, guard, first: git("rev-parse", "HEAD"), done: () => rmSync(dir, { recursive: true, force: true }) };
+}
+const refusedEdit = (r, label) => {
+  assert.equal(r.code, 1, `${label}: ${r.out}`);
+  assert.match(r.out, /accepted entries edited since their acceptance[^\n]*\n {2}D-17, first change: - Decision: y\./, `${label}: ${r.out}`);
+};
+
+test("[check.decision.compared-with-acceptance] an edit committed with the hook skipped is refused with every base, with none and staged, named with the commit of its acceptance; the restore is not", () => {
+  const h = history();
   try {
-    cpSync(EXAMPLE, dir, { recursive: true });
-    git("init", "-q");
-    git("add", ".");
-    git("commit", "-q", "-m", "base");
-    const base = git("rev-parse", "HEAD");
-    const path = join(dir, "decisions.md");
-    const entry = "### D-17 · A new rule\n\n- Date: 2026-10-21 · Status: accepted\n- Source: the owner's answer of 2026-10-21\n- Decision: x.\n\n";
-    writeFileSync(path, readFileSync(path, "utf8").replace("## Tentative", `${entry}## Tentative`));
-    git("commit", "-q", "-am", "accept D-17");
-    const accepted = git("rev-parse", "HEAD");
-    writeFileSync(path, readFileSync(path, "utf8").replace("- Decision: x.", "- Decision: y."));
-    git("commit", "-q", "--no-verify", "-am", "edit D-17");
-    const seen = guard(accepted);
-    assert.equal(seen.code, 1, seen.out);
-    assert.ok(seen.out.includes("accepted entries edited"), seen.out);
-    const unseen = guard(base);
+    h.edit("## Tentative", `${ENTRY}## Tentative`);
+    const accepted = h.commit("accept D-17");
+    h.edit("- Decision: x.", "- Decision: y.");
+    const edited = h.commit("edit D-17 with the hook skipped");
+    // Every base: before the acceptance, between it and the edit, and HEAD, the edit itself.
+    for (const [label, args] of [["base before the acceptance", ["--base", h.first]], ["base at the acceptance", ["--base", accepted]], ["HEAD", []], ["base the edit", ["--base", edited]]]) {
+      const r = h.guard(...args);
+      refusedEdit(r, label);
+      assert.ok(r.out.includes(`against its text accepted in ${accepted.slice(0, 12)}`), `${label}: ${r.out}`);
+    }
+    // Staged, as the hook runs it on the next commit.
+    writeFileSync(join(h.dir, "note.txt"), "x\n");
+    h.git("add", "note.txt");
+    refusedEdit(h.guard("--staged"), "staged");
+    h.git("reset", "-q", "note.txt");
+    rmSync(join(h.dir, "note.txt"));
+    // The restore of the accepted text is no edit, with any base.
+    h.edit("- Decision: y.", "- Decision: x.");
+    h.commit("restore D-17");
+    for (const args of [["--base", h.first], ["--base", edited], []]) {
+      const r = h.guard(...args);
+      assert.equal(r.code, 0, r.out);
+      assert.match(r.out, /GUARD_OK/);
+    }
+  } finally {
+    h.done();
+  }
+});
+
+test("[check.decision.compared-with-acceptance] an entry accepted and edited on one branch, and an edit brought by a merge, are refused against the base of the pull request", () => {
+  const h = history();
+  try {
+    h.git("checkout", "-q", "-b", "side");
+    h.edit("## Tentative", `${ENTRY}## Tentative`);
+    h.commit("accept D-17 on the branch");
+    h.edit("- Decision: x.", "- Decision: y.");
+    h.commit("edit D-17 on the branch");
+    refusedEdit(h.guard("--base", "main"), "one branch");
+    h.git("checkout", "-q", "main");
+    h.git("merge", "-q", "--no-ff", "--no-edit", "side");
+    refusedEdit(h.guard("--base", h.first), "the merge");
+    refusedEdit(h.guard(), "the merge, HEAD");
+  } finally {
+    h.done();
+  }
+});
+
+test("[check.decision.compared-with-acceptance] an entry accepted and edited before the commit that sets the key is not refused, an edit after it is; a head that drops the key keeps the rule; without the key the base is compared as before", () => {
+  const before = history({ key: false });
+  try {
+    before.edit("## Tentative", `${ENTRY}## Tentative`);
+    before.commit("accept D-17");
+    before.edit("- Decision: x.", "- Decision: y.");
+    before.commit("edit D-17 before the rule");
+    before.setKey(true);
+    const start = before.commit("the rule comes in");
+    for (const args of [["--base", before.first], []]) {
+      const r = before.guard(...args);
+      assert.equal(r.code, 0, r.out);
+      assert.match(r.out, /GUARD_OK/);
+    }
+    // After the start the text of the start is the accepted one.
+    before.edit("- Decision: y.", "- Decision: z.");
+    before.commit("edit D-17 after the rule");
+    const r = before.guard("--base", start);
+    assert.equal(r.code, 1, r.out);
+    assert.ok(r.out.includes(`D-17, first change: - Decision: z.`) && r.out.includes(`accepted in ${start.slice(0, 12)}`), r.out);
+    // A head that removes the key, or sets it false, keeps the rule from its start.
+    for (const off of [undefined, false]) {
+      before.setKey(off);
+      const g = before.guard("--base", before.first);
+      assert.equal(g.code, 1, g.out);
+      assert.match(g.out, /D-17, first change: - Decision: z\./);
+      before.commit(`the key ${off === undefined ? "removed" : "false"}`);
+      const c = before.guard("--base", before.first);
+      assert.equal(c.code, 1, c.out);
+      assert.match(c.out, /D-17, first change: - Decision: z\./);
+    }
+  } finally {
+    before.done();
+  }
+  // No key in the history: an edit with a base from before the acceptance is unseen, as before.
+  const none = history({ key: false });
+  try {
+    none.edit("## Tentative", `${ENTRY}## Tentative`);
+    const accepted = none.commit("accept D-17");
+    none.edit("- Decision: x.", "- Decision: y.");
+    none.commit("edit D-17");
+    const unseen = none.guard("--base", none.first);
     assert.equal(unseen.code, 0, unseen.out);
     assert.match(unseen.out, /GUARD_OK/);
+    const seen = none.guard("--base", accepted);
+    assert.equal(seen.code, 1, seen.out);
+    assert.match(seen.out, new RegExp(`accepted entries edited since ${accepted}`));
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    none.done();
   }
+});
+
+// The pages that tell of a commit made with --no-verify say that the guard compares with the acceptance from the
+// commit that sets the key, and the open question of the guard's point of comparison is gone (D-131, D-270).
+test("[check.decision.compared-with-acceptance] the pages tell of the rule in force, not of a target", () => {
   const repo = fileURLToPath(new URL("../../../", import.meta.url));
   for (const file of ["docs/limitations.md", "docs/parts/decision-log.md"]) {
-    const paragraphs = readFileSync(join(repo, file), "utf8").split(/\n\n/).filter((p) => /--no-verify/.test(p) && /\bCI\b/.test(p));
-    assert.ok(paragraphs.length, `${file} tells of --no-verify and CI`);
-    for (const p of paragraphs) assert.match(p.replace(/\s+/g, " "), /an entry accepted after (?:that|the|its) base/, `${file}: CI with a base from before the entry does not see the edit`);
+    const paragraphs = readFileSync(join(repo, file), "utf8").split(/\n\n/).filter((p) => /--no-verify/.test(p));
+    assert.ok(paragraphs.length, `${file} tells of --no-verify`);
+    assert.ok(paragraphs.some((p) => p.includes("decisions.fromAcceptance")), `${file}: the key that starts the rule`);
+    for (const p of paragraphs) assert.doesNotMatch(p, /is a target, not built|waits for the owner's answer to the tentative entry D-131/, file);
   }
-  // The open question on the guard's point of comparison tells of the owner's choice for one restore,
-  // not of a way to commit.
-  const question = readFileSync(join(repo, "docs/limitations.md"), "utf8").match(/^- \*\*The guard's point of comparison\.\*\*.*$/m)?.[0] ?? "";
-  assert.ok(question, "the open question on the guard");
-  assert.doesNotMatch(question, /is itself committed with `--no-verify`/);
-  assert.match(question, /one choice for one restore, not a rule/);
+  assert.doesNotMatch(readFileSync(join(repo, "docs/limitations.md"), "utf8"), /^- \*\*The guard's point of comparison\.\*\*/m);
+});
+
+// The guard reads every file it compares whole, and refuses one it cannot read (rule.guard-reads-base, D-270).
+function bigRepo(pad = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "guard-read-"));
+  cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) });
+  // Each file named is made larger than the bytes given, by lines that change nothing it compares.
+  for (const [file, bytes] of Object.entries(pad)) {
+    const path = join(dir, file);
+    const text = readFileSync(path, "utf8");
+    const padded =
+      file === "ontology.md"
+        ? text.replace("## Revision history\n", `${"A line of notes that only makes the file large.\n".repeat(Math.ceil(bytes / 48))}\n## Revision history\n`)
+        : file === "decisions.md"
+          ? text.replace("## Open questions\n", `## Open questions\n\n${"- A question that only makes the file large?\n".repeat(Math.ceil(bytes / 45))}`)
+          : `${text}${" ".repeat(bytes)}\n`;
+    writeFileSync(path, padded);
+    assert.ok(Buffer.byteLength(padded) > bytes, file);
+  }
+  const git = (...args) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: dir, encoding: "utf8" });
+  for (const args of [["init", "-q"], ["add", "."], ["commit", "-q", "-m", "base"]]) assert.equal(git(...args).status, 0);
+  const guard = (args = [], env = {}) => {
+    const r = spawnSync("node", [GUARD, "--config", join(dir, "ont.config.json"), ...args], { cwd: dir, encoding: "utf8", env: { ...process.env, ...env } });
+    return { code: r.status, out: r.stdout + r.stderr };
+  };
+  return { dir, git, guard, done: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+test("[check.decision.base-unreadable] an ontology over 1 MiB is read whole: a changed definition is named, the unchanged one passes", () => {
+  const b = bigRepo({ "ontology.md": 1 << 20 });
+  try {
+    const same = b.guard();
+    assert.equal(same.code, 0, same.out);
+    assert.match(same.out, /^GUARD_OK$/m);
+    assert.doesNotMatch(same.out, /BASE_UNREADABLE|no definition is compared/);
+    const onto = join(b.dir, "ontology.md");
+    writeFileSync(onto, readFileSync(onto, "utf8").replace("Up to 2 renewals per loan, each adds 14 days", "Up to 3 renewals per loan, each adds 14 days"));
+    const r = b.guard();
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /definitions changed since HEAD with no decision entry or history line naming them \(1\): rule\.renewal/);
+    assert.doesNotMatch(r.out, /no definition is compared/);
+  } finally {
+    b.done();
+  }
+});
+
+test("[check.decision.base-unreadable] a read of the base cut short, of the ontology, the log or the configuration in turn, refuses with BASE_UNREADABLE naming the file and the base", () => {
+  for (const [file, args] of [["ontology.md", []], ["decisions.md", []], ["ont.config.json", ["--base", "HEAD"]]]) {
+    const b = bigRepo({ [file]: 300000 });
+    try {
+      const ok = b.guard(args);
+      assert.equal(ok.code, 0, `${file}: ${ok.out}`);
+      const r = b.guard(args, { ONT_GUARD_MAX_BUFFER: "200000" });
+      assert.equal(r.code, 1, `${file}: ${r.out}`);
+      assert.match(r.out, new RegExp(`^ERROR · BASE_UNREADABLE · ${file.replace(".", "\\.")} at (?:HEAD|[0-9a-f]{40}): `, "m"), r.out);
+      assert.doesNotMatch(r.out, /GUARD_OK|not in HEAD|no definition is compared/, `${file}: ${r.out}`);
+    } finally {
+      b.done();
+    }
+  }
+});
+
+test("[check.decision.base-unreadable] a base whose tree is not among the objects refuses with BASE_UNREADABLE; a base without the log passes, compared with nothing", () => {
+  const b = bigRepo();
+  try {
+    const tree = b.git("rev-parse", "HEAD^{tree}").stdout.trim();
+    rmSync(join(b.dir, ".git", "objects", tree.slice(0, 2), tree.slice(2)));
+    const r = b.guard();
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /^ERROR · BASE_UNREADABLE · (?:decisions\.md|ont\.config\.json) at (?:HEAD|[0-9a-f]{40}): /m);
+    assert.doesNotMatch(r.out, /GUARD_OK|not in HEAD/);
+  } finally {
+    b.done();
+  }
+  const n = bigRepo();
+  try {
+    assert.equal(n.git("rm", "-q", "--cached", "decisions.md").status, 0);
+    assert.equal(n.git("commit", "-q", "-m", "no log").status, 0);
+    const r = n.guard();
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /decisions\.md: not in HEAD, no accepted entry to protect yet/);
+  } finally {
+    n.done();
+  }
+});
+
+test("[check.decision.base-unreadable] a shallow clone of a log whose rule of acceptance is on refuses with BASE_UNREADABLE", () => {
+  const h = history();
+  const clone = mkdtempSync(join(tmpdir(), "guard-shallow-"));
+  try {
+    h.edit("## Tentative", `${ENTRY}## Tentative`);
+    h.commit("accept D-17");
+    rmSync(clone, { recursive: true, force: true });
+    const c = spawnSync("git", ["clone", "-q", "--depth", "1", `file://${h.dir}`, clone], { encoding: "utf8" });
+    assert.equal(c.status, 0, c.stderr);
+    const r = spawnSync("node", [GUARD, "--config", join(clone, "ont.config.json")], { cwd: clone, encoding: "utf8" });
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout, /^ERROR · BASE_UNREADABLE · decisions\.md at /m);
+    assert.doesNotMatch(r.stdout, /GUARD_OK/);
+  } finally {
+    h.done();
+    rmSync(clone, { recursive: true, force: true });
+  }
 });
 
 // A file the guard reads from a commit may be larger than the default buffer of spawnSync, 1 MiB, as the approach's
