@@ -1659,7 +1659,7 @@ test("[check.agent-rules.audit-rows-held] the table of the audit rows: its IDs a
   const ids = ticketIds();
   assert.equal(ids.length, 105);
   assert.deepEqual(AUDIT.rows.map((r) => r.id).sort(), [...ids].sort());
-  assert.deepEqual(AUDIT.rows.flatMap(rowProblems), []);
+  assert.deepEqual(AUDIT.rows.flatMap((row) => rowProblems(row)), []);
   // A row whose usual trigger, an edit of a diff, has a mark and no fixture is refused, as the write out of
   // type and the shipped vocabulary were before (D-202); so are a fixture of b that names the label of its
   // error, not its check, and a mark of a trigger that has fixtures.
