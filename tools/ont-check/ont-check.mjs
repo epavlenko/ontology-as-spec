@@ -85,7 +85,7 @@ import { parseAnchors, renderReference, stampOf, undeclaredSections } from "./do
 import { CAUSE_CHECK, renderReview, reviewChange } from "./review.mjs";
 import { currentRun, latestRecordTime, parseRunTexts, parseRuns, recordVerdicts, runStamp, runsDue } from "./manual-runs.mjs";
 import { renderRounds } from "./review-rounds.mjs";
-import { acceptanceProblems, failedCause, fixesRange, gitEnv, heldByFixes, openWindow, overlaps, parseTaskRecords, readStatement, readTaskInputs, reportingFrom, resolveRecords, rulesInput, spendOf, taskIds, taskState } from "./tasks.mjs";
+import { FINDINGS_CHECK, acceptanceProblems, failedCause, fixesRange, gitEnv, heldByFixes, openWindow, overlaps, parseTaskRecords, readStatement, readTaskInputs, reportingFrom, resolveRecords, rulesInput, spendOf, roundWindow, taskIds, taskState, unjudgedFindings } from "./tasks.mjs";
 import { goalLineProblem } from "./spend.mjs";
 import { compareRules, configAt, githubRepo, localRecordNotes, mainRef, recordDirs, rulesInForce, workCommit } from "./merge-gate.mjs";
 import { briefsDir, pendingBriefs } from "./briefs.mjs";
@@ -1914,9 +1914,30 @@ if (flag("--review") > 0) {
       console.log(`CAUSE ${pending.join(", ")}: a verdict of the analysis of the cause failed in the open window and no later pass decided it: ${CAUSE_CHECK} is listed, for a verdict on the corrected analysis whose hash its evidence names (rule.round-verdicts)`);
     }
   }
+  // The current stamp of the check of findings that matter, a project's own while it has no test, or the
+  // approach's, at which a verdict of the findings of the last round is held (rule.findings-mislead).
+  function findingsStamp() {
+    const c = checks.find((x) => x.id === FINDINGS_CHECK && untested(x.proof)) ?? (approach?.checks ?? []).find((x) => x.id === FINDINGS_CHECK);
+    return c ? stampFor(c) : null;
+  }
+  // The findings of the last narrow round of a task, which no next round judges: the check of findings that
+  // matter is listed for its verdict on them before the merge (rule.findings-mislead, D-292).
+  // The guard's own list, confined, holds them by the records of the rounds instead.
+  if (!confined && cfg.mergeGate?.verdicts && cfg.manualRuns && cfg.reviewRounds && cfg.taskRecords && ![...r.project, ...r.approach].some((c) => c.id === FINDINGS_CHECK)) {
+    const { rounds, records } = readTaskInputs(cfg);
+    const { runs } = parseRuns(cfg.manualRuns.dir, { has: () => true }, { latinOnly: cfg.records.latinOnly });
+    const left = [...new Set(rounds.map((x) => x.task))].map((task) => unjudgedFindings(roundWindow({ rounds, done: records.done, approvals: records.approvals, task }).all, runs, { stamp: findingsStamp() })).filter(Boolean);
+    if (left.length) {
+      const own = checks.find((c) => c.id === FINDINGS_CHECK && untested(c.proof));
+      const theirs = (approach?.checks ?? []).find((c) => c.id === FINDINGS_CHECK);
+      if (own) r.project.push(own);
+      else if (theirs) r.approach.push(theirs);
+      if (!asJson) console.log(`FINDINGS ${left.map((x) => x.file).join(", ")}: the findings of the last round, which no next round judges: ${FINDINGS_CHECK} is listed for a verdict on them (rule.findings-mislead)`);
+    }
+  }
   if (asJson) {
     const list = [...r.project, ...r.approach].map((c) => ({ id: c.id, stamp: stampFor(c), proof: c.proof }));
-    console.log(`REVIEW_JSON ${JSON.stringify({ base, checks: list })}`);
+    console.log(`REVIEW_JSON ${JSON.stringify({ base, checks: list, findingsStamp: findingsStamp() })}`);
     process.exit(0);
   }
   // Where the guide of each check of run is (D-155): a project's own, in its run guides; one of the

@@ -1052,16 +1052,16 @@
               "edit": [
                 {
                   "file": "ontology.md",
-                  "replace": "| `rule.definition-says-what`    | `docs/parts/glossary-and-ids.md` ",
-                  "with": "| `rule.definition-says-what`    | `docs/parts/agent-rules.md`      "
+                  "replace": "| `rule.definition-says-what` | `docs/parts/glossary-and-ids.md` |",
+                  "with": "| `rule.definition-says-what` | `docs/parts/agent-rules.md` |"
                 }
               ],
               "diagnostic": "check.implementation-row.true",
               "usual": [
                 {
                   "file": "ontology.md",
-                  "replace": "| `rule.definition-says-what`    | `docs/parts/glossary-and-ids.md` ",
-                  "with": "| `rule.definition-says-what`    | `docs/parts/glossary-and-ids.md`, `docs/principles.md` "
+                  "replace": "| `rule.definition-says-what` | `docs/parts/glossary-and-ids.md` |",
+                  "with": "| `rule.definition-says-what` | `docs/parts/glossary-and-ids.md`, `docs/principles.md` |"
                 }
               ]
             }

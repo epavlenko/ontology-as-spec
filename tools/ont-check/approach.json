@@ -532,6 +532,7 @@
     "rule.main-through-gate",
     "rule.manual-evidence-kept",
     "rule.map-by-screen",
+    "rule.mechanism-decided",
     "rule.merge-by-task-state",
     "rule.merge-what-was-checked",
     "rule.mockup-data-fictional",
@@ -1270,6 +1271,17 @@
       "proof": "review"
     },
     {
+      "id": "check.merge-gate.mechanism-decided",
+      "section": "Merge gate",
+      "concepts": [
+        "rule.mechanism-decided"
+      ],
+      "given": "in the repository of the approach, a change that adds a check to the catalogue, a rule to the ontology, a file of code or a diagnostic of the checker, or that changes the sentence of the obligation",
+      "when": "a reviewer reads it and the history of its branch",
+      "then": "each new check, generator or format rule it brings is decided by an entry of the log committed no later than the first commit that implements it, and the sentence still says so",
+      "proof": "review"
+    },
+    {
       "id": "check.merge-gate.text-english",
       "section": "Merge gate",
       "concepts": [
@@ -1445,7 +1457,7 @@
       "concepts": [
         "rule.findings-mislead"
       ],
-      "given": "a consistency review of a project",
+      "given": "the next round after a round of the review of a task's result with findings, or the merge after a last narrow round with findings: its findings",
       "when": "a reviewer reads its findings",
       "then": "each one says who would be misled or which check would break; style, list completeness and compliance that changes nothing are left out",
       "proof": "review"
@@ -1467,7 +1479,7 @@
       "concepts": [
         "action.critique-change"
       ],
-      "given": "a change to a rule of the approach",
+      "given": "a change of a task, under `mergeGate.taskState`, or a change of a rule of the approach, its definition row or a row of the catalogue",
       "when": "it is reviewed",
       "then": "the reviewer did not write it and got the diff and the IDs it touches, not the author's conclusions",
       "proof": "review"

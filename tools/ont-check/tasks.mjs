@@ -985,7 +985,10 @@ export function roundWindow({ rounds, done = [], approvals = [], task }) {
 
 // The checks of the record of a round (rule.round-verdicts, D-187), whose verdicts the reviewer of the next
 // round gives on the rounds before it in the open window of the step.
-export const ROUND_CHECKS = ["check.review-round.filed-right", "check.review-round.whole-class"];
+// The check that each finding says whom it would mislead or which check it would break joins them, so that the
+// reviewer of the next round judges the findings of the round before it (rule.findings-mislead, D-292).
+export const FINDINGS_CHECK = "check.agent-rules.findings-that-matter";
+export const ROUND_CHECKS = ["check.review-round.filed-right", "check.review-round.whole-class", FINDINGS_CHECK];
 export const CAUSE_ROUND_CHECK = CAUSE_CHECK;
 // The open window of a step of a task (rule.round-verdicts): its rounds after the end of the step, by
 // stepEnds for the result, by the last clean round for the statement, and after the owner's last approval;
@@ -1005,6 +1008,32 @@ export function openWindow({ rounds, done = [], approvals = [], task, step }) {
 // A round with a finding of the change, filed or not, which the next round's verdicts of the record of a
 // round look back at.
 export const hasFindings = (r) => [...r.findings, ...(r.acceptance?.findings ?? [])].some((x) => x.ofChange);
+// The findings of the last round of a window, which no next round judges: a narrow round of the result with
+// findings, the last round of the window, gets the verdict of the check of findings that matter after its
+// record, given before the merge, on a verdict of the one issue or on its own (rule.findings-mislead, D-292).
+// A record is of that round only when it was given on the round's own diff: after the round, Base: the
+// commit the round reviewed, at the check's current stamp when it is known, and never a carry, which was
+// given on another diff; the latest such record decides, and only a pass judges the findings. A record of
+// another round, base or stamp, or a fail or a not-run, judges nothing of them.
+// The round whose findings wait for that verdict, with the latest record of it (verdict: a fail or a not-run,
+// or null), or null.
+// ont: rule.findings-mislead
+export function unjudgedFindings(win, runs, { stamp = null, resolve = null } = {}) {
+  const last = win.filter((r) => r.step === "result-review").sort((a, b) => a.time.localeCompare(b.time)).at(-1);
+  if (!last || !last.narrow || !hasFindings(last)) return null;
+  const reviewed = reviewedCommit(last);
+  const same = (a, b) => {
+    if (!a || !b) return false;
+    if (resolve) return Boolean(resolve(a)) && resolve(a) === resolve(b);
+    const [x, y] = [String(a), String(b)];
+    return Math.min(x.length, y.length) >= 7 && (x.startsWith(y) || y.startsWith(x));
+  };
+  const of = runs
+    .filter((x) => x.check === FINDINGS_CHECK && x.time > last.time && !x.carried && same(x.base, reviewed) && (!stamp || x.stamp === stamp))
+    .sort((a, b) => a.time.localeCompare(b.time) || String(a.file).localeCompare(String(b.file)));
+  const verdict = of.at(-1) ?? null;
+  return verdict?.verdict === "pass" ? null : { ...last, verdict };
+}
 // The failed analyses of the cause a window leaves pending, by the one derivation both the writer of the next
 // brief and the guard read (rule.round-verdicts, D-187, D-188, D-190). A fail counts when it is the latest
 // verdict of the check given for its round, between that round's brief and its record, the round asking for

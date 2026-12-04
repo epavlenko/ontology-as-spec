@@ -15,6 +15,8 @@ import { MARK_KINDS, STAGES, loadConfig, parseObligationRecords, readAuditKeys }
 const TOOLS = fileURLToPath(new URL("../", import.meta.url));
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const EXAMPLE = join(ROOT, "example");
+// The tasks of goal enforcement that have written their gates: their keys hold the record gate, no wait.
+const GATES_WRITTEN = new Set(["enforcement-review-selector-gates"]);
 const judgedRecord = (src) => src.endsWith(".md") && src.includes(join("verify", "runs")) && /^Origin: judged$/m.test(readFileSync(src, "utf8"));
 
 // The keys of the fixture: one ID of each class of obligations, a retired ID, a key of text, and a key whose
@@ -258,7 +260,8 @@ test("[check.audit-key.gates-listed] the root: each of the 284 keys has one reco
     assert.equal(byKey.get(key)?.length, 1, key);
     const [r] = byKey.get(key);
     assert.equal(r.stage, k.stage, key);
-    if (k.decision === "gate" && SWITCHED_ON[k.task]?.includes(key)) assert.deepEqual([r.hold.form, r.holder.length > 0], ["gate", true], key);
+    if (k.decision === "gate" && GATES_WRITTEN.has(k.task)) assert.equal(r.hold.form, "gate", key);
+    else if (k.decision === "gate" && SWITCHED_ON[k.task]?.includes(key)) assert.deepEqual([r.hold.form, r.holder.length > 0], ["gate", true], key);
     else if (k.decision === "gate") assert.deepEqual([r.hold.form, r.hold.task], ["waits", k.task], key);
     else assert.deepEqual([r.hold.form, r.hold.kind], ["mark", k.decision], key);
   }
@@ -273,7 +276,6 @@ test("[check.audit-key.gates-listed] the root: each of the 284 keys has one reco
     "enforcement-review-run-wording": 2,
     "enforcement-config-release": 6,
     "enforcement-decision-guard": 2,
-    "enforcement-review-selector-gates": 9,
   });
 });
 

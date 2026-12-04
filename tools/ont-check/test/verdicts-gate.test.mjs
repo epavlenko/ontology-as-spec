@@ -99,7 +99,7 @@ function helpers(dir) {
 const ENGLISH = writeFile("yes");
 // The base: main with the keys of the merge by the state of the task and, by default, of verdicts, seals,
 // the goal g and the owner's permission to publish it; the task's branch from it.
-function base({ verdicts = true, suite = false } = {}) {
+function base({ verdicts = true, suite = false, approach = false } = {}) {
   const dir = temp("ont-base-");
   cpSync(join(TOP, "templates"), dir, { recursive: true });
   cpSync(TOOLS, join(dir, "tools/ont-check"), { recursive: true, filter: (src) => !src.includes(join("tools", "ont-check", "test")) });
@@ -116,6 +116,9 @@ function base({ verdicts = true, suite = false } = {}) {
     statements: { todoHeadings: ["What to do"] },
     // Where asked, the tests under app/ are a suite, so that a change of them lists the checks of tests.
     // and the tickets are under issues/ alone, so that a file at the root is one nothing describes.
+    // Where asked, the repository of the approach: its configuration names approachIds, so that --review lists
+    // the checks of the steps of a diff (D-292).
+    ...(approach ? { approachIds: { out: "tools/ont-check/approach.json", events: true } } : {}),
     ...(suite ? { testSuites: [{ name: "unit", dir: "app", match: "\\.test\\.mjs$", cover: [] }], tickets: { dir: "issues", match: "^\\d{4}-.*\\.md$" } } : {}),
   });
   p.put("ont.config.json", JSON.stringify(cfg, null, 2));
@@ -318,13 +321,16 @@ test("[check.merge-gate.verdicts-switch] a base without mergeGate.verdicts holds
 
 // A record of a verdict written by hand with a seal, as a forger could (answer 1036 a): the gate holds
 // what it reads, not who wrote it.
-function forge(p, { check, commit, stamp, verdict, evidence = "", cls = "", carried = "", origin = "review", time = new Date(Date.now() + 1000) }) {
+let forgedRecords = 0;
+function forge(p, { check, commit, base = "", stamp, verdict, evidence = "", cls = "", carried = "", origin = "review", time = new Date(Date.now() + 1000), by = "reviewer (other)" }) {
   const t = time.toISOString().replace(/\.\d{3}Z$/, "Z");
-  const text = sealed([`Check: ${check}`, `Time: ${t}`, `Commit: ${commit}`, `Stamp: ${stamp}`, `Verdict: ${verdict}`, "By: reviewer (other)", ...(verdict === "pass" || verdict === "fail" ? ["Performer: agent"] : []), ...(evidence ? [`Evidence: ${evidence}`] : []), ...(cls ? [`Class: ${cls}`] : []), ...(carried ? [`Carried: ${carried}`] : []), `Origin: ${origin}`, ""].join("\n"));
-  p.put(`reviews/runs/${t.replace(/[-:]/g, "")}-${check}-abcd.md`, text);
+  const text = sealed([`Check: ${check}`, `Time: ${t}`, `Commit: ${commit}`, ...(base ? [`Base: ${base}`] : []), `Stamp: ${stamp}`, `Verdict: ${verdict}`, `By: ${by}`, ...(verdict === "pass" || verdict === "fail" ? ["Performer: agent"] : []), ...(evidence ? [`Evidence: ${evidence}`] : []), ...(cls ? [`Class: ${cls}`] : []), ...(carried ? [`Carried: ${carried}`] : []), `Origin: ${origin}`, ""].join("\n"));
+  // A suffix of its own, so that two records of one check forged in the same second never share a file.
+  p.put(`reviews/runs/${t.replace(/[-:]/g, "")}-${check}-${(forgedRecords++ % 65536).toString(16).padStart(4, "0")}.md`, text);
 }
 // A pass forged on a commit for every check of the list but those given.
-const forgeAll = (p, commit, except = [], from = "main") => p.list(from).filter((c) => !except.includes(c.id)).forEach((c, i) => forge(p, { check: c.id, commit: commit.slice(0, 7), stamp: c.stamp, verdict: "pass", evidence: "read", time: new Date(Date.now() + 1000 + i * 1000) }));
+// With base, each names it on Base:, as the writer does for a review of the diff from it.
+const forgeAll = (p, commit, except = [], from = "main", by = undefined, base = "") => p.list(from).filter((c) => !except.includes(c.id)).forEach((c, i) => forge(p, { check: c.id, commit: commit.slice(0, 7), base, stamp: c.stamp, verdict: "pass", evidence: "read", time: new Date(Date.now() + 1000 + i * 1000), by }));
 const CODE = "check.agent-rules.code-reviewed-for-errors";
 const OTHER = "check.concept.code-from-ontology";
 
@@ -617,12 +623,15 @@ test("[check.merge-gate.issue-missing] no issue named, an issue missing a check,
     assert.equal(fx.code, 0, fx.out);
     recordDone(p, st);
     p.commit("done");
-    assert.deepEqual([...new Set(p.gate().codes)], ["ISSUE_MISSING"]);
+    // With no issue, the findings of the narrow round have no verdict of findings that matter either (D-292).
+    const g = p.gate();
+    assert.deepEqual([...new Set(g.codes)].sort(), ["ISSUE_MISSING", "VERDICT_MISSING"], g.out);
+    assert.ok(g.out.includes(`${FINDINGS}: no verdict on the findings of the last round`), g.out);
   }
   // An issue missing a check of its list: every record but one on the commit of the issue.
   {
     const { p, st, narrow, fix } = narrowed();
-    forgeAll(p, fix, [OTHER], narrow);
+    forgeAll(p, fix, [OTHER], narrow, undefined, narrow);
     p.commit("the issue but one");
     const fx = p.tool("round.mjs", ["fixes", "t", "--round", narrowFile(p), "--issue", fix, "--from", writeFile("a slip · app/fix.test.mjs · the fix of the slip\n")]);
     assert.equal(fx.code, 0, fx.out);
@@ -834,6 +843,7 @@ test("[check.review-round.step-end-one] a record of done made before the start o
 
 const FILED = "check.review-round.filed-right";
 const WHOLE = "check.review-round.whole-class";
+const FINDINGS = "check.agent-rules.findings-that-matter";
 const CAUSE = "check.review-round.redesign-after-stagnation";
 // A round of the result with an important finding of the usual path whose fix has no test yet, then the
 // work and a new record of done: the next round is a full one, after a round with findings.
@@ -850,14 +860,14 @@ test("[check.review-round.round-verdicts-required] a round after a round with fi
   withFinding(p, st);
   const without = round(p, st, "result", "By: m (p)\n\nCondition: holds\nAcceptance: clean", null, [], { verdicts: false });
   assert.notEqual(without.code, 0, without.out);
-  assert.match(without.brief, new RegExp(`^Round-checks: ${FILED}, ${WHOLE}$`, "m"));
-  assert.match(without.out, new RegExp(`needs the verdicts of the record of a round.*${FILED}, ${WHOLE}`));
+  assert.match(without.brief, new RegExp(`^Round-checks: ${FILED}, ${WHOLE}, ${FINDINGS}$`, "m"));
+  assert.match(without.out, new RegExp(`needs the verdicts of the record of a round.*${FILED}, ${WHOLE}, ${FINDINGS}`));
   const v = p.verdicts("main");
   assert.equal(v.code, 0, v.out);
   const r = p.tool("round.mjs", ["record", "t", "--from", reply(briefLines(without.brief), "By: m (p)\n\nCondition: holds\nAcceptance: clean")]);
   assert.equal(r.code, 0, r.out);
   const rec = readFileSync(join(p.dir, "reviews/rounds", readdirSync(join(p.dir, "reviews/rounds")).filter((f) => /-t-result-/.test(f)).sort().at(-1)), "utf8");
-  assert.match(rec, new RegExp(`^Round-checks: ${FILED}, ${WHOLE}$`, "m"));
+  assert.match(rec, new RegExp(`^Round-checks: ${FILED}, ${WHOLE}, ${FINDINGS}$`, "m"));
   p.commit("the closing round");
   assert.deepEqual(p.gate().codes, []);
   // The first round after the end of a step, on a new result: no verdicts asked.
@@ -877,7 +887,7 @@ test("[check.review-round.round-verdicts-required] a round after a round with fi
     const cause = writeFile("The fix of a gap did not hold because the test read the old file; the design keeps one reader.\n");
     const c = round(q, s2, "result", "By: m (p)\n\nCondition: holds\nAcceptance: clean", null, ["--cause", cause], { verdicts: false });
     assert.notEqual(c.code, 0, c.out);
-    assert.match(c.brief, new RegExp(`^Round-checks: ${FILED}, ${WHOLE}, ${CAUSE}$`, "m"));
+    assert.match(c.brief, new RegExp(`^Round-checks: ${FILED}, ${WHOLE}, ${FINDINGS}, ${CAUSE}$`, "m"));
     assert.match(c.out, new RegExp(CAUSE));
   }
 });
@@ -957,7 +967,7 @@ test("[check.review-round.round-verdicts-required] on the step of the statement 
   writeFileSync(st2.file, `${readFileSync(st.file, "utf8")}\nThe item made precise.\n`);
   const r2 = round(p, st2, "statement", "By: m (p)", null, [], { verdicts: false });
   assert.notEqual(r2.code, 0, r2.out);
-  assert.match(r2.brief, new RegExp(`^Round-checks: ${FILED}, ${WHOLE}$`, "m"));
+  assert.match(r2.brief, new RegExp(`^Round-checks: ${FILED}, ${WHOLE}, ${FINDINGS}$`, "m"));
   assert.match(r2.out, /needs the verdicts of the record of a round/);
 });
 
@@ -1158,7 +1168,8 @@ test("[check.merge-gate.issue-missing] the one issue is held only by verdicts gi
     recordDone(p, st);
     p.commit("done");
     const g = p.gate();
-    assert.deepEqual([...new Set(g.codes)], own ? [] : ["ISSUE_MISSING"], g.out);
+    // Given on the diff from main, the verdict of findings that matter is of no round either (rule.findings-mislead).
+    assert.deepEqual([...new Set(g.codes)].sort(), own ? [] : ["ISSUE_MISSING", "VERDICT_MISSING"], g.out);
   }
 });
 
@@ -1201,7 +1212,8 @@ test("[check.merge-gate.issue-usual-path] an empty list of the issue, without a 
     p.git("checkout", narrow, "--", "app/work.mjs");
     p.put("docs/page.md", `${readFileSync(join(p.dir, "docs/page.md"), "utf8")}A line no check reads.\n`);
     const at = p.commit("a fix no check reads");
-    assert.deepEqual(p.list(narrow), []);
+    // Beside it, the check of findings that matter is listed for the findings of the narrow round (D-292).
+    assert.deepEqual(p.list(narrow).map((c) => c.id), [FINDINGS]);
     const v = p.verdicts(narrow);
     assert.equal(v.code, 0, v.out);
     issue(p, st, narrow, { at, ...(finding ? { findings: "| a stale line | important | change |\n", tests: "a slip · app/fix.test.mjs · the fix of the slip\na stale line · app/fix.test.mjs · the fix of the gap\n" } : {}) });
@@ -1852,4 +1864,200 @@ test("[check.manual-run.record-time-after] CI-only failure of the guard tests: t
   table("main", { [CODE]: ["pass", "read it again after the round"] });
   const third = kept("reviews/runs").filter((f) => !before.has(f));
   assert.ok(third.length && third.every((f) => timeOf(f) > last(kept("reviews/rounds"))), `${third.map(timeOf).join(" ")} ${last(kept("reviews/rounds"))}`);
+});
+
+// ── The gates of the steps of a diff, of the independence of the reviewer and of the findings that matter
+// (task enforcement-review-selector-gates, D-292) ───────────────────────────────────────────────────────
+// The repository of the approach: the work is committed with the trailer that names its executor's provider,
+// and the reviewer's By: line names another, as `skills/change-review` asks.
+const BY_OTHER = "gpt-6.2-sol (OpenAI, Codex)";
+const BY_CLAUDE = "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>";
+const BY_CODEX = "Co-Authored-By: Codex <noreply@openai.com>";
+const CRITIQUE = "check.agent-rules.critique-change";
+const workBy = (p, trailer = BY_CLAUDE, line = `export const more = ${Math.random()};\n`) => {
+  p.add("app/work.mjs", line);
+  return p.commit(`the work\n\n${trailer}`);
+};
+const STEPS = [
+  ["check.decision.deferral-returns", (p) => p.put("docs/limits.md", "# Limitations\n\n- Holds placed by staff are not built.\n")],
+  ["check.decision.question-as-tentative", (p) => p.put("docs/questions.md", "# Notes\n\n## Open questions\n\n- Does a hold wait three days or five? a) three, b) five; recommended a.\n")],
+  ["check.decision.run-settles-question", (p) => p.put("decisions.md", readFileSync(join(p.dir, "decisions.md"), "utf8").replace("## Tentative\n", "## Tentative\n\n### D-02 · A hold waits three days\n\n- Date: 2026-12-03 · Status: tentative\n- Decision: three days.\n- Rejected: five days (members asked for less).\n"))],
+  ["check.agent-rules.value-checked-against-source", (p) => p.add("docs/page.md", "\nThe period follows the lending rules.\nSource: https://example.org/lending-rules\n")],
+  ["check.agent-rules.start-from-ids", () => {}],
+  ["check.merge-gate.mechanism-decided", (p) => p.put("scripts/gen-index.mjs", "import { writeFileSync } from 'node:fs';\nwriteFileSync('index.md', '# Index\\n');\n")],
+];
+
+test("[check.merge-gate.step-verdicts-held] in the repository of the approach, a change of a task with the event of each step lists the check of the step, refused without its verdict and passed with it", () => {
+  for (const [check, step] of STEPS) {
+    const { p, st } = approved({ approach: true });
+    step(p);
+    const w = workBy(p);
+    recordDone(p, st);
+    p.commit("done");
+    assert.ok(p.list().some((c) => c.id === check), `${check} is not listed`);
+    const q = copy(p);
+    // The attack: every verdict but the step's.
+    forgeAll(p, w, [check], "main", BY_OTHER);
+    p.commit("the verdicts but the step's");
+    resultRound(p, st);
+    const g = p.gate();
+    assert.ok(g.codes.includes("VERDICT_MISSING") && g.out.includes(check), `${check}\n${g.out}`);
+    // The usual path: the step's verdict a pass.
+    forgeAll(q, w, [], "main", BY_OTHER);
+    q.commit("the verdicts");
+    resultRound(q, st);
+    const u = q.gate();
+    assert.deepEqual(u.codes, [], `${check}\n${u.out}`);
+  }
+});
+
+test("[check.merge-gate.reviewer-independent] the critique of a change is held only by a reviewer of another provider than the executor's that made no commit of the change", () => {
+  const start = (done = true) => {
+    const { p, st } = approved({ approach: true });
+    const w = workBy(p);
+    if (done) {
+      recordDone(p, st);
+      p.commit("done");
+    }
+    return { p, st, w };
+  };
+  const refused = (p, code) => {
+    const g = p.gate();
+    assert.ok(g.out.split("\n").some((l) => l.includes(CRITIQUE) && l.includes(code)) || (g.codes.includes(code) && g.out.includes(CRITIQUE)), g.out);
+  };
+  // The executor's provider, under the executor's own name or another agent's of it: refused.
+  for (const by of ["claude-opus-5.5 (Anthropic), the executor", "Anthropic · 5f2c3a1e-0000-4000-8000-000000000001", "claude-sonnet-5.5 (Anthropic)"]) {
+    const { p, st, w } = start();
+    forgeAll(p, w, [], "main", by);
+    p.commit("the verdicts");
+    resultRound(p, st);
+    refused(p, "VERDICT_MISSING");
+  }
+  // Left out: refused.
+  {
+    const { p, st, w } = start();
+    forgeAll(p, w, [CRITIQUE], "main", BY_OTHER);
+    p.commit("the verdicts but the critique");
+    resultRound(p, st);
+    refused(p, "VERDICT_MISSING");
+  }
+  // A reviewer of another provider: passed.
+  {
+    const { p, st, w } = start();
+    forgeAll(p, w, [], "main", BY_OTHER);
+    p.commit("the verdicts");
+    resultRound(p, st);
+    assert.deepEqual(p.gate().codes, []);
+  }
+  // The reviewer commits an edit of the change, then gives its verdict on that commit: refused.
+  {
+    const { p, st } = start(false);
+    const e = workBy(p, BY_CODEX, "export const tidied = 1;\n");
+    recordDone(p, st);
+    p.commit("done after the reviewer's edit");
+    forgeAll(p, e, [], "main", BY_OTHER);
+    p.commit("the verdicts");
+    resultRound(p, st);
+    refused(p, "VERDICT_NOT_OF_CHANGE");
+  }
+  // The executor fixes after a verdict and gets a new one: passed.
+  {
+    const { p, st, w } = start(false);
+    forgeAll(p, w, [], "main", BY_OTHER);
+    p.commit("the verdicts");
+    const f = workBy(p, BY_CLAUDE, "export const fixed = 1;\n");
+    recordDone(p, st);
+    p.commit("done after the fix");
+    forgeAll(p, f, [], "main", BY_OTHER);
+    p.commit("the new verdicts");
+    resultRound(p, st);
+    const g = p.gate();
+    assert.deepEqual(g.codes, [], g.out);
+  }
+});
+
+// The record of the verdict of findings that matter taken away after it was written, as a forger could.
+const dropFindings = (p) => {
+  const f = readdirSync(join(p.dir, "reviews/runs")).filter((x) => x.endsWith(".md")).find((x) => new RegExp(`^Check: ${FINDINGS}$`, "m").test(readFileSync(join(p.dir, "reviews/runs", x), "utf8")));
+  assert.ok(f, "no record of the verdict of findings that matter");
+  p.git("rm", "-q", `reviews/runs/${f}`);
+  p.commit("the verdict of findings that matter taken away");
+};
+
+test("[check.review-round.findings-judged] a round after a round with findings asks the verdict of findings that matter, and the guard refuses the merge without it; the findings of the last narrow round are judged by the one issue, and the guard refuses the merge without that verdict", () => {
+  {
+    const { p, st } = approved();
+    reviewed(p, st);
+    withFinding(p, st);
+    const q = copy(p);
+    resultRound(p, st);
+    assert.deepEqual(p.gate().codes, []);
+    resultRound(q, st);
+    dropFindings(q);
+    const g = q.gate();
+    assert.ok(g.codes.includes("VERDICT_MISSING") && g.out.includes(FINDINGS), g.out);
+  }
+  {
+    const { p, st, narrow } = narrowed();
+    issue(p, st, narrow);
+    recordDone(p, st);
+    p.commit("done");
+    const q = copy(p);
+    assert.deepEqual(p.gate().codes, [], p.gate().out);
+    dropFindings(q);
+    const g = q.gate();
+    assert.ok(g.codes.includes("VERDICT_MISSING") && g.out.includes(FINDINGS), g.out);
+  }
+});
+
+// The class "the verdict of the findings of the last round is not bound to its round" (finding 1 of the
+// result round 1 of the task enforcement-review-selector-gates): a record of the check of findings that
+// matter judges the findings of the last narrow round only when it was given after that round, on its own
+// diff, Base: the commit the round reviewed, at the check's current stamp, and is a pass. Every other record,
+// of another round, base or stamp, before the round, or a fail or a not-run on it, leaves them unjudged: the
+// check is listed for them, and the guard refuses the merge without a verdict that holds. Both readers of the
+// one predicate, the list of --review and the guard, are tested on each variant.
+test("[check.review-round.findings-judged] the verdict of the findings of the last narrow round is bound to that round: a record of another base or stamp, given before the round, a carry, a fail or a not-run on it leaves them unjudged, listed by --review and refused by the guard", () => {
+  const { narrow } = narrowed();
+  const variants = [
+    ["a fail of no base at another stamp (the reviewer's reproduction)", (stamp, other) => ({ verdict: "fail", evidence: "[findings are style] read", cls: "findings are style", stamp: "aaaaaaaa" })],
+    ["a pass on the round's diff at another stamp", (stamp) => ({ verdict: "pass", evidence: "read", base: narrow, stamp: "aaaaaaaa" })],
+    ["a pass at the stamp with no base", (stamp) => ({ verdict: "pass", evidence: "read", stamp })],
+    ["a pass at the stamp on another base", (stamp, other) => ({ verdict: "pass", evidence: "read", base: other, stamp })],
+    ["a pass on the round's diff given before the round", (stamp) => ({ verdict: "pass", evidence: "read", base: narrow, stamp, time: new Date(Date.now() - 86400000) })],
+    ["a fail on the round's diff", (stamp) => ({ verdict: "fail", evidence: "[findings are style] read", cls: "findings are style", base: narrow, stamp })],
+    ["a not-run on the round's diff", (stamp) => ({ verdict: "not-run", evidence: "no time", base: narrow, stamp })],
+    ["a carried pass on the round's diff", (stamp) => ({ verdict: "pass", evidence: "read", base: narrow, stamp, carried: "20260101T000000Z-check.agent-rules.findings-that-matter-abcd.md" })],
+  ];
+  const wrong = [];
+  for (const [name, make] of variants) {
+    // The list of --review: the record alone, before the issue, leaves the check listed.
+    {
+      const { p } = narrowed();
+      const stamp = p.list(narrow).find((c) => c.id === FINDINGS)?.stamp;
+      assert.ok(stamp, `${name}: the check of findings that matter is not listed before any record`);
+      const other = p.git("rev-parse", "main");
+      forge(p, { check: FINDINGS, commit: narrow.slice(0, 7), ...make(stamp, other) });
+      p.commit("a record of the check of findings that matter");
+      if (!p.list(narrow).some((c) => c.id === FINDINGS)) wrong.push(`${name}: --review takes it for the verdict of the findings of the last round`);
+    }
+    // The guard: the record, then the one issue of every other check of the list on the diff of the fixes,
+    // as a writer gives it when the list does not hold the check, then done; no record is taken away.
+    {
+      const { p, st, narrow: n, fix } = narrowed();
+      const stamp = p.list(n).find((c) => c.id === FINDINGS).stamp;
+      const other = p.git("rev-parse", "main");
+      forge(p, { check: FINDINGS, commit: n.slice(0, 7), ...make(stamp, other) });
+      p.commit("a record of the check of findings that matter");
+      p.list(n).filter((c) => c.id !== FINDINGS).forEach((c, i) => forge(p, { check: c.id, commit: fix.slice(0, 7), base: n, stamp: c.stamp, verdict: "pass", evidence: "read", time: new Date(Date.now() + 2000 + i * 1000) }));
+      p.commit("the issue of verdicts");
+      const fx = p.tool("round.mjs", ["fixes", "t", "--round", narrowFile(p), "--issue", fix, "--from", writeFile("a slip · app/fix.test.mjs · the fix of the slip\n")]);
+      assert.equal(fx.code, 0, fx.out);
+      recordDone(p, st);
+      p.commit("done");
+      const g = p.gate();
+      if (!(g.out.includes(FINDINGS) && (g.codes.includes("VERDICT_MISSING") || g.codes.includes("VERDICT_FAILED")))) wrong.push(`${name}: the guard takes it for the verdict of the findings of the last round: ${g.out.trim().split("\n").at(-1)}`);
+    }
+  }
+  assert.deepEqual(wrong, []);
 });
