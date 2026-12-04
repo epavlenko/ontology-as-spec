@@ -1648,7 +1648,8 @@ if (flag("--gap") > 0) {
     // A ticket named by its file name is found as the name of a ticket loaded, never read by a grammar of names, each
     // compared after Unicode normalization (NFC) (D-295). First the text in backticks: a span is a reference to a
     // ticket only when `tickets.match`, the configuration's pattern of the names of tickets, admits it — a span with a
-    // directory only inside the directory of tickets, matched from there, as the loader matches — or when it is a file
+    // directory only inside the directory of tickets, matched from there, as the loader matches, and every such span inside it
+    // when that directory is the root of the configuration — or when it is a file
     // in that directory; any other span, a command, a flag or a path to code, is an explanation and is passed over, and
     // a span that starts with # is a number, read above. A reference is compared whole with the file name of each
     // ticket loaded, or with its path from the directory of the configuration; one that is not, whole, such a name
@@ -1666,7 +1667,7 @@ if (flag("--gap") > 0) {
     const ticketsDir = relative(cfg.base, cfg.tickets.dir).split(/[\\/]/).join("/");
     const inDir = listFiles(cfg.tickets.dir, /[^]/).map((f) => relative(cfg.tickets.dir, f).split(/[\\/]/).join("/").normalize("NFC"));
     const aTicketName = (ref) => {
-      const within = !ref.includes("/") ? ref : ticketsDir && ref.startsWith(ticketsDir + "/") ? ref.slice(ticketsDir.length + 1) : null;
+      const within = !ref.includes("/") || ticketsDir === "" ? ref : ref.startsWith(ticketsDir + "/") ? ref.slice(ticketsDir.length + 1) : null;
       if (within === null) return false;
       return cfg.tickets.match.test(within) || inDir.includes(within) || inDir.some((f) => f.split("/").at(-1) === within);
     };

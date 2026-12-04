@@ -1867,6 +1867,7 @@ The stage of each key of the list of the audit's keys, `tools/ont-check/test/aud
 
 ## Revision history
 
+- 2026-12-05: task enforcement-gates-workflow, a round after narrow round 6 (answer 1406 a): when the directory of tickets is the root of the configuration, every text with a directory in backticks of a ticket's Depends on is inside it and is matched whole by `tickets.match` (`edge.ticket.depends-on`); D-295.
 - 2026-12-04: task enforcement-gates-workflow, a round after narrow round 5 (question 1403, decided by the thread as 1405 a): the text in backticks of a ticket's Depends on is a reference only when `tickets.match` admits it or it is a file in the directory of tickets; any other text there, a command, a flag or a path to code, is an explanation (`edge.ticket.depends-on`); D-295.
 - 2026-12-04: task enforcement-gates-workflow, a round after narrow round 4 (answer 1401 a): the text in backticks of a ticket's Depends on is compared only as a whole with the names of the tickets loaded, and names of tickets are looked for only outside backticks (`edge.ticket.depends-on`); D-295.
 - 2026-12-04: task enforcement-gates-workflow, a round after the narrow check of answers 1388 and 1389 (answer 1397 a): a ticket's Depends on names a ticket by the name of a ticket loaded, found as that whole name after Unicode normalization, never read by a grammar of names (`edge.ticket.depends-on`); D-295.
