@@ -28,6 +28,9 @@ export const KIND_SECTIONS = {
   docs: ["Doc section"],
   tickets: ["Ticket"],
   "agent rules": ["Agent rules"],
+  // A record of a product's release goes to its section, whose check of run says its reviewer verified it
+  // (rule.intact-is-not-run, issue 12, D-261).
+  releases: ["Product release"],
 };
 // Checks of the Concept section that concern the code rather than the rows (D-73).
 // The check of errors and security in code goes with every change of code too (D-81).
@@ -51,6 +54,10 @@ const PROFILE_CHECKS = ["check.profile.requires-checkable"];
 const MOCKUP_TARGET_CHECKS = ["check.mockup-element.one-plain-mockup"];
 const VALUE_CHECKS = ["check.agent-rules.value-checked-against-source"];
 const ORACLE_CHECKS = ["check.formal-form.code-compared", "check.formal-form.not-the-product", "check.formal-form.writes-reviewed"];
+// A change of a release record, an entry of the protocol's releases.md or a record of a product's release, lists
+// the check of the blind walk, required before a release and recorded by its verdict (rule.walk-before-release,
+// D-260).
+const WALK_CHECKS = ["check.divergence.walk-blind"];
 const CODE_FILE = /\.(?:[cm]?[jt]sx?|py|rb|go|rs|java|kt|sh)$/;
 // The check whose verdict the reviewer of a round briefed after stagnation gives on the analysis (D-184).
 export const CAUSE_CHECK = "check.review-round.redesign-after-stagnation";
@@ -335,7 +342,8 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
       (cfg.tickets && inDir(f, cfg.tickets.dir)) ||
       cfg.testSuites.some((s) => inDir(f, s.dir)) ||
       cfg.reviewPaths.some((p) => inDir(f, p.dir)) ||
-      cfg.code.some((c) => inDir(f, c.dir));
+      cfg.code.some((c) => inDir(f, c.dir)) ||
+      Boolean(cfg.releases && inDir(f, cfg.releases.dir));
     // A judge is touched by a judged suite, by judge.mjs itself, or by any file of code whose old or new
     // text names a judge at all, called, imported or passed on; in doubt the checks stay.
     const usesJudge = (t) => CODE_FILE.test(f) && /\bjudge\b/i.test(t);
@@ -391,6 +399,9 @@ export function reviewChange({ cfg, base, checks, approachChecks, implRows, ids,
       add(ids(diffLines(f)));
     }
     if (cfg.agentInstructions.includes(f)) kinds.add("agent rules");
+    // ont: derived.review-checks, rule.intact-is-not-run, rule.walk-before-release
+    if (cfg.releases && inDir(f, cfg.releases.dir) && /^\d+\.\d+\.\d+\.md$/.test(relative(cfg.releases.dir, f))) kinds.add("releases"), nameAll(WALK_CHECKS);
+    if (cfg.protocolReleases?.file && f === resolve(cfg.protocolReleases.file)) nameAll(WALK_CHECKS);
     if (cfg.tickets && inDir(f, cfg.tickets.dir) && cfg.tickets.match.test(relative(cfg.tickets.dir, f))) {
       kinds.add("tickets");
       for (const t of [before(f), now(f)]) add(ids(t.match(/^(?:Ontology )?IDs:(.*)$/m)?.[1] ?? ""));

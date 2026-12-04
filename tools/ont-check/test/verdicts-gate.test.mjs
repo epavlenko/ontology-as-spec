@@ -1075,6 +1075,78 @@ test("[check.merge-gate.verdicts-usual-path] records of gate changes after the w
   assert.deepEqual(g.codes, [], g.out);
 });
 
+test("[check.merge-gate.verdicts-usual-path] a merge whose own changes against each parent the branch did not get from main are records alone is no commit of the work: done, the writer of verdicts and the guard name the work under it; a merge that brings anything else is the work", () => {
+  // A record of main alone: the owner's second permission, written by its writer on main.
+  const recordOnMain = (p, question) => {
+    p.git("checkout", "-q", "main");
+    const r = p.tool("approve.mjs", ["--kind", "publish", "--scope", "g", "--question", String(question), "--english", ENGLISH], { ONT_REGISTRY_CMD: registry({ [question]: answered("Publish the work of g?", "publish") }) });
+    assert.equal(r.code, 0, r.out);
+    p.commit("a record on main");
+    p.git("checkout", "-q", "task");
+  };
+  const doneCommit = (p) => readFileSync(join(p.dir, "reviews/tasks", readdirSync(join(p.dir, "reviews/tasks")).filter((f) => /-t-done/.test(f)).sort().at(-1)), "utf8").match(/^Commit: (\S+)$/m)?.[1];
+  const settle = (p, st, expected) => {
+    recordDone(p, st);
+    p.commit("done");
+    assert.equal(doneCommit(p), expected);
+    const v = p.verdicts("main");
+    assert.equal(v.code, 0, v.out);
+    p.commit("the verdicts");
+    assert.ok(runs(p).every((t) => t.includes(`Commit: ${expected.slice(0, 7)}`)), runs(p).join("\n"));
+    resultRound(p, st);
+    const g = p.gate();
+    assert.deepEqual(g.codes, [], g.out);
+  };
+  // The head is the merge of main that brings a record alone, as after a merge of a pull request of records.
+  {
+    const { p, st } = approved();
+    const w = work(p);
+    recordOnMain(p, 51);
+    p.git("merge", "-q", "--no-edit", "main");
+    settle(p, st, w);
+  }
+  // The same merge under a commit of records alone, and two such merges in a row.
+  {
+    const { p, st } = approved();
+    const w = work(p);
+    recordOnMain(p, 51);
+    p.git("merge", "-q", "--no-edit", "main");
+    recordOnMain(p, 52);
+    p.git("merge", "-q", "--no-edit", "main");
+    recordOnMainless(p);
+    settle(p, st, w);
+  }
+  // A merge of a side branch of the task that added a record alone: neither parent came from main, and
+  // against each of them the merge changes records alone.
+  {
+    const { p, st } = approved();
+    const w = work(p);
+    p.git("checkout", "-q", "-b", "side");
+    recordOnMainless(p);
+    p.git("checkout", "-q", "task");
+    p.git("merge", "-q", "--no-ff", "--no-edit", "side");
+    settle(p, st, w);
+  }
+  // A merge of main that brings a page is the work: the change against the branch's parent is no record.
+  {
+    const { p, st } = approved();
+    work(p);
+    p.git("checkout", "-q", "main");
+    p.add("docs/page.md", "A line of main.\n");
+    p.commit("main moves on");
+    p.git("checkout", "-q", "task");
+    p.git("merge", "-q", "--no-edit", "main");
+    settle(p, st, p.git("rev-parse", "HEAD"));
+  }
+});
+// A record of the process the branch adds alone, by its writer: a round of nothing is not one, so the
+// owner's permission of another question serves.
+function recordOnMainless(p) {
+  const r = p.tool("approve.mjs", ["--kind", "publish", "--scope", "g", "--question", "53", "--english", ENGLISH], { ONT_REGISTRY_CMD: registry({ 53: answered("Publish the work of g?", "publish") }) });
+  assert.equal(r.code, 0, r.out);
+  p.commit("a record on a side branch");
+}
+
 test("[check.merge-gate.issue-missing] the one issue is held only by verdicts given on its own diff: records on the commit of the issue given on another diff, from main, are ISSUE_MISSING; on the diff from the narrow round's commit they hold it", () => {
   for (const own of [false, true]) {
     const { p, st, narrow, fix } = narrowed();
