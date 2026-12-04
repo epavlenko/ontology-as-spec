@@ -629,9 +629,10 @@
       "id": "check.concept.rename-keeps-id",
       "section": "Concept",
       "concepts": [
-        "inv.ids-permanent"
+        "inv.ids-permanent",
+        "action.rename-term"
       ],
-      "given": "a term is renamed",
+      "given": "an agent renames a term",
       "when": "a reviewer reads the change",
       "then": "the ID is the same and only the row's text changed",
       "proof": "review"
@@ -736,6 +737,17 @@
       "proof": "review"
     },
     {
+      "id": "check.concept.id-changed-retired",
+      "section": "Concept",
+      "concepts": [
+        "action.change-id"
+      ],
+      "given": "an agent changes the ID of a concept",
+      "when": "a reviewer reads the change",
+      "then": "the new ID replaces the old one everywhere but the decision log, the old one has a row of the retired IDs with its replacement, and a new entry says why",
+      "proof": "review"
+    },
+    {
       "id": "check.decision.one-choice",
       "section": "Decision",
       "concepts": [
@@ -750,9 +762,10 @@
       "id": "check.decision.adds-or-supersedes",
       "section": "Decision",
       "concepts": [
-        "inv.superseded-whole"
+        "inv.superseded-whole",
+        "action.supersede-decision"
       ],
-      "given": "a new entry that touches something an earlier entry decided",
+      "given": "an agent writes a new entry that touches something an earlier entry decided",
       "when": "a reviewer reads both",
       "then": "the new entry only adds and the earlier one stays in force, or it supersedes the earlier one whole on its `Supersedes:` line",
       "proof": "review"
@@ -1318,6 +1331,17 @@
       "given": "a ticket cut from what `--next` proposed",
       "when": "a reviewer reads the change that closes it",
       "then": "it is one change the reviewer can follow with its tests; if not, the ticket should have been split along the dependencies, the part the rest depends on first",
+      "proof": "review"
+    },
+    {
+      "id": "check.ticket.slice-cut-bounded",
+      "section": "Ticket",
+      "concepts": [
+        "action.cut-slice"
+      ],
+      "given": "an agent cuts a slice of the gap into a ticket",
+      "when": "a reviewer reads the ticket",
+      "then": "it names the IDs it takes on its `IDs:` line, what is out of scope, what it depends on and what the agent may do without asking",
       "proof": "review"
     },
     {
