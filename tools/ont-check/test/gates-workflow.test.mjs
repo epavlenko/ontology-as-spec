@@ -206,26 +206,50 @@ test("[check.ticket.order] the class of names: a name with a decomposed accent t
   open(gap([{ n: 10, depends: "#11 and 0099-cafe\u0301.md." }, { n: 11 }], name(10), ANY), "SLICE_ORDER", "  names no ticket 0099-caf");
 });
 
-// The class of quoted references (finding of narrow round 4): the text in backticks is one reference, compared whole,
-// after Unicode normalization (NFC), with the names of the tickets loaded. A quoted text that is not, whole, the name of
-// a ticket names no ticket, even when the name of another ticket, a done one, stands inside it after a space, a plus, a
-// parenthesis, a dot, a hyphen or an underscore, or before such a sign, with an extension or without; the exact name in
-// backticks resolves to its ticket.
+// The class of quoted references (finding of narrow round 4, bounded by the finding of narrow round 5): the text in
+// backticks is a reference to a ticket only when the configuration's pattern of ticket names, `tickets.match`, admits
+// it (a path inside the directory of tickets is matched from there), or when it is a file in that directory. Such a
+// text is compared whole, after Unicode normalization (NFC), with the names of the tickets loaded: one that is not,
+// whole, the name of a ticket names no ticket, even when the name of another ticket, a done one, stands inside it after
+// or before a space, a plus, a parenthesis, a dot, a hyphen or an underscore, with an extension or without; the exact
+// name resolves to its ticket. Any other text in backticks — a command, a flag, a path to code — is an explanation and
+// is passed over, so a filled-in template is done once what it names is.
+const WIDE = (dir) => {
+  const f = join(dir, "ont.config.json");
+  writeFileSync(f, readFileSync(f, "utf8").replace('"dir": "issues"', '"dir": "issues", "match": "."'));
+};
 const QUOTED_SIGNS = [" ", "+", "(", ".", "-", "_"];
 for (const sign of QUOTED_SIGNS) {
   const before = `old${sign}0011-slice-11.md`;
   test(`[check.ticket.order] the class of quoted references: \`${before}\`, which holds the name of a ticket done after «${sign}»: SLICE_OPEN under SLICE_ORDER`, () => {
     open(gap([{ n: 10, depends: `\`${before}\`.` }, { n: 11 }], name(10)), "SLICE_ORDER", `  names no ticket ${before}`);
   });
-  const after = `0011-slice-11.md${sign}old`;
-  test(`[check.ticket.order] the class of quoted references: \`${after}\`, which holds the name of a ticket done before «${sign}»: SLICE_OPEN under SLICE_ORDER`, () => {
-    open(gap([{ n: 10, depends: `#11 and \`${after}\`.` }, { n: 11 }], name(10)), "SLICE_ORDER", `  names no ticket ${after}`);
-  });
-  const bare = `old${sign}0012-etape`;
-  test(`[check.ticket.order] the class of quoted references: \`${bare}\`, which holds the name of a ticket done with no extension after «${sign}»: SLICE_OPEN under SLICE_ORDER`, () => {
-    open(gap([{ n: 10, depends: `#11 and \`${bare}\`.` }, { n: 11 }, { n: 12, file: "issues/0012-etape" }], name(10), ANY), "SLICE_ORDER", `  names no ticket ${bare}`);
-  });
+  for (const span of [before, `0011-slice-11.md${sign}old`, `old${sign}0012-etape`]) {
+    test(`[check.ticket.order] the class of quoted references: \`${span}\`, admitted by a pattern of every name, beside a ticket done: SLICE_OPEN under SLICE_ORDER`, () => {
+      open(gap([{ n: 10, depends: `#11 and \`${span}\`.` }, { n: 11 }, { n: 12, file: "issues/0012-etape" }], name(10), WIDE), "SLICE_ORDER", `  names no ticket ${span}`);
+    });
+  }
 }
+test("[check.ticket.order] the class of quoted references: a name with no extension that the pattern admits, beside a ticket done: SLICE_OPEN under SLICE_ORDER", () => {
+  open(gap([{ n: 10, depends: "#11 and `old 0012-etape`." }, { n: 11 }, { n: 12, file: "issues/0012-etape" }], name(10), ANY), "SLICE_ORDER", "  names no ticket old 0012-etape");
+});
+const TEMPLATE_DEPENDS = readFileSync(join(TEMPLATES, "issue.md"), "utf8").match(/## Depends on\n\n([^\n]+)/)[1].replace("#<n>", "#11");
+const EXPLANATIONS = [
+  { form: "the code of the template's Depends on, filled in,", depends: TEMPLATE_DEPENDS },
+  { form: "a flag", depends: "#11 — verified with `--gap`." },
+  { form: "a command", depends: "#11 — run `node` to check it." },
+  { form: "a command with a space", depends: "#11 — `npm test` runs its tests." },
+  { form: "a path to code", depends: "#11 — its parser is `tools/ont-check/ont-check.mjs`." },
+  { form: "a file name of code", depends: "`0011-slice-11.md`, read by `ont-check.mjs`." },
+];
+for (const e of EXPLANATIONS)
+  test(`[check.ticket.order] the class of quoted references: ${e.form} in backticks, which the pattern of ticket names does not admit, beside a ticket done: SLICE_DONE`, () => {
+    done(gap([{ n: 10, depends: e.depends }, { n: 11 }], name(10)));
+  });
+test("[check.ticket.order] the class of quoted references: the exact name of a ticket done, in backticks, alone and with its directory: SLICE_DONE", () => {
+  done(gap([{ n: 10, depends: "`0011-slice-11.md`." }, { n: 11 }], name(10)));
+  done(gap([{ n: 10, depends: "`issues/0011-slice-11.md`." }, { n: 11 }], name(10)));
+});
 test("[check.ticket.order] the class of quoted references: the exact name of a ticket done with no extension, in backticks: SLICE_DONE", () => {
   done(gap([{ n: 10, depends: "#11 and `0012-etape`." }, { n: 11 }, { n: 12, file: "issues/0012-etape" }], name(10), ANY));
 });
