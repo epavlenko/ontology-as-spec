@@ -117,7 +117,7 @@ function base({ verdicts = true, suite = false, approach = false } = {}) {
     // Where asked, the tests under app/ are a suite, so that a change of them lists the checks of tests.
     // and the tickets are under issues/ alone, so that a file at the root is one nothing describes.
     // Where asked, the repository of the approach: its configuration names approachIds, so that --review lists
-    // the checks of the steps of a diff (D-251).
+    // the checks of the steps of a diff (D-291).
     ...(approach ? { approachIds: { out: "tools/ont-check/approach.json", events: true } } : {}),
     ...(suite ? { testSuites: [{ name: "unit", dir: "app", match: "\\.test\\.mjs$", cover: [] }], tickets: { dir: "issues", match: "^\\d{4}-.*\\.md$" } } : {}),
   });
@@ -614,7 +614,7 @@ test("[check.merge-gate.issue-missing] no issue named, an issue missing a check,
     assert.equal(fx.code, 0, fx.out);
     recordDone(p, st);
     p.commit("done");
-    // With no issue, the findings of the narrow round have no verdict of findings that matter either (D-251).
+    // With no issue, the findings of the narrow round have no verdict of findings that matter either (D-291).
     const g = p.gate();
     assert.deepEqual([...new Set(g.codes)].sort(), ["ISSUE_MISSING", "VERDICT_MISSING"], g.out);
     assert.ok(g.out.includes(`${FINDINGS}: no verdict on the findings of the last round`), g.out);
@@ -1203,7 +1203,7 @@ test("[check.merge-gate.issue-usual-path] an empty list of the issue, without a 
     p.git("checkout", narrow, "--", "app/work.mjs");
     p.put("docs/page.md", `${readFileSync(join(p.dir, "docs/page.md"), "utf8")}A line no check reads.\n`);
     const at = p.commit("a fix no check reads");
-    // Beside it, the check of findings that matter is listed for the findings of the narrow round (D-251).
+    // Beside it, the check of findings that matter is listed for the findings of the narrow round (D-291).
     assert.deepEqual(p.list(narrow).map((c) => c.id), [FINDINGS]);
     const v = p.verdicts(narrow);
     assert.equal(v.code, 0, v.out);
@@ -1858,7 +1858,7 @@ test("[check.manual-run.record-time-after] CI-only failure of the guard tests: t
 });
 
 // ── The gates of the steps of a diff, of the independence of the reviewer and of the findings that matter
-// (task enforcement-review-selector-gates, D-251) ───────────────────────────────────────────────────────
+// (task enforcement-review-selector-gates, D-291) ───────────────────────────────────────────────────────
 // The repository of the approach: the work is committed with the trailer that names its executor's provider,
 // and the reviewer's By: line names another, as `skills/change-review` asks.
 const BY_OTHER = "gpt-6.2-sol (OpenAI, Codex)";

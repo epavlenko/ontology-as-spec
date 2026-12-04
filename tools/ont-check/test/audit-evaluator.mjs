@@ -114,7 +114,7 @@ export function listVerdict(r) {
     list = null;
   }
   if (!Array.isArray(list)) return { list: null, codes: ["RUN_FAILED"], ids: [], blocks: [{ head: `ERROR · RUN_FAILED · the run of the list of --review ended with ${r.code} with no list`, items: [lastError(r.out)], checks: [] }] };
-  // The checks every change of a task lists, whatever it touches (D-251), hold no edit of their own: the list refuses
+  // The checks every change of a task lists, whatever it touches (D-291), hold no edit of their own: the list refuses
   // an edit for the checks it holds beyond them, while the guard still asks every check of it.
   const own = list.filter((c) => !TASK_CHECKS.includes(c.id));
   return { list, codes: own.length ? ["VERDICT_MISSING"] : [], ids: own.map((c) => c.id), blocks: [] };

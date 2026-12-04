@@ -56,7 +56,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { OUTSIDE_EXIT, OUTSIDE_LINE, gitEnv, loadConfig, outsideOf } from "./lib.mjs";
+import { OUTSIDE_EXIT, OUTSIDE_LINE, gitEnv, loadConfig, outsideOf, parseGlossary, parseRetired } from "./lib.mjs";
 import { CLASS_SEP, CODE_CHECK, NEVER_CARRIED, parseRuns, reasonOf } from "./manual-runs.mjs";
 import { LATER_DIR, LIMITATIONS_FILE, parseRounds, ticketOf } from "./review-rounds.mjs";
 import { RELEASE_RUN_FILE, RELEASE_SCOPE, START_VERSION, appendEntry, compareVersions, fileAt, parseReleasesFile, protocolChecks, releaseCommitOf, releaseFileName, releaseHold, releaseRunsAt, releaseScope, repoPath, runProofWrong } from "./releases.mjs";
@@ -97,7 +97,7 @@ const RELEASE_ORDER = ["RELEASE_PR_FOREIGN", "RELEASE_ENTRY_WRONG", "RELEASE_RUN
 // product (rule.intact-is-not-run), and the blind walk before any release (rule.walk-before-release).
 export const WALK_CHECK = "check.divergence.walk-blind";
 const PASS_ONLY = ["check.product-release.verified-by-reviewer", WALK_CHECK];
-export const GUARD_CODES = ["GATE_PATH_UNAPPROVED", "SEAL_MISSING", "SEAL_WRONG", "RECORD_CHANGED", "RECORD_REMOVED", ...TASK_CODES, "VERDICT_MISSING", "VERDICT_FAILED", "VERDICT_UNREASONED", "VERDICT_NOT_OF_CHANGE", "ISSUE_MISSING", "FIX_UNTESTED", ...RELEASE_CODES, ...RULES_CODES];
+export const GUARD_CODES = ["GATE_PATH_UNAPPROVED", "CONCEPT_UNRETIRED", "SEAL_MISSING", "SEAL_WRONG", "RECORD_CHANGED", "RECORD_REMOVED", ...TASK_CODES, "VERDICT_MISSING", "VERDICT_FAILED", "VERDICT_UNREASONED", "VERDICT_NOT_OF_CHANGE", "ISSUE_MISSING", "FIX_UNTESTED", ...RELEASE_CODES, ...RULES_CODES];
 
 // Whether a path of the repository is a gate path: a pattern ending in "/" names everything under it,
 // and "*" any name within one part of a path; any other pattern names that path alone.
@@ -859,14 +859,14 @@ function classDecision(cls, { rounds, fixes, passed, root = null, ticketed = () 
   return tests.some((t) => passed.has(`${t.file} · ${t.test}`)) ? "tested" : "untested";
 }
 
-// The providers of agents a text names, by the words a provider's agents go by (D-251).
+// The providers of agents a text names, by the words a provider's agents go by (D-291).
 const PROVIDERS = [
   ["Anthropic", /anthropic|claude/i],
   ["OpenAI", /openai|codex|\bgpt/i],
   ["Google", /google|gemini/i],
 ];
 export const providersOf = (text) => PROVIDERS.filter(([, re]) => re.test(text ?? "")).map(([p]) => p);
-// The reviewer of a change of a rule is not its writer (action.critique-change, skills/change-review, D-251): the
+// The reviewer of a change of a rule is not its writer (action.critique-change, skills/change-review, D-291): the
 // writers of the change are the providers its commits outside the records name, by their author and their
 // Co-Authored-By: trailers, from the base of the list to the checked commit, the first of them the executor's;
 // a verdict of the check of the critique holds only when its By: names a provider, the first commit names
@@ -1006,7 +1006,7 @@ function stepWindow(w) {
 }
 // The findings of the last narrow round of the window, which no next round judges, held by a verdict of
 // findings that matter of that round, on its diff at the stamp of the check the list of the change gives
-// (rule.findings-mislead, D-251).
+// (rule.findings-mislead, D-291).
 function findingsProblems({ w, runs, stamp, resolve }) {
   const left = unjudgedFindings(stepWindow(w), runs, { stamp, resolve });
   if (!left) return [];
@@ -1111,6 +1111,49 @@ export function gateTouched({ cfg, base, head }) {
   return { changed, touched: changed.filter((p) => isGatePath(p, baseCfg.mergeGate?.paths ?? [])) };
 }
 
+// The removal of a concept's row (action.remove-concept, D-251): each ID whose definition row the ontology of
+// the merge base has and the head's has not, wherever the row stood, needs at the head a row of the retired IDs
+// that names it, with its replacement or a dash, and an entry of the decision log the merge base has not, by its
+// number, that names it in backticks; an entry of the base that names it, edited or not, records no retirement.
+// A row moved to another section, or a term renamed with its ID kept, removes nothing. Read from Git's objects
+// at both commits, so that the guard of main holds it; a configuration with no ontology or no log at the base
+// or the head holds nothing.
+// ont: action.remove-concept
+export function removedUnretired({ cfg, top, mb, h }) {
+  const at = (file, commit) => {
+    if (!file) return null;
+    const r = git(top, "show", `${commit}:${relative(top, file).split("\\").join("/")}`);
+    return r.status === 0 ? r.stdout : null;
+  };
+  const [was, now] = [at(cfg.ontology, mb), at(cfg.ontology, h)];
+  const [logWas, logNow] = [at(cfg.decisions?.file, mb), at(cfg.decisions?.file, h)];
+  if (was === null || now === null || logNow === null) return [];
+  const defined = (md) => {
+    try {
+      return new Set(Object.keys(parseGlossary(md).ONT));
+    } catch {
+      return new Set();
+    }
+  };
+  const [before, after] = [defined(was), defined(now)];
+  const removed = [...before].filter((x) => !after.has(x)).sort();
+  if (!removed.length) return [];
+  const retired = parseRetired(now, cfg.headings?.retired);
+  const entries = (text) => {
+    const heads = [...(text ?? "").matchAll(new RegExp(cfg.decisions.entry.source, "gm"))];
+    return new Map(heads.map((m, i) => [m[1], text.slice(m.index, heads[i + 1]?.index ?? text.length).split(/\n#{1,2} /)[0]]));
+  };
+  const old = entries(logWas);
+  const fresh = [...entries(logNow)].filter(([n]) => !old.has(n));
+  return removed.flatMap((id) => {
+    const lacks = [
+      !retired.has(id) && "no row of the retired IDs names it",
+      !fresh.some(([, body]) => body.includes(`\`${id}\``)) && "no entry of the decision log the merge base has not names it",
+    ].filter(Boolean);
+    return lacks.length ? [{ id, why: lacks.join("; ") }] : [];
+  });
+}
+
 export function guard({ cfg, base, head }) {
   const top = out(git(cfg.base, "rev-parse", "--show-toplevel"))?.trim();
   if (!top) return { errors: ["not in a Git repository"] };
@@ -1125,6 +1168,7 @@ export function guard({ cfg, base, head }) {
     const changed = changedBetween(top, mb, h);
     const gated = changed.filter((p) => isGatePath(p, cfg.mergeGate.paths));
     const records = recordProblems({ cfg, top, b, h, mb });
+    const removed = removedUnretired({ cfg, top, mb, h });
     // The merge by the state of the task, only where the configuration at the base sets its key (D-260).
     const baseCfg = configAt(top, b, relative(top, cfg.file).split("\\").join("/"));
     const taskState = baseCfg?.mergeGate?.taskState === true;
@@ -1135,7 +1179,7 @@ export function guard({ cfg, base, head }) {
     // on a change of a task whose next action at the head is the merge (rule.verdicts-hold-merge, D-187).
     const verdicts = taskState && baseCfg?.mergeGate?.verdicts === true;
     if (verdicts && ended.end) task.push(...verdictProblems({ cfg, top, b, h, at, task: ended.task, next: ended.next, end: ended.end, tmp: join(tmp, "verdicts") }));
-    if (!gated.length) return { changed, gated, approved: [], refused: [], outside: [], notes: [], records, task, taskState, verdicts };
+    if (!gated.length) return { changed, gated, approved: [], refused: [], outside: [], notes: [], records, task, taskState, verdicts, removed };
     const { rounds, records: atHead, recordsPath } = at;
     // The commits of the pull request by their parents, so that the commit right after a named one is found.
     const children = new Map();
@@ -1176,7 +1220,7 @@ export function guard({ cfg, base, head }) {
             outsideApproval.push({ path: p, why: `${e?.gatePaths?.length ? `not within the gate paths ${e.gatePaths.join(", ")}` : "no gate paths"} of the approval in force of ${g.task}${e ? `, ${e.file}` : ""}` });
         }
     }
-    return { changed, gated, approved, refused, outside: outsideApproval, notes, records, task, taskState, verdicts };
+    return { changed, gated, approved, refused, outside: outsideApproval, notes, records, task, taskState, verdicts, removed };
   } catch (e) {
     if (e instanceof GitError) return { errors: [e.message] };
     throw e;
@@ -1532,8 +1576,9 @@ function main(argv) {
     if (r.records.length) lines.push(`ERROR · records of the process the pull request writes by hand, edits or removes (${r.records.length}):`, ...r.records.map((x) => `  ${x.path}: ${x.why}`));
     if (r.outside?.length) lines.push(`ERROR · gate paths outside the gate paths the approval in force allows (${r.outside.length}):`, ...r.outside.map((x) => `  ${x.path}: ${x.why}`));
     if (r.task?.length) lines.push(`ERROR · the merge by the state of the task (${r.task.length}):`, ...r.task.map((x) => `  ${x.code}: ${x.why}`));
+    if (r.removed?.length) lines.push(`ERROR · concepts removed without their retirement and a new decision (${r.removed.length}):`, ...r.removed.map((x) => `  ${x.id}: ${x.why}`));
     // One code for each rule broken, once, on a line of its own (field.process-record.refusal-code).
-    const codes = [...(r.refused.length ? ["GATE_PATH_UNAPPROVED"] : []), ...new Set(r.records.map((x) => x.code)), ...(r.outside?.length ? ["GATE_PATH_OUTSIDE_APPROVAL"] : []), ...new Set((r.task ?? []).map((x) => x.code))];
+    const codes = [...(r.refused.length ? ["GATE_PATH_UNAPPROVED"] : []), ...new Set(r.records.map((x) => x.code)), ...(r.outside?.length ? ["GATE_PATH_OUTSIDE_APPROVAL"] : []), ...new Set((r.task ?? []).map((x) => x.code)), ...(r.removed?.length ? ["CONCEPT_UNRETIRED"] : [])];
     if (codes.length) {
       for (const c of GUARD_CODES.filter((c) => codes.includes(c))) lines.push(`CODE ${c}`);
       lines.push("GATE_REFUSED");

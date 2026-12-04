@@ -892,7 +892,7 @@ export function roundWindow({ rounds, done = [], approvals = [], task }) {
 // The checks of the record of a round (rule.round-verdicts, D-187), whose verdicts the reviewer of the next
 // round gives on the rounds before it in the open window of the step.
 // The check that each finding says whom it would mislead or which check it would break joins them, so that the
-// reviewer of the next round judges the findings of the round before it (rule.findings-mislead, D-251).
+// reviewer of the next round judges the findings of the round before it (rule.findings-mislead, D-291).
 export const FINDINGS_CHECK = "check.agent-rules.findings-that-matter";
 export const ROUND_CHECKS = ["check.review-round.filed-right", "check.review-round.whole-class", FINDINGS_CHECK];
 export const CAUSE_ROUND_CHECK = CAUSE_CHECK;
@@ -916,7 +916,7 @@ export function openWindow({ rounds, done = [], approvals = [], task, step }) {
 export const hasFindings = (r) => [...r.findings, ...(r.acceptance?.findings ?? [])].some((x) => x.ofChange);
 // The findings of the last round of a window, which no next round judges: a narrow round of the result with
 // findings, the last round of the window, gets the verdict of the check of findings that matter after its
-// record, given before the merge, on a verdict of the one issue or on its own (rule.findings-mislead, D-251).
+// record, given before the merge, on a verdict of the one issue or on its own (rule.findings-mislead, D-291).
 // A record is of that round only when it was given on the round's own diff: after the round, Base: the
 // commit the round reviewed, at the check's current stamp when it is known, and never a carry, which was
 // given on another diff; the latest such record decides, and only a pass judges the findings. A record of

@@ -19,7 +19,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, relative, resolve, sep } from "node:path";
-import { APPROACH_FILE, backtickIds, DEFAULT_ACCEPTED, DEFAULT_SOURCE, gitEnv, loadConfig, parseGlossary, read, readApproach, section } from "./lib.mjs";
+import { APPROACH_FILE, backtickIds, DEFAULT_ACCEPTED, DEFAULT_SOURCE, gitEnv, loadConfig, parseGlossary, parseRetired, read, readApproach, section } from "./lib.mjs";
 
 const argv = process.argv.slice(2);
 const values = (flag) => argv.flatMap((a, i) => (argv[i - 1] === flag ? [a] : []));
@@ -94,7 +94,7 @@ const targets = [
     const cfg = loadConfig(c, staged ? stagedText(c) : undefined);
     if (!cfg.decisions) throw new Error(`${c}: no decisions file in the config`);
     const { file, entry, accepted, sourceLine } = cfg.decisions;
-    return { file, entry: entry.source, accepted, sourceLine, ontology: cfg.ontology, history: cfg.headings.history, classes: cfg.classes, config: cfg.file, fromAcceptance: cfg.decisions.fromAcceptance };
+    return { file, entry: entry.source, accepted, sourceLine, ontology: cfg.ontology, retiredHeading: cfg.headings.retired, history: cfg.headings.history, classes: cfg.classes, config: cfg.file, fromAcceptance: cfg.decisions.fromAcceptance };
   }),
   ...files.map((f) => ({
     file: resolve(f),
@@ -164,18 +164,24 @@ function acceptedTexts(repo, path, start, entry, accepted) {
   for (const c of later.stdout.split("\n").filter(Boolean)) if (!take(c, false)) return { unreadable: true };
   return { start, texts, atStart };
 }
-// The IDs of the concepts an entry may name: the project's, by its ontology now, and the approach's.
+// The IDs of the concepts an entry may name: the project's, by its ontology now, and the approach's, each with
+// the IDs it lists under Retired IDs, since an entry that retires a concept names it once its row is gone
+// (inv.entry-names-concept, action.remove-concept, D-251).
 let approachIds = null;
-const knownIds = (ontology) => {
+const knownIds = (ontology, retiredHeading) => {
   if (approachIds === null)
     try {
-      approachIds = readApproach(read(APPROACH_FILE)).ids;
+      const a = readApproach(read(APPROACH_FILE));
+      approachIds = new Set([...a.ids, ...a.retired.keys()]);
     } catch {
       approachIds = new Set();
     }
   let own = new Set();
   try {
-    if (ontology && existsSync(ontology)) own = new Set(parseGlossary(read(ontology)).rows.map((r) => r.id));
+    if (ontology && existsSync(ontology)) {
+      const md = read(ontology);
+      own = new Set([...parseGlossary(md).rows.map((r) => r.id), ...parseRetired(md, retiredHeading).keys()]);
+    }
   } catch {}
   return (x) => own.has(x) || approachIds.has(x);
 };
@@ -185,7 +191,7 @@ const off = [];
 let violations = 0;
 let unsourcedCount = 0;
 let silentCount = 0;
-for (const { file, entry, accepted, sourceLine, ontology, history, classes, config, fromAcceptance } of targets) {
+for (const { file, entry, accepted, sourceLine, ontology, retiredHeading, history, classes, config, fromAcceptance } of targets) {
   const repo = repoOf(file);
   const git = (...args) => gitIn(repo, ...args);
   const path = repo.top ? inTop(repo, file) : basename(file);
@@ -257,7 +263,7 @@ for (const { file, entry, accepted, sourceLine, ontology, history, classes, conf
   // the approach by ID (inv.entry-names-concept, D-270): readiness ties an entry to a target only so. The entries the
   // log had at the start are not judged.
   if (since) {
-    const known = knownIds(ontology);
+    const known = knownIds(ontology, retiredHeading);
     for (const [id, body] of cur)
       if (!old.has(id) && !since.atStart.has(id) && !backtickIds(body, classes).some(known)) {
         console.log(`ERROR · ${CODES.unnamed} · ${id} in ${name}: it names no concept of its project or of the approach by ID, so no target can wait for it; name the concepts it decides on its Concepts line`);

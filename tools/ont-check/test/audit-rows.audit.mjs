@@ -172,7 +172,7 @@ const gitIn = async (dir, ...a) => {
   return r.out.trim();
 };
 // Each commit of a copy names the provider of its executor, as a commit of a task does, so that the guard can tell
-// the reviewer of the critique of a change from its writer (action.critique-change, D-251).
+// the reviewer of the critique of a change from its writer (action.critique-change, D-291).
 const EXECUTOR = "Co-Authored-By: executor (Anthropic, Claude) <executor@example.org>";
 const commitIn = async (dir, msg) => {
   await gitIn(dir, "add", "-A");

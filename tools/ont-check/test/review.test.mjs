@@ -390,7 +390,7 @@ test("[check.agent-rules.audit-rows-held] at the root, a changed section of the 
   for (const id of ["check.concept.code-from-ontology", "check.implementation-row.code-names-concepts"]) assert.ok(all(ownerless).includes(id), `${id}\n${ownerless}`);
 });
 
-// ── The events of a diff in the repository of the approach (task enforcement-review-selector-gates, D-251) ──
+// ── The events of a diff in the repository of the approach (task enforcement-review-selector-gates, D-291) ──
 // A copy of the example read as the repository of the approach: its configuration names approachIds, and its
 // agents' instructions carry the sentence of the obligation of a mechanism decided first, as the root's
 // AGENTS.md does. Each case is a diff with its one event; the old side is the commit --review is given.
