@@ -843,12 +843,13 @@ function holderProblem(row, record, holder) {
 }
 // What is wrong with a mark at the place of a fixture (D-271): it quotes its part of the gap, names the kind and holders
 // of the record of its row, a mark, each holder found, and the checks the guard holds by a verdict of kind review or run.
-function markProblems(row, trigger, mark) {
+// The records are the root's unless a test gives its own, so that a refusal holds whatever the state of the root's gates.
+function markProblems(row, trigger, mark, records = RECORDS) {
   const p = [];
   const at = `${row.id}: a mark at the place of a fixture`;
   if (typeof mark.quote !== "string" || !mark.quote || !row.gap.includes(mark.quote) || mark.quote !== (mark.arm ?? trigger.quote)) p.push(`${at} does not quote its part of the gap: ${mark.quote}`);
   if (!Array.isArray(mark.heldBy) || !mark.heldBy.length) p.push(`${at} names no holder: ${mark.quote}`);
-  const record = RECORDS.get(row.id);
+  const record = records.get(row.id);
   if (!record) return [...p, `${at} has no record of its row`];
   if (record.hold.form !== "mark") return [...p, `${at} stands where the record of its row is ${record.hold.text}, which a fixture holds until its gate`];
   if (mark.kind !== record.hold.kind) p.push(`${at} names the kind ${JSON.stringify(mark.kind)}, not the kind of the record of its row, ${record.hold.kind}`);
@@ -864,7 +865,7 @@ function markProblems(row, trigger, mark) {
   }
   return p;
 }
-function rowProblems(row) {
+function rowProblems(row, records = RECORDS) {
   const p = [];
   if (!(row.triggers?.length || row.marks?.length || row.waits)) p.push(`${row.id}: no trigger, mark or wait`);
   for (const t of row.triggers ?? []) {
@@ -872,7 +873,7 @@ function rowProblems(row) {
     // A trigger whose step is an edit of a diff is held by a fixture, or by a mark at its place by the record of its row
     // (D-271).
     if (!t.fixtures?.length && !t.marks?.length) p.push(`${row.id}: the trigger has no fixture and no mark at the place of one: ${t.quote}`);
-    for (const m of t.marks ?? []) p.push(...markProblems(row, t, m));
+    for (const m of t.marks ?? []) p.push(...markProblems(row, t, m, records));
     // An arm for each step a quote holds (D-202): a quote with the word or splits into its arms, each a part
     // of the quote with a fixture of its own, or says on oneArm why it is one step.
     if (/\bor\b/.test(t.quote) && !t.oneArm && !(t.arms?.length >= 2)) p.push(`${row.id}: the trigger holds "or" and names neither its arms nor, on oneArm, why it is one step: ${t.quote}`);
