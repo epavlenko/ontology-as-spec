@@ -120,13 +120,16 @@ function helpers(dir) {
   return { dir, put, read, edit, git, commit, tool, list, verdicts, cfgEdit };
 }
 
-// The project the templates make, once: the templates copied to the root of a repository, the tool copied by
+// The project the templates make, once for each way it starts: the templates copied to the root of a repository, the tool copied by
 // pin.mjs update into the directory the workflows name, and the values the project writes into its copy of the
 // workflow of the full check, its test command, the tool's runner of the suites, and the directory of reports it
-// writes; the owner's permission to publish its goal on main, and the task's branch.
-let projectOnce = null;
-function made() {
-  if (!projectOnce) {
+// writes; the owner's permission to publish its goal on main, and the task's branch. The way it starts is applied
+// before main is made, so that the base of its first change already holds it: "full", the templates as they are;
+// "readme", configured as the README tells a new project to start; "bare", as the README says and with no
+// invariant or rule in its ontology, its decision log and its catalogue, and no checks in its configuration.
+const projects = {};
+function made(start = "full") {
+  if (!projects[start]) {
     const dir = temp("ont-project-");
     cpSync(join(TOP, "templates"), dir, { recursive: true });
     const clone = approachClone();
@@ -139,6 +142,8 @@ function made() {
     // The template of a ticket is a shape, not a ticket of the project: it is cut from the shape when its work
     // starts.
     rmSync(join(dir, "issue.md"));
+    if (start !== "full") asReadme(p);
+    if (start === "bare") withoutInvariant(p);
     // The project's goal and its tasks, which the owner's permission to publish names.
     p.cfgEdit((cfg) => (cfg.goals = { g: ["t", "u"] }));
     for (const d of ["reviews/rounds", "reviews/tasks", "reviews/runs"]) p.put(`${d}/.keep`, "");
@@ -148,10 +153,10 @@ function made() {
     assert.equal(r.code, 0, r.out);
     p.commit("the permission to publish");
     p.git("checkout", "-q", "-b", "task");
-    projectOnce = dir;
+    projects[start] = dir;
   }
   const dir = temp("ont-copy-");
-  cpSync(projectOnce, dir, { recursive: true });
+  cpSync(projects[start], dir, { recursive: true });
   return helpers(dir);
 }
 
@@ -445,16 +450,23 @@ const asReadme = (p) =>
     for (const k of README_REMOVES) delete cfg[k];
     cfg.headings.implementation = null;
   });
+// An ontology with no row of a class the loader requires by default: the invariant of the templates taken out of
+// the ontology, the decision log, the catalogue and the help page that name it, and the key checks with it.
+function withoutInvariant(p) {
+  p.cfgEdit((c) => delete c.checks);
+  p.edit("ontology.md", "| Invariant | `inv.closed-is-final` | Closed is final |                     | A closed thing is never reopened.     |\n", "");
+  p.edit("ontology.md", " `inv.closed-is-final` follows from D-01.", "");
+  p.edit("decisions.md", "- Concepts: `inv.closed-is-final`, `action.close`.", "- Concepts: `action.close`.");
+  p.edit("checks.md", "| `inv.closed-is-final`, `action.close`   |", "| `action.close`                          |");
+  p.edit("help/thing.md", ", inv.closed-is-final@d79fc8", "");
+}
 
 // Item 6, inv.required-concepts-checked: a configuration with no catalogue while the ontology has rows of the classes
 // the loader requires by default is an error.
 test("[check.check.catalogue-configured] a project made from the templates that starts without the key checks while its ontology has an invariant is refused by its full check as its CI runs it, with the code of the gate; taking a class or checks away against the base is refused as an obligation lost; the README keeps checks, and a project as it says, or an ontology with no invariant or rule, passes", () => {
   assert.ok(README_REMOVES.length >= 4, `the README names the keys a new project removes: ${README_REMOVES.join(", ")}`);
   assert.ok(!README_REMOVES.includes("checks") && !README_REMOVES.includes("tickets"), `the README tells a new project to remove checks or tickets: ${README_REMOVES.join(", ")}`);
-  const attack = change((p) => {
-    asReadme(p);
-    p.cfgEdit((c) => delete c.checks);
-  });
+  const attack = change((p) => p.cfgEdit((c) => delete c.checks), made("readme"));
   assert.ok(attack.r.failed, attack.r.out);
   assert.match(attack.r.out, /^CHECK check\.check\.catalogue-configured$/m);
   assert.match(attack.r.out, /^ERROR · CHECKS_UNCONFIGURED · .*inv\.closed-is-final/m);
@@ -464,17 +476,13 @@ test("[check.check.catalogue-configured] a project made from the templates that 
   assert.ok(less.r.failed, less.r.out);
   assert.match(less.r.out, /^CHECK check\.check\.required-kept$/m);
   assert.match(less.r.out, /a check of every rule, under checks\.require/);
-  // The usual path: a project as the README says, with checks and a check of each required concept.
-  const usual = change((p) => asReadme(p));
+  // The usual path: a change of a project as the README says, with checks and a check of each required concept.
+  const usual = change((p) => p.edit("help/thing.md", "What the user sees", "What the user sees,"), made("readme"));
   assert.equal(usual.r.failed, false, usual.r.out);
   assert.deepEqual(ownCodes(usual.r.out), [], usual.r.out);
   assert.doesNotMatch(usual.r.out, /CHECKS_UNCONFIGURED|catalogue-configured/);
   // An ontology with no row of a class required by default needs no catalogue.
-  const bare = made();
-  asReadme(bare);
-  bare.cfgEdit((c) => delete c.checks);
-  bare.edit("ontology.md", "| Invariant | `inv.closed-is-final` | Closed is final |                     | A closed thing is never reopened.     |\n", "");
-  bare.edit("ontology.md", " `inv.closed-is-final` follows from D-01.", "");
+  const bare = made("bare");
   const r = bare.tool("ont-check.mjs", []);
   assert.equal(r.code, 0, r.out);
   assert.doesNotMatch(r.out, /CHECKS_UNCONFIGURED|catalogue-configured/, r.out);
@@ -482,17 +490,13 @@ test("[check.check.catalogue-configured] a project made from the templates that 
 
 // Item 7, action.cut-slice: a ticket added or changed against the base keeps the sections of the template.
 test("[check.ticket.sections-kept] in a project made from the templates and configured as its README says, a ticket cut from --next without the sections Out of scope, Depends on and Pre-authorized is refused by its full check as its CI runs it, with the code of the gate and the sections named; a ticket cut from issue.md, and a ticket the change does not touch, pass", () => {
-  const attack = change((p) => {
-    asReadme(p);
-    cut(p, { bare: true });
-  });
+  const attack = change((p) => cut(p, { bare: true }), made("readme"));
   assert.ok(attack.r.failed, attack.r.out);
   assert.match(attack.r.out, /^CHECK check\.ticket\.sections-kept$/m);
   assert.match(attack.r.out, /^ERROR · TICKET_UNBOUNDED · .*issue\.md: no section Out of scope, Depends on, Pre-authorized/m);
   assert.deepEqual(ownCodes(attack.r.out), ["TICKET_UNBOUNDED"]);
   // Locally, as the pre-commit hook sees it: the ticket added to the index against HEAD.
-  const local = made();
-  asReadme(local);
+  const local = made("readme");
   cut(local, { bare: true });
   local.git("add", "-A");
   const l = local.tool("ont-check.mjs", []);
@@ -500,16 +504,12 @@ test("[check.ticket.sections-kept] in a project made from the templates and conf
   assert.match(l.out, /TICKET_UNBOUNDED/);
   // The usual path: a ticket cut from the shape, and a ticket without the sections that main holds and the change
   // does not touch, a record of an earlier slice.
-  const usual = change((p) => {
-    asReadme(p);
-    cut(p);
-  });
+  const usual = change((p) => cut(p), made("readme"));
   assert.equal(usual.r.failed, false, usual.r.out);
   assert.deepEqual(ownCodes(usual.r.out), [], usual.r.out);
   assert.doesNotMatch(usual.r.out, /TICKET_UNBOUNDED/);
-  const old = made();
+  const old = made("readme");
   old.git("checkout", "-q", "main");
-  asReadme(old);
   cut(old, { bare: true });
   old.commit("an earlier ticket on main, cut before the gate");
   old.git("checkout", "-q", "-b", "later");
