@@ -2,9 +2,9 @@
 // transitions the code takes, with every stage and its records of stages and gates, every transition of the next
 // action of a task, of a step and of a round, the records with their writers, the codes of the gates of the tasks
 // and the rules of the server. Each transition is reached here by a history of records on which the planner, the
-// step or the machine of rounds gives exactly it, and each has its protection written here, not read from the data
-// the page draws: the page is read back against it, and a change of the protection in the data before the page is
-// built fails the comparison. The switch on of a ruleset and the drift of the rules are reached by the comparison
+// step or the machine of rounds gives exactly it, and each has its condition, its destination and its protection
+// written here, not read from the data the page draws: the page is read back against them, and a change of any of
+// them in the data before the page is built fails the comparison. The switch on of a ruleset and the drift of the rules are reached by the comparison
 // of main's rule file with GitHub's answer that --task makes, never by an input given ready.
 // ont: ent.process-page, concept.transition, inv.transitions-listed, field.process-page.built-from, derived.process-stale
 import assert from "node:assert/strict";
@@ -268,6 +268,190 @@ const PROTECTION = {
   },
 };
 
+// The condition and the destination of each transition, written here and not read from the lists the page draws:
+// for each pair, what in the history turns it on and where it leads. A wrong condition or destination in the lists
+// changes the page, and the page is read back against these.
+const MEANING = {
+  "derived.task-next": {
+    "unreadable record|correct the records": [
+      "a record of rounds or of tasks cannot be read, or a late record of another version",
+      "the records corrected first, before any step, round or record of done",
+    ],
+    "rules drift|question": [
+      "--task compared the rules of main on GitHub with main's rule file, and they differ",
+      "a question to the owner, who alone changes the rules",
+    ],
+    "switch on|switch the gate on": [
+      "--task found a ruleset of main's rule file that GitHub does not have yet, which the last change of the rule file on main added",
+      "merge-gate.mjs switch-on and its steps, each read back against the rule file",
+    ],
+    "done|merge": [
+      "the last round of the result of the version in force is clean and its acceptance holds, or a record of done ends the range of fixes after the narrow round",
+      "the merge of the change",
+    ],
+    "no command of done|question": [
+      "the approved version of the statement has no line Done-when: with a command of done",
+      "a question to the owner, with no next round",
+    ],
+    "open gate|question": [
+      "a round after the owner's last approval has a finding not fixable that no answer of his closed",
+      "a question to the owner at that gate; his answer closes it alone",
+    ],
+    "no review|review of the statement": [
+      "no round of the review of the statement and no approval of the owner yet",
+      "the one review of the statement",
+    ],
+    "under review|next of the review of the statement": [
+      "the last round of the review of the statement approves nothing",
+      "what the step of the review of the statement gives next: its transitions",
+    ],
+    "no version|give the file": [
+      "--task or done.mjs is given no file of the statement of a task read by versions",
+      "the command again with --statement <file>, whose version is compared",
+    ],
+    "changed|review of the new version": [
+      "the file's version is not the version approved in force",
+      "a new review of the new version, with the next free number",
+    ],
+    "step|no approval": [
+      "no version is approved in force: the last clean round of the statement names none, or a later round withdrew it",
+      "the review of the statement, before any work",
+    ],
+    "step|question": [
+      "no round of the result has read the version in force yet, and the outcomes of the rounds before it are due",
+      "a question to the owner at the gate of approval of work",
+    ],
+    "step|work, then done": [
+      "a version is approved in force and no record of done of it has been made yet",
+      "the executor's work under that version, then done.mjs",
+    ],
+    "step|first round of the result": [
+      "a record of done of the version in force has no round of the review of the result yet",
+      "the first round of the review of the result on that record of done, of the kind the ceiling allows",
+    ],
+    "step|next of the review of the result": [
+      "the review of the result of the version in force has rounds and is not done",
+      "what the step of the review of the result gives next: its transitions",
+    ],
+  },
+  "derived.step": {
+    "owner's approval|clean": [
+      "the last event of the approval of the statement is the owner's record of approval",
+      "the review of the statement ends, the version approved",
+    ],
+    "corrections|clean": [
+      "the last event of the approval of the statement is the record of the corrections of a round of one review",
+      "the review of the statement ends, the corrected version approved",
+    ],
+    "one review|clean": [
+      "the last round of the statement is of the rule of one review and approves the version it read",
+      "the review of the statement ends, that version approved",
+    ],
+    "one review|narrow": [
+      "the last round of a goal's statement is its full round and approves nothing",
+      "the narrow round of the goal's statement, which checks only that the findings of the full round went in",
+    ],
+    "one review|corrected": [
+      "the last round of a task's statement, or a goal's narrow round, is of the rule of one review and approves nothing",
+      "its fixes made in the file, then the record of corrections, which approves the corrected version; no second round",
+    ],
+    "no approval in force|no-approval": [
+      "rounds of the result exist, and no version of a task read by versions is approved in force",
+      "no work on the result: the review of the statement first",
+    ],
+    "first of a version|question": [
+      "no round of the result has read the version in force yet, and the outcomes of the last round before it are due",
+      "the outcome of each finding left of that round; the approval of the version gives no round",
+    ],
+    "first of a version|full": [
+      "no round of the result has read the version in force yet, and the ceiling counted over the rounds before it leaves a full round",
+      "a full round of the review of the result of that version",
+    ],
+    "first of a version|narrow": [
+      "no round of the result has read the version in force yet, and the ceiling counted over the rounds before it leaves only a narrow round",
+      "a narrow round of the review of the result of that version",
+    ],
+    "new result|narrow": [
+      "a record of done made after the end of the step, on another commit than the one that step accepted",
+      "one narrow round on it, whose clean verdict ends the step again",
+    ],
+    "rounds|next round": [
+      "none of the above: the rounds of the step decide",
+      "what derived.next-round gives on the rounds of the step: its transitions",
+    ],
+  },
+  "derived.next-round": {
+    "open gate|question": [
+      "a round of the step after the owner's last approval has a finding not fixable that no answer of his closed",
+      "a question to the owner at that gate; his answer, recorded by approve.mjs --kind gate, closes it alone",
+    ],
+    "merge as is|tickets": [
+      "the owner's answer merges the last round as is, and a finding left of it has no ticket later yet",
+      "a ticket later under issues/ for each finding left, then the merge",
+    ],
+    "merge as is|clean": [
+      "the owner's answer merges the last round as is, and every finding left of it has its ticket later",
+      "the merge, the findings left in their tickets",
+    ],
+    "no round|first round": [
+      "the step has no round yet",
+      "its first full round: of the statement at once, of the result after the work and its record of done",
+    ],
+    "no round|first round after the owner's approval": [
+      "rounds of the step came before the owner's last approval, and none after it",
+      "the work under the version he approved, then the next full round",
+    ],
+    "condition confirmed|acceptance": [
+      "the one narrow round after the confirmed condition has no verdict of acceptance, or one the tool refuses",
+      "its reviewer's verdict of acceptance on the same result, with no new round",
+    ],
+    "condition confirmed|clean": [
+      "a record of done ends the range of fixes after the narrow round, whose verdict of acceptance holds",
+      "the merge of the change, with no new round",
+    ],
+    "condition confirmed|question": [
+      "a round after the one narrow round after the confirmed condition, or the confirmed condition itself at a spent ceiling or in a narrow round, does not end the step",
+      "the outcome of each finding left: a question to the owner at the gate of approval of work, a limitation or a ticket later",
+    ],
+    "condition confirmed|cause": [
+      "the reviewer confirmed the goal's condition in a round that stagnates against the rounds before it",
+      "an analysis of the cause, then the one narrow round after it",
+    ],
+    "condition confirmed|narrow": [
+      "the reviewer confirmed the goal's condition in a round of the result, and no round follows it",
+      "the one narrow round after it, on the fixes and the filings",
+    ],
+    "no acceptance|acceptance": [
+      "the last round of the result is clean and gives no verdict of acceptance",
+      "the reviewer's verdict of acceptance",
+    ],
+    "acceptance refused|refused": [
+      "the clean verdict of acceptance of the last round does not hold for the latest record of done",
+      "a verdict of acceptance that holds for it",
+    ],
+    "clean|clean": [
+      "the last round is clean, and of the result with its verdict of acceptance holding",
+      "the end of the step: the version approved, or the merge",
+    ],
+    "ceiling|question": [
+      "the ceiling of two full rounds and one narrow is spent, or the last round is a narrow one, and it did not end the step",
+      "the outcome of each finding left; never another round without the owner's answer",
+    ],
+    "stagnation|cause": [
+      "the last round repeats an important class of a round compared before it, or finds no fewer important classes than the round before",
+      "an analysis of the cause, then the next round the ceiling allows",
+    ],
+    "next round|narrow": [
+      "every finding of the last round has a test of its fix, or the ceiling allows no third full round",
+      "a narrow round on the fixes of the last round",
+    ],
+    "next round|full": [
+      "a finding of the last round has no test of its fix, or the ceiling allows no second narrow round",
+      "the next full round",
+    ],
+  },
+};
+
 // ── Reading the page against its sources and the protection written here ─────────────────────────────────────────
 const unq = (s) => s.replace(/&(amp|lt|gt|quot);/g, (_, c) => ({ amp: "&", lt: "<", gt: ">", quot: '"' })[c]);
 const all = (html, re) => [...html.matchAll(re)].map((m) => m.slice(1).map((x) => (x === undefined ? x : unq(x))));
@@ -297,7 +481,9 @@ function transitionProblems(html, lists = LISTS) {
         continue;
       }
       const [, to, holds, branch, outcome, when, toCell] = shown[0];
-      if (branch !== t.branch || outcome !== t.outcome || when !== t.when || to !== t.to || toCell !== t.to) p.push(`${k} shown with another branch, outcome, condition or destination`);
+      const meant = MEANING[of]?.[`${t.branch}|${t.outcome}`];
+      if (!meant) p.push(`${k} has no condition and destination written in the test`);
+      else if (branch !== t.branch || outcome !== t.outcome || when !== meant[0] || to !== meant[1] || toCell !== meant[1]) p.push(`${k} shown with another branch, outcome, condition or destination than the test expects`);
       const want = PROTECTION[of]?.[`${t.branch}|${t.outcome}`];
       if (!want) p.push(`${k} has no protection written in the test`);
       else if (want.mark ? !holds.startsWith(protectionWords(want, cfg, rules)[0]) : holds !== protectionWords(want, cfg, rules)[0]) p.push(`${k} is held on the page by "${holds}", not by ${protectionWords(want, cfg, rules)[0]}`);
@@ -316,6 +502,7 @@ test("[check.process-page.transitions] class: every pair of a branch and an outc
     // No exception from the coverage: each pair of the list has its history and its protection, and nothing else.
     assert.deepEqual(Object.keys(histories).sort(), list.map((t) => `${t.branch}|${t.outcome}`).sort(), `${of}: the histories are the pairs of its list`);
     assert.deepEqual(Object.keys(PROTECTION[of]).sort(), list.map((t) => `${t.branch}|${t.outcome}`).sort(), `${of}: the protections are the pairs of its list`);
+    assert.deepEqual(Object.keys(MEANING[of]).sort(), list.map((t) => `${t.branch}|${t.outcome}`).sort(), `${of}: the conditions and destinations are the pairs of its list`);
     for (const t of list) {
       const key = `${t.branch}|${t.outcome}`;
       assert.deepEqual(pairOf(histories[key]()), [t.branch, t.outcome], `${of} ${key}: its history gives it`);
