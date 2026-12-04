@@ -210,8 +210,8 @@ const HISTORIES = {
 };
 
 // What holds each transition, written here and not read from the lists the page draws: the codes of the gates, with
-// the rulesets of the rule file, or the mark. The protection of switch on is the one the statement of task
-// enforcement-config-release gives it: the drift of the rules, which the check on a pull request, the check by
+// the rulesets of the rule file, or the mark with its reason. The protection of switch on is the one the statement of
+// task enforcement-config-release gives it: the drift of the rules, which the check on a pull request, the check by
 // schedule and --task catch, and the refusal to read the switching on (RULES_UNREAD), held by the rulesets of main and
 // of the tags of the rule file.
 const RULES_HELD = { codes: ["RULES_DRIFT", "RULES_UNREAD"], rules: ["ruleset", "tagRuleset"] };
@@ -226,7 +226,7 @@ const PROTECTION = {
     "open gate|question": DONE_HELD,
     "no review|review of the statement": { codes: ["WORK_BEFORE_APPROVAL"] },
     "under review|next of the review of the statement": { codes: ["WORK_BEFORE_APPROVAL"] },
-    "no version|give the file": { mark: "proved by a test of the tool" },
+    "no version|give the file": { mark: "proved by a test of the tool", reason: "done.mjs records nothing without the file, and the merge is held by the task's next action, which the guard reads without a file" },
     "changed|review of the new version": { codes: ["WORK_BEFORE_APPROVAL", "TASK_NOT_DONE"] },
     "step|no approval": { codes: ["WORK_BEFORE_APPROVAL"] },
     "step|question": DONE_HELD,
@@ -456,9 +456,9 @@ const MEANING = {
 const unq = (s) => s.replace(/&(amp|lt|gt|quot);/g, (_, c) => ({ amp: "&", lt: "<", gt: ">", quot: '"' })[c]);
 const all = (html, re) => [...html.matchAll(re)].map((m) => m.slice(1).map((x) => (x === undefined ? x : unq(x))));
 // The words the page must show for a protection, by the configuration's codes and the rule file's rulesets: each
-// code with the task whose gate it is, each ruleset by its name, or the mark.
+// code with the task whose gate it is, each ruleset by its name, or the mark with its reason.
 const protectionWords = (p, cfg, rules) => {
-  if (p.mark) return [`mark ${p.mark}: `];
+  if (p.mark) return [`mark ${p.mark}: ${p.reason}`];
   const of = (c) => Object.entries(cfg.mergeGate?.codes ?? {}).find(([, cs]) => cs.includes(c))?.[0];
   return [`gate ${[...p.codes.map((c) => `${c} (${of(c) ?? "no gate of this configuration"})`), ...(p.rules ?? []).map((k) => `rule ${rules?.[k]?.name ?? `${k} (not in the rule file)`}`)].join(", ")}`];
 };
@@ -486,7 +486,7 @@ function transitionProblems(html, lists = LISTS) {
       else if (branch !== t.branch || outcome !== t.outcome || when !== meant[0] || to !== meant[1] || toCell !== meant[1]) p.push(`${k} shown with another branch, outcome, condition or destination than the test expects`);
       const want = PROTECTION[of]?.[`${t.branch}|${t.outcome}`];
       if (!want) p.push(`${k} has no protection written in the test`);
-      else if (want.mark ? !holds.startsWith(protectionWords(want, cfg, rules)[0]) : holds !== protectionWords(want, cfg, rules)[0]) p.push(`${k} is held on the page by "${holds}", not by ${protectionWords(want, cfg, rules)[0]}`);
+      else if (holds !== protectionWords(want, cfg, rules)[0]) p.push(`${k} is held on the page by "${holds}", not by ${protectionWords(want, cfg, rules)[0]}`);
     }
   for (const [k] of rows) if (!keys.has(k)) p.push(`${k} is on the page and in no list`);
   return p;
