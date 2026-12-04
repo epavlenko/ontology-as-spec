@@ -222,7 +222,7 @@ export function recordsOfMain(git, main, rel, cfg) {
 // rule of the repository for refs/tags/<tag> and the tag ruleset of the rule file by its name, GitHub has no such
 // tag after the push, and the tag ruleset read through gh api is active with its bypass actors read and equal to
 // the rule file's; then the record of a refusal, Probe: push refs/tags/<tag>.
-// ont: action.record-gate-proof, field.gate-proof.probe
+// ont: action.record-gate-proof, field.gate-proof.probe, field.gate-proof.codes
 export function pushProofWrong({ tag, output, rules, ruleset, onServer }) {
   const want = rules?.tagRuleset;
   if (!want) return "the rule file holds no tag ruleset";
@@ -296,12 +296,13 @@ function commandStep({ cfg, value, refuse, git, task, gate, within, records }) {
   if (r.status === 0) return refuse(`the step ${command} passed: it proves no refusal`);
   const gates = cfg.mergeGate?.gates?.[task] ?? [];
   const allCodes = [...new Set([...GUARD_CODES, ...Object.values(cfg.mergeGate?.codes ?? {}).flat()])];
-  let answer;
+  let answer, codes;
   if (within !== undefined) {
     const why = withinWrong({ log: output, gates, within, allCodes, what: `the step ${command}` });
     if (why) return refuse(why);
     const g = gates.find((x) => x.gate === within);
     answer = diagnostics(output, g.codes).filter((d) => !d.summary && (!g.names || d.text.includes(g.names))).map((d) => `${d.code} · ${d.text}`);
+    codes = [...new Set(answer.map((a) => a.split(" · ")[0]))];
   } else {
     const gateCodes = cfg.mergeGate?.codes?.[task] ?? [];
     const found = diagnosticCodes(output, [...new Set([...allCodes, ...gateCodes])]);
@@ -309,10 +310,11 @@ function commandStep({ cfg, value, refuse, git, task, gate, within, records }) {
     const foreign = found.filter((c) => !gateCodes.includes(c));
     if (foreign.length) return refuse(`the output of the step ${command} holds ${foreign.join(", ")}, a code of another rule: the refusal is not of this gate alone`);
     answer = diagnostics(output, gateCodes).filter((d) => !d.summary).map((d) => `${d.code} · ${d.text}`);
+    codes = found.filter((c) => gateCodes.includes(c));
   }
   const one = (x) => x.replace(/\s+/g, " ").trim();
   const time = timeAfter(...records.gateProofs.filter((x) => x.gate === gate).map((x) => x.time));
-  const body = ["Record: gate-proof", `Gate: ${gate}`, ...(within !== undefined ? [`Within: ${within}`] : []), "Kind: refusal", `Probe: step ${one(command)}`, "Result: refused", `Refused-by: ${one(command)}`, `Head: ${head}`, `Base: ${base}`, `Check: ${one(command)} · failure`, `Answer: ${one(answer.join(" / "))}`, `Time: ${time}`, ""].join("\n");
+  const body = ["Record: gate-proof", `Gate: ${gate}`, ...(within !== undefined ? [`Within: ${within}`] : []), "Kind: refusal", `Probe: step ${one(command)}`, "Result: refused", `Refused-by: ${one(command)}`, `Head: ${head}`, `Base: ${base}`, `Check: ${one(command)} · failure`, `Answer: ${one(answer.join(" / "))}`, ...(codes.length ? [`Codes: ${codes.join(", ")}`] : []), `Time: ${time}`, ""].join("\n");
   const name = writeSealed(cfg.taskRecords.dir, (i) => `${compact(time)}-${gate}-gate-proof${i > 1 ? `-${i}` : ""}.md`, body);
   console.log(`RECORDED ${relative(process.cwd(), join(cfg.taskRecords.dir, name))}`);
   return 0;
@@ -438,6 +440,10 @@ function proofMode({ cfg, argv, value, refuse, git }) {
   const allCodes = [...new Set([...GUARD_CODES, ...Object.values(cfg.mergeGate?.codes ?? {}).flat()])];
   const why = proofWrong({ kind, check, run, log, others, response, gateCodes, allCodes, merged: p.merged === true, otherLogs, provenCodes, gates: cfg.mergeGate?.gates?.[gate] ?? [], within: within ?? null });
   if (why) return refuse(why);
+  // The codes of the gate its output held, on a line Codes: of a refusal (field.gate-proof.codes, D-298), so that
+  // two refusals of one gate by one check are told apart by what refused them.
+  const ownCodes = within ? ((cfg.mergeGate?.gates?.[gate] ?? []).find((g) => g.gate === within)?.codes ?? []) : gateCodes;
+  const foundCodes = kind === "refusal" ? diagnosticCodes(log, ownCodes) : [];
   // The base the checks ran on (D-180): never the pull request's base read back after the merge.
   let base = givenBase ?? p.base.sha;
   if (kind === "pass") {
@@ -471,6 +477,7 @@ function proofMode({ cfg, argv, value, refuse, git }) {
     `Run: ${w?.id ?? run.id} · ${w?.html_url ?? run.html_url ?? `https://github.com/${repo}/pull/${pr}`}`,
     `Required: ${check} · ${run.conclusion}`,
     ...(kind === "refusal" ? [`Answer: ${String(response.message).replace(/\s+/g, " ").trim()}`] : []),
+    ...(foundCodes.length ? [`Codes: ${foundCodes.join(", ")}`] : []),
     ...(kind === "pass" ? [`Merge: ${p.merge_commit_sha}`] : []),
     `Time: ${time}`,
     "",
@@ -527,6 +534,7 @@ function namedStep({ cfg, argv, value, refuse, git }) {
     `Head: ${head}`,
     `Check: ${command} · ${kind === "refusal" ? "failure" : "success"}`,
     ...(answer ? [`Answer: ${answer.replace(/\s+/g, " ").trim()}`] : []),
+    ...(kind === "refusal" && own.length ? [`Codes: ${own.join(", ")}`] : []),
     `Time: ${time}`,
     "",
   ].join("\n");

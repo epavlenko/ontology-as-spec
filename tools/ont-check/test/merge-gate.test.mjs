@@ -72,15 +72,17 @@ test("[check.merge-gate.full-check-steps] the full check runs on pull requests w
     ["example/ont.config.json", "test-report/example"],
     ["templates/ont.config.json", "test-report/templates"],
   ]);
-  // After test:report, the step of --gates runs --gates of the approach and of the example, as information, whatever
-  // the steps before it ended with, and with no continue-on-error, so that it fails only on an input it cannot read
-  // (D-250); after it only the step that waits for the audit pass, which starts before test:ci on a pull request that
-  // touches a gate path of its base (D-231).
-  const GATES = "node tools/ont-check/ont-check.mjs --config ont.config.json --gates; s=$?; node tools/ont-check/ont-check.mjs --config example/ont.config.json --gates || s=1; exit $s";
+  // After test:report, the step of --gates runs --gates of the approach and of the example given the base of the pull
+  // request, whatever the steps before it ended with, and with no continue-on-error, so that it refuses with the code
+  // of its gate where the base sets gatesRequired and fails on an input it cannot read (D-250, D-298); after it only
+  // the step that waits for the audit pass, which starts before test:ci on a pull request that touches a gate path of
+  // its base (D-231).
+  const GATES = 'node tools/ont-check/ont-check.mjs --config ont.config.json --gates --base "$BASE"; s=$?; node tools/ont-check/ont-check.mjs --config example/ont.config.json --gates --base "$BASE" || s=1; exit $s';
   const tail = commands.filter((c) => c !== "|");
   assert.equal(tail.at(-1), GATES);
   assert.equal(tail.at(-2), "npm run --silent test:report");
-  assert.match(stepBlock(FULL, "The gates of the obligations, as information"), /^- name: The gates of the obligations, as information\n {8}if: \$\{\{ !cancelled\(\) \}\}\n {8}run: /);
+  const gatesStep = "The gate of the records of stages and gates, required where the base sets gatesRequired";
+  assert.match(stepBlock(FULL, gatesStep), /^- name: The gate of the records of stages and gates, required where the base sets gatesRequired\n {8}if: \$\{\{ !cancelled\(\) \}\}\n {8}env:\n {10}BASE: \$\{\{ github\.event\.pull_request\.base\.sha \}\}\n {8}run: /);
   assert.doesNotMatch(FULL, /continue-on-error/);
   assert.ok(commands.indexOf("npm run --silent test:ci") < commands.indexOf("npm run --silent test:report"));
   assert.match(stepBlock(FULL, "The audit pass, started beside the tests"), /merge-gate\.mjs gate-touched --base "\$BASE" --head HEAD[\s\S]*npm run --silent test:audit/);

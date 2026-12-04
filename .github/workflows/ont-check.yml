@@ -14,9 +14,11 @@
 # with the covered suites and the report reads it, so that no pull request takes its own checks out of its report;
 # test:audit given that base then runs nothing, as leftOut with the same base decides for both, so that a run of the
 # job runs the pass once (D-232).
-# After the report, --gates of the approach and of the example names, as information, the keys of the audit with no
-# record of stages and gates or with two, and the waits by task; it fails only on an input it cannot read (D-250).
-# ont: field.merge-gate.full-check, ent.merge-gate, ent.test-report, inv.no-new-survivor, field.test-suite.audit-command, action.check-gates
+# After the report, the gate of the records of stages and gates: --gates of the approach and of the example, given the
+# base of the pull request, refuses with AUDIT_KEY_OPEN a key of the audit with no record, with two, or waiting for its
+# task, where the configuration at the base sets gatesRequired; before that it names them as information, and it fails
+# on an input it cannot read (D-250, D-298).
+# ont: field.merge-gate.full-check, ent.merge-gate, ent.test-report, inv.no-new-survivor, field.test-suite.audit-command, action.check-gates, rule.gates-required
 name: ont-check
 
 on:
@@ -68,9 +70,11 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: npm run --silent test:report
-      - name: The gates of the obligations, as information
+      - name: The gate of the records of stages and gates, required where the base sets gatesRequired
         if: ${{ !cancelled() }}
-        run: node tools/ont-check/ont-check.mjs --config ont.config.json --gates; s=$?; node tools/ont-check/ont-check.mjs --config example/ont.config.json --gates || s=1; exit $s
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: node tools/ont-check/ont-check.mjs --config ont.config.json --gates --base "$BASE"; s=$?; node tools/ont-check/ont-check.mjs --config example/ont.config.json --gates --base "$BASE" || s=1; exit $s
       - name: The audit pass, waited for when it started
         if: ${{ !cancelled() }}
         timeout-minutes: 120

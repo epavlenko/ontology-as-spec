@@ -106,6 +106,8 @@ test("[check.tool-copy.options-documented] a configuration with every key of the
       systemTests: ["traces/traces.test.mjs"],
       headings: { implementation: null, retired: "## R", otherWords: "## O", divergences: "### D", history: "## H", gates: "## G" },
       auditKeys: "tools/audit-keys.json",
+      gatesRequired: true,
+      goalEnd: { g: { taskRecords: false, proofs: { t: [{ kind: "refusal", check: "ont-check", within: "a", code: "SEAL_MISSING", probe: "pr 1", head: "0", about: "x" }] } } },
       decisions: { file: "d.md", entry: "^### (D-\\d+)", ref: "D-\\d+", accepted: "a", supersedes: "s", source: "s", returnWhen: "r", processLayer: "p", extends: "e", overrides: "o", fromAcceptance: true },
       narrowing: true,
       code: [{ dir: "src", match: "\\.js$" }],

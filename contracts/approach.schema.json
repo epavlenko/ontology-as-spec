@@ -1245,6 +1245,11 @@
           "x-ont": "field.gate-proof.within",
           "type": "string"
         },
+        "codes": {
+          "description": "For a refusal, the codes of the gate that the output of the refusing check or step held on its lines of diagnostics, as the writer found them, separated by , ; the reader of the goal's end tells two refusals of one check apart by them. A record written before the line has none and is read as before, told apart by its probe or its head (D-298).",
+          "x-ont": "field.gate-proof.codes",
+          "type": "string"
+        },
         "gate": {
           "description": "The task whose gate was probed, named as in its rounds, on the line Gate:.",
           "x-ont": "edge.gate-proof.gate",
@@ -1628,6 +1633,42 @@
         "group",
         "stage",
         "decision"
+      ]
+    },
+    "goal-end": {
+      "title": "Goal end",
+      "description": "What the end of a goal of goals is read by, under goalEnd.<goal> of the configuration: whether its tasks are read by their records, and the probes of gates it expects.",
+      "x-ont": "ent.goal-end",
+      "type": "object",
+      "properties": {
+        "taskRecords": {
+          "description": "true when absent: each task of the goal is read by its records; false: the tasks are named as information and not read by their records, so that only the commit and the probes are read, as for the goal enforcement, whose tasks write no record of done until it ends (the owner's answer 1368 a).",
+          "x-ont": "field.goal-end.task-records",
+          "type": "boolean"
+        },
+        "proofs": {
+          "description": "For each task whose gate the goal switches on, the probes it expects, each with its kind, refusal or pass; check, the check or step that refused it or that it passed through; within, the gate within the task where the task's codes are given by gate; code, a code of that gate a refusal names on Codes:; for a record written before that line, probe or head, the field that tells it apart; and about, what it proves. A list written by hand from the statements, never derived from the records it checks.",
+          "x-ont": "field.goal-end.proofs",
+          "type": "string"
+        },
+        "gatesByTests": {
+          "description": "The tasks of the goal whose gates it holds by the tests of their attack and their usual path, which the full check runs on every pull request, with no records of gate proofs expected; --goal names them as information, and a task the goal does not list as a lack; a task is never also under proofs. The goal enforcement lists the tasks of its restart, version 9, while the five tasks before it keep their probes (the owner's answer 1400 b).",
+          "x-ont": "field.goal-end.gates-by-tests",
+          "type": "string"
+        },
+        "gateProofs": {
+          "description": "The records of gate proofs that meet its expected probes, one record for each probe.",
+          "x-ont": "edge.goal-end.gate-proofs",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-ont-ref": "ent.gate-proof"
+          }
+        }
+      },
+      "required": [
+        "proofs",
+        "gateProofs"
       ]
     },
     "contract": {
