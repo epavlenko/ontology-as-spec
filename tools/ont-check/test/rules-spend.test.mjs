@@ -4,15 +4,14 @@
 // the owner's answer and the guard of the merge gate.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "../lib.mjs";
 import { CAUSE, nextRound } from "../review-rounds.mjs";
 import { sealed } from "../seal.mjs";
 import { readStatement, readTaskInputs, sha256, taskNext, taskState } from "../tasks.mjs";
+import { shared, temp as caseTemp, test } from "./temps.mjs";
 
 const TOP = fileURLToPath(new URL("../../../", import.meta.url));
 const TOOLS = join(TOP, "tools/ont-check");
@@ -20,13 +19,7 @@ const ROOT_CFG = JSON.parse(readFileSync(join(TOP, "ont.config.json"), "utf8"));
 const RULES = JSON.parse(readFileSync(join(TOP, ".github/merge-gate.json"), "utf8"));
 const GIT_ENV = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.org", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.org" };
 for (const k of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMITTER_DATE", "GIT_AUTHOR_DATE", "NODE_TEST_CONTEXT", "ONT_CLAUDE_LOGS", "ONT_CODEX_LOGS", "ONT_EXECUTOR_SESSIONS", "ONT_GOAL_STATEMENT", "ONT_REGISTRY_CMD", "ONT_GH_CMD"]) delete GIT_ENV[k];
-const temps = [];
-after(() => temps.forEach((d) => rmSync(d, { recursive: true, force: true })));
-const temp = (name = "ont-rules-spend-") => {
-  const d = mkdtempSync(join(tmpdir(), name));
-  temps.push(d);
-  return d;
-};
+const temp = (name = "ont-rules-spend-") => caseTemp(name);
 const writeFile = (text) => {
   const f = join(temp("ont-file-"), "file.txt");
   writeFileSync(f, text);
@@ -184,25 +177,27 @@ function workAndDone(p, st, line = `${Math.random()}`) {
 // each fixed and done again, then narrow round 1, whose findings and triage each caller gives.
 let approvedOnce = null;
 const approved = () => {
-  if (!approvedOnce) {
-    const p = base();
-    const st = statement();
-    statementRound(p, st);
-    approvedOnce = { p, st };
-  }
+  if (!approvedOnce)
+    shared(() => {
+      const p = base();
+      const st = statement();
+      statementRound(p, st);
+      approvedOnce = { p, st };
+    });
   return { p: copy(approvedOnce.p), st: approvedOnce.st };
 };
 let twoFullOnce = null;
 const twoFull = () => {
-  if (!twoFullOnce) {
-    const { p, st } = approved();
-    workAndDone(p, st);
-    resultRound(p, st, { findings: ["a gap", "a hole"] });
-    workAndDone(p, st);
-    resultRound(p, st, { findings: ["a slip"] });
-    workAndDone(p, st);
-    twoFullOnce = { p, st };
-  }
+  if (!twoFullOnce)
+    shared(() => {
+      const { p, st } = approved();
+      workAndDone(p, st);
+      resultRound(p, st, { findings: ["a gap", "a hole"] });
+      workAndDone(p, st);
+      resultRound(p, st, { findings: ["a slip"] });
+      workAndDone(p, st);
+      twoFullOnce = { p, st };
+    });
   return { p: copy(twoFullOnce.p), st: twoFullOnce.st };
 };
 const atCeiling = (findings = ["a seam"], triage = {}) => {

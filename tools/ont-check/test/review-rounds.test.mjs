@@ -5,10 +5,10 @@ import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { recordVerdicts } from "../manual-runs.mjs";
 import { BRANCHES, GRAMMAR, nextRound, parseRounds, readRecord, renderRounds } from "../review-rounds.mjs";
+import { temp, test } from "./temps.mjs";
 // A record of a judged run, which names a commit of this repository's history: copies of the example leave it
 // out, as the records of releases, so that such records on main break no copy (D-261).
 const judgedRecord = (src) => src.endsWith(".md") && src.includes(join("verify", "runs")) && /^Origin: judged$/m.test(readFileSync(src, "utf8"));
@@ -507,7 +507,7 @@ test("[check.manual-run.record-verdicts] --review --record writes the records in
     mkdirSync(join(dir, "verify/runs"), { recursive: true });
     const before = readdirSync(join(dir, "verify/runs")).length;
     // The table is the reviewer's, outside the change.
-    const tableFile = join(mkdtempSync(join(tmpdir(), "table-")), "table.md");
+    const tableFile = join(temp("table-"), "table.md");
     writeFileSync(tableFile, table(ids.map((id) => `| ${id} | pass | |`)));
     const r = cli("--record", tableFile);
     assert.match(r.stdout, new RegExp(`RECORDED ${ids.length} verdicts, 0 carried`), r.stdout);

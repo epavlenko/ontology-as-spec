@@ -8,13 +8,12 @@
 //   in the hook and in CI as an early signal.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { sealed } from "../seal.mjs";
 import { sha256 } from "../tasks.mjs";
+import { shared, temp, test } from "./temps.mjs";
 
 const TOP = fileURLToPath(new URL("../../../", import.meta.url));
 const TOOLS = join(TOP, "tools/ont-check");
@@ -24,13 +23,6 @@ const GIT_ENV = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@exa
 for (const k of ["ONT_CLAUDE_LOGS", "ONT_CODEX_LOGS", "ONT_EXECUTOR_SESSIONS", "ONT_GOAL_STATEMENT", "NODE_TEST_CONTEXT"]) delete GIT_ENV[k];
 const MEANING = "check.decision.meaning-change-decided";
 
-const temps = [];
-after(() => temps.forEach((d) => rmSync(d, { recursive: true, force: true })));
-const temp = (name) => {
-  const d = mkdtempSync(join(tmpdir(), name));
-  temps.push(d);
-  return d;
-};
 const writeFile = (text) => {
   const f = join(temp("ont-file-"), "file.txt");
   writeFileSync(f, text);
@@ -155,14 +147,15 @@ const withEvidence = (lines, rest) => {
 };
 let approvedOnce = null;
 const approved = () => {
-  if (!approvedOnce) {
-    const p = base();
-    const st = statement();
-    const r = round(p, st, "statement", "By: m (p)");
-    assert.equal(r.code, 0, r.out);
-    p.commit("a round of the statement");
-    approvedOnce = { p, st };
-  }
+  if (!approvedOnce)
+    shared(() => {
+      const p = base();
+      const st = statement();
+      const r = round(p, st, "statement", "By: m (p)");
+      assert.equal(r.code, 0, r.out);
+      p.commit("a round of the statement");
+      approvedOnce = { p, st };
+    });
   return { p: copy(approvedOnce.p), st: approvedOnce.st };
 };
 // The change, done, the verdicts of its list but those omitted, a clean round of the result; then the gate on its head.

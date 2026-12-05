@@ -6,15 +6,14 @@
 // ont: rule.gates-required, action.check-gates, action.check-goal, derived.goal-done, field.goal-end.task-records, field.goal-end.proofs, field.gate-proof.codes
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { diagnosticCodes } from "../gate-record.mjs";
 import { loadConfig, parseObligationRecords } from "../lib.mjs";
 import { isGatePath } from "../merge-gate.mjs";
 import { gateProofOf, goalProofLacks, goalTaskLack, parseTaskRecords } from "../tasks.mjs";
+import { shared, temp, test } from "./temps.mjs";
 
 const TOP = fileURLToPath(new URL("../../../", import.meta.url));
 const TOOLS = join(TOP, "tools/ont-check");
@@ -22,13 +21,6 @@ const EXAMPLE = join(TOP, "example");
 const GIT_ENV = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.org", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.org" };
 for (const k of ["ONT_CLAUDE_LOGS", "ONT_CODEX_LOGS", "ONT_EXECUTOR_SESSIONS", "ONT_GOAL_STATEMENT", "NODE_TEST_CONTEXT"]) delete GIT_ENV[k];
 
-const temps = [];
-after(() => temps.forEach((d) => rmSync(d, { recursive: true, force: true })));
-const temp = (name) => {
-  const d = mkdtempSync(join(tmpdir(), name));
-  temps.push(d);
-  return d;
-};
 const gitIn = (dir) => (...a) => {
   const r = spawnSync("git", ["-C", dir, ...a], { encoding: "utf8", env: GIT_ENV });
   assert.equal(r.status, 0, `git ${a.join(" ")}: ${r.stderr}`);
@@ -183,12 +175,13 @@ let rootOnce = null;
 // A copy of the root's tree with its configuration trimmed to what --gates reads and gatesRequired as the root has it;
 // change edits the ontology's text.
 const runRoot = (change = (md) => md) => {
-  if (!rootOnce) {
-    rootOnce = temp("gates-root-");
-    cpSync(TOP, rootOnce, { recursive: true, filter: (src) => !/[/\\](\.git|node_modules|reviews)$/.test(src) });
-    const trimmed = Object.fromEntries(ROOT_KEYS.filter((k) => k in rootCfg).map((k) => [k, rootCfg[k]]));
-    writeFileSync(join(rootOnce, "ont.config.json"), JSON.stringify({ ...trimmed, gatesRequired: rootCfg.gatesRequired }, null, 2));
-  }
+  if (!rootOnce)
+    shared(() => {
+      rootOnce = temp("gates-root-");
+      cpSync(TOP, rootOnce, { recursive: true, filter: (src) => !/[/\\](\.git|node_modules|reviews)$/.test(src) });
+      const trimmed = Object.fromEntries(ROOT_KEYS.filter((k) => k in rootCfg).map((k) => [k, rootCfg[k]]));
+      writeFileSync(join(rootOnce, "ont.config.json"), JSON.stringify({ ...trimmed, gatesRequired: rootCfg.gatesRequired }, null, 2));
+    });
   const ontology = join(rootOnce, "ontology.md");
   const text = readFileSync(join(TOP, "ontology.md"), "utf8");
   writeFileSync(ontology, change(text));

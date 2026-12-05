@@ -7,14 +7,14 @@
 // ont: rule.english-only, rule.nothing-from-source-product, rule.no-personal-data, rule.primary-sources-cited, inv.agent-rule-paths-exist, field.agent-rules.text-checks
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { after, before, test } from "node:test";
+import { before } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as lib from "../lib.mjs";
 import * as reviewMod from "../review.mjs";
 import * as gate from "../merge-gate.mjs";
+import { temp, test } from "./temps.mjs";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const AUDIT = "d4a5f08";
@@ -235,7 +235,7 @@ const TEXT_CHECKS = [ENGLISH_REVIEW, SOURCE, PERSONAL, PRIMARY];
 const ENV = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" };
 let copy = null;
 before(() => {
-  copy = mkdtempSync(join(tmpdir(), "prose-gates-"));
+  copy = temp("prose-gates-");
   const files = spawnSync("git", ["-C", ROOT, "ls-files", "--cached", "--others", "--exclude-standard"], { encoding: "utf8", maxBuffer: 1 << 26 }).stdout.split("\n").filter((f) => f && !f.startsWith("reviews/"));
   for (const f of files) {
     if (!existsSync(join(ROOT, f))) continue;
@@ -247,7 +247,6 @@ before(() => {
   git("add", "-A");
   git("commit", "-q", "-m", "base");
 });
-after(() => copy && rmSync(copy, { recursive: true, force: true }));
 const reviewOf = (edit) => {
   const git = (...args) => spawnSync("git", ["-C", copy, ...args], { encoding: "utf8", env: ENV });
   try {

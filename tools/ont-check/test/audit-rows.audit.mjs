@@ -8,28 +8,23 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { availableParallelism, loadavg, tmpdir } from "node:os";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { availableParallelism, loadavg } from "node:os";
 import { dirname, join, relative as relativeOf, resolve } from "node:path";
-import { after, test as nodeTest } from "node:test";
+import { after } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { listFiles as listFilesOf, loadConfig as loadConfigOf, parseObligationRecords, reportTests } from "../lib.mjs";
 import { outsideRecord } from "../manual-runs.mjs";
 import { isGatePath } from "../merge-gate.mjs";
 import { sealed } from "../seal.mjs";
 import { blocksOf, codesOf, COMMANDS, declaredProblem, EXECUTORS, evaluator as EVALUATOR, gateProblems, gateVerdict, narrowedVerdict, refuses } from "./audit-evaluator.mjs";
+import { drop, shared, temp as caseTemp, test as nodeTest } from "./temps.mjs";
 
 const TOP = fileURLToPath(new URL("../../../", import.meta.url));
 const TOOLS = join(TOP, "tools/ont-check");
 const GIT_ENV = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.org", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.org" };
 for (const k of ["NODE_TEST_CONTEXT", "JUDGE", "JUDGE_VERDICTS", "JUDGE_SCREENS", "JUDGE_RECORDS", "BASE"]) delete GIT_ENV[k];
-const temps = [];
-after(() => temps.forEach((d) => rmSync(d, { recursive: true, force: true })));
-const temp = (name = "ont-evidence-") => {
-  const d = mkdtempSync(join(tmpdir(), name));
-  temps.push(d);
-  return d;
-};
+const temp = (name = "ont-evidence-") => caseTemp(name);
 // The pass runs only where this file is the one run (D-231): a file that imports the helpers registers no pass.
 const ENTRY = Boolean(process.argv[1]) && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
 const test = ENTRY ? nodeTest : () => {};
@@ -248,7 +243,7 @@ async function roundIn(dir, step, rest) {
 }
 let rootOnce = null;
 const approvedRoot = () =>
-  (rootOnce ??= (async () => {
+  (rootOnce ??= shared(async () => {
     const dir = temp("ont-audit-root-");
     const files = spawnSync("git", ["-C", TOP, "ls-files", "--cached", "--others", "--exclude-standard"], { encoding: "utf8", env: GIT_ENV, maxBuffer: 1 << 26 }).stdout.split("\n").filter((f) => f && !f.startsWith("reviews/"));
     // The statement names its own paths on a line Paths: (field.task-statement.paths, D-280), since the copy's main sets
@@ -285,7 +280,7 @@ const approvedRoot = () =>
     await roundIn(dir, "statement", "By: m (p)");
     await commitIn(dir, "a round of the statement");
     return dir;
-  })());
+  }));
 const copyOfRoot = async () => {
   const from = await approvedRoot();
   const dir = temp("ont-audit-copy-");
@@ -424,37 +419,42 @@ async function runGates(fx, steps, files, only = null, run = "edit") {
     })());
   const ctx = (g) => ({ role: roleOf(fx, g), run });
   const gates = {};
-  // The list of the guard, by its run (D-217): a run of --review that ends with no list refuses as the guard would.
-  if (asked("a")) {
-    const { v } = await listOf(copy, content, ctx("a"));
-    if (refuses(v)) gates.a = v;
+  try {
+    // The list of the guard, by its run (D-217): a run of --review that ends with no list refuses as the guard would.
+    if (asked("a")) {
+      const { v } = await listOf(copy, content, ctx("a"));
+      if (refuses(v)) gates.a = v;
+    }
+    // Each run of a gate once for its content (D-218): runs of the gates of one content, asked by fixtures that reach
+    // other configurations or ask other gates, share it.
+    const checkOf = (config, args, shown = args) => once(`${content} committed · ${config} ${shown.join(" ")}`, async () => (ranGate(`${content} committed`, `${config} ${shown.join(" ")}`), ontCheck(await copy(), config, args)));
+    // The errors the full check gives on this content: a run of another gate that holds only those refuses by the full
+    // check, not by itself (D-273).
+    const elsewhere = new Set();
+    if (asked("b")) {
+      const full = await Promise.all(FULL_CHECKS.map(([, config, args]) => checkOf(config, args)));
+      const blocks = FULL_CHECKS.flatMap(([x], i) => verdictOf(x, ctx("b"), { run: full[i] }).blocks);
+      for (const b of blocks) elsewhere.add(b.head);
+      if (blocks.length) gates.b = { codes: [], blocks, out: full.map((r) => r.out).join("\n") };
+    }
+    const reportBlocks = [];
+    for (const c of REPORTED.filter((c) => asked("c") && editedIn(c, files))) {
+      const out = await suitesReport(copy, c.root, content);
+      const r = await checkOf(c.config, ["--report", out, "--base", "main"], ["--report", "<the report of its copy>", "--base", "main"]);
+      // The runs of the suites that write the report, as CI's step test:ci runs them (D-217): part of the run of the gate.
+      const suites = listFilesOf(out, /\.tap$/).map((f) => ({ file: relativeOf(out, f), text: readFileSync(f, "utf8") }));
+      reportBlocks.push(...verdictOf(`c:${c.root}`, ctx("c"), { run: r, suites, elsewhere }).blocks);
+    }
+    if (reportBlocks.length) gates.c = { codes: codesOf("c", reportBlocks), blocks: reportBlocks };
+    if (asked("d")) {
+      const v = verdictOf("d", ctx("d"), { run: await checkOf("example/ont.config.json", ["--run", "--mutate", "--base", "main"]), elsewhere });
+      if (refuses(v)) gates.d = { codes: v.codes, blocks: v.blocks };
+    }
+    return gates;
+  } finally {
+    // The copy is dropped when every gate of this call has run on it, each run kept being awaited above.
+    if (made) await made.then(drop, () => {});
   }
-  // Each run of a gate once for its content (D-218): runs of the gates of one content, asked by fixtures that reach
-  // other configurations or ask other gates, share it.
-  const checkOf = (config, args, shown = args) => once(`${content} committed · ${config} ${shown.join(" ")}`, async () => (ranGate(`${content} committed`, `${config} ${shown.join(" ")}`), ontCheck(await copy(), config, args)));
-  // The errors the full check gives on this content: a run of another gate that holds only those refuses by the full
-  // check, not by itself (D-273).
-  const elsewhere = new Set();
-  if (asked("b")) {
-    const full = await Promise.all(FULL_CHECKS.map(([, config, args]) => checkOf(config, args)));
-    const blocks = FULL_CHECKS.flatMap(([x], i) => verdictOf(x, ctx("b"), { run: full[i] }).blocks);
-    for (const b of blocks) elsewhere.add(b.head);
-    if (blocks.length) gates.b = { codes: [], blocks, out: full.map((r) => r.out).join("\n") };
-  }
-  const reportBlocks = [];
-  for (const c of REPORTED.filter((c) => asked("c") && editedIn(c, files))) {
-    const out = await suitesReport(copy, c.root, content);
-    const r = await checkOf(c.config, ["--report", out, "--base", "main"], ["--report", "<the report of its copy>", "--base", "main"]);
-    // The runs of the suites that write the report, as CI's step test:ci runs them (D-217): part of the run of the gate.
-    const suites = listFilesOf(out, /\.tap$/).map((f) => ({ file: relativeOf(out, f), text: readFileSync(f, "utf8") }));
-    reportBlocks.push(...verdictOf(`c:${c.root}`, ctx("c"), { run: r, suites, elsewhere }).blocks);
-  }
-  if (reportBlocks.length) gates.c = { codes: codesOf("c", reportBlocks), blocks: reportBlocks };
-  if (asked("d")) {
-    const v = verdictOf("d", ctx("d"), { run: await checkOf("example/ont.config.json", ["--run", "--mutate", "--base", "main"]), elsewhere });
-    if (refuses(v)) gates.d = { codes: v.codes, blocks: v.blocks };
-  }
-  return gates;
 }
 // A worktree of this repository at its commit, with the changes of the working tree, its records under reviews/
 // and the files of the approach's own tests read, and the fixture's base and steps on it (D-216): the copy the
@@ -464,6 +464,10 @@ after(() => {
   for (const w of worktrees) spawnSync("git", ["-C", TOP, "worktree", "remove", "--force", w], { env: GIT_ENV });
   spawnSync("git", ["-C", TOP, "worktree", "prune"], { env: GIT_ENV });
 });
+const untree = (w) => {
+  spawnSync("git", ["-C", TOP, "worktree", "remove", "--force", w], { env: GIT_ENV });
+  drop(w);
+};
 async function toolTree(fx, steps) {
   const dir = temp("ont-audit-tree-");
   const add = await run("git", ["-C", TOP, "worktree", "add", "-q", "--detach", dir, "HEAD"]);
@@ -490,35 +494,44 @@ async function toolRuns(fx, steps, named) {
   // The worktree with the edit, made only when a file of it has not run on this content yet.
   let made = null;
   const tree = () => (made ??= toolTree(fx, steps));
-  const out = join(temp("ont-audit-rootrep-"), "root");
-  mkdirSync(join(out, "tool"), { recursive: true });
-  const content = contentOf(fx.base, steps);
-  const runs = await Promise.all(
-    named.map(async (t) => {
-      const tap = join(out, "tool", `${t.split("/").at(-1)}.tap`);
-      const r = await once(`node --test ${t} on ${content}`, async () => {
-        ranGate(content, `node --test ${t}`);
-        const at = join(temp("ont-audit-tap-"), "file.tap");
-        const ran = await run(process.execPath, ["--test", "--test-reporter=tap", `--test-reporter-destination=${at}`, t], { cwd: await tree() });
-        return { code: ran.code, text: existsSync(at) ? readFileSync(at, "utf8") : null };
-      });
-      if (r.text !== null) writeFileSync(tap, r.text);
-      const g = reportTests(r.text ?? "", t, TOP);
-      const tagged = g.tests.some((c) => c.state === "fail" && c.tags.some((x) => x.startsWith("check.")));
-      return { t, code: r.code, tags: g.tests.flatMap((c) => c.tags), failed: !g.report || !g.tests.length || r.code !== 0 ? `${t}: the run ended with ${r.code}${!g.report || !g.tests.length ? ", and no test of it ran" : tagged ? ", a test tagged with a check failing in it" : ", with no failing test tagged with a check"}` : null };
-    }),
-  );
-  const ran = runs.map((x) => x.failed);
-  const dir = await copyOfRoot();
-  await seedBase(dir, fx.base);
-  applyEdit(dir, steps);
-  const cfg = JSON.parse(readFileSync(join(dir, "ont.config.json"), "utf8"));
-  const names = named.map((t) => t.split("/").at(-1).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  cfg.testSuites.find((t) => t.name === "tool").match = `^(?:${names.join("|")})$`;
-  writeFileSync(join(dir, "ont.config.json"), `${JSON.stringify(cfg, null, 2)}\n`);
-  ranGate(content, `the narrowed report of ${named.join(", ")}`);
-  const gate = await ontCheck(dir, "ont.config.json", ["--report", out]);
-  return { gate, runs };
+  try {
+    const out = join(temp("ont-audit-rootrep-"), "root");
+    mkdirSync(join(out, "tool"), { recursive: true });
+    const content = contentOf(fx.base, steps);
+    const runs = await Promise.all(
+      named.map(async (t) => {
+        const tap = join(out, "tool", `${t.split("/").at(-1)}.tap`);
+        const r = await once(`node --test ${t} on ${content}`, async () => {
+          ranGate(content, `node --test ${t}`);
+          const at = join(temp("ont-audit-tap-"), "file.tap");
+          const ran = await run(process.execPath, ["--test", "--test-reporter=tap", `--test-reporter-destination=${at}`, t], { cwd: await tree() });
+          return { code: ran.code, text: existsSync(at) ? readFileSync(at, "utf8") : null };
+        });
+        if (r.text !== null) writeFileSync(tap, r.text);
+        const g = reportTests(r.text ?? "", t, TOP);
+        const tagged = g.tests.some((c) => c.state === "fail" && c.tags.some((x) => x.startsWith("check.")));
+        return { t, code: r.code, tags: g.tests.flatMap((c) => c.tags), failed: !g.report || !g.tests.length || r.code !== 0 ? `${t}: the run ended with ${r.code}${!g.report || !g.tests.length ? ", and no test of it ran" : tagged ? ", a test tagged with a check failing in it" : ", with no failing test tagged with a check"}` : null };
+      }),
+    );
+    const ran = runs.map((x) => x.failed);
+    const dir = await copyOfRoot();
+    try {
+      await seedBase(dir, fx.base);
+      applyEdit(dir, steps);
+      const cfg = JSON.parse(readFileSync(join(dir, "ont.config.json"), "utf8"));
+      const names = named.map((t) => t.split("/").at(-1).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+      cfg.testSuites.find((t) => t.name === "tool").match = `^(?:${names.join("|")})$`;
+      writeFileSync(join(dir, "ont.config.json"), `${JSON.stringify(cfg, null, 2)}\n`);
+      ranGate(content, `the narrowed report of ${named.join(", ")}`);
+      const gate = await ontCheck(dir, "ont.config.json", ["--report", out]);
+      return { gate, runs };
+    } finally {
+      drop(dir);
+    }
+  } finally {
+    // The worktree with the edit is removed when the runs on it are done, not when the file ends.
+    if (made) await made.then(untree, () => {});
+  }
 }
 // Every gate of a fixture on the copy without its edit and on the copy with it (D-216): the runs without the edit
 // are kept by the base and the configurations the edit reaches, and by the base and the tests of the tool it
@@ -534,7 +547,9 @@ const narrowedFiles = (toolFiles, read = (t) => readFileSync(join(TOP, t), "utf8
   return suite.filter((t) => toolFiles.includes(t) || toolFiles.some((f) => namesModule(read(t), f.split("/").at(-1))));
 };
 const baselines = new Map();
-const once = (key, fn) => (baselines.has(key) ? baselines.get(key) : (baselines.set(key, fn()), baselines.get(key)));
+// A run kept for its key is shared by the cases that ask it: it runs outside any case, so that what it keeps, such as
+// the directory of a report, outlives the case that started it; a copy it makes for itself it drops when done.
+const once = (key, fn) => (baselines.has(key) ? baselines.get(key) : (baselines.set(key, shared(fn)), baselines.get(key)));
 // The gates run are those of the files of the edit and of the files given, so that the usual-path edit runs every
 // gate the fixture's edit reaches, whatever files it touches itself (D-217).
 // On the usual path only the gates the fixture declares run, `only`, and no run without the edit, which the edit's
@@ -658,12 +673,16 @@ function commandOf(fx) {
 const runCommand = (cmd, steps) => once(JSON.stringify({ command: cmd, steps }), () => commandRun(cmd, steps));
 async function commandRun(cmd, steps) {
   const dir = await copyOfRoot();
-  await seedBase(dir, cmd.base);
-  applyEdit(dir, steps);
-  const content = contentOf(cmd.base, steps);
-  const flags = await Promise.all(cmd.flags.map((f) => (f === REPORT_OF_COPY ? exampleReport(dir, content) : f)));
-  ranGate(`${content} in the working tree`, `${cmd.config} ${cmd.flags.join(" ")}`);
-  return { ...(await ontCheck(dir, cmd.config, flags)), ran: { command: cmd.command, config: cmd.config, flags: cmd.flags, base: cmd.base } };
+  try {
+    await seedBase(dir, cmd.base);
+    applyEdit(dir, steps);
+    const content = contentOf(cmd.base, steps);
+    const flags = await Promise.all(cmd.flags.map((f) => (f === REPORT_OF_COPY ? exampleReport(dir, content) : f)));
+    ranGate(`${content} in the working tree`, `${cmd.config} ${cmd.flags.join(" ")}`);
+    return { ...(await ontCheck(dir, cmd.config, flags)), ran: { command: cmd.command, config: cmd.config, flags: cmd.flags, base: cmd.base } };
+  } finally {
+    drop(dir);
+  }
 }
 // The run of a fixture's edit and the run of its usual path are one command: two that differ in anything but
 // the edit are refused (D-203).
@@ -677,13 +696,17 @@ async function guardBoth(edit, base, check, role = "main") {
   // The runs are kept for their content and check; the list and the guard are judged by the evaluator on each call.
   const raw = await once(`the guard in both states of ${contentOf(base, edit)} for ${check}`, async () => {
     const { dir, work, list, refused } = await chain(edit, base ?? [], ctx);
-    if (!list) return { refused };
-    const c = list.find((x) => x.id === check);
-    if (!c) return { list };
-    const missing = await guard(dir);
-    forge(dir, { check, commit: work, stamp: c.stamp, verdict: "fail" });
-    await commitIn(dir, "a fail");
-    return { list, missing, failed: await guard(dir) };
+    try {
+      if (!list) return { refused };
+      const c = list.find((x) => x.id === check);
+      if (!c) return { list };
+      const missing = await guard(dir);
+      forge(dir, { check, commit: work, stamp: c.stamp, verdict: "fail" });
+      await commitIn(dir, "a fail");
+      return { list, missing, failed: await guard(dir) };
+    } finally {
+      drop(dir);
+    }
   });
   if (raw.refused) throw new Error(`the guard gives no list of --review on the edit: ${raw.refused.head} ${raw.refused.items.join(" ").trim()}`);
   const listed = await listOf(null, contentOf(base, edit), ctx);
@@ -730,10 +753,14 @@ async function green(fx, cmd = commandOf(fx)) {
     const ctx = { role, run: "usual" };
     const raw = await once(`the guard with the passes of ${contentOf(fx.base, fx.usual)}`, async () => {
       const { dir, work, list, refused } = await chain(fx.usual, fx.base ?? [], ctx);
-      if (!list) return { refused };
-      list.forEach((c, i) => forge(dir, { check: c.id, commit: work, stamp: c.stamp, verdict: "pass" }, i));
-      await commitIn(dir, "the passes");
-      return { r: await guard(dir) };
+      try {
+        if (!list) return { refused };
+        list.forEach((c, i) => forge(dir, { check: c.id, commit: work, stamp: c.stamp, verdict: "pass" }, i));
+        await commitIn(dir, "the passes");
+        return { r: await guard(dir) };
+      } finally {
+        drop(dir);
+      }
     });
     const listed = await listOf(null, contentOf(fx.base, fx.usual), ctx);
     if (!listed.list) return { code: 1, codes: ["RUN_FAILED"], out: `${listed.v.blocks[0].head}\n${listed.v.blocks[0].items.join("\n")}\n` };

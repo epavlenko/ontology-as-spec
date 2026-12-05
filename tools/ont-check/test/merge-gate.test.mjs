@@ -3,27 +3,19 @@
 // ont: ent.merge-gate, field.merge-gate.full-check, field.merge-gate.guard, field.merge-gate.gate-paths, field.merge-gate.rule-file, rule.ci-from-main, inv.gate-change-approved
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "../lib.mjs";
 import { guard, isGatePath } from "../merge-gate.mjs";
 import { approvedHash, parseTaskRecords, readRoundRecords, readTaskInputs, sha256 } from "../tasks.mjs";
+import { temp, test } from "./temps.mjs";
 
 const TOP = fileURLToPath(new URL("../../../", import.meta.url));
 const TOOLS = join(TOP, "tools/ont-check");
 const ROOT_CFG = JSON.parse(readFileSync(join(TOP, "ont.config.json"), "utf8"));
 const GIT_ENV = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.org", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.org" };
 for (const k of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"]) delete GIT_ENV[k];
-const temps = [];
-after(() => temps.forEach((d) => rmSync(d, { recursive: true, force: true })));
-const temp = (name) => {
-  const d = mkdtempSync(join(tmpdir(), name));
-  temps.push(d);
-  return d;
-};
 const read = (p) => readFileSync(join(TOP, p), "utf8");
 
 // The lines of a workflow, and the commands of its steps.
@@ -903,7 +895,7 @@ test("[check.merge-gate.commands-run] the commands of merge-gate.mjs the rules, 
   // rules reads GitHub through gh api: here a command that answers as GitHub does when its rules are the
   // rule file's (D-260).
   const rules = JSON.parse(read(".github/merge-gate.json"));
-  const stub = join(mkdtempSync(join(tmpdir(), "gh-rules-")), "gh.mjs");
+  const stub = join(temp("gh-rules-"), "gh.mjs");
   const answers = {
     rulesets: [{ id: 1, name: rules.ruleset.name }, { id: 2, name: rules.tagRuleset.name }],
     "rulesets/1": rules.ruleset,

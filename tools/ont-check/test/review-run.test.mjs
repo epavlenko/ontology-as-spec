@@ -8,11 +8,11 @@ import { createHash } from "node:crypto";
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parseAnchors } from "../docs.mjs";
 import { headingAnchor, parseChecks, parseGlossary, readApproach } from "../lib.mjs";
 import { parseRuns, recordVerdicts, runStamp } from "../manual-runs.mjs";
+import { temp, test } from "./temps.mjs";
 // A record of a judged run, which names a commit of this repository's history: copies of the example leave it
 // out, as the records of releases, so that such records on main break no copy (D-261).
 const judgedRecord = (src) => src.endsWith(".md") && src.includes(join("verify", "runs")) && /^Origin: judged$/m.test(readFileSync(src, "utf8"));
@@ -590,7 +590,7 @@ test("[check.check.no-manual-left] every text that says what a check of run is n
 // only the modules it imports, runs or edits in a copy and the files whose reading it asserts.
 // The files of the example its cases edit in their copies, library.mjs, cli.test.mjs and adapter.mjs, are named as their code is,
 // and manual-runs.test.mjs as a name the rename kept, in the text of a case.
-const NAMED_AS_CODE = new Set(["docs.mjs", "lib.mjs", "manual-runs.mjs", "gen-approach.mjs", "ont-check.mjs", "tasks.mjs", "review-run.test.mjs", "library.mjs", "cli.test.mjs", "adapter.mjs", "manual-runs.test.mjs"]);
+const NAMED_AS_CODE = new Set(["docs.mjs", "lib.mjs", "temps.mjs", "manual-runs.mjs", "gen-approach.mjs", "ont-check.mjs", "tasks.mjs", "review-run.test.mjs", "library.mjs", "cli.test.mjs", "adapter.mjs", "manual-runs.test.mjs"]);
 test("the code of the test of the words of review and run names as a module only what it imports, runs, edits in a copy or asserts it reads, never a file of its closed lists", () => {
   const files = new Set();
   const walk = (rel) => {
@@ -1027,7 +1027,7 @@ test("[check.manual-run.performer] --review --record makes the directory of verd
       const ids = [...listedNow.matchAll(/^ {2}(check\.\S+) \[/gm)].map((m) => m[1]);
       assert.ok(ids.length >= 4, listedNow);
       const [one, two, three, four, ...rest] = ids;
-      const tableFile = join(mkdtempSync(join(tmpdir(), "ont-table-")), "table.md");
+      const tableFile = join(temp("ont-table-"), "table.md");
       const record = (rows) => {
         writeFileSync(tableFile, table(rows));
         return check(dir, ["--review", "HEAD", "--record", tableFile]);

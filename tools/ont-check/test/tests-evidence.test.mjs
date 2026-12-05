@@ -6,10 +6,9 @@
 // ont: ent.test-report, inv.report-proves, inv.report-file-ran, inv.report-classes-kept, inv.report-given, concept.mutation-baseline, inv.no-new-survivor, action.record-judged-runs, inv.judged-runs-recorded, derived.run-due, inv.check-row-readable
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { availableParallelism, tmpdir } from "node:os";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { dirname, join, relative as relativeOf } from "node:path";
-import { after, test } from "node:test";
 import { configObligations, listFiles as listFilesOf, loadConfig as loadConfigOf, readTestReport as readTapOf, reportTests } from "../lib.mjs";
 import { parseTaskRecords as parseTaskRecordsOf } from "../tasks.mjs";
 import { outsideRecord } from "../manual-runs.mjs";
@@ -17,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { AUDIT, PROBES, RECORDS, markProblems, placeMarks, NO_EDIT_WAIT, SCRIPTS, codes, commitIn, copyOfRoot, empty0, fileWith, fixtures, green, held, judgedRecordOf, load, narrowedFiles, once, ontCheck, others, reportScript, rowProblems, run, running, slot, strings, ticketIds, toolIn, waiting, worktrees } from "./audit-rows.audit.mjs";
 import { blocksOf, COMMANDS, EXECUTORS, executorVerdict, gateOfExecutor, gateProblems, outcomeOf, refuses } from "./audit-evaluator.mjs";
+import { temp as caseTemp, test } from "./temps.mjs";
 
 const TOP = fileURLToPath(new URL("../../../", import.meta.url));
 const TOOLS = join(TOP, "tools/ont-check");
@@ -33,13 +33,7 @@ const withEvidence = (lines, rest) => {
   if (commit && /^(Acceptance: (clean|pass)|Condition: holds)\s*$/m.test(out) && !/^Evidence:/m.test(out)) out += `\nEvidence:\n- commit ${commit}\n- read tools/ont-check/tasks.mjs:1`;
   return out;
 };
-const temps = [];
-after(() => temps.forEach((d) => rmSync(d, { recursive: true, force: true })));
-const temp = (name = "ont-evidence-") => {
-  const d = mkdtempSync(join(tmpdir(), name));
-  temps.push(d);
-  return d;
-};
+const temp = (name = "ont-evidence-") => caseTemp(name);
 
 // A repository with the tool and a copy of the example, or of the templates at its root, its first commit
 // on main.

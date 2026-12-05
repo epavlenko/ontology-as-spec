@@ -1,0 +1,60 @@
+// The temporary directories of the approach's own tests (ticket #25): a directory a case makes is removed as soon
+// as that case ends, so that a run holds only the copies of the cases running at once, never every copy of its file.
+// A file takes `test` and `temp` from here: `test`, and every `t.test` under it, runs its case in a scope of its own,
+// and `temp` puts the directory it makes into the scope of the case running it, which the case's `t.after` removes.
+// A directory a cache of the file keeps for several cases is made under `shared`, outside any case, and is removed
+// when the file ends; a copy a cached run makes for itself is removed by that run with `drop`, when it is done.
+import { AsyncLocalStorage } from "node:async_hooks";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test as nodeTest } from "node:test";
+
+const scope = new AsyncLocalStorage();
+const fileLevel = [];
+// A directory removed now. Git may still write in a repository of it after the command that started its work in the
+// background has ended, its automatic maintenance among it, and the removal then leaves part of the tree with no
+// error: it is tried again for a while, and what is still there is removed again when the file ends.
+const lingering = [];
+const pause = new Int32Array(new SharedArrayBuffer(4));
+const drop = (d) => {
+  for (let i = 0; i < 20; i++) {
+    rmSync(d, { recursive: true, force: true, maxRetries: 3 });
+    if (!existsSync(d)) return;
+    Atomics.wait(pause, 0, 0, 100);
+  }
+  lingering.push(d);
+};
+after(() => {
+  fileLevel.splice(0).forEach(drop);
+  lingering.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true, maxRetries: 3 }));
+});
+
+// A directory of the case running, removed when it ends; outside any case, or under `shared`, one of the file. It is
+// made in the system's temporary directory, or in the directory given.
+const temp = (name = "ont-test-", at = tmpdir()) => {
+  const d = mkdtempSync(join(at, name));
+  (scope.getStore() ?? fileLevel).push(d);
+  return d;
+};
+// The work of fn outside any case: the directories it makes, now or after an await, stay until the file ends.
+const shared = (fn) => scope.exit(fn);
+
+// The case of a test or subtest in a scope of its own, its directories removed by its own t.after.
+const inScope = (fn) =>
+  typeof fn !== "function"
+    ? fn
+    : function (t, ...rest) {
+        const dirs = [];
+        t.after(() => dirs.splice(0).forEach(drop));
+        const sub = t.test;
+        t.test = (...a) => sub.apply(t, scoped(a));
+        return scope.run(dirs, () => fn.call(this, t, ...rest));
+      };
+const scoped = (a) =>
+  typeof a.at(-1) === "function" ? [...a.slice(0, -1), inScope(a.at(-1))] : a;
+const test = (...a) => nodeTest(...scoped(a));
+for (const k of ["skip", "todo", "only"])
+  test[k] = (...a) => nodeTest[k](...scoped(a));
+
+export { drop, shared, temp, test };

@@ -5,15 +5,14 @@
 // ont: field.merge-gate.verdicts, rule.verdicts-hold-merge, derived.change-list, derived.change-verdict, rule.one-issue-after-narrow, field.fixes-record.issue, field.task-result.fix-tests, field.manual-run.class, field.manual-run.carried
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "../lib.mjs";
 import { changeList } from "../merge-gate.mjs";
 import { sealed } from "../seal.mjs";
 import { sha256 } from "../tasks.mjs";
+import { shared, temp as caseTemp, test } from "./temps.mjs";
 
 const TOP = fileURLToPath(new URL("../../../", import.meta.url));
 const TOOLS = join(TOP, "tools/ont-check");
@@ -22,13 +21,7 @@ const RULES = JSON.parse(readFileSync(join(TOP, ".github/merge-gate.json"), "utf
 const GIT_ENV = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.org", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.org" };
 for (const k of ["ONT_CLAUDE_LOGS", "ONT_CODEX_LOGS", "ONT_EXECUTOR_SESSIONS", "ONT_GOAL_STATEMENT", "NODE_TEST_CONTEXT"]) delete GIT_ENV[k];
 
-const temps = [];
-after(() => temps.forEach((d) => rmSync(d, { recursive: true, force: true })));
-const temp = (name = "ont-verdicts-") => {
-  const d = mkdtempSync(join(tmpdir(), name));
-  temps.push(d);
-  return d;
-};
+const temp = (name = "ont-verdicts-") => caseTemp(name);
 const writeFile = (text) => {
   const f = join(temp("ont-file-"), "file.txt");
   writeFileSync(f, text);
@@ -227,14 +220,15 @@ const recordDone = (p, st) => {
 let approvedOnce = null;
 const approved = (opts = {}) => {
   const key = JSON.stringify(opts);
-  if (!approvedOnce?.[key]) {
-    const p = base(opts);
-    const st = statement();
-    const r = round(p, st, "statement", "By: m (p)");
-    assert.equal(r.code, 0, r.out);
-    p.commit("a round of the statement");
-    approvedOnce = { ...approvedOnce, [key]: { p, st } };
-  }
+  if (!approvedOnce?.[key])
+    shared(() => {
+      const p = base(opts);
+      const st = statement();
+      const r = round(p, st, "statement", "By: m (p)");
+      assert.equal(r.code, 0, r.out);
+      p.commit("a round of the statement");
+      approvedOnce = { ...approvedOnce, [key]: { p, st } };
+    });
   return { p: copy(approvedOnce[key].p), st: approvedOnce[key].st };
 };
 // The work: a line of code that names a concept, so that the list of the change holds checks of code.
@@ -553,20 +547,21 @@ const narrowCommit = (p) => readFileSync(join(p.dir, "reviews/rounds", narrowFil
 let narrowedOnce = {};
 function narrowed(opts = {}) {
   const key = JSON.stringify(opts);
-  if (!narrowedOnce[key]) {
-    const { p, st } = approved(opts);
-    reviewed(p, st);
-    resultRound(p, st, "By: m (p)\n\n| a gap | important | change |\n\nCondition: holds\nAcceptance: clean", "a gap · usual path: the work\n");
-    work(p, "export const gapFixed = 1;\n");
-    recordDone(p, st);
-    p.commit("done");
-    const v = p.verdicts("main");
-    assert.equal(v.code, 0, v.out);
-    p.commit("the verdicts of the fix");
-    const narrow = resultRound(p, st, "By: m (p)\n\n| a slip | important | change |\n\nCondition: holds\nAcceptance: clean", "a slip · usual path: the work\n");
-    const fix = work(p, "export const slipFixed = 1;\n");
-    narrowedOnce[key] = { p, st, narrow: narrowCommit(p), fix };
-  }
+  if (!narrowedOnce[key])
+    shared(() => {
+      const { p, st } = approved(opts);
+      reviewed(p, st);
+      resultRound(p, st, "By: m (p)\n\n| a gap | important | change |\n\nCondition: holds\nAcceptance: clean", "a gap · usual path: the work\n");
+      work(p, "export const gapFixed = 1;\n");
+      recordDone(p, st);
+      p.commit("done");
+      const v = p.verdicts("main");
+      assert.equal(v.code, 0, v.out);
+      p.commit("the verdicts of the fix");
+      const narrow = resultRound(p, st, "By: m (p)\n\n| a slip | important | change |\n\nCondition: holds\nAcceptance: clean", "a slip · usual path: the work\n");
+      const fix = work(p, "export const slipFixed = 1;\n");
+      narrowedOnce[key] = { p, st, narrow: narrowCommit(p), fix };
+    });
   return { ...narrowedOnce[key], p: copy(narrowedOnce[key].p) };
 }
 // The one issue of verdicts on the diff of the fixes, its record of fixes, and done.

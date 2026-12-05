@@ -3,8 +3,8 @@ import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { temp, test } from "./temps.mjs";
 
 const GUARD = fileURLToPath(new URL("../guard-decisions.mjs", import.meta.url));
 const EXAMPLE = fileURLToPath(new URL("../../../example/", import.meta.url));
@@ -383,7 +383,7 @@ test("[check.decision.guard-in-hook] in a hook of a linked worktree the guard re
 const ENTRY = "### D-17 · A new rule\n\n- Date: 2026-10-21 · Status: accepted\n- Source: the owner's answer of 2026-10-21\n- Decision: x. Names `rule.renewal`.\n\n";
 // A repository of the example; key: whether its configuration sets decisions.fromAcceptance in the first commit.
 function history({ key = true } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "guard-acc-"));
+  const dir = temp("guard-acc-");
   const git = (...args) => {
     const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: dir, encoding: "utf8" });
     assert.equal(r.status, 0, `git ${args.join(" ")}: ${r.stderr}`);
@@ -532,7 +532,7 @@ test("[check.decision.compared-with-acceptance] the pages tell of the rule in fo
 
 // The guard reads every file it compares whole, and refuses one it cannot read (rule.guard-reads-base, D-270).
 function bigRepo(pad = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "guard-read-"));
+  const dir = temp("guard-read-");
   cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) });
   // Each file named is made larger than the bytes given, by lines that change nothing it compares.
   for (const [file, bytes] of Object.entries(pad)) {

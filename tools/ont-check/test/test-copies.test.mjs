@@ -4,15 +4,7 @@
 // other file of this directory is read, not run, since the files of the class are those too heavy to run whole.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -29,114 +21,79 @@ const read = (f) => readFileSync(join(DIR, f), "utf8");
 // The top-level statements of a file, each with the line it starts on: a statement starts on a line with no
 // indentation that does not close one.
 function statements(text) {
-  const lines = text.split("\n");
   const out = [];
-  lines.forEach((l, i) => {
-    if (l && !/^[\s})\]]/.test(l) && !l.startsWith("//"))
-      out.push({ line: i + 1, text: l });
+  text.split("\n").forEach((l, i) => {
+    if (l && !/^[\s})\]]/.test(l) && !l.startsWith("//")) out.push({ line: i + 1, text: l });
     else if (out.length) out.at(-1).text += `\n${l}`;
   });
   return out;
 }
-const removesInCase = (s) =>
-  /\brmSync\(/.test(s) && (/\bfinally\b/.test(s) || /\bt\.after\(/.test(s));
-
-// Directories shared by the cases of a file, removed when the file ends, each named with the reason it is shared.
-// Made under shared() of temps.mjs, counted by file: caches that several cases read.
-const SHARED = {};
-// Made by hand in before() and removed in after(): one copy for the whole file that every case only reads.
-const FILE_COPIES = {};
-// The makers of copies of the repository, whose callers outside a case remove the copy themselves when done.
-const MAKERS = ["copyOfRoot", "toolTree", "chain"];
-
+const removesInCase = (s) => /\brmSync\(/.test(s) && (/\bfinally\b/.test(s) || /\bt\.after\(/.test(s));
 // The name a top-level statement defines as a function, if it does.
-const defined = (s) =>
-  s.match(
-    /^(?:export )?(?:const|let) (\w+) = (?:async )?(?:\([^)]*\)|\w+) =>/,
-  )?.[1] ??
-  s.match(/^(?:export )?(?:async )?function (\w+)\(/)?.[1] ??
-  null;
+const defined = (s) => s.match(/^(?:export )?(?:const|let) (\w+) = (?:async )?(?:\([^)]*\)|\w+) =>/)?.[1] ?? s.match(/^(?:export )?(?:async )?function (\w+)\(/)?.[1] ?? null;
 const code = (s) => s.replace(/^\s*\/\/.*$/gm, "");
+
+// The work done under shared() of temps.mjs, outside any case, by file: each a cache that several cases read, whose
+// directories stay until the file ends.
+const SHARED = {
+  "adoption.test.mjs": ["the clone of the approach every adoption copies", "the project the templates make, once for each way it starts, each case copies"],
+  "audit-rows.audit.mjs": ["the copy of the repository with an approved statement every copy of the pass starts from", "each run kept for its content, which other cases read, the directory of a report among them"],
+  "config-release.test.mjs": ["the base of releases every copy of main starts from"],
+  "decision-gates.test.mjs": ["the copy with an approved statement each case copies"],
+  "gate-proof-off-pr.test.mjs": ["the merged task each case copies"],
+  "gates.test.mjs": ["the trimmed copy of the root's tree, reset after each run"],
+  "rules-spend.test.mjs": ["the copy with an approved statement each case copies", "the copy after two full rounds each case copies"],
+  "run-evidence.test.mjs": ["the approved task, by whether its list holds the check of run, each case copies"],
+  "statement-approval.test.mjs": ["the base with the permission to publish each case copies"],
+  "task-state.test.mjs": ["the copy with an approved statement each case copies"],
+  "verdicts-gate.test.mjs": ["the copy with an approved statement, by its options, each case copies", "the copy after the narrow round, by its options, each case copies"],
+};
+// The makers of copies of the repository: a caller of one outside a case, in a run kept for its content, drops the
+// copy itself when done.
+const MAKERS = ["copyOfRoot", "toolTree", "chain"];
 
 test("each test file removes the temporary directory of a case when that case ends, not in one after() at the end of the file", () => {
   const problems = [];
   for (const f of FILES) {
     const text = read(f);
-    const all = statements(text).map((s) => ({
-      ...s,
-      code: code(s.text),
-      name: defined(s.text),
-    }));
+    const all = statements(text).map((s) => ({ ...s, code: code(s.text), name: defined(s.text) }));
     // A helper that makes a directory by hand is held when each caller in its file removes it in finally or
     // t.after, or is such a helper itself.
     const held = (name, seen = new Set()) => {
       if (seen.has(name)) return true;
       seen.add(name);
-      const callers = all.filter(
-        (s) => s.name !== name && new RegExp(`\\b${name}\\(`).test(s.code),
-      );
-      return callers.every(
-        (c) => removesInCase(c.code) || (c.name && held(c.name, seen)),
-      );
+      const callers = all.filter((s) => s.name !== name && new RegExp(`\\b${name}\\(`).test(s.code));
+      return callers.every((c) => removesInCase(c.code) || (c.name && held(c.name, seen)));
     };
     for (const s of all) {
       // A list of directories removed by one after() of the file, or at the exit of its process, keeps every copy
       // of a run until the run ends.
-      if (
-        /^(after|process\.on)\(/.test(s.text) &&
-        /\brmSync\(/.test(s.code) &&
-        !FILE_COPIES[f]
-      )
-        problems.push(
-          `${f}:${s.line}: an after() of the file, or the exit of its process, removes its temporary directories, which then live until the file ends`,
-        );
-      if (!/\bmkdtempSync\(/.test(s.code) || removesInCase(s.code)) continue;
-      if (/^before\(/.test(s.text) && FILE_COPIES[f]) continue;
-      if (s.name && held(s.name)) continue;
-      problems.push(
-        `${f}:${s.line}: mkdtempSync outside temps.mjs, its directory not removed by its case in finally or t.after`,
-      );
+      if (/^(after|process\.on)\(/.test(s.text) && /\brmSync\(/.test(s.code)) problems.push(`${f}:${s.line}: an after() of the file, or the exit of its process, removes its temporary directories, which then live until the file ends`);
+      // Each directory made by hand is held by a name that a removal in finally or t.after of the statement names, or
+      // the statement is a helper whose callers remove what it returns.
+      const made = [...s.code.matchAll(/(?:(\w+) = )?mkdtempSync\(/g)];
+      if (!made.length || (s.name && held(s.name))) continue;
+      const removed = (v) => new RegExp(`\\brmSync\\(${v}\\b`).test(s.code) || [...s.code.matchAll(new RegExp(`(\\w+)\\.push\\(${v}\\)`, "g"))].some(([, list]) => new RegExp(`for \\(const (\\w+) of ${list}\\) rmSync\\(\\1\\b`).test(s.code));
+      for (const [, v] of made) if (!v || !removesInCase(s.code) || !removed(v)) problems.push(`${f}:${s.line}: mkdtempSync outside temps.mjs, its directory${v ? ` ${v}` : ""} not removed by its case in finally or t.after`);
     }
-    if (/from "\.\/temps\.mjs"/.test(text)) {
-      // The scopes of the cases exist only when the cases are tests of temps.mjs.
-      const fromNode =
-        text.match(/import \{([^}]*)\} from "node:test"/)?.[1] ?? "";
-      if (fromNode.split(",").some((b) => b.trim().split(/\s+/)[0] === "test"))
-        problems.push(
-          `${f}: takes temp from temps.mjs but test from node:test, so its cases have no scope of their own`,
-        );
-    }
-    const used =
-      all.reduce((n, s) => n + (s.code.match(/\bshared\(/g) ?? []).length, 0) -
-      (/\bconst shared = /.test(text) ? 1 : 0);
-    if (used !== (SHARED[f]?.length ?? 0))
-      problems.push(
-        `${f}: ${used} uses of shared(), ${SHARED[f]?.length ?? 0} named in SHARED of this test`,
-      );
+    // The scopes of the cases exist only when the cases are tests of temps.mjs.
+    const fromNode = text.match(/^import \{([^}]*)\} from "node:test";$/m)?.[1] ?? "";
+    if (/from "\.\/temps\.mjs"/.test(text) && fromNode.split(",").some((b) => b.trim().split(/\s+/)[0] === "test")) problems.push(`${f}: takes temp from temps.mjs but test from node:test, so its cases have no scope of their own`);
+    const used = all.reduce((n, s) => n + (s.code.match(/\bshared\(/g) ?? []).length, 0);
+    if (used !== (SHARED[f]?.length ?? 0)) problems.push(`${f}: ${used} uses of shared(), ${SHARED[f]?.length ?? 0} named in SHARED of this test`);
     // A copy made outside a case, in a run kept for its content, is removed by the function that made it.
     if (used)
       for (const s of all) {
-        const calls = MAKERS.filter(
-          (m) => m !== s.name && new RegExp(`\\b${m}\\(`).test(s.code),
-        );
-        if (
-          calls.length &&
-          !/^(test|export \{)/.test(s.text) &&
-          !/\bdrop\(/.test(s.code)
-        )
-          problems.push(
-            `${f}:${s.line}: calls ${calls.join(", ")} outside a case and does not drop the copy`,
-          );
+        if (MAKERS.includes(s.name) || /^(test|export \{)/.test(s.text)) continue;
+        const calls = MAKERS.filter((m) => new RegExp(`\\b${m}\\(`).test(s.code));
+        if (calls.length && !/\bdrop\b/.test(s.code)) problems.push(`${f}:${s.line}: calls ${calls.join(", ")} outside a case and does not drop the copy`);
       }
   }
   assert.deepEqual(problems, []);
 });
 
 test("temps.mjs removes the directory of each case and subtest when it ends, and a shared one when the file ends", () => {
-  assert.ok(
-    existsSync(HELPER),
-    "tools/ont-check/test/temps.mjs, the helper of the scopes of the cases, is missing",
-  );
+  assert.ok(existsSync(HELPER), "tools/ont-check/test/temps.mjs, the helper of the scopes of the cases, is missing");
   const root = mkdtempSync(join(tmpdir(), "ont-test-copies-"));
   try {
     const tmp = join(root, "tmp");
@@ -144,10 +101,10 @@ test("temps.mjs removes the directory of each case and subtest when it ends, and
     const file = join(root, "scopes.test.mjs");
     writeFileSync(
       file,
-      `import { appendFileSync, existsSync, mkdirSync } from "node:fs";
+      `import { appendFileSync, existsSync } from "node:fs";
 import { shared, temp, test } from ${JSON.stringify(pathToFileURL(HELPER).href)};
 const note = (x) => appendFileSync(${JSON.stringify(log)}, JSON.stringify(x) + "\\n");
-const kept = shared(() => temp("kept-"));
+const kept = temp("kept-");
 let lazy = null;
 const seen = {};
 test("first", async () => {
@@ -157,39 +114,20 @@ test("first", async () => {
 test("second", { concurrency: true }, async (t) => {
   note({ firstGone: !existsSync(seen.first), lazyKept: existsSync(lazy), keptKept: existsSync(kept) });
   seen.second = temp("second-");
-  const subs = [1, 2, 3].map((i) => t.test("sub " + i, async () => { await null; seen["sub" + i] = temp("sub-"); }));
-  await Promise.all(subs);
+  await Promise.all([1, 2, 3].map((i) => t.test("sub " + i, async () => { await null; seen["sub" + i] = temp("sub-"); })));
   note({ subsGone: [1, 2, 3].every((i) => !existsSync(seen["sub" + i])), secondKept: existsSync(seen.second) });
 });
 test("third", () => note({ secondGone: !existsSync(seen.second) }));
 `,
     );
     mkdirSync(tmp);
-    const r = spawnSync(process.execPath, ["--test", file], {
-      encoding: "utf8",
-      env: { ...process.env, TMPDIR: tmp, NODE_TEST_CONTEXT: "" },
-    });
+    const env = { ...process.env, TMPDIR: tmp };
+    delete env.NODE_TEST_CONTEXT;
+    const r = spawnSync(process.execPath, ["--test", file], { encoding: "utf8", env });
     assert.equal(r.status, 0, r.stdout + r.stderr);
-    const notes = Object.assign(
-      {},
-      ...readFileSync(log, "utf8")
-        .trim()
-        .split("\n")
-        .map((l) => JSON.parse(l)),
-    );
-    assert.deepEqual(notes, {
-      firstGone: true,
-      lazyKept: true,
-      keptKept: true,
-      subsGone: true,
-      secondKept: true,
-      secondGone: true,
-    });
-    assert.deepEqual(
-      readdirSync(tmp),
-      [],
-      "every directory, the shared ones too, is removed when the file ends",
-    );
+    const notes = Object.assign({}, ...readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l)));
+    assert.deepEqual(notes, { firstGone: true, lazyKept: true, keptKept: true, subsGone: true, secondKept: true, secondGone: true });
+    assert.deepEqual(readdirSync(tmp), [], "every directory, the shared ones too, is removed when the file ends");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

@@ -7,14 +7,13 @@
 // ont: inv.run-verdict-shows-run, field.manual-run.way, rule.unreachable-reported, rule.manual-evidence-kept, rule.verdicts-hold-merge
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 // Read whole, so that on a tool without the rule each test fails on its own rather than the file at its import.
 const { parseRuns, recordVerdicts, runShownWhy, WAYS } = await import("../manual-runs.mjs");
 import { sealed } from "../seal.mjs";
+import { shared, temp, test } from "./temps.mjs";
 
 const TOP = fileURLToPath(new URL("../../../", import.meta.url));
 const TOOLS = join(TOP, "tools/ont-check");
@@ -22,13 +21,6 @@ const ROOT_CFG = JSON.parse(readFileSync(join(TOP, "ont.config.json"), "utf8"));
 const RULES = JSON.parse(readFileSync(join(TOP, ".github/merge-gate.json"), "utf8"));
 const GIT_ENV = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.org", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.org" };
 for (const k of ["ONT_CLAUDE_LOGS", "ONT_CODEX_LOGS", "ONT_EXECUTOR_SESSIONS", "ONT_GOAL_STATEMENT", "NODE_TEST_CONTEXT"]) delete GIT_ENV[k];
-const temps = [];
-after(() => temps.forEach((d) => rmSync(d, { recursive: true, force: true })));
-const temp = (name) => {
-  const d = mkdtempSync(join(tmpdir(), name));
-  temps.push(d);
-  return d;
-};
 const writeFile = (text) => {
   const f = join(temp("ont-file-"), "file.txt");
   writeFileSync(f, text);
@@ -247,38 +239,39 @@ const briefLines = (out) => out.split("\n").filter((l) => /^(Task|Step|Narrow|Nu
 // round of its result. Each test takes a copy of the approved state.
 let approvedOnce = {};
 function approvedTask(listed) {
-  if (!approvedOnce[listed]) {
-    const dir = temp("ont-run-evidence-");
-    cpSync(join(TOP, "templates"), dir, { recursive: true });
-    cpSync(TOOLS, join(dir, "tools/ont-check"), { recursive: true, filter: (src) => !src.includes(join("tools", "ont-check", "test")) });
-    const p = helpers(dir);
-    const cfg = JSON.parse(readFileSync(join(dir, "ont.config.json"), "utf8"));
-    Object.assign(cfg, {
-      reviewRounds: { dir: "reviews/rounds" },
-      taskRecords: { dir: "reviews/tasks" },
-      verdicts: { dir: "reviews/runs" },
-      records: { latinOnly: true, sealsFrom: true },
-      mergeGate: { paths: ROOT_CFG.mergeGate.paths, codes: { t: ["TASK_UNNAMED"], ...(listed ? { "enforcement-review-run-wording": ["VERDICT_RUN_UNSHOWN"] } : {}) }, rules: ".github/merge-gate.json", taskState: true, verdicts: true },
-      spend: { fromLogs: false },
-      goals: { g: ["t"] },
-      statements: { todoHeadings: ["What to do"] },
+  if (!approvedOnce[listed])
+    shared(() => {
+      const dir = temp("ont-run-evidence-");
+      cpSync(join(TOP, "templates"), dir, { recursive: true });
+      cpSync(TOOLS, join(dir, "tools/ont-check"), { recursive: true, filter: (src) => !src.includes(join("tools", "ont-check", "test")) });
+      const p = helpers(dir);
+      const cfg = JSON.parse(readFileSync(join(dir, "ont.config.json"), "utf8"));
+      Object.assign(cfg, {
+        reviewRounds: { dir: "reviews/rounds" },
+        taskRecords: { dir: "reviews/tasks" },
+        verdicts: { dir: "reviews/runs" },
+        records: { latinOnly: true, sealsFrom: true },
+        mergeGate: { paths: ROOT_CFG.mergeGate.paths, codes: { t: ["TASK_UNNAMED"], ...(listed ? { "enforcement-review-run-wording": ["VERDICT_RUN_UNSHOWN"] } : {}) }, rules: ".github/merge-gate.json", taskState: true, verdicts: true },
+        spend: { fromLogs: false },
+        goals: { g: ["t"] },
+        statements: { todoHeadings: ["What to do"] },
+      });
+      p.put("ont.config.json", JSON.stringify(cfg, null, 2));
+      p.put(".github/merge-gate.json", JSON.stringify(RULES, null, 2));
+      for (const d of ["reviews/rounds", "reviews/tasks", "reviews/runs"]) p.put(`${d}/.keep`, "");
+      p.put("app/work.mjs", "// ont: ent.thing\nexport const work = 1;\n");
+      p.git("init", "-q", "-b", "main");
+      p.commit("main");
+      const a = p.tool("approve.mjs", ["--kind", "publish", "--scope", "g", "--question", "50", "--english", ENGLISH], { ONT_REGISTRY_CMD: registry({ 50: { question: "Publish g?", options: [{ key: "a", meaning: "publish" }], answer: { by: "owner", date: "2026-12-03", option: "a" } } }) });
+      assert.equal(a.code, 0, a.out);
+      p.commit("the permission to publish");
+      p.git("checkout", "-q", "-b", "task");
+      const st = join(temp("ont-statement-"), "statement.md");
+      writeFileSync(st, "# A statement\n\n## What to do\n\n1. one\n\nGate-paths: tools/ont-check/\nDone-when: true\nGoal: g\nBudget-new-input: 100000000\nBudget-output: 100000000\nBudget-reserve: 1.5\n");
+      round(p, st, "statement", "By: m (p)\n");
+      p.commit("a round of the statement");
+      approvedOnce[listed] = { dir, st };
     });
-    p.put("ont.config.json", JSON.stringify(cfg, null, 2));
-    p.put(".github/merge-gate.json", JSON.stringify(RULES, null, 2));
-    for (const d of ["reviews/rounds", "reviews/tasks", "reviews/runs"]) p.put(`${d}/.keep`, "");
-    p.put("app/work.mjs", "// ont: ent.thing\nexport const work = 1;\n");
-    p.git("init", "-q", "-b", "main");
-    p.commit("main");
-    const a = p.tool("approve.mjs", ["--kind", "publish", "--scope", "g", "--question", "50", "--english", ENGLISH], { ONT_REGISTRY_CMD: registry({ 50: { question: "Publish g?", options: [{ key: "a", meaning: "publish" }], answer: { by: "owner", date: "2026-12-03", option: "a" } } }) });
-    assert.equal(a.code, 0, a.out);
-    p.commit("the permission to publish");
-    p.git("checkout", "-q", "-b", "task");
-    const st = join(temp("ont-statement-"), "statement.md");
-    writeFileSync(st, "# A statement\n\n## What to do\n\n1. one\n\nGate-paths: tools/ont-check/\nDone-when: true\nGoal: g\nBudget-new-input: 100000000\nBudget-output: 100000000\nBudget-reserve: 1.5\n");
-    round(p, st, "statement", "By: m (p)\n");
-    p.commit("a round of the statement");
-    approvedOnce[listed] = { dir, st };
-  }
   const dir = temp("ont-run-copy-");
   cpSync(approvedOnce[listed].dir, dir, { recursive: true });
   return { p: helpers(dir), st: approvedOnce[listed].st };
