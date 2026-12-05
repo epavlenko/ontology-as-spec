@@ -2,10 +2,9 @@
 // and runs the check. The example sets manualRuns without require.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { test } from "node:test";
+import { temp, test } from "./temps.mjs";
 import { fileURLToPath } from "node:url";
 import { parseChecks, parseGlossary } from "../lib.mjs";
 import { outsideRecord, recordVerdicts, runStamp } from "../manual-runs.mjs";
@@ -47,7 +46,7 @@ const record = (dir, name, fields) => {
 };
 
 const run = (edit) => {
-  const dir = mkdtempSync(join(tmpdir(), "ont-runs-"));
+  const dir = temp("ont-runs-");
   try {
     cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     gitIn(dir, "init", "-q", "-b", "main");
@@ -92,7 +91,7 @@ test("[check.manual-run.stale] lists a check whose run was stamped before its co
 // the narrow round's commit stays current when a fix of the range changes its check's stamp, until a
 // change outside the records follows the record of done that ends the range.
 test("[check.manual-run.fixes-range] a verdict given in the range of fixes after a narrow round stays current when a fix changes its stamp, and not once a change outside the records follows the record of done", () => {
-  const dir = mkdtempSync(join(tmpdir(), "ont-runs-fixes-"));
+  const dir = temp("ont-runs-fixes-");
   try {
     cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     patch(dir, "ont.config.json", '"verdicts": { "dir": "verify/runs" },', '"verdicts": { "dir": "verify/runs" }, "reviewRounds": { "dir": "reviews/rounds" }, "taskRecords": { "dir": "reviews/tasks" },');
@@ -307,7 +306,7 @@ test("[check.manual-run.english-in-repo] refuses a record with a path outside th
   assert.deepEqual(next.records, []);
   assert.ok(next.problems.includes("no By: line naming the reviewer"), next.problems.join("\n"));
   // A record of a round is read the same way.
-  const dir = mkdtempSync(join(tmpdir(), "rounds-"));
+  const dir = temp("rounds-");
   try {
     const round = (findings) => ["Task: t", "Step: result-review", "Number: 1", "Ceiling: 3", "Time: 2026-11-20T10:00:00Z", "By: a model", "Findings:", findings, ""].join("\n");
     writeFileSync(join(dir, "a.md"), round("- a log in /tmp/log · nit · change · fixable"));

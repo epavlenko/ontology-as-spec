@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { test } from "node:test";
+import { temp, test } from "./temps.mjs";
 import { fileURLToPath } from "node:url";
 
 const PIN = fileURLToPath(new URL("../pin.mjs", import.meta.url));
@@ -11,7 +10,7 @@ const PIN = fileURLToPath(new URL("../pin.mjs", import.meta.url));
 // A small approach repository with two commits: the second removes sub/b.mjs and adds c.mjs, and a
 // project that keeps its copy in tools/oas with the pin beside it.
 const setup = () => {
-  const root = mkdtempSync(join(tmpdir(), "pin-"));
+  const root = temp("pin-");
   const src = join(root, "approach");
   const git = (...args) => assert.equal(spawnSync("git", args, { cwd: src }).status, 0, args.join(" "));
   const put = (file, text) => {

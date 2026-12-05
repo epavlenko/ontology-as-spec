@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { test } from "node:test";
+import { temp, test } from "./temps.mjs";
 import { fileURLToPath } from "node:url";
 
 const TOOLS = fileURLToPath(new URL("../", import.meta.url));
@@ -15,7 +14,7 @@ const judgedRecord = (src) => src.endsWith(".md") && src.includes(join("verify",
 
 // Each case copies the example, breaks one thing and expects the check to name exactly that.
 const run = (edit, ...args) => {
-  const dir = mkdtempSync(join(tmpdir(), "ont-check-"));
+  const dir = temp("ont-check-");
   try {
     cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     const patch = (file, from, to) => {
@@ -130,7 +129,7 @@ test("[check.concept.shows-unknown] a ref on a row that is no field or relation 
 });
 
 test("[check.concept.shows-unknown] the contract generator refuses a view that shows no entity of the glossary", () => {
-  const dir = mkdtempSync(join(tmpdir(), "ont-check-"));
+  const dir = temp("ont-check-");
   try {
     cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     const onto = join(dir, "ontology.md");
@@ -374,7 +373,7 @@ test("[check.implementation-row.grouped] concepts realised in the same files may
 });
 
 test("[check.concept.formatted] format-ontology.mjs writes the kind order and the Kind cells", () => {
-  const dir = mkdtempSync(join(tmpdir(), "ont-format-"));
+  const dir = temp("ont-format-");
   try {
     cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     const cfg = join(dir, "ont.config.json");
@@ -560,7 +559,7 @@ test("[check.ticket.next-slice] --next proposes the next slice, or says what the
 });
 
 test("[check.ticket.next-slice] --next says what the gap still holds when no target is left", () => {
-  const dir = mkdtempSync(join(tmpdir(), "ont-check-"));
+  const dir = temp("ont-check-");
   try {
     const write = (file, lines) => writeFileSync(join(dir, file), lines.join("\n"));
     write("ont.config.json", [JSON.stringify({ classes: { ent: "Entity", action: "Action" }, ontology: "ontology.md", checks: { file: "checks.md", require: ["action"] }, decisions: { file: "decisions.md" } })]);
@@ -819,7 +818,7 @@ test("[check.decision.departure-malformed] checks every Extends and Overrides li
 });
 
 test("[check.agent-rules.approach-ids-stale] the approach IDs next to the tool match the approach's ontology", () => {
-  const dir = mkdtempSync(join(tmpdir(), "ont-approach-"));
+  const dir = temp("ont-approach-");
   try {
     cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     const cfg = join(dir, "ont.config.json");
@@ -870,7 +869,7 @@ test("[check.decision.deferrals-listed] lists the deferrals in force with their 
 });
 
 test("[check.doc-section.reread-after-change] a changed definition marks the sections to reread, and stamping clears it", () => {
-  const dir = mkdtempSync(join(tmpdir(), "ont-docs-"));
+  const dir = temp("ont-docs-");
   try {
     cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     const cfg = join(dir, "ont.config.json");
@@ -970,7 +969,7 @@ test("[check.doc-section.undeclared] reads sections as CommonMark does: other he
 });
 
 test("[check.doc-section.declared-empty] accepts a section with an empty anchor, which stamping leaves empty", () => {
-  const dir = mkdtempSync(join(tmpdir(), "ont-docs-"));
+  const dir = temp("ont-docs-");
   try {
     cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     const cfg = join(dir, "ont.config.json");
@@ -1183,7 +1182,7 @@ test("[check.doc-set.named-pages] a set of named pages reads a README and names 
 
 // The tree of the ontology (D-105): written from a copy of the example, read back as text.
 const tree = (edit, labels) => {
-  const dir = mkdtempSync(join(tmpdir(), "ont-tree-"));
+  const dir = temp("ont-tree-");
   try {
     cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     const patch = (file, from, to) => {
@@ -1400,7 +1399,7 @@ test("[check.other-word.used] the text of a mockup's script is read as JavaScrip
 // Round 3 of the review of the result of task releases-and-task (D-129).
 test("[check.tool-copy.error-fails-run] every ERROR of a flag or of the configuration it needs fails the run, with no ONT_OK", () => {
   const TEMPLATES = fileURLToPath(new URL("../../../templates/", import.meta.url));
-  const dir = mkdtempSync(join(tmpdir(), "ont-check-flags-"));
+  const dir = temp("ont-check-flags-");
   try {
     cpSync(TEMPLATES, dir, { recursive: true });
     // A configuration without the records of a task, which the templates name since D-296, so that --task and

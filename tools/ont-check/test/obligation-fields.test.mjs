@@ -5,10 +5,9 @@
 // ont: field.concept.stage, field.concept.hold, inv.obligation-record-formed, ent.audit-key, action.check-gates
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { test } from "node:test";
+import { temp, test } from "./temps.mjs";
 import { fileURLToPath } from "node:url";
 import { MARK_KINDS, STAGES, loadConfig, parseObligationRecords, readAuditKeys } from "../lib.mjs";
 
@@ -46,7 +45,7 @@ const HEAD = "## Stages and gates\n\nThe records of the fixture.\n\n| Key | Stag
 // A copy of the example with the heading, the list, the goals and the page of limitations; rows are the lines of
 // its table of records; config edits the configuration; edit changes anything else.
 const run = ({ rows = ORDER.map((k) => RECORD[k]), config = (c) => c, list = KEYS, edit, args = [] } = {}) => {
-  const dir = mkdtempSync(join(tmpdir(), "obligation-fields-"));
+  const dir = temp("obligation-fields-");
   try {
     cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     const cfgPath = join(dir, "ont.config.json");

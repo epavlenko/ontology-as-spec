@@ -5,8 +5,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseAnchors } from "../docs.mjs";
@@ -32,7 +31,7 @@ const patch = (dir, file, from, to) => {
 const git = (dir, ...a) => spawnSync("git", ["-C", dir, ...a], { encoding: "utf8", env: ENV });
 // A copy of the example, edited by before, committed, then edited by after; fn gets the directory.
 const inExample = (fn, { before, after } = {}) => {
-  const dir = mkdtempSync(join(tmpdir(), "ont-kinds-"));
+  const dir = temp("ont-kinds-");
   try {
     cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     before?.(dir);
@@ -1098,7 +1097,7 @@ test("[check.manual-run.performer] --review --record makes the directory of verd
   assert.match(carried.records[1].text, /\nPerformer: agent\n[^]*\nCarried: r2\.md\n/);
   // A record whose performer is none of the four, one with a performer on a not-run, and one with
   // person and no evidence cannot be read; one without the line is read.
-  const dir = mkdtempSync(join(tmpdir(), "ont-performer-"));
+  const dir = temp("ont-performer-");
   try {
     const rec = (name, extra) =>
       writeFileSync(join(dir, name), `Check: check.a.one\nTime: 2026-11-22T09:00:00Z\nCommit: abc1234\nStamp: abcd1234\nVerdict: pass\nBy: gpt-6.1-sol, OpenAI\n${extra}`);
@@ -1239,7 +1238,7 @@ test("[check.agent-rules.approach-catalogue] approach.json carries the checks of
   }
   for (const c of a.checks.filter((x) => x.proof === "review")) assert.equal(c.guide, undefined, c.id);
   // The generator, on a copy whose guide has lost a section, names the check and fails.
-  const dir = mkdtempSync(join(tmpdir(), "ont-gen-approach-"));
+  const dir = temp("ont-gen-approach-");
   try {
     for (const f of ["ontology.md", "checks.md", "docs/run-guide.md"]) {
       mkdirSync(join(dir, f, ".."), { recursive: true });
@@ -1315,7 +1314,7 @@ test("[check.tool-copy.tool-before-files] the earlier tool reads the earlier fil
     t.skip(`this clone does not have ${BEFORE}, the commit of the earlier tool`);
     return;
   }
-  const root = mkdtempSync(join(tmpdir(), "ont-before-files-"));
+  const root = temp("ont-before-files-");
   try {
     // The earlier tool and the earlier example, from that commit; the moved example from the working tree.
     const archive = (path, to) => {

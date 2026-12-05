@@ -4,10 +4,9 @@
 // what the ticket depends on, for tickets in the form of the approach's, of the example's and of the template.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { test } from "node:test";
+import { temp, test } from "./temps.mjs";
 import { fileURLToPath } from "node:url";
 
 const TOOLS = fileURLToPath(new URL("../", import.meta.url));
@@ -34,7 +33,7 @@ const name = (n) => `issues/00${n}-slice-${n}.md`;
 
 // Copies the example, writes the file of control tests and the tickets given, and runs --gap with one of them.
 const gap = (tickets, which, edit = null, config = null) => {
-  const dir = mkdtempSync(join(tmpdir(), "gates-workflow-"));
+  const dir = temp("gates-workflow-");
   try {
     cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     mkdirSync(join(dir, "control"), { recursive: true });

@@ -4,10 +4,9 @@
 // cannot fall behind the code however the code is written.
 // ont: inv.tool-options-documented
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { test } from "node:test";
+import { temp, test } from "./temps.mjs";
 import { fileURLToPath } from "node:url";
 import { CONFIG_KEYS, guardConfig, loadConfig } from "../lib.mjs";
 
@@ -90,7 +89,7 @@ test("[check.tool-copy.options-documented] the loader cannot read a key its tabl
 
 test("[check.tool-copy.options-documented] a configuration with every key of the table loads", () => {
   // Every branch of the loader runs, so a key read only in one of them is still checked against the table.
-  const dir = mkdtempSync(join(tmpdir(), "every-key-"));
+  const dir = temp("every-key-");
   try {
     const every = {
       classes: { ent: "Entity", field: "Field" },

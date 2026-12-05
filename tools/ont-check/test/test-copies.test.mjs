@@ -28,7 +28,6 @@ function statements(text) {
   });
   return out;
 }
-const removesInCase = (s) => /\brmSync\(/.test(s) && (/\bfinally\b/.test(s) || /\bt\.after\(/.test(s));
 // The name a top-level statement defines as a function, if it does.
 const defined = (s) => s.match(/^(?:export )?(?:const|let) (\w+) = (?:async )?(?:\([^)]*\)|\w+) =>/)?.[1] ?? s.match(/^(?:export )?(?:async )?function (\w+)\(/)?.[1] ?? null;
 const code = (s) => s.replace(/^\s*\/\/.*$/gm, "");
@@ -55,41 +54,112 @@ const SHARED = {
 // copy itself when done.
 const MAKERS = ["copyOfRoot", "toolTree", "chain"];
 
+// The places of a file that are its own code: neither a comment nor the inside of a string, of a template outside its
+// \${…} or of a regular expression, so that the text of a script a case writes for another process is not read as the
+// file's. A regular expression starts where an operand is due: after a punctuator or a keyword such as return.
+function codeMask(text) {
+  const mask = new Uint8Array(text.length);
+  const n = text.length;
+  const braces = [];
+  let i = 0;
+  let last = "";
+  const template = () => {
+    while (i < n) {
+      if (text[i] === "\\") i += 2;
+      else if (text[i] === "`") return void i++;
+      else if (text[i] === "$" && text[i + 1] === "{") return void ((i += 2), braces.push(0));
+      else i++;
+    }
+  };
+  while (i < n) {
+    const c = text[i];
+    if (c === "/" && text[i + 1] === "/") while (i < n && text[i] !== "\n") i++;
+    else if (c === "/" && text[i + 1] === "*") i = text.indexOf("*/", i + 2) < 0 ? n : text.indexOf("*/", i + 2) + 2;
+    else if (c === "'" || c === '"') {
+      for (i++; i < n && text[i] !== c && text[i] !== "\n"; ) i += text[i] === "\\" ? 2 : 1;
+      i++;
+      last = "a";
+    } else if (c === "`") {
+      i++;
+      template();
+      last = "a";
+    } else if (c === "/" && (last === "" || /[(,=:[!&|?{};+\-*%<>~^]/.test(last) || /\b(?:return|typeof|case|of|in|void|yield|await)$/.test(text.slice(0, i).trimEnd()))) {
+      let cls = false;
+      for (i++; i < n && text[i] !== "\n"; i++) {
+        if (text[i] === "\\") i++;
+        else if (text[i] === "[") cls = true;
+        else if (text[i] === "]") cls = false;
+        else if (text[i] === "/" && !cls) break;
+      }
+      i++;
+      last = "a";
+    } else if (braces.length && c === "}" && braces.at(-1) === 0) {
+      braces.pop();
+      i++;
+      template();
+      last = "a";
+    } else {
+      if (braces.length && c === "{") braces[braces.length - 1]++;
+      if (braces.length && c === "}") braces[braces.length - 1]--;
+      mask[i] = 1;
+      if (!/\s/.test(c)) last = c;
+      i++;
+    }
+  }
+  return mask;
+}
+
 // What the reading of a test file finds against the class: each line a place where a directory of a case may live
-// until the file ends.
+// until the file ends. The reading goes by what a file imports, not by the names it calls: a directory is made only
+// by temp() of temps.mjs, so mkdtemp under any name, or node:fs held whole, where a property of it may be taken by a
+// computed name, is refused; the after() of node:test, under any name or through a namespace, only in a file whose
+// shared work SHARED names, and there never removing directories; and a form of loading node:fs or node:test the
+// reading cannot follow, require or a dynamic import, is refused rather than passed (review of PR 45, round 2).
+const FS = String.raw`["'](?:node:)?fs(?:/promises)?["']`;
+const NODE_TEST = String.raw`["']node:test["']`;
 function copyProblems(f, text) {
   const problems = [];
-  {
-    const all = statements(text).map((s) => ({ ...s, code: code(s.text), name: defined(s.text) }));
-    // A helper that makes a directory by hand is held when each caller in its file removes it in finally or
-    // t.after, or is such a helper itself.
-    const held = (name, seen = new Set()) => {
-      if (seen.has(name)) return true;
-      seen.add(name);
-      const callers = all.filter((s) => s.name !== name && new RegExp(`\\b${name}\\(`).test(s.code));
-      return callers.every((c) => removesInCase(c.code) || (c.name && held(c.name, seen)));
-    };
-    for (const s of all) {
-      // A list of directories removed by one after() of the file, or at the exit of its process, keeps every copy
-      // of a run until the run ends.
-      if (/^(after|process\.on)\(/.test(s.text) && /\brmSync\(/.test(s.code)) problems.push(`${f}:${s.line}: an after() of the file, or the exit of its process, removes its temporary directories, which then live until the file ends`);
-      // Each directory made by hand is held by a name that a removal in finally or t.after of the statement names, or
-      // the statement is a helper whose callers remove what it returns.
-      const made = [...s.code.matchAll(/(?:(\w+) = )?mkdtempSync\(/g)];
-      if (!made.length || (s.name && held(s.name))) continue;
-      const removed = (v) => new RegExp(`\\brmSync\\(${v}\\b`).test(s.code) || [...s.code.matchAll(new RegExp(`(\\w+)\\.push\\(${v}\\)`, "g"))].some(([, list]) => new RegExp(`for \\(const (\\w+) of ${list}\\) rmSync\\(\\1\\b`).test(s.code));
-      for (const [, v] of made) if (!v || !removesInCase(s.code) || !removed(v)) problems.push(`${f}:${s.line}: mkdtempSync outside temps.mjs, its directory${v ? ` ${v}` : ""} not removed by its case in finally or t.after`);
-    }
-    const used = all.reduce((n, s) => n + (s.code.match(/\bshared\(/g) ?? []).length, 0);
-    if (used !== (SHARED[f]?.length ?? 0)) problems.push(`${f}: ${used} uses of shared(), ${SHARED[f]?.length ?? 0} named in SHARED of this test`);
-    // A copy made outside a case, in a run kept for its content, is removed by the function that made it.
-    if (used)
-      for (const s of all) {
-        if (MAKERS.includes(s.name) || /^(test|export \{)/.test(s.text)) continue;
-        const calls = MAKERS.filter((m) => new RegExp(`\\b${m}\\(`).test(s.code));
-        if (calls.length && !/\bdrop\b/.test(s.code)) problems.push(`${f}:${s.line}: calls ${calls.join(", ")} outside a case and does not drop the copy`);
-      }
+  const mask = codeMask(text);
+  // The file's own code, every other character a space; the matches below start in it, though a module's name, a
+  // string, is read from the text.
+  const body = [...text].map((c, i) => (mask[i] || c === "\n" ? c : " ")).join("");
+  const own = (re) => [...text.matchAll(re)].filter((m) => mask[m.index]);
+  const line = (i) => text.slice(0, i).split("\n").length;
+  const refuse = (re, why) => {
+    for (const m of own(re)) problems.push(`${f}:${line(m.index)}: ${why}`);
+  };
+  // A file the reading of its code loses its place in, ending in what it takes for a string, is refused, not passed.
+  const end = text.trimEnd().length - 1;
+  if (end >= 0 && !mask[end]) problems.push(`${f}: the reading of its code ends inside a string or a comment, so it cannot say what the file imports`);
+  // mkdtemp is refused anywhere in the file, in a string too: no name of it outside temps.mjs is needed.
+  for (const m of text.matchAll(/\bmkdtemp/g)) problems.push(`${f}:${line(m.index)}: mkdtemp outside temps.mjs, under whatever name: a directory of a case is made only by temp() of temps.mjs`);
+  refuse(new RegExp(String.raw`\bimport\s+(?:\*\s*as\s+)?\w+\s*(?:,\s*\{[^}]*\})?\s*from\s*${FS}`, "g"), "node:fs imported whole, whose properties a computed name may take: import its functions by name");
+  refuse(new RegExp(String.raw`\b(?:require|import)\s*\(\s*(?:${FS}|${NODE_TEST})|\bcreateRequire\b|\bgetBuiltinModule\b`, "g"), "node:fs or node:test loaded by require or a dynamic import, which the reading does not follow: import it by name");
+  // The names the file gives to after() of node:test: by a named import, under any alias, or through a namespace or
+  // a default import.
+  const afters = [];
+  for (const [, list] of own(new RegExp(String.raw`\bimport\s*\{([^}]*)\}\s*from\s*${NODE_TEST}`, "g")))
+    for (const [, alias] of list.matchAll(/\bafter\b(?:\s+as\s+(\w+))?/g)) afters.push(alias ?? "after");
+  for (const [, ns] of own(new RegExp(String.raw`\bimport\s+(?:\*\s*as\s+)?(\w+)\s*(?:,\s*\{[^}]*\})?\s*from\s*${NODE_TEST}`, "g"))) {
+    if (new RegExp(String.raw`\b${ns}\s*\[`).test(body)) problems.push(`${f}: a property of ${ns}, node:test, taken by a computed name, which the reading does not follow`);
+    if (new RegExp(String.raw`\b${ns}\s*\.\s*after\b`).test(body)) afters.push(`${ns}.after`);
   }
+  if (afters.length && !SHARED[f]) problems.push(`${f}: imports after() of node:test as ${afters.join(", ")}: a file keeps a directory to its end only for work SHARED names, through temps.mjs`);
+  const all = statements(text).map((s) => ({ ...s, code: code(s.text), name: defined(s.text) }));
+  const callsAfter = new RegExp(String.raw`^(?:${[...afters.map((a) => a.replace(".", String.raw`\s*\.\s*`)), String.raw`process\.on`].join("|")})\s*\(`);
+  for (const s of all)
+    // A list of directories removed by one after() of the file, or at the exit of its process, keeps every copy of a
+    // run until the run ends.
+    if (callsAfter.test(s.text) && /\b(?:rmSync|drop)\b/.test(s.code)) problems.push(`${f}:${s.line}: an after() of the file, or the exit of its process, removes its temporary directories, which then live until the file ends`);
+  const used = all.reduce((n, s) => n + (s.code.match(/\bshared\(/g) ?? []).length, 0);
+  if (used !== (SHARED[f]?.length ?? 0)) problems.push(`${f}: ${used} uses of shared(), ${SHARED[f]?.length ?? 0} named in SHARED of this test`);
+  // A copy made outside a case, in a run kept for its content, is removed by the function that made it.
+  if (used)
+    for (const s of all) {
+      if (MAKERS.includes(s.name) || /^(test|export \{)/.test(s.text)) continue;
+      const calls = MAKERS.filter((m) => new RegExp(`\\b${m}\\(`).test(s.code));
+      if (calls.length && !/\bdrop\b/.test(s.code)) problems.push(`${f}:${s.line}: calls ${calls.join(", ")} outside a case and does not drop the copy`);
+    }
   return problems;
 }
 

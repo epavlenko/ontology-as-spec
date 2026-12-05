@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { test } from "node:test";
+import { temp, test } from "./temps.mjs";
 import { fileURLToPath } from "node:url";
 
 const GUARD = fileURLToPath(new URL("../guard-decisions.mjs", import.meta.url));
@@ -12,7 +11,7 @@ const EXAMPLE = fileURLToPath(new URL("../../../example/", import.meta.url));
 // The approach's own ontology is over 1 MiB, the default buffer of spawnSync: the guard reads the base's
 // file through git, and a read cut short must never pass as GUARD_OK with nothing compared.
 test("[check.decision.meaning-changed] an ontology over 1 MiB is read whole: a changed definition is named, the unchanged one passes", () => {
-  const dir = mkdtempSync(join(tmpdir(), "guard-large-"));
+  const dir = temp("guard-large-");
   try {
     cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) });
     const onto = join(dir, "ontology.md");
