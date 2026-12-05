@@ -1519,6 +1519,18 @@ export function fixTestState(given, part) {
   return ["fail", "skip", "todo"].find((x) => held.some((c) => c.state === x)) ?? (held.length ? "fail" : "absent");
 }
 
+// The state of the control test of a ticket in what reportTests gives of the run of its file (D-295): the part of a
+// name the ticket gives selects the tests that hold it in their own name; the control test passed only when exactly
+// one test holds it and its own state is passed. None is absent, two or more are many, whatever their states: unlike
+// fixTestState, a passing twin never stands for a failing control test.
+// ont: field.ticket.control-test
+export function controlTestState(given, part) {
+  const held = (given?.report ? given.tests : []).filter((c) => c.name.includes(part));
+  if (!held.length) return { state: "absent", count: 0 };
+  if (held.length > 1) return { state: "many", count: held.length };
+  return { state: held[0].state, count: 1 };
+}
+
 // The report of the run of one file of tests (D-202): the TAP report that node --test writes with its
 // built-in reporter, --test-reporter=tap. Each test, at any depth, with its name, the names of the tests
 // around it, outermost first, its own state, pass, fail, skip or todo, and whether each test around it

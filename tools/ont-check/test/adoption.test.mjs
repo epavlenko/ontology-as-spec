@@ -189,16 +189,22 @@ const TESTS = (opts = "") =>
 // The shape of a ticket, the templates' issue.md, with its limits and its permissions.
 const SHAPE = readFileSync(join(TOP, "templates/issue.md"), "utf8");
 const IMPLEMENTED = "| ID  | Implemented in | Note |\n| --- | -------------- | ---- |\n| `ent.thing`, `field.thing.state`, `action.close`, `inv.closed-is-final` | `src/thing.mjs` | |\n";
-// A ticket cut from what --next proposed: the shape with its IDs: and Checks: lines, or, where bare, those lines
-// alone with no section of the shape.
-function cut(p, { bare = false } = {}) {
+// A ticket cut from what --next proposed: the shape with its IDs: and Checks: lines, its Control test: line naming
+// the one test of the slice that shows it works and its Depends on saying "Nothing open", as its author fills the
+// shape's placeholders; or, where bare, the IDs: and Checks: lines alone with no section of the shape.
+const CONTROL = "its owner closes an open thing";
+function cut(p, { bare = false, control = CONTROL } = {}) {
   const next = p.tool("ont-check.mjs", ["--next"]);
   assert.equal(next.code, 0, next.out);
   const ids = next.out.match(/^IDs: .*$/m)?.[0];
   const checks = next.out.match(/^Checks: .*$/m)?.[0];
   assert.ok(ids && checks, next.out);
   assert.match(ids, /`action\.close`/);
-  const ticket = bare ? `# #1 A thing can be closed\n\nStatus: open\n\n${ids}\n\n${checks}\n` : SHAPE.replace(/^IDs: .*$/m, ids).replace(/^Checks: .*$/m, checks).replace("# #<n> <Title that says what changes for the user>", "# #1 A thing can be closed");
+  const ticket = bare ? `# #1 A thing can be closed\n\nStatus: open\n\n${ids}\n\n${checks}\n` : SHAPE.replace(/^IDs: .*$/m, ids)
+        .replace(/^Checks: .*$/m, checks)
+        .replace(/^Control test: .*$/m, `Control test: \`e2e/close.test.mjs · ${control}\``)
+        .replace(/(^## Depends on\n\n).*$/m, "$1Nothing open.")
+        .replace("# #<n> <Title that says what changes for the user>", "# #1 A thing can be closed");
   p.put("issue.md", ticket);
 }
 
@@ -265,10 +271,10 @@ function guardCheck(p, base, head, { gh = null } = {}) {
 // its file kept, done is recorded, the verdicts of the list of the change are given and a clean round of the result
 // accepts it.
 const CLOSED_PASS = ["pass", "the slice is done, its tests pass, and its ticket is closed with its file kept"];
-function task(p, { tests = TESTS(), verdicts = { "check.ticket.closed-on-done": CLOSED_PASS } } = {}) {
+function task(p, { tests = TESTS(), control = CONTROL, verdicts = { "check.ticket.closed-on-done": CLOSED_PASS } } = {}) {
   const st = statement();
   round(p, st, "statement", "By: m (p)");
-  cut(p);
+  cut(p, { control });
   assert.match(p.read("issue.md"), /^Status: open$/m, "the ticket is cut open, as the shape of the templates gives it");
   p.commit("the ticket of the slice");
   const open = p.tool("ont-check.mjs", ["--gap", "issue.md"]);
@@ -350,11 +356,12 @@ test("[check.tool-copy.adoption-end-to-end] the required checks of a project mad
     assert.ok(g.failed, g.out);
     assert.ok(g.codes.includes("VERDICT_MISSING"), g.out);
   }
-  // A tagged test skipped: the full check refuses its report.
+  // A tagged test skipped: the full check refuses its report. The ticket's control test is the other test of the
+  // slice, which runs and passes, so the slice is done and the skipped test reaches the full check.
   {
     const p = made();
     const base = p.git("rev-parse", "main");
-    task(p, { tests: TESTS(", { skip: true }") });
+    task(p, { tests: TESTS(", { skip: true }"), control: "a closed thing is not closed again" });
     const r = fullCheck(p, base);
     assert.ok(r.failed, r.out);
     assert.ok(r.codes.includes("TEST_UNPROVEN"), r.out);

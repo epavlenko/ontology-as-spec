@@ -244,7 +244,7 @@ test("[check.audit-key.gates-listed] the root: each of the 284 keys has one reco
   assert.equal(list.size, 284);
   // The keys whose gates a task of the goal switched on: their record is a gate with its holder, no longer a
   // wait. Each key is named by the task the list gives it, so a record turned into a gate by another task, or
-  // a key of the list not turned, fails (task enforcement-gates-catalog, D-251; task enforcement-templates-e2e, D-296; task enforcement-process-page, D-297; task enforcement-prose, D-290; task enforcement-gates-done-commit, D-280; task enforcement-review-run-wording, D-240; task enforcement-gates-reporting, D-291; tasks enforcement-config-release, D-260, D-261, and enforcement-decision-guard, D-270, whose records task enforcement-goal-check turned).
+  // a key of the list not turned, fails (task enforcement-gates-catalog, D-251; task enforcement-templates-e2e, D-296; task enforcement-process-page, D-297; task enforcement-prose, D-290; task enforcement-gates-done-commit, D-280; task enforcement-review-run-wording, D-240; task enforcement-gates-workflow, D-295; task enforcement-gates-reporting, D-291; tasks enforcement-config-release, D-260, D-261, and enforcement-decision-guard, D-270, whose records task enforcement-goal-check turned).
   const SWITCHED_ON = {
     "enforcement-gates-catalog": ["action.add-concept", "action.remove-concept", "inv.check-well-formed"],
     "enforcement-templates-e2e": ["inv.required-concepts-checked", "inv.axis-values-covered", "action.cut-slice", "action.update-copy"],
@@ -252,6 +252,7 @@ test("[check.audit-key.gates-listed] the root: each of the 284 keys has one reco
     "enforcement-review-run-wording": ["rule.unreachable-reported", "rule.manual-evidence-kept"],
     "enforcement-gates-done-commit": ["rule.commit-finished-work"],
     "enforcement-prose": ["AGENTS.md:18#1", "AGENTS.md:19#1", "AGENTS.md:19#3", "AGENTS.md:30#1", "CONTRIBUTING.md:23#1", "docs/parts/agent-rules.md:157#1", "skills/ontology-as-spec/SKILL.md:105#2"],
+    "enforcement-gates-workflow": ["docs/parts/agent-workflow.md:12#1", "docs/parts/agent-workflow.md:102#1"],
     "enforcement-gates-reporting": ["docs/parts/agent-workflow.md:109#1", "docs/parts/agent-workflow.md:110#1", "docs/parts/agent-workflow.md:111#1"],
     "enforcement-config-release": ["action.walk-blind", "rule.screens-kept", "action.release-protocol", "rule.intact-is-not-run", "action.release-product", "action.verify-release"],
     "enforcement-decision-guard": ["inv.meaning-change-decided", "docs/parts/agent-workflow.md:86#1"],
@@ -281,9 +282,7 @@ test("[check.audit-key.gates-listed] the root: each of the 284 keys has one reco
   assert.equal(records.length, 292);
   const waits = {};
   for (const r of records.filter((x) => x.hold.form === "waits")) waits[r.hold.task] = (waits[r.hold.task] ?? 0) + 1;
-  assert.deepEqual(waits, {
-    "enforcement-gates-workflow": 2,
-  });
+  assert.deepEqual(waits, {});
 });
 
 const testTitles = (file) => {

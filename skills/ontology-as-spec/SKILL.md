@@ -137,7 +137,7 @@ node tools/ont-check/ont-check.mjs --config ont.config.json --gap    # concepts 
 node tools/ont-check/ont-check.mjs --config ont.config.json --next   # the next slice of what is ready, as IDs: and Checks: lines
 ```
 
-A ticket is a slice of the gap: an `IDs:` line, a `Checks:` line, what is out of scope, dependencies and permissions. It does not describe behavior; new behavior goes into the check catalogue first. The ticket is done when `--gap <ticket>` prints `SLICE_DONE`.
+A ticket is a slice of the gap: an `IDs:` line, a `Checks:` line, a `Control test:` line naming the one test that shows the slice works, what is out of scope, the slices it depends on and permissions. It does not describe behavior; new behavior goes into the check catalogue first. The ticket is done when `--gap <ticket>` prints `SLICE_DONE`: its concepts built and tested, its control test passed, and each slice it depends on done.
 
 Later parts, when the product has them: the mockup, the first implementation of the interface, written from the ontology, with each element labelled by `data-ont` and a map that links elements to concepts, and anchoring help pages so the check says which sections to reread after a definition changed. Both are described in `docs/parts/` of the repository.
 

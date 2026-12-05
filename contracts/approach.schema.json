@@ -1525,6 +1525,11 @@
           "x-ont": "field.ticket.pre-authorized",
           "type": "string"
         },
+        "controlTest": {
+          "description": "The test that shows the slice works before the next one builds on it, on the ticket's one Control test: line: its file, relative to the configuration, and a part of its name, <file> · <part>. It passed only when the run of that file alone, read by the one reader of a report of tests, holds exactly one test with the part in its own name and that test passed: a test not found, skipped, marked todo or failed, or a part that two tests hold, did not pass.",
+          "x-ont": "field.ticket.control-test",
+          "type": "string"
+        },
         "concepts": {
           "description": "The concepts to build.",
           "x-ont": "edge.ticket.concepts",
@@ -1544,7 +1549,7 @@
           }
         },
         "dependsOn": {
-          "description": "Slices that must be done first, under a section every ticket cut from the template has, which says \"Nothing open\" where none is.",
+          "description": "Slices that must be done first, under a section every ticket cut from the template has, which says \"Nothing open\" where none is: each by the number of its heading, #<n>, or by its file name in the directory of tickets: the name of a ticket loaded, any name the configuration admits, compared after Unicode normalization: the text in backticks is a reference only when the configuration's pattern of the names of tickets admits it, so a command, a flag or a path to code there explains and names none, and a reference is compared only as a whole, so one that is not the whole name of a ticket names none; outside backticks a name is found as that whole name. A section that starts with \"Nothing\" names none; one that names no ticket the configuration knows names a ticket that is not there.",
           "x-ont": "edge.ticket.depends-on",
           "type": "array",
           "items": {

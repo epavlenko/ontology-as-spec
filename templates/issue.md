@@ -14,6 +14,8 @@ IDs: `action.close`, `inv.closed-is-final`.
 
 Checks: `check.thing.close`, `check.thing.stays-closed`.
 
+Control test: `<test file> · <part of the name of the one test that shows the slice works>`
+
 Why now: one sentence on why this slice comes before the rest of the gap.
 
 ## Out of scope
@@ -22,7 +24,7 @@ What a helpful agent would otherwise add, including target concepts left for lat
 
 ## Depends on
 
-Slices that must be done first, or "Nothing open".
+`#<n>` of each slice that must be done first, or "Nothing open". `--gap` reads them: the slice is done only when each of them is.
 
 ## Done when
 

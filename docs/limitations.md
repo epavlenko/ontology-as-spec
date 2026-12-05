@@ -268,7 +268,12 @@ The guard refuses a commit of the work made before the task's first approval by 
 
 The statement may live outside the repository, so the guard and the full check read its version only from the records: the version of the record of done and of the round that ends the task is the version in force, and the guard holds that (D-260). A file edited after its approval with no new review is seen only by `done.mjs` and `--task`, which are given the file and refuse it; a merge after such an edit, with no new step, is not refused by the server.
 
-<!-- ont: action.cut-slice@2b0910, derived.gap@14d3ee, derived.next-slice@ca4501, derived.slice-done@debd06 -->
+<!-- ont: field.ticket.control-test@b38ce2, edge.ticket.depends-on@b1ddcd, derived.slice-done@40030c -->
+### What the gates of a slice's control test and order do not hold
+
+`--gap` with a ticket holds that its control test is named and passed in the run of its file, and that each slice it depends on is done (D-295). It does not judge whether that test would expose a wrong foundation, nor keep a recorded baseline of it: those stay the reviewer's. It does not refuse the start of work on a slice whose ground is open: it shows the wait, and refuses only the close, `SLICE_DONE`. A slice the agent never closes with `--gap` passes no gate of its own here. In this repository the tickets of `issues/` hold findings put off and name no control test, so `--gap` with any of them stays `SLICE_OPEN` until the task that closes it names one.
+
+<!-- ont: action.cut-slice@2b0910, derived.gap@14d3ee, derived.next-slice@ca4501, derived.slice-done@40030c -->
 ### Here the work is cut by statements, not by slices
 
 The chain the guard holds proves that a task's statement was reviewed and approved and that its result was accepted against it; it does not prove that a ticket has the limits and permissions of its template, that a slice was taken from `--gap` and `--next`, or that a ticket was closed only on `SLICE_DONE` (D-260). In this repository the work is cut by the statements of tasks: every concept but one is implemented, the one goal left is in a ticket and the later tickets hold findings put off, so no slice is cut or closed on the usual path. In a project that adopts the approach this step is usual, and its proof is the end-to-end check of a project made from the templates.

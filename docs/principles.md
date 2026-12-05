@@ -60,7 +60,7 @@ The check verifies more than "every reference exists". It also verifies "every c
 
 *Prevents:* drift found by rereading, which in practice means drift never found.
 
-<!-- ont: rule.start-from-ids@8804d9, derived.slice-done@debd06 -->
+<!-- ont: rule.start-from-ids@8804d9, derived.slice-done@40030c -->
 ## 9. Work starts from IDs and ends on commands
 
 A task names the concept IDs it touches. Its finish condition is a list of commands that must pass. An agent can run a list of commands without anyone watching. It cannot reliably decide that a prose goal has been met.

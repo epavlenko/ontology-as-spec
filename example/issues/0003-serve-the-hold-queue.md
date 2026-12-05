@@ -8,6 +8,8 @@ IDs: `hook.hold-ready`, `hook.hold-expire`, `concept.reservation`, `rule.pickup-
 
 Checks: `check.hold.reserve-on-return`, `check.hold.reserved-not-available`, `check.hold.reserved-for-holder-only`, `check.hold.served-in-order`, `check.hold.window-still-open`, `check.hold.expiry-passes-on`.
 
+Control test: `app/oracle.test.mjs · the code agrees with the oracle`
+
 Why now: a returned item goes to whoever comes first, ahead of the members waiting for it. This is the one divergence members notice.
 
 ## Out of scope
