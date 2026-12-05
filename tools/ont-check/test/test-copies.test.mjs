@@ -4,7 +4,7 @@
 // other file of this directory is read, not run, since the files of the class are those too heavy to run whole.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -165,6 +165,57 @@ test("temps.mjs refuses a directory made outside a case unless the work is decla
     }
     assert.deepEqual(wrong, []);
   } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// A copy of the whole repository committed in a new repository leaves its ten thousand files loose objects, and each
+// commit of it starts git's automatic maintenance in the background, which still writes in the copy when its case
+// removes it (ENOTEMPTY in CI of PR 45). The fixture that makes such a copy, listing the files of the repository and
+// running git init on them, switches that maintenance off in the copy itself, where every git run on it reads it.
+test("each fixture that commits a copy of the whole repository switches git's automatic maintenance off in it", () => {
+  const problems = [];
+  for (const f of FILES) {
+    for (const s of statements(read(f)).map((x) => ({ ...x, code: code(x.text) }))) {
+      const whole = /"ls-files"[^\n]*"--cached"|cpSync\(REPO, /.test(s.code);
+      if (!whole || !/"init"/.test(s.code)) continue;
+      for (const key of ['"gc.auto", "0"', '"maintenance.auto", "false"'])
+        if (!s.code.includes(key)) problems.push(`${f}:${s.line}: a copy of the whole repository committed without ${key.replace(/"/g, "")} in its configuration`);
+    }
+  }
+  assert.deepEqual(problems, []);
+});
+
+// The removal of a case's directory never fails the case, whatever the file system answers: the removal that fails
+// is tried again, and what is still there is tried once more when the file ends.
+test("temps.mjs does not fail a case whose directory cannot be removed when it ends", () => {
+  assert.ok(existsSync(HELPER), "tools/ont-check/test/temps.mjs, the helper of the scopes of the cases, is missing");
+  const root = mkdtempSync(join(tmpdir(), "ont-test-copies-"));
+  const tmp = join(root, "tmp");
+  try {
+    mkdirSync(tmp);
+    const file = join(root, "stuck.test.mjs");
+    writeFileSync(
+      file,
+      `import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { temp, test } from ${JSON.stringify(pathToFileURL(HELPER).href)};
+test("a directory whose removal fails", () => {
+  const d = temp("stuck-");
+  mkdirSync(join(d, "locked"));
+  writeFileSync(join(d, "locked", "file"), "x");
+  chmodSync(join(d, "locked"), 0o500);
+});
+test("the next case runs", () => {});
+`,
+    );
+    const env = { ...process.env, TMPDIR: tmp };
+    delete env.NODE_TEST_CONTEXT;
+    const r = spawnSync(process.execPath, ["--test", file], { encoding: "utf8", env });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /# pass 2/);
+  } finally {
+    for (const d of existsSync(tmp) ? readdirSync(tmp) : []) if (existsSync(join(tmp, d, "locked"))) chmodSync(join(tmp, d, "locked"), 0o700);
     rmSync(root, { recursive: true, force: true });
   }
 });
