@@ -119,7 +119,7 @@ for (const row of ORDER_ROWS)
 // The domain of file names is the configuration's, not one extension (finding of round 2): with `tickets.match`
 // admitting more than `.md`, each file name the section names, whatever its extension, resolves to the ticket whose
 // file it is or is a ticket that is not there, and a known ticket beside it hides neither. A file the configuration
-// does not admit is no ticket, so a name of it is refused, not passed over: --gap cannot weigh it as a slice.
+// does not admit is no ticket: in backticks its name is an explanation and is passed over (answer 1403 "a").
 const MATCH = (dir) => {
   const f = join(dir, "ont.config.json");
   writeFileSync(f, readFileSync(f, "utf8").replace('"dir": "issues"', '"dir": "issues", "match": "\\\\.(md|txt)$"'));
@@ -129,7 +129,7 @@ const MATCH_ROWS = [
   { state: "a .txt ticket built with no control test beside a .md ticket done", tickets: [{ n: 10, depends: "`0011-slice-11.md`, `0012-slice-12.txt`." }, { n: 11 }, { n: 12, file: "issues/0012-slice-12.txt", control: null }], line: "  waits for the control test of #12 (issues/0012-slice-12.txt)" },
   { state: "a bare .txt name of a ticket open beside a number done", tickets: [{ n: 10, depends: "#11 and 0012-slice-12.txt." }, { n: 11 }, { n: 12, file: "issues/0012-slice-12.txt", control: "the control test fails" }], line: "  waits for the control test of #12 (issues/0012-slice-12.txt)" },
   { state: "an admitted extension that names no ticket beside a ticket done", tickets: [{ n: 10, depends: "#11 and `0099-missing.txt`." }, { n: 11 }], line: "  names no ticket 0099-missing.txt" },
-  { state: "a file the configuration does not admit beside a ticket done", tickets: [{ n: 10, depends: "#11 and `0013-slice-13.rst`." }, { n: 11 }, { n: 13, file: "issues/0013-slice-13.rst" }], line: "  names no ticket 0013-slice-13.rst" },
+  { state: "a file in backticks the configuration does not admit, an explanation, beside a ticket done", tickets: [{ n: 10, depends: "#11 and `0013-slice-13.rst`." }, { n: 11 }, { n: 13, file: "issues/0013-slice-13.rst" }], line: null },
   { state: "a ticket done and an abbreviation in its prose", tickets: [{ n: 10, depends: "#11, e.g. its parser, i.e. the reader." }, { n: 11 }], line: null },
 ];
 for (const row of MATCH_ROWS)
@@ -282,6 +282,34 @@ for (const d of ROOT_DIRS) {
   };
   for (const c of ROOT_CASES)
     test(`[check.ticket.order] the class of quoted references, the directory of tickets ${d.form}: ${c.state}: ${c.line ? "SLICE_OPEN under SLICE_ORDER" : "SLICE_DONE"}`, () => {
+      const r = gap([{ n: 10, depends: c.depends }, ...c.tickets], name(10), edit);
+      if (c.line) open(r, "SLICE_ORDER", c.line);
+      else done(r);
+    });
+}
+
+// The class of existing files in backticks (finding of narrow round 7, answers 1403 "a" and 1409 "a"): the text in
+// backticks is a reference to a ticket only when `tickets.match` admits it; that a file of that name exists, of the
+// project's code or in the directory of tickets, makes no reference of it. So a quoted existing file the pattern does
+// not admit is an explanation, passed over, and a slice whose dependencies are done is closed; a quoted name the pattern
+// admits that is no ticket loaded is refused; a quoted ticket loaded and open is waited for. With the directory of
+// tickets at the root of the configuration and with `issues`.
+const EXISTING_CASES = [
+  { state: "a quoted existing file of the example's code", depends: "#11 — its implementation is `app/library.mjs`.", tickets: [{ n: 11 }], line: null },
+  { state: "a quoted existing file inside the directory of tickets, by its path, that the pattern does not admit", depends: "#11 — parsed by `issues/parser.js`.", tickets: [{ n: 11 }], line: null },
+  { state: "a quoted existing file inside the directory of tickets, by its name, that the pattern does not admit", depends: "#11 — parsed by `parser.js`.", tickets: [{ n: 11 }], line: null },
+  { state: "a quoted name the pattern admits that is no ticket loaded", depends: "#11 and `issues/0099-missing.md`.", tickets: [{ n: 11 }], line: "  names no ticket issues/0099-missing.md" },
+  { state: "a quoted ticket loaded and open", depends: "#11 and `issues/0012-slice-12.md`.", tickets: [{ n: 11 }, { n: 12, control: null }], line: "  waits for the control test of #12 (issues/0012-slice-12.md)" },
+];
+for (const d of ROOT_DIRS) {
+  const pattern = d.dir === "issues" ? "\\\\.md$" : "^issues/.*\\\\.md$";
+  const edit = (dir) => {
+    const f = join(dir, "ont.config.json");
+    writeFileSync(f, readFileSync(f, "utf8").replace('"dir": "issues"', `"dir": "${d.dir}", "match": "${pattern}"`));
+    writeFileSync(join(dir, "issues", "parser.js"), "export const parse = (text) => text;\n");
+  };
+  for (const c of EXISTING_CASES)
+    test(`[check.ticket.order] the class of existing files in backticks, the directory of tickets ${d.form}: ${c.state}: ${c.line ? "SLICE_OPEN under SLICE_ORDER" : "SLICE_DONE"}`, () => {
       const r = gap([{ n: 10, depends: c.depends }, ...c.tickets], name(10), edit);
       if (c.line) open(r, "SLICE_ORDER", c.line);
       else done(r);
