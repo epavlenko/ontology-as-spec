@@ -7,10 +7,8 @@
 // ont: action.record-gate-proof, rule.release-run-proven, rule.walk-before-release, rule.screens-kept
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { gateProofOf } from "../tasks.mjs";
 import * as gateRecord from "../gate-record.mjs";
@@ -20,6 +18,7 @@ import * as lib from "../lib.mjs";
 import { compareRules, rulesLines, switchOnSteps } from "../merge-gate.mjs";
 import { appendEntry } from "../releases.mjs";
 import { sealed } from "../seal.mjs";
+import { shared, temp as caseTemp, test } from "./temps.mjs";
 
 const TOP = fileURLToPath(new URL("../../../", import.meta.url));
 const TOOLS = join(TOP, "tools/ont-check");
@@ -27,13 +26,7 @@ const ROOT_CFG = JSON.parse(readFileSync(join(TOP, "ont.config.json"), "utf8"));
 const RULES = JSON.parse(readFileSync(join(TOP, ".github/merge-gate.json"), "utf8"));
 const GIT_ENV = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.org", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.org" };
 for (const k of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMITTER_DATE", "GIT_AUTHOR_DATE", "NODE_TEST_CONTEXT", "ONT_CLAUDE_LOGS", "ONT_CODEX_LOGS", "ONT_EXECUTOR_SESSIONS", "ONT_GOAL_STATEMENT", "ONT_REGISTRY_CMD", "ONT_GH_CMD", "JUDGE", "JUDGE_VERDICTS", "JUDGE_SCREENS", "JUDGE_RECORDS", "BASE"]) delete GIT_ENV[k];
-const temps = [];
-after(() => temps.forEach((d) => rmSync(d, { recursive: true, force: true })));
-const temp = (name = "ont-config-release-") => {
-  const d = mkdtempSync(join(tmpdir(), name));
-  temps.push(d);
-  return d;
-};
+const temp = (name = "ont-config-release-") => caseTemp(name);
 const writeFile = (text, name = "file.txt") => {
   const f = join(temp("ont-file-"), name);
   writeFileSync(f, text);
@@ -83,7 +76,7 @@ function registry(entries) {
   return `${process.execPath} ${join(d, "registry.mjs")}`;
 }
 const answered = (question, meaning = "publish") => ({ question, options: [{ key: "a", meaning }], answer: { by: "owner", date: "2026-11-30", option: "a" } });
-const ENGLISH = writeFile("yes");
+const ENGLISH = shared(() => writeFile("yes"));
 // The owner's permission to publish a scope, written by approve.mjs from the registry's answer.
 function permit(p, scope, question = 60) {
   const cmd = registry({ [question]: answered(`Publish ${scope}?`) });
@@ -397,7 +390,7 @@ function releaseBase({ releases = true } = {}) {
 let releaseOnce = null;
 // A copy of main of releaseBase, its history and working tree, on a branch of its own.
 const fromBase = (opts = {}) => {
-  const source = opts.releases === false ? releaseBase(opts) : (releaseOnce ??= releaseBase());
+  const source = opts.releases === false ? releaseBase(opts) : (releaseOnce ??= shared(() => releaseBase()));
   const dir = temp("ont-release-copy-");
   cpSync(source.dir, dir, { recursive: true });
   const p = helpers(dir);

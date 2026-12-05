@@ -2,10 +2,9 @@
 // repository of its own, commits it, changes one artifact and asks which checks a reviewer must run.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { test } from "node:test";
+import { temp, test } from "./temps.mjs";
 import { fileURLToPath } from "node:url";
 
 const TOOLS = fileURLToPath(new URL("../", import.meta.url));
@@ -25,7 +24,7 @@ const patch = (dir, file, from, to) => {
 
 // before edits the committed base, after edits the working tree; returns the output of --review HEAD.
 const review = ({ before, after } = {}) => {
-  const dir = mkdtempSync(join(tmpdir(), "ont-review-"));
+  const dir = temp("ont-review-");
   try {
     cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     before?.(dir);
@@ -240,7 +239,7 @@ test("[check.agent-rules.review-judge-screens-touched] a file the configuration 
 // reviewer gives the check of the analysis of the cause its verdict whatever the change touches.
 const CAUSE_CHECK = "check.review-round.redesign-after-stagnation";
 const reviewAndRecord = ({ before, cause }) => {
-  const dir = mkdtempSync(join(tmpdir(), "ont-review-cause-"));
+  const dir = temp("ont-review-cause-");
   try {
     cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     before?.(dir);
@@ -321,7 +320,7 @@ const TOP = fileURLToPath(new URL("../../../", import.meta.url));
 // A repository of this repository's files but its records, committed; after edits the working tree, and the
 // output of the root's --review HEAD is returned.
 const rootReview = (after) => {
-  const dir = mkdtempSync(join(tmpdir(), "ont-review-root-"));
+  const dir = temp("ont-review-root-");
   try {
     const files = spawnSync("git", ["-C", TOP, "ls-files", "--cached", "--others", "--exclude-standard"], { encoding: "utf8", maxBuffer: 1 << 26 }).stdout.split("\n").filter((f) => f && !f.startsWith("reviews/") && !(existsSync(join(TOP, f)) && judgedRecord(join(TOP, f))));
     for (const f of files) {
@@ -332,6 +331,9 @@ const rootReview = (after) => {
     }
     const git = (...args) => spawnSync("git", ["-C", dir, ...args], { encoding: "utf8", env: ENV });
     git("init", "-q");
+    // No automatic maintenance of git in the background, still writing in the copy when its case removes it.
+    git("config", "gc.auto", "0");
+    git("config", "maintenance.auto", "false");
     git("add", "-A");
     git("commit", "-q", "-m", "base");
     after(dir);
@@ -445,7 +447,7 @@ test("[check.agent-rules.review-mechanism-events] in the repository of the appro
 const RECORDS = "\n## Stages and gates\n\n| Key | Stage | Gate or mark | Held by | Reason |\n| --- | --- | --- | --- | --- |\n| `AGENTS.md:22#1` | ontology-and-decision | gate | `check.merge-gate.mechanism-decided` | the sentence of a mechanism decided first |\n";
 const INSERTED = "## Before\n\nA line put above the obligation.\nAnother line.\n\n";
 const history = ({ records = "base", advance = false, branch, base = "main" }) => {
-  const dir = mkdtempSync(join(tmpdir(), "ont-review-history-"));
+  const dir = temp("ont-review-history-");
   try {
     cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     asApproach(dir, { headings: { ...JSON.parse(readFileSync(join(dir, "ont.config.json"), "utf8")).headings, gates: "## Stages and gates" } });
@@ -500,7 +502,7 @@ const BARE_DEFER = "Work put off is written with the condition on which it is ta
 const DEFER = "check.decision.question-as-tentative";
 const recordsOf = (rows) => `\n## Stages and gates\n\n| Key | Stage | Gate or mark | Held by | Reason |\n| --- | --- | --- | --- | --- |\n${rows.map(([key, holder]) => `| \`${key}\` | ontology-and-decision | gate | \`${holder}\` | an obligation of the prose |\n`).join("")}`;
 const bareHistory = ({ records = "base", advance = false, branch }) => {
-  const dir = mkdtempSync(join(tmpdir(), "ont-review-bare-"));
+  const dir = temp("ont-review-bare-");
   try {
     cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     const cfg = JSON.parse(readFileSync(join(dir, "ont.config.json"), "utf8"));

@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { temp, test } from "./temps.mjs";
 
 const GUARD = fileURLToPath(new URL("../guard-decisions.mjs", import.meta.url));
 const EXAMPLE = fileURLToPath(new URL("../../../example/", import.meta.url));
@@ -14,7 +13,7 @@ const EXAMPLE = fileURLToPath(new URL("../../../example/", import.meta.url));
 // runs the guard against that commit, on the working tree and on the staged version. prepare(dir)
 // may change the copy before the base commit.
 const run = (edit, prepare = () => {}) => {
-  const dir = mkdtempSync(join(tmpdir(), "guard-"));
+  const dir = temp("guard-");
   const git = (...args) => {
     const r = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);
@@ -72,7 +71,7 @@ for (const [name, label, edit] of refused)
 // A local replacement makes Git read the base commit as another one, here one that holds the edit: the
 // guard reads the base by its own SHA all the same, and refuses the edit (D-137).
 test("[check.decision.accepted-edited] refuses an edit that a local replacement of the base would hide", () => {
-  const dir = mkdtempSync(join(tmpdir(), "guard-"));
+  const dir = temp("guard-");
   const git = (...args) => {
     const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: dir, encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);
@@ -118,7 +117,7 @@ test("[check.decision.accepted-edited] refuses an edit that a local replacement 
 // Before the first commit there is nothing to compare with: the guard says it is off and passes, while
 // a base that was named and is missing stays an error.
 test("[check.decision.guard-off] says GUARD_OFF before the first commit", () => {
-  const dir = mkdtempSync(join(tmpdir(), "guard-"));
+  const dir = temp("guard-");
   try {
     cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) });
     assert.equal(spawnSync("git", ["init", "-q"], { cwd: dir }).status, 0);
@@ -193,7 +192,7 @@ test("[check.decision.unsourced-acceptance] asks a source only after the first o
 
 // A log the base does not have yet: nothing to protect, but its accepted entries still need sources.
 test("[check.decision.unsourced-acceptance] checks the sources of a log that is not in the base", () => {
-  const dir = mkdtempSync(join(tmpdir(), "guard-"));
+  const dir = temp("guard-");
   try {
     cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) });
     const log = join(dir, "decisions.md");
@@ -219,7 +218,7 @@ test("[check.decision.unsourced-acceptance] checks the sources of a log that is 
 
 // A definition changed since the base is named by a new decision entry or a new history line (D-59).
 test("[check.decision.meaning-changed] fails on a definition changed with no decision entry or history line naming it", () => {
-  const dir = mkdtempSync(join(tmpdir(), "guard-"));
+  const dir = temp("guard-");
   try {
     cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) });
     for (const args of [["init", "-q"], ["add", "."], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "base"]])
@@ -254,7 +253,7 @@ test("[check.decision.meaning-changed] fails on a definition changed with no dec
 test("[check.decision.meaning-changed] compares a renamed ontology with its old path, and says when it compares nothing", () => {
   const dirs = [];
   const repo = (files) => {
-    const dir = mkdtempSync(join(tmpdir(), "guard-"));
+    const dir = temp("guard-");
     dirs.push(dir);
     cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) });
     for (const args of [["init", "-q"], ["add", ...files], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "base"]])
@@ -301,7 +300,7 @@ test("[check.decision.meaning-changed] compares a renamed ontology with its old 
       assert.match(r.out, /ontology\.md: definitions changed since HEAD with no decision entry or history line naming them \(1\): rule\.renewal/);
     }
     // An ontology outside any repository, or one the base does not have, is compared with nothing, and the guard says so.
-    const outside = mkdtempSync(join(tmpdir(), "guard-outside-"));
+    const outside = temp("guard-outside-");
     dirs.push(outside);
     writeFileSync(join(outside, "ontology.md"), changed);
     point(dir, `../${basename(outside)}/ontology.md`);
@@ -339,7 +338,7 @@ test("reads the accepted status from decisions.accepted", () => {
 // In a pre-commit hook of a linked worktree Git sets GIT_DIR and GIT_INDEX_FILE: a log in a subdirectory
 // is still read from its own path, and the index of the commit being made is the one compared.
 test("[check.decision.guard-in-hook] in a hook of a linked worktree the guard reads each log by its own path and the index of the commit", () => {
-  const dir = mkdtempSync(join(tmpdir(), "guard-hook-"));
+  const dir = temp("guard-hook-");
   const env = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.org", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.org" };
   const git = (cwd, ...args) => spawnSync("git", args, { cwd, encoding: "utf8", env });
   const entry = (n) => `### D-0${n} · Entry ${n}\n\n- Date: 2026-11-20 · Status: accepted\n- Decision: rule ${n}.\n\n`;
@@ -383,7 +382,7 @@ test("[check.decision.guard-in-hook] in a hook of a linked worktree the guard re
 const ENTRY = "### D-17 · A new rule\n\n- Date: 2026-10-21 · Status: accepted\n- Source: the owner's answer of 2026-10-21\n- Decision: x. Names `rule.renewal`.\n\n";
 // A repository of the example; key: whether its configuration sets decisions.fromAcceptance in the first commit.
 function history({ key = true } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "guard-acc-"));
+  const dir = temp("guard-acc-");
   const git = (...args) => {
     const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: dir, encoding: "utf8" });
     assert.equal(r.status, 0, `git ${args.join(" ")}: ${r.stderr}`);
@@ -532,7 +531,7 @@ test("[check.decision.compared-with-acceptance] the pages tell of the rule in fo
 
 // The guard reads every file it compares whole, and refuses one it cannot read (rule.guard-reads-base, D-270).
 function bigRepo(pad = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "guard-read-"));
+  const dir = temp("guard-read-");
   cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) });
   // Each file named is made larger than the bytes given, by lines that change nothing it compares.
   for (const [file, bytes] of Object.entries(pad)) {
@@ -616,7 +615,7 @@ test("[check.decision.base-unreadable] a base whose tree is not among the object
 
 test("[check.decision.base-unreadable] a shallow clone of a log whose rule of acceptance is on refuses with BASE_UNREADABLE", () => {
   const h = history();
-  const clone = mkdtempSync(join(tmpdir(), "guard-shallow-"));
+  const clone = temp("guard-shallow-");
   try {
     h.edit("## Tentative", `${ENTRY}## Tentative`);
     h.commit("accept D-17");
@@ -644,7 +643,7 @@ test("[check.decision.accepted-edited] a file over 1 MiB at the base is read who
     ["ont.config.json", ["--base", "HEAD"], "decisions.md", (t) => t.replace("members remember one number", "members like one number"), /accepted entries edited/],
   ];
   for (const [padded, args, edited, edit, refusal] of cases) {
-    const dir = mkdtempSync(join(tmpdir(), "guard-big-"));
+    const dir = temp("guard-big-");
     try {
       cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) });
       const pad = join(dir, padded);

@@ -6,15 +6,14 @@
 // Run: node --test tools/ont-check/test/statement-approval.test.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "../lib.mjs";
 import { parseRounds } from "../review-rounds.mjs";
 import { approvedHash, readStatement, readTaskInputs, sha256, taskNext } from "../tasks.mjs";
 import { timeAfter, writeSealed } from "../seal.mjs";
+import { shared, temp as caseTemp, test } from "./temps.mjs";
 
 const TOP = fileURLToPath(new URL("../../../", import.meta.url));
 const TOOLS = join(TOP, "tools/ont-check");
@@ -22,13 +21,7 @@ const ROOT_CFG = JSON.parse(readFileSync(join(TOP, "ont.config.json"), "utf8"));
 const RULES = JSON.parse(readFileSync(join(TOP, ".github/merge-gate.json"), "utf8"));
 const GIT_ENV = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.org", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.org" };
 for (const k of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMITTER_DATE", "GIT_AUTHOR_DATE", "NODE_TEST_CONTEXT", "ONT_CLAUDE_LOGS", "ONT_CODEX_LOGS", "ONT_EXECUTOR_SESSIONS", "ONT_GOAL_STATEMENT", "ONT_REGISTRY_CMD", "ONT_GH_CMD"]) delete GIT_ENV[k];
-const temps = [];
-after(() => temps.forEach((d) => rmSync(d, { recursive: true, force: true })));
-const temp = (name = "ont-approval-") => {
-  const d = mkdtempSync(join(tmpdir(), name));
-  temps.push(d);
-  return d;
-};
+const temp = (name = "ont-approval-") => caseTemp(name);
 // The evidence of acceptance a reply names since D-291, which the tests of task enforcement-gates-reporting
 // prove: the commit of the brief and a place read for a verdict clean or a confirmed condition, and a label for
 // a finding of a refused acceptance.
@@ -52,7 +45,7 @@ function registry(entries) {
   return `${process.execPath} ${join(d, "registry.mjs")}`;
 }
 const answered = (question, meaning = "approve") => ({ question, options: [{ key: "a", meaning }], answer: { by: "owner", date: "2026-12-03", option: "a" } });
-const ENGLISH = writeFile("yes");
+const ENGLISH = shared(() => writeFile("yes"));
 
 // A version of a statement outside the repository; extra makes another version, gatePaths its gate paths.
 function statement({ gatePaths = ["tools/ont-check/"], extra = "", goal = "g" } = {}) {
@@ -94,34 +87,35 @@ function helpers(dir) {
 // owner's permission to publish g; the branch task from it. Each history takes a copy.
 let baseOnce = null;
 function base() {
-  if (!baseOnce) {
-    const dir = temp("ont-base-");
-    cpSync(join(TOP, "templates"), dir, { recursive: true });
-    cpSync(TOOLS, join(dir, "tools/ont-check"), { recursive: true, filter: (src) => !src.includes(join("tools", "ont-check", "test")) });
-    const p = helpers(dir);
-    const cfg = JSON.parse(readFileSync(join(dir, "ont.config.json"), "utf8"));
-    Object.assign(cfg, {
-      reviewRounds: { dir: "reviews/rounds" },
-      taskRecords: { dir: "reviews/tasks" },
-      verdicts: { dir: "reviews/runs" },
-      records: { latinOnly: true, sealsFrom: true },
-      mergeGate: { paths: ROOT_CFG.mergeGate.paths, codes: { t: ["TASK_UNNAMED"] }, rules: ".github/merge-gate.json", taskState: true },
-      spend: { fromLogs: false },
-      goals: { g: ["t", "u"] },
-      statements: { todoHeadings: ["What to do"] },
+  if (!baseOnce)
+    shared(() => {
+      const dir = temp("ont-base-");
+      cpSync(join(TOP, "templates"), dir, { recursive: true });
+      cpSync(TOOLS, join(dir, "tools/ont-check"), { recursive: true, filter: (src) => !src.includes(join("tools", "ont-check", "test")) });
+      const p = helpers(dir);
+      const cfg = JSON.parse(readFileSync(join(dir, "ont.config.json"), "utf8"));
+      Object.assign(cfg, {
+        reviewRounds: { dir: "reviews/rounds" },
+        taskRecords: { dir: "reviews/tasks" },
+        verdicts: { dir: "reviews/runs" },
+        records: { latinOnly: true, sealsFrom: true },
+        mergeGate: { paths: ROOT_CFG.mergeGate.paths, codes: { t: ["TASK_UNNAMED"] }, rules: ".github/merge-gate.json", taskState: true },
+        spend: { fromLogs: false },
+        goals: { g: ["t", "u"] },
+        statements: { todoHeadings: ["What to do"] },
+      });
+      p.put("ont.config.json", JSON.stringify(cfg, null, 2));
+      p.put(".github/merge-gate.json", JSON.stringify(RULES, null, 2));
+      for (const d of ["reviews/rounds", "reviews/tasks", "reviews/runs"]) p.put(`${d}/.keep`, "");
+      p.put("docs/page.md", "# A page\n\nA line of text.\n");
+      p.git("init", "-q", "-b", "main");
+      p.commit("main");
+      const r = p.tool("approve.mjs", ["--kind", "publish", "--scope", "g", "--question", "50", "--english", ENGLISH], { ONT_REGISTRY_CMD: registry({ 50: answered("Publish the work of g?", "publish") }) });
+      assert.equal(r.code, 0, r.out);
+      p.commit("the permission to publish");
+      p.git("checkout", "-q", "-b", "task");
+      baseOnce = p;
     });
-    p.put("ont.config.json", JSON.stringify(cfg, null, 2));
-    p.put(".github/merge-gate.json", JSON.stringify(RULES, null, 2));
-    for (const d of ["reviews/rounds", "reviews/tasks", "reviews/runs"]) p.put(`${d}/.keep`, "");
-    p.put("docs/page.md", "# A page\n\nA line of text.\n");
-    p.git("init", "-q", "-b", "main");
-    p.commit("main");
-    const r = p.tool("approve.mjs", ["--kind", "publish", "--scope", "g", "--question", "50", "--english", ENGLISH], { ONT_REGISTRY_CMD: registry({ 50: answered("Publish the work of g?", "publish") }) });
-    assert.equal(r.code, 0, r.out);
-    p.commit("the permission to publish");
-    p.git("checkout", "-q", "-b", "task");
-    baseOnce = p;
-  }
   const dir = temp("ont-copy-");
   cpSync(baseOnce.dir, dir, { recursive: true });
   return helpers(dir);

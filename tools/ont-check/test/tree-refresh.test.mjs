@@ -5,24 +5,16 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, lstatSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { closeSync, cpSync, existsSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, lstatSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
-import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { buildTree, markOf, readMark, workingTree } from "../gen-tree.mjs";
+import { temp, test } from "./temps.mjs";
 // A record of a judged run, which names a commit of this repository's history: copies of the example leave it
 // out, as the records of releases, so that such records on main break no copy (D-261).
 const judgedRecord = (src) => src.endsWith(".md") && src.includes(join("verify", "runs")) && /^Origin: judged$/m.test(readFileSync(src, "utf8"));
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
-const TMP = [];
-const temp = (prefix) => {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
-  TMP.push(dir);
-  return dir;
-};
-process.on("exit", () => TMP.forEach((d) => rmSync(d, { recursive: true, force: true })));
 
 // Git as a fresh clone sees it: no global or system configuration, and none of the variables a hook
 // that runs these tests could have set for this repository.
@@ -53,6 +45,10 @@ const repo = (prefix = "ont-refresh-") => {
   const r = clone(dir);
   r.git("init", "-q", "-b", "main");
   r.git("config", "core.hooksPath", ".githooks");
+  // The first commit leaves every file of the repository a loose object, and each commit would start git's automatic
+  // maintenance in the background, still writing in the copy when its case removes it.
+  r.git("config", "gc.auto", "0");
+  r.git("config", "maintenance.auto", "false");
   r.git("add", "-A");
   r.git("commit", "-q", "-m", "start");
   return r;

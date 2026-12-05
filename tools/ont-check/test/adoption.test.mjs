@@ -11,12 +11,11 @@
 // ont: rule.adoption-checked, rule.template-guard-from-base, inv.axis-values-covered, inv.required-concepts-checked, action.cut-slice, action.update-copy
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { diagnosticCodes } from "../gate-record.mjs";
+import { shared, temp as caseTemp, test } from "./temps.mjs";
 
 const TOP = fileURLToPath(new URL("../../../", import.meta.url));
 const ROOT_CFG = JSON.parse(readFileSync(join(TOP, "ont.config.json"), "utf8"));
@@ -28,13 +27,7 @@ for (const k of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMITTER_DA
 // The directory of the copy of the tool, as the templates' workflows name it.
 const TOOL = "tools/ontology-as-spec";
 
-const temps = [];
-after(() => temps.forEach((d) => rmSync(d, { recursive: true, force: true })));
-const temp = (name = "ont-adoption-") => {
-  const d = mkdtempSync(join(tmpdir(), name));
-  temps.push(d);
-  return d;
-};
+const temp = (name = "ont-adoption-") => caseTemp(name);
 const writeFile = (text) => {
   const f = join(temp("ont-file-"), "file.txt");
   writeFileSync(f, text);
@@ -45,14 +38,14 @@ const writeFile = (text) => {
 // that the copy is the tool this run tests.
 let cloneOnce = null;
 function approachClone() {
-  if (cloneOnce) return cloneOnce;
-  const dir = temp("ont-approach-");
-  cpSync(join(TOP, "tools/ont-check"), join(dir, "tools/ont-check"), { recursive: true, filter: (src) => !src.startsWith(join(TOP, "tools/ont-check/test")) });
-  cpSync(join(TOP, "LICENSE"), join(dir, "LICENSE"));
-  cpSync(join(TOP, "decisions.md"), join(dir, "decisions.md"));
-  for (const a of [["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "the approach"]]) assert.equal(spawnSync("git", ["-C", dir, ...a], { env: GIT_ENV }).status, 0);
-  cloneOnce = dir;
-  return dir;
+  return (cloneOnce ??= shared(() => {
+    const dir = temp("ont-approach-");
+    cpSync(join(TOP, "tools/ont-check"), join(dir, "tools/ont-check"), { recursive: true, filter: (src) => !src.startsWith(join(TOP, "tools/ont-check/test")) });
+    cpSync(join(TOP, "LICENSE"), join(dir, "LICENSE"));
+    cpSync(join(TOP, "decisions.md"), join(dir, "decisions.md"));
+    for (const a of [["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "the approach"]]) assert.equal(spawnSync("git", ["-C", dir, ...a], { env: GIT_ENV }).status, 0);
+    return dir;
+  }));
 }
 
 // The registry of the owner's answers, a command that prints the entry of a question, as the writer of approvals
@@ -64,7 +57,7 @@ function registry(entries) {
   return `${process.execPath} ${join(d, "registry.mjs")}`;
 }
 const answered = (question, meaning) => ({ question, options: [{ key: "a", meaning }], answer: { by: "owner", date: "2026-12-04", option: "a" } });
-const ENGLISH = writeFile("yes");
+const ENGLISH = shared(() => writeFile("yes"));
 
 // The statement of a task of the project: the slice of the ticket and its commands of done; no budget, which the
 // templates leave out (the owner's answer a to question 1161).
@@ -132,32 +125,33 @@ function helpers(dir) {
 // invariant or rule in its ontology, its decision log and its catalogue, and no checks in its configuration.
 const projects = {};
 function made(start = "full") {
-  if (!projects[start]) {
-    const dir = temp("ont-project-");
-    cpSync(join(TOP, "templates"), dir, { recursive: true });
-    const clone = approachClone();
-    const pin = spawnSync(process.execPath, [join(clone, "tools/ont-check/pin.mjs"), "update", "--dir", TOOL], { cwd: dir, encoding: "utf8", env: GIT_ENV });
-    assert.equal(pin.status, 0, pin.stdout + pin.stderr);
-    const p = helpers(dir);
-    p.edit(".github/workflows/ont-check.yml", "  ONT_TEST: npm test\n", `  ONT_TEST: node ${TOOL}/ont-check.mjs --config ont.config.json --run-suites test-report\n`);
-    p.edit(".github/workflows/ont-check.yml", '  ONT_REPORT: ""\n', "  ONT_REPORT: test-report\n");
-    p.put(".gitignore", "test-report/\n");
-    // The template of a ticket is a shape, not a ticket of the project: it is cut from the shape when its work
-    // starts.
-    rmSync(join(dir, "issue.md"));
-    if (start !== "full") asReadme(p);
-    if (start === "bare") withoutInvariant(p);
-    // The project's goal and its tasks, which the owner's permission to publish names.
-    p.cfgEdit((cfg) => (cfg.goals = { g: ["t", "u"] }));
-    for (const d of ["reviews/rounds", "reviews/tasks", "reviews/runs"]) p.put(`${d}/.keep`, "");
-    p.git("init", "-q", "-b", "main");
-    p.commit("a project made from the templates");
-    const r = p.tool("approve.mjs", ["--kind", "publish", "--scope", "g", "--question", "50", "--english", ENGLISH], { ONT_REGISTRY_CMD: registry({ 50: answered("Publish the work of g?", "publish") }) });
-    assert.equal(r.code, 0, r.out);
-    p.commit("the permission to publish");
-    p.git("checkout", "-q", "-b", "task");
-    projects[start] = dir;
-  }
+  if (!projects[start])
+    shared(() => {
+      const dir = temp("ont-project-");
+      cpSync(join(TOP, "templates"), dir, { recursive: true });
+      const clone = approachClone();
+      const pin = spawnSync(process.execPath, [join(clone, "tools/ont-check/pin.mjs"), "update", "--dir", TOOL], { cwd: dir, encoding: "utf8", env: GIT_ENV });
+      assert.equal(pin.status, 0, pin.stdout + pin.stderr);
+      const p = helpers(dir);
+      p.edit(".github/workflows/ont-check.yml", "  ONT_TEST: npm test\n", `  ONT_TEST: node ${TOOL}/ont-check.mjs --config ont.config.json --run-suites test-report\n`);
+      p.edit(".github/workflows/ont-check.yml", '  ONT_REPORT: ""\n', "  ONT_REPORT: test-report\n");
+      p.put(".gitignore", "test-report/\n");
+      // The template of a ticket is a shape, not a ticket of the project: it is cut from the shape when its work
+      // starts.
+      rmSync(join(dir, "issue.md"));
+      if (start !== "full") asReadme(p);
+      if (start === "bare") withoutInvariant(p);
+      // The project's goal and its tasks, which the owner's permission to publish names.
+      p.cfgEdit((cfg) => (cfg.goals = { g: ["t", "u"] }));
+      for (const d of ["reviews/rounds", "reviews/tasks", "reviews/runs"]) p.put(`${d}/.keep`, "");
+      p.git("init", "-q", "-b", "main");
+      p.commit("a project made from the templates");
+      const r = p.tool("approve.mjs", ["--kind", "publish", "--scope", "g", "--question", "50", "--english", ENGLISH], { ONT_REGISTRY_CMD: registry({ 50: answered("Publish the work of g?", "publish") }) });
+      assert.equal(r.code, 0, r.out);
+      p.commit("the permission to publish");
+      p.git("checkout", "-q", "-b", "task");
+      projects[start] = dir;
+    });
   const dir = temp("ont-copy-");
   cpSync(projects[start], dir, { recursive: true });
   return helpers(dir);

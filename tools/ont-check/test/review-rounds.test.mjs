@@ -2,13 +2,12 @@
 import { sealed } from "../seal.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { recordVerdicts } from "../manual-runs.mjs";
 import { BRANCHES, GRAMMAR, nextRound, parseRounds, readRecord, renderRounds } from "../review-rounds.mjs";
+import { temp, test } from "./temps.mjs";
 // A record of a judged run, which names a commit of this repository's history: copies of the example leave it
 // out, as the records of releases, so that such records on main break no copy (D-261).
 const judgedRecord = (src) => src.endsWith(".md") && src.includes(join("verify", "runs")) && /^Origin: judged$/m.test(readFileSync(src, "utf8"));
@@ -91,7 +90,7 @@ test("[check.review-round.no-ceiling] past six full and three narrow rounds the 
     assert.match(n.say, /the ceiling of the review of the result is spent at .*no round and no fixes follow \(D-210\)/);
   }
   // Records with and without a ceiling read alike.
-  const dir = mkdtempSync(join(tmpdir(), "rounds-ceiling-"));
+  const dir = temp("rounds-ceiling-");
   try {
     for (const [i, ceiling] of [[1, "Ceiling: 1\n"], [2, ""]]) writeFileSync(join(dir, `r${i}.md`), `Task: t\nStep: result-review\nNumber: ${i}\n${ceiling}Time: 2026-11-20T1${i}:00:00Z\nBy: a model\nFindings:\n- c${i}a · important · change · fixable · t.mjs\n${i === 1 ? "- c1b · important · change · fixable · t.mjs\n" : ""}`);
     const { rounds, malformed } = parseRounds(dir);
@@ -248,7 +247,7 @@ test("[check.review-round.not-fixable] a finding not fixable goes to the owner, 
 });
 
 test("[check.review-round.filed] a filed finding names a file of the repository holding its class, is no finding in an acceptance, and counts neither in the comparison nor as a repeat", () => {
-  const root = mkdtempSync(join(tmpdir(), "rounds-root-"));
+  const root = temp("rounds-root-");
   try {
     mkdirSync(join(root, "docs"));
     mkdirSync(join(root, "issues"));
@@ -269,7 +268,7 @@ test("[check.review-round.filed] a filed finding names a file of the repository 
     has("not-issues.md", "not a file under issues/");
     has("acceptance.md", "acceptance finding 1, line 9: limitation in a verdict of acceptance");
     // A symbolic link of the repository that leads out of it holds nothing of the repository's.
-    const outside = mkdtempSync(join(tmpdir(), "rounds-outside-"));
+    const outside = temp("rounds-outside-");
     try {
       writeFileSync(join(outside, "x.md"), "linked thing\n");
       symlinkSync(join(outside, "x.md"), join(root, "issues", "0003-link.md"));
@@ -307,7 +306,7 @@ const record = (fields, findings = []) =>
 const OK = { Task: "t", Step: "result-review", Number: 1, Time: "2026-11-20T10:00:00Z", By: "a model" };
 
 test("[check.review-round.malformed] names each record of rounds that cannot be read", () => {
-  const dir = mkdtempSync(join(tmpdir(), "rounds-"));
+  const dir = temp("rounds-");
   try {
     const { Task, ...noTask } = OK;
     writeFileSync(join(dir, "a.md"), record(noTask));
@@ -326,7 +325,7 @@ test("[check.review-round.malformed] names each record of rounds that cannot be 
     assert.ok(malformed.some((m) => m.startsWith("g.md: time 2026-99-99T99:99:99Z")), malformed.join("\n"));
     assert.equal(rounds.length, 2);
     // Through the check: the records fail it.
-    const cfgDir = mkdtempSync(join(tmpdir(), "rounds-cfg-"));
+    const cfgDir = temp("rounds-cfg-");
     cpSync(EXAMPLE, cfgDir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     const cfgPath = join(cfgDir, "ont.config.json");
     const cfg = JSON.parse(readFileSync(cfgPath, "utf8"));
@@ -395,7 +394,7 @@ test("[check.review-round.strict-head] the grammar of a record reads the valid r
     assert.ok(r.errors.length && r.errors.every((e) => /^line \d+: /.test(e)), `${m.why}: ${JSON.stringify(r.errors)}`);
   }
   // Through parseRounds the same records are unreadable, and the valid one reads.
-  const dir = mkdtempSync(join(tmpdir(), "rounds-grammar-"));
+  const dir = temp("rounds-grammar-");
   try {
     writeFileSync(join(dir, "valid.md"), VALID.join("\n"));
     all.slice(0, 40).forEach((m, i) => writeFileSync(join(dir, `m${String(i).padStart(3, "0")}.md`), m.lines.join("\n").replace("Number: 1", `Number: ${i + 2}`)));
@@ -489,7 +488,7 @@ test("[check.manual-run.record-refused] a table with a check not listed, twice, 
 });
 
 test("[check.manual-run.record-verdicts] --review --record writes the records into the directory of manualRuns", () => {
-  const dir = mkdtempSync(join(tmpdir(), "record-"));
+  const dir = temp("record-");
   try {
     cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     const git = (...a) => spawnSync("git", ["-C", dir, ...a], { encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
@@ -507,7 +506,7 @@ test("[check.manual-run.record-verdicts] --review --record writes the records in
     mkdirSync(join(dir, "verify/runs"), { recursive: true });
     const before = readdirSync(join(dir, "verify/runs")).length;
     // The table is the reviewer's, outside the change.
-    const tableFile = join(mkdtempSync(join(tmpdir(), "table-")), "table.md");
+    const tableFile = join(temp("table-"), "table.md");
     writeFileSync(tableFile, table(ids.map((id) => `| ${id} | pass | |`)));
     const r = cli("--record", tableFile);
     assert.match(r.stdout, new RegExp(`RECORDED ${ids.length} verdicts, 0 carried`), r.stdout);
@@ -605,7 +604,7 @@ test("[check.review-round.condition-stagnation] a C that stagnates, by a repeate
 });
 
 test("[check.review-round.condition-well-formed] a record gives Condition: holds only, and only on a review of the result", () => {
-  const dir = mkdtempSync(join(tmpdir(), "rounds-condition-"));
+  const dir = temp("rounds-condition-");
   try {
     const rec = (name, step, line) => writeFileSync(join(dir, name), [`Task: t`, `Step: ${step}`, `Number: 1`, `Time: 2026-11-20T10:00:00Z`, `By: a model`, line, ""].join("\n"));
     rec("holds.md", "result-review", "Condition: holds");
@@ -624,7 +623,7 @@ test("[check.review-round.condition-well-formed] a record gives Condition: holds
 });
 
 test("[check.review-round.triage-record] the weight and the filing are the executor's line, whatever the reviewer's advice in the notes says", () => {
-  const root = mkdtempSync(join(tmpdir(), "rounds-triage-"));
+  const root = temp("rounds-triage-");
   try {
     mkdirSync(join(root, "issues"));
     mkdirSync(join(root, "rounds"));
@@ -670,7 +669,7 @@ test("[check.review-round.round-checks-read] a record of a round with Round-chec
   const ok = readRecord(head([line]));
   assert.deepEqual(ok.errors, []);
   // Any ID the catalogue reads, one part after check. among them (lib.mjs parseChecks).
-  const one = mkdtempSync(join(tmpdir(), "rounds-round-checks-one-"));
+  const one = temp("rounds-round-checks-one-");
   try {
     writeFileSync(join(one, "20261127T011629Z-t-statement-2.md"), head(["Round-checks: check.example, check.review-round.filed-right"]));
     const r = parseRounds(one);
@@ -681,7 +680,7 @@ test("[check.review-round.round-checks-read] a record of a round with Round-chec
   }
   for (const bad of [[line, line], [line, "Round-verdicts: check.review-round.filed-right"]]) assert.ok(readRecord(head(bad)).errors.length, bad.join(" / "));
   // An empty list, prose, and an empty item are no list of IDs of checks: the record cannot be read.
-  const dirBad = mkdtempSync(join(tmpdir(), "rounds-round-checks-bad-"));
+  const dirBad = temp("rounds-round-checks-bad-");
   try {
     ["Round-checks:", "Round-checks: not a check ID", "Round-checks: check.review-round.filed-right,, check.review-round.whole-class"].forEach((l, i) => writeFileSync(join(dirBad, `20261127T01163${i}Z-t-statement-${i + 4}.md`), head([l]).replace("Number: 2", `Number: ${i + 4}`)));
     const bad = parseRounds(dirBad);
@@ -691,7 +690,7 @@ test("[check.review-round.round-checks-read] a record of a round with Round-chec
   } finally {
     rmSync(dirBad, { recursive: true, force: true });
   }
-  const dir = mkdtempSync(join(tmpdir(), "rounds-round-checks-"));
+  const dir = temp("rounds-round-checks-");
   try {
     writeFileSync(join(dir, "20261127T011629Z-t-statement-2.md"), head([line]));
     writeFileSync(join(dir, "20261127T011630Z-t-statement-3.md"), head([line, line]).replace("Number: 2", "Number: 3"));

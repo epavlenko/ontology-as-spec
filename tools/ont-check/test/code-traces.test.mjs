@@ -2,10 +2,9 @@
 // (D-101, D-102, D-103). Each case copies the example, changes one thing, and runs the check.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, cpSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { test } from "node:test";
+import { temp, test } from "./temps.mjs";
 import { fileURLToPath } from "node:url";
 import { allowedDivergences, compareTest, mutants, traceTest } from "../code-traces.mjs";
 
@@ -23,7 +22,7 @@ const judgedRecord = (src) => src.endsWith(".md") && src.includes(join("verify",
 
 const check = (edit, ...args) => {
   // The copy sits where the example does, beside the tools, which its tests import.
-  const root = mkdtempSync(join(tmpdir(), "code-traces-"));
+  const root = temp("code-traces-");
   const dir = join(root, "example");
   try {
     cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
@@ -150,7 +149,7 @@ test("[check.trace.code-diverges] on the code a trace may differ only for a chec
 test("[check.trace.runs-on-code] a registered test runs: a runner passed to skip it is not taken", () => {
   // The tool hands each registered test to node:test itself, so the example's tests run on the code even
   // when a file tries to skip them.
-  const root = mkdtempSync(join(tmpdir(), "code-traces-skip-"));
+  const root = temp("code-traces-skip-");
   const dir = join(root, "example");
   try {
     cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });

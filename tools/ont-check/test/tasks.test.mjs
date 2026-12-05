@@ -1,14 +1,13 @@
 // A task's statement and its approval, acceptance after done (D-152) and the task's budget (D-108).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { nextRound, parseRounds } from "../review-rounds.mjs";
 import { TASK_BRANCHES, acceptanceProblems, approvedHash, fixesRange, gitEnv, overlaps, parseTaskRecords, readRoundRecords, readStatement, readTaskInputs, resolveRecords, sha256, stepNext, taskIds, taskNext, taskSpend, taskState } from "../tasks.mjs";
 import { loadConfig } from "../lib.mjs";
+import { shared, temp, test } from "./temps.mjs";
 // A record of a judged run, which names a commit of this repository's history: copies of the example leave it
 // out, as the records of releases, so that such records on main break no copy (D-261).
 const judgedRecord = (src) => src.endsWith(".md") && src.includes(join("verify", "runs")) && /^Origin: judged$/m.test(readFileSync(src, "utf8"));
@@ -27,8 +26,7 @@ const T = (h, m = 0) => `2026-11-20T${String(h).padStart(2, "0")}:${String(m).pa
 // A repository whose three commits the records here name: every commit a record names resolves in the
 // project's repository (inv.named-commits-resolve, D-143), and the check runs in it.
 const GIT_ENV = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.org", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.org" };
-const REPO = mkdtempSync(join(tmpdir(), "task-repo-"));
-after(() => rmSync(REPO, { recursive: true, force: true }));
+const REPO = shared(() => temp("task-repo-"));
 const inRepo = (...a) => spawnSync("git", ["-C", REPO, ...a], { encoding: "utf8", env: GIT_ENV }).stdout.trim();
 inRepo("init", "-q", "-b", "main");
 const [CB, CA, CC] = ["b", "a", "c"].map((m) => (inRepo("commit", "-q", "--allow-empty", "-m", m), inRepo("rev-parse", "HEAD")));
@@ -74,7 +72,7 @@ const B0 = sha256("version B before its fixes\nDone-when: npm test\n");
 // A round of the rule of one review of a statement, by its kinds of findings.
 const oneReview = (extra) => ({ step: "statement-review", rule: true, ...extra });
 function scenario({ rounds = [], spend = [], done = [], approvals = [], corrected = [], goals = [] }) {
-  const dir = mkdtempSync(join(tmpdir(), "task-"));
+  const dir = temp("task-");
   mkdirSync(join(dir, "rounds"));
   mkdirSync(join(dir, "tasks"));
   // The kind of each statement, carried by its rounds as round.mjs record writes it from the goals (D-220).
@@ -166,7 +164,7 @@ test("[check.task-result.acceptance-not-clean] a verdict of acceptance that find
 
 // The check on a copy of the example, with the records of rounds and of a task in its configuration.
 function checkWith(sc, extra = {}, args = []) {
-  const cfgDir = mkdtempSync(join(REPO, "task-cfg-"));
+  const cfgDir = temp("task-cfg-", REPO);
   cpSync(EXAMPLE, cfgDir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
   const cfgPath = join(cfgDir, "ont.config.json");
   const cfg = JSON.parse(readFileSync(cfgPath, "utf8"));
@@ -562,7 +560,7 @@ test("[check.task-statement.gates-from] a finding not fixable in a round before 
   assert.match(taskNext({ rounds: sc.rounds, task: "t", statement: fileOf(A), needFile: true, gatesFrom: T(11) }).say, /a question to the owner: a finding cannot be fixed/);
   rmSync(sc.dir, { recursive: true, force: true });
   // The key is a UTC time to the second, or the configuration is refused.
-  const dir = mkdtempSync(join(tmpdir(), "gates-from-"));
+  const dir = temp("gates-from-");
   try {
     writeFileSync(join(dir, "ont.config.json"), JSON.stringify({ classes: { ent: "Entity" }, ontology: "ontology.md", reviewRounds: { dir: "rounds", gatesFrom: "2026-11-21" } }));
     assert.throws(() => loadConfig(join(dir, "ont.config.json")), /reviewRounds\.gatesFrom "2026-11-21" is not a UTC time/);
@@ -792,8 +790,8 @@ const git = (cwd, ...a) => {
 };
 
 test("[check.task-result.done-recorded] done.mjs records done only under an approval in force and when every command passes on the commit", () => {
-  const repo = mkdtempSync(join(tmpdir(), "done-repo-"));
-  const outside = mkdtempSync(join(tmpdir(), "done-statement-"));
+  const repo = temp("done-repo-");
+  const outside = temp("done-statement-");
   try {
     git(repo, "init", "-q", "-b", "main");
     mkdirSync(join(repo, "rounds"));
@@ -851,11 +849,11 @@ test("[check.task-result.done-recorded] done.mjs records done only under an appr
 });
 
 test("[check.task-result.evidence] done.mjs writes the evidence a statement asks the record of done to name, under Evidence:, read with the record; where records are English only a Cyrillic line is refused by both", () => {
-  const outside = mkdtempSync(join(tmpdir(), "done-evidence-"));
+  const outside = temp("done-evidence-");
   const repos = [];
   // A repository with an approved statement whose command of done passes, records English only or not.
   const project = (latinOnly) => {
-    const repo = mkdtempSync(join(tmpdir(), "done-repo-"));
+    const repo = temp("done-repo-");
     repos.push(repo);
     git(repo, "init", "-q", "-b", "main");
     mkdirSync(join(repo, "rounds"));
@@ -923,8 +921,8 @@ test("[check.task-result.evidence] done.mjs writes the evidence a statement asks
 
 // A repository with an approved statement for a task, the statement outside it (done.mjs).
 function doneRepo(task) {
-  const repo = mkdtempSync(join(tmpdir(), "done-repo-"));
-  const outside = mkdtempSync(join(tmpdir(), "done-statement-"));
+  const repo = temp("done-repo-");
+  const outside = temp("done-statement-");
   git(repo, "init", "-q", "-b", "main");
   mkdirSync(join(repo, "rounds"));
   mkdirSync(join(repo, "tasks"));
@@ -969,7 +967,7 @@ test("[check.task-result.git-env-of-hook] the variables Git sets for a hook of a
   assert.equal(kept.GIT_NO_REPLACE_OBJECTS, "1");
   // done.mjs run from a hook of another repository whose configuration makes a repository bare.
   const { repo, done, clean } = doneRepo("t");
-  const other = mkdtempSync(join(tmpdir(), "other-repo-"));
+  const other = temp("other-repo-");
   try {
     git(other, "init", "-q");
     const hook = { GIT_DIR: join(other, ".git"), GIT_INDEX_FILE: join(other, ".git", "index"), GIT_ALTERNATE_OBJECT_DIRECTORIES: join(other, ".git", "objects") };
@@ -1039,7 +1037,7 @@ test("[check.task-result.commits-resolve] a record of done and a round that name
 
 // Round 5 of the review of the result of task releases-and-task (D-145, D-147).
 test("[check.task-result.missing-commit-information] in a real git clone, old records that name a commit the clone does not have are information and the check passes; a record of done of such a commit leaves the task not done", () => {
-  const top = mkdtempSync(join(tmpdir(), "task-clone-"));
+  const top = temp("task-clone-");
   const at = (dir, ...a) => spawnSync("git", ["-C", dir, ...a], { encoding: "utf8", env: GIT_ENV });
   const src = join(top, "src");
   mkdirSync(src);
@@ -1261,7 +1259,7 @@ function readers(h, budget = null, { skipDone = false, args = null } = {}) {
     return { next: nextLines(r), out: r.stdout, status: r.status };
   }
   // A clone of the repository of commits a, b and c, which the records name, so that they resolve.
-  const own = mkdtempSync(join(tmpdir(), "done-own-"));
+  const own = temp("done-own-");
   git(own, "clone", "-q", REPO, ".");
   writeFileSync(join(own, "ont.config.json"), JSON.stringify({ classes: { ent: "Entity" }, ontology: "ontology.md", reviewRounds: { dir: join(sc.dir, "rounds") }, taskRecords: { dir: join(sc.dir, "tasks") }, ...extra }));
   git(own, "add", ".");

@@ -9,10 +9,8 @@
 // ont: ent.process-page, concept.transition, inv.transitions-listed, field.process-page.built-from, derived.process-stale
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { TRANSITION_LISTS, buildProcess, renderProcess, transitionKey } from "../gen-process.mjs";
 import { fromCommit, workingTree } from "../gen-tree.mjs";
@@ -20,16 +18,10 @@ import { STAGES, loadConfig, parseGlossary, parseObligationRecords } from "../li
 import { compareRules, rulesInForce } from "../merge-gate.mjs";
 import { ROUND_TRANSITIONS, nextRound } from "../review-rounds.mjs";
 import { STEP_TRANSITIONS, TASK_TRANSITIONS, rulesInput, stepNext, taskNext } from "../tasks.mjs";
+import { temp, test } from "./temps.mjs";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const ROOT = join(REPO, "ont.config.json");
-const TMP = [];
-const temp = (p) => {
-  const d = mkdtempSync(join(tmpdir(), p));
-  TMP.push(d);
-  return d;
-};
-after(() => TMP.forEach((d) => rmSync(d, { recursive: true, force: true })));
 const page = (config = ROOT, lists) => renderProcess(buildProcess(config, workingTree(), lists), null);
 
 // ── The lists of transitions, as the code takes them ─────────────────────────────────────────────────────────────

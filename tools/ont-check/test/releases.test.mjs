@@ -2,25 +2,17 @@
 // with their deployments (D-111). Every release here is made in a temporary repository.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { blobAt, fileAt, kindAt, parseProductRecords, parseReleasesFile, productReleaseProblems, protocolReleaseProblems, releaseNews, releaseTag, repoPath, runningNow } from "../releases.mjs";
 import { sealed } from "../seal.mjs";
 import { sha256 } from "../tasks.mjs";
+import { temp, test } from "./temps.mjs";
 
 const TOOLS = fileURLToPath(new URL("../", import.meta.url));
 const TEMPLATES = fileURLToPath(new URL("../../../templates/", import.meta.url));
 const ENV = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.org", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.org" };
-const made = [];
-after(() => made.forEach((d) => rmSync(d, { recursive: true, force: true })));
-const temp = (name) => {
-  const d = mkdtempSync(join(tmpdir(), name));
-  made.push(d);
-  return d;
-};
 const git = (cwd, ...a) => {
   const r = spawnSync("git", ["-C", cwd, ...a], { encoding: "utf8", env: ENV });
   assert.equal(r.status, 0, `git ${a.join(" ")}: ${r.stderr}`);

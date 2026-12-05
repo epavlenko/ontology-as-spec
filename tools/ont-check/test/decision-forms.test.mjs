@@ -6,10 +6,9 @@
 // one table.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { test } from "node:test";
+import { temp, test } from "./temps.mjs";
 import { fileURLToPath } from "node:url";
 
 const TOP = fileURLToPath(new URL("../../../", import.meta.url));
@@ -21,7 +20,7 @@ for (const k of ["ONT_CLAUDE_LOGS", "ONT_CODEX_LOGS", "ONT_EXECUTOR_SESSIONS", "
 
 // The example copied, edited, and checked by the full check.
 const run = (edit) => {
-  const dir = mkdtempSync(join(tmpdir(), "ont-forms-"));
+  const dir = temp("ont-forms-");
   try {
     cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     const patch = (file, from, to) => {
@@ -125,7 +124,7 @@ test("[check.decision.form-unread] [check.decision.unknown-reference] the log in
 // The case of acceptance on the root's own configuration, which sets no `code`: a reference without an entry in a
 // file of its implementation table, the guard of decisions, is named with that file.
 test("[check.decision.unknown-reference] on the root's configuration, a reference without an entry in the guard of decisions is named with its file", () => {
-  const dir = mkdtempSync(join(tmpdir(), "ont-forms-root-"));
+  const dir = temp("ont-forms-root-");
   try {
     const listed = spawnSync("git", ["-C", TOP, "ls-files", "-z", "--cached", "--others", "--exclude-standard"], { encoding: "utf8", maxBuffer: 1 << 28 });
     assert.equal(listed.status, 0, listed.stderr);

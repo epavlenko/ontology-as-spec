@@ -1,15 +1,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { test } from "node:test";
+import { temp, test } from "./temps.mjs";
 import { fileURLToPath } from "node:url";
 import { blindPrompt, judge, judgedReport, judgedRunProblems, judgePrompt, keepScreen } from "../judge.mjs";
 
 // A stand-in judge: it keeps what it was given and answers by a rule the test chooses.
 const fixture = () => {
-  const dir = mkdtempSync(join(tmpdir(), "judge-"));
+  const dir = temp("judge-");
   const checks = join(dir, "checks.md");
   writeFileSync(
     checks,
@@ -85,7 +84,7 @@ test("[action.derive-blind] a blind derivation gives the model the ontology, the
 });
 
 test("[check.check.screen-kept] keeps the snapshot of a view's state by date, view and state, and nothing without a directory", () => {
-  const dir = mkdtempSync(join(tmpdir(), "screens-"));
+  const dir = temp("screens-");
   try {
     const screens = join(dir, "screens");
     const image = join(dir, "shot.png");
@@ -116,7 +115,7 @@ test("[check.test-suite.judged-command] test:judged fails with no JUDGE, with JU
   const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   assert.match(pkg.scripts["test:judged"], /judge\.mjs --suite example\/judged$/);
   for (const s of ["test", "test:ci"]) assert.ok(!/judged/.test(pkg.scripts[s]), `${s}: ${pkg.scripts[s]}`);
-  const dir = mkdtempSync(join(tmpdir(), "ont-judged-cmd-"));
+  const dir = temp("ont-judged-cmd-");
   try {
     const judgeOf = (word) => {
       const f = join(dir, `${word}.mjs`);
@@ -160,8 +159,8 @@ test("[check.test-suite.judged-command] a report with a skipped or a todo test i
 });
 
 test("[check.test-suite.judged-command] a directory of verdicts or screens is outside the repository by its real path: \"..evidence\" in the repository and a link outside that leads back into it are refused; a real directory outside passes", () => {
-  const root = mkdtempSync(join(tmpdir(), "ont-judged-root-"));
-  const out = mkdtempSync(join(tmpdir(), "ont-judged-out-"));
+  const root = temp("ont-judged-root-");
+  const out = temp("ont-judged-out-");
   try {
     mkdirSync(join(root, "kept"));
     symlinkSync(join(root, "kept"), join(out, "back"));
