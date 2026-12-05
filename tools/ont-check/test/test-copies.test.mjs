@@ -55,10 +55,11 @@ const SHARED = {
 // copy itself when done.
 const MAKERS = ["copyOfRoot", "toolTree", "chain"];
 
-test("each test file removes the temporary directory of a case when that case ends, not in one after() at the end of the file", () => {
+// What the reading of a test file finds against the class: each line a place where a directory of a case may live
+// until the file ends.
+function copyProblems(f, text) {
   const problems = [];
-  for (const f of FILES) {
-    const text = read(f);
+  {
     const all = statements(text).map((s) => ({ ...s, code: code(s.text), name: defined(s.text) }));
     // A helper that makes a directory by hand is held when each caller in its file removes it in finally or
     // t.after, or is such a helper itself.
@@ -89,7 +90,88 @@ test("each test file removes the temporary directory of a case when that case en
         if (calls.length && !/\bdrop\b/.test(s.code)) problems.push(`${f}:${s.line}: calls ${calls.join(", ")} outside a case and does not drop the copy`);
       }
   }
-  assert.deepEqual(problems, []);
+  return problems;
+}
+
+test("each test file removes the temporary directory of a case when that case ends, not in one after() at the end of the file", () => {
+  assert.deepEqual(FILES.flatMap((f) => copyProblems(f, read(f))), []);
+});
+
+// Files that keep their directories until they end, each under another name for the allocation or the cleanup than
+// the one the reading knows: the reading refuses each, whatever the name its import gives (review of PR 45, round 2).
+const UNSCOPED = {
+  "aliases of mkdtempSync and after, the reviewer's specimen": `import { mkdtempSync as makeDir, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after as cleanup, test } from 'node:test';
+const dirs = [];
+const temp = () => {
+  const d = makeDir(join(tmpdir(), 'probe-'));
+  dirs.push(d);
+  return d;
+};
+cleanup(() => {
+  for (const d of dirs) rmSync(d, { recursive: true, force: true });
+});
+test('copy', () => { temp(); });
+`,
+  "namespace imports of node:fs and node:test": `import * as fs from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import * as nt from "node:test";
+const dirs = [];
+nt.after(() => {
+  for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
+});
+nt.test("copy", () => { dirs.push(fs.mkdtempSync(join(tmpdir(), "probe-"))); });
+`,
+  "require of node:fs and node:test, under other names": `import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+const require = createRequire(import.meta.url);
+const { mkdtempSync: makeDir, rmSync } = require("node:fs");
+const { after: cleanup, test } = require("node:test");
+const dirs = [];
+cleanup(() => {
+  for (const d of dirs) rmSync(d, { recursive: true, force: true });
+});
+test("copy", () => { dirs.push(makeDir(join(tmpdir(), "probe-"))); });
+`,
+  "an alias of after alone": `import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after as cleanup, test } from "node:test";
+const dirs = [];
+cleanup(() => {
+  for (const d of dirs) rmSync(d, { recursive: true, force: true });
+});
+test("copy", () => {
+  const d = mkdtempSync(join(tmpdir(), "probe-"));
+  dirs.push(d);
+});
+`,
+  "a property of node:fs by a computed name": `import * as fs from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
+const make = fs[["mk", "dtempSync"].join("")];
+const dirs = [];
+test("copy", () => { dirs.push(make(join(tmpdir(), "probe-"))); });
+after(() => dirs.forEach((d) => fs.rmSync(d, { recursive: true, force: true })));
+`,
+  "a dynamic import of node:fs": `import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+const { mkdtempSync: makeDir } = await import("node:fs");
+test("copy", () => { makeDir(join(tmpdir(), "probe-")); });
+`,
+};
+
+test("the reading refuses a file that makes or removes its directories under a name other than mkdtempSync and after", () => {
+  const admitted = Object.entries(UNSCOPED)
+    .filter(([, text]) => !copyProblems("probe.test.mjs", text).length)
+    .map(([name]) => name);
+  assert.deepEqual(admitted, []);
 });
 
 test("temps.mjs removes the directory of each case and subtest when it ends, and a shared one when the file ends", () => {
