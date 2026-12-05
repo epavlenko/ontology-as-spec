@@ -132,3 +132,39 @@ test("third", () => note({ secondGone: !existsSync(seen.second) }));
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+// A case whose scope is not that of temps.mjs, or work outside any case not declared shared, is refused by temp itself,
+// whatever the file imports: no reading of its imports could hold every way a file names node:test.
+test("temps.mjs refuses a directory made outside a case unless the work is declared shared, whatever imports test", () => {
+  assert.ok(existsSync(HELPER), "tools/ont-check/test/temps.mjs, the helper of the scopes of the cases, is missing");
+  const helper = JSON.stringify(pathToFileURL(HELPER).href);
+  const SPECIMENS = {
+    "test by the default import of node:test": [false, `import test from "node:test";\nimport { temp } from ${helper};\ntest("first", () => { temp("probe-"); });\n`],
+    "test by a namespace import of node:test": [false, `import * as nt from "node:test";\nimport { temp } from ${helper};\nnt.test("first", () => { temp("probe-"); });\n`],
+    "test by a named import of node:test over several lines": [false, `import {\n  test,\n} from "node:test";\nimport { temp } from ${helper};\ntest("first", () => { temp("probe-"); });\n`],
+    "a directory at the level of the module, not declared shared": [false, `import { temp, test } from ${helper};\nconst kept = temp("kept-");\ntest("first", () => {});\n`],
+    "a directory in before() of node:test, not declared shared": [false, `import { before } from "node:test";\nimport { temp, test } from ${helper};\nlet kept = null;\nbefore(() => { kept = temp("kept-"); });\ntest("first", () => {});\n`],
+    "a directory at the level of the module, declared shared": [true, `import { shared, temp, test } from ${helper};\nconst kept = shared(() => temp("kept-"));\ntest("first", () => { temp("case-"); });\n`],
+    "a directory in before() of node:test, declared shared": [true, `import { before } from "node:test";\nimport { shared, temp, test } from ${helper};\nlet kept = null;\nbefore(() => { kept = shared(() => temp("kept-")); });\ntest("first", () => { temp("case-"); });\n`],
+  };
+  const root = mkdtempSync(join(tmpdir(), "ont-test-copies-"));
+  try {
+    const wrong = [];
+    for (const [name, [passes, text]] of Object.entries(SPECIMENS)) {
+      const dir = mkdtempSync(join(root, "specimen-"));
+      const tmp = join(dir, "tmp");
+      mkdirSync(tmp);
+      const file = join(dir, "specimen.test.mjs");
+      writeFileSync(file, text);
+      const env = { ...process.env, TMPDIR: tmp };
+      delete env.NODE_TEST_CONTEXT;
+      const r = spawnSync(process.execPath, ["--test", file], { encoding: "utf8", env });
+      const refused = r.status !== 0 && /outside a case of temps\.mjs/.test(r.stdout + r.stderr);
+      if (passes ? r.status !== 0 : !refused) wrong.push(`${name}: ${passes ? "refused" : "not refused"}, status ${r.status}`);
+      if (readdirSync(tmp).length) wrong.push(`${name}: directories left when the file ended: ${readdirSync(tmp).join(", ")}`);
+    }
+    assert.deepEqual(wrong, []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
