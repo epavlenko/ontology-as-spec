@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { nextRound, parseRounds } from "../review-rounds.mjs";
 import { TASK_BRANCHES, acceptanceProblems, approvedHash, fixesRange, gitEnv, overlaps, parseTaskRecords, readRoundRecords, readStatement, readTaskInputs, resolveRecords, sha256, stepNext, taskIds, taskNext, taskSpend, taskState } from "../tasks.mjs";
 import { loadConfig } from "../lib.mjs";
-import { temp, test } from "./temps.mjs";
+import { shared, temp, test } from "./temps.mjs";
 // A record of a judged run, which names a commit of this repository's history: copies of the example leave it
 // out, as the records of releases, so that such records on main break no copy (D-261).
 const judgedRecord = (src) => src.endsWith(".md") && src.includes(join("verify", "runs")) && /^Origin: judged$/m.test(readFileSync(src, "utf8"));
@@ -26,7 +26,7 @@ const T = (h, m = 0) => `2026-11-20T${String(h).padStart(2, "0")}:${String(m).pa
 // A repository whose three commits the records here name: every commit a record names resolves in the
 // project's repository (inv.named-commits-resolve, D-143), and the check runs in it.
 const GIT_ENV = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.org", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.org" };
-const REPO = temp("task-repo-");
+const REPO = shared(() => temp("task-repo-"));
 const inRepo = (...a) => spawnSync("git", ["-C", REPO, ...a], { encoding: "utf8", env: GIT_ENV }).stdout.trim();
 inRepo("init", "-q", "-b", "main");
 const [CB, CA, CC] = ["b", "a", "c"].map((m) => (inRepo("commit", "-q", "--allow-empty", "-m", m), inRepo("rev-parse", "HEAD")));

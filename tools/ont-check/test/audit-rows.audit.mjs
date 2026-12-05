@@ -218,7 +218,7 @@ function applyEdit(dir, steps) {
 // example's records of releases left out of its configuration, since they name commits of this history; the
 // root's configuration names a task t of a goal g, published, and on the branch task its statement is
 // approved by a clean round, as verdicts-gate.test.mjs builds it with the writers.
-const STATEMENT = join(temp("ont-audit-statement-"), "statement.md");
+const STATEMENT = shared(() => join(temp("ont-audit-statement-"), "statement.md"));
 const toolIn = (dir, script, args, env = {}) => run(process.execPath, [join(dir, "tools/ont-check", script), ...args, "--config", join(dir, "ont.config.json")], { cwd: dir, env });
 const briefOf = (out) => out.split("\n").filter((l) => /^(Task|Step|Narrow|Number|Statement-hash|Goal|Budget-new-input|Budget-output|Budget-reserve|Gate-paths|Commits|Done|Cause|Round-checks|Brief-time): /.test(l)).join("\n");
 // The evidence of acceptance a reply names since D-291, which the tests of task enforcement-gates-reporting

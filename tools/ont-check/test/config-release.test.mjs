@@ -76,7 +76,7 @@ function registry(entries) {
   return `${process.execPath} ${join(d, "registry.mjs")}`;
 }
 const answered = (question, meaning = "publish") => ({ question, options: [{ key: "a", meaning }], answer: { by: "owner", date: "2026-11-30", option: "a" } });
-const ENGLISH = writeFile("yes");
+const ENGLISH = shared(() => writeFile("yes"));
 // The owner's permission to publish a scope, written by approve.mjs from the registry's answer.
 function permit(p, scope, question = 60) {
   const cmd = registry({ [question]: answered(`Publish ${scope}?`) });

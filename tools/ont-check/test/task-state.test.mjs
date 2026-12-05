@@ -112,7 +112,7 @@ function helpers(dir) {
   return { dir, put, git, commit, tool, config, gate };
 }
 
-const ENGLISH = writeFile("yes");
+const ENGLISH = shared(() => writeFile("yes"));
 // The base: main with the key of the merge by the state of the task, seals, the goals and, where given, the
 // owner's permission to publish of a scope, written by approve.mjs; the task's branch from it.
 function base({ publish = "g", goals = { g: ["t", "u"], other: ["x"] }, taskState = true } = {}) {

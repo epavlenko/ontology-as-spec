@@ -226,7 +226,7 @@ function registry(entries) {
   writeFileSync(join(d, "registry.mjs"), `import { readFileSync } from "node:fs";\nconst e = JSON.parse(readFileSync(${JSON.stringify(join(d, "entries.json"))}, "utf8"))[process.argv[2]];\nif (!e) process.exit(1);\nconsole.log(JSON.stringify(e));\n`);
   return `${process.execPath} ${join(d, "registry.mjs")}`;
 }
-const ENGLISH = writeFile("yes");
+const ENGLISH = shared(() => writeFile("yes"));
 const THE_RUN_CHECK = "check.thing.close-is-clear";
 const TEMPLATE_RUN = new RegExp(THE_RUN_CHECK.replaceAll(".", "\\."));
 const WEB = `https://example.org/runs/${THE_RUN_CHECK}`;

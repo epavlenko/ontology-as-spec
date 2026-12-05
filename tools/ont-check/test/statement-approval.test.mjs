@@ -45,7 +45,7 @@ function registry(entries) {
   return `${process.execPath} ${join(d, "registry.mjs")}`;
 }
 const answered = (question, meaning = "approve") => ({ question, options: [{ key: "a", meaning }], answer: { by: "owner", date: "2026-12-03", option: "a" } });
-const ENGLISH = writeFile("yes");
+const ENGLISH = shared(() => writeFile("yes"));
 
 // A version of a statement outside the repository; extra makes another version, gatePaths its gate paths.
 function statement({ gatePaths = ["tools/ont-check/"], extra = "", goal = "g" } = {}) {

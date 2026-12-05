@@ -92,7 +92,7 @@ function helpers(dir) {
   return { dir, put, add, git, commit, tool, gate, list, verdicts };
 }
 
-const ENGLISH = writeFile("yes");
+const ENGLISH = shared(() => writeFile("yes"));
 // The base: main with the keys of the merge by the state of the task and, by default, of verdicts, seals,
 // the goal g and the owner's permission to publish it; the task's branch from it.
 function base({ verdicts = true, suite = false, approach = false } = {}) {
@@ -1795,7 +1795,7 @@ test("[check.merge-gate.round-verdicts-held] a verdict of the check of the analy
 // The clock of a machine fast enough that the tool takes no time: every process of the tool reads one time
 // from the file ONT_TEST_CLOCK, which moves on only by the time a writer waits, and a wait takes no time of its
 // own. Two writers run one after the other write in one second, whatever the speed of the machine.
-const CLOCK = (() => {
+const CLOCK = shared(() => {
   const f = join(temp("ont-clock-"), "clock.mjs");
   writeFileSync(f, `import { readFileSync, writeFileSync } from "node:fs";
 const file = process.env.ONT_TEST_CLOCK;
@@ -1818,7 +1818,7 @@ Atomics.wait = (cell, i, v, ms) => {
 };
 `);
   return f;
-})();
+});
 
 test("[check.manual-run.record-time-after] CI-only failure of the guard tests: two tables of verdicts, a brief and a round written in one second of the clock are given later seconds, so that no record of verdicts takes the name of one already kept or ties with a round in order", () => {
   const { p, st } = approved();

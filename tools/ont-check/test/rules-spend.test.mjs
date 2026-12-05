@@ -25,7 +25,7 @@ const writeFile = (text) => {
   writeFileSync(f, text);
   return f;
 };
-const ENGLISH = writeFile("yes");
+const ENGLISH = shared(() => writeFile("yes"));
 
 // ── Rounds as data, for derived.next-round alone ─────────────────────────────────────────────────────
 

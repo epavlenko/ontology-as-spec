@@ -17,7 +17,7 @@ import * as lib from "../lib.mjs";
 import { compareRules, rulesLines, switchOnSteps } from "../merge-gate.mjs";
 import { appendEntry } from "../releases.mjs";
 import { sealed } from "../seal.mjs";
-import { temp as caseTemp, test } from "./temps.mjs";
+import { shared, temp as caseTemp, test } from "./temps.mjs";
 
 const TOP = fileURLToPath(new URL("../../../", import.meta.url));
 const TOOLS = join(TOP, "tools/ont-check");
@@ -75,7 +75,7 @@ function registry(entries) {
   return `${process.execPath} ${join(d, "registry.mjs")}`;
 }
 const answered = (question, meaning = "publish") => ({ question, options: [{ key: "a", meaning }], answer: { by: "owner", date: "2026-11-30", option: "a" } });
-const ENGLISH = writeFile("yes");
+const ENGLISH = shared(() => writeFile("yes"));
 // The owner's permission to publish a scope, written by approve.mjs from the registry's answer.
 function permit(p, scope, question = 60) {
   const cmd = registry({ [question]: answered(`Publish ${scope}?`) });

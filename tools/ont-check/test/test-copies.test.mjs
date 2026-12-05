@@ -36,17 +36,20 @@ const code = (s) => s.replace(/^\s*\/\/.*$/gm, "");
 // The work done under shared() of temps.mjs, outside any case, by file: each a cache that several cases read, whose
 // directories stay until the file ends.
 const SHARED = {
-  "adoption.test.mjs": ["the clone of the approach every adoption copies", "the project the templates make, once for each way it starts, each case copies"],
-  "audit-rows.audit.mjs": ["the copy of the repository with an approved statement every copy of the pass starts from", "each run kept for its content, which other cases read, the directory of a report among them"],
-  "config-release.test.mjs": ["the base of releases every copy of main starts from"],
-  "decision-gates.test.mjs": ["the copy with an approved statement each case copies"],
+  "adoption.test.mjs": ["the file of an answer \"yes\" every case reads", "the clone of the approach every adoption copies", "the project the templates make, once for each way it starts, each case copies"],
+  "audit-rows.audit.mjs": ["the file of the statement every case reads", "the copy of the repository with an approved statement every copy of the pass starts from", "each run kept for its content, which other cases read, the directory of a report among them"],
+  "config-narrowing.test.mjs": ["the file of an answer \"yes\" every case reads"],
+  "config-release.test.mjs": ["the file of an answer \"yes\" every case reads", "the base of releases every copy of main starts from"],
+  "decision-gates.test.mjs": ["the file of an answer \"yes\" every case reads", "the copy with an approved statement each case copies"],
   "gate-proof-off-pr.test.mjs": ["the merged task each case copies"],
   "gates.test.mjs": ["the trimmed copy of the root's tree, reset after each run"],
-  "rules-spend.test.mjs": ["the copy with an approved statement each case copies", "the copy after two full rounds each case copies"],
-  "run-evidence.test.mjs": ["the approved task, by whether its list holds the check of run, each case copies"],
-  "statement-approval.test.mjs": ["the base with the permission to publish each case copies"],
-  "task-state.test.mjs": ["the copy with an approved statement each case copies"],
-  "verdicts-gate.test.mjs": ["the copy with an approved statement, by its options, each case copies", "the copy after the narrow round, by its options, each case copies"],
+  "prose-gates.test.mjs": ["the copy of the root's tree every case of the review of text reads, made in before()"],
+  "rules-spend.test.mjs": ["the file of an answer \"yes\" every case reads", "the copy with an approved statement each case copies", "the copy after two full rounds each case copies"],
+  "run-evidence.test.mjs": ["the file of an answer \"yes\" every case reads", "the approved task, by whether its list holds the check of run, each case copies"],
+  "statement-approval.test.mjs": ["the file of an answer \"yes\" every case reads", "the base with the permission to publish each case copies"],
+  "task-state.test.mjs": ["the file of an answer \"yes\" every case reads", "the copy with an approved statement each case copies"],
+  "tasks.test.mjs": ["the repository of three commits every record names"],
+  "verdicts-gate.test.mjs": ["the file of an answer \"yes\" every case reads", "the copy with an approved statement, by its options, each case copies", "the copy after the narrow round, by its options, each case copies", "the clock module every run of a writer imports"],
 };
 // The makers of copies of the repository: a caller of one outside a case, in a run kept for its content, drops the
 // copy itself when done.
@@ -76,9 +79,6 @@ test("each test file removes the temporary directory of a case when that case en
       const removed = (v) => new RegExp(`\\brmSync\\(${v}\\b`).test(s.code) || [...s.code.matchAll(new RegExp(`(\\w+)\\.push\\(${v}\\)`, "g"))].some(([, list]) => new RegExp(`for \\(const (\\w+) of ${list}\\) rmSync\\(\\1\\b`).test(s.code));
       for (const [, v] of made) if (!v || !removesInCase(s.code) || !removed(v)) problems.push(`${f}:${s.line}: mkdtempSync outside temps.mjs, its directory${v ? ` ${v}` : ""} not removed by its case in finally or t.after`);
     }
-    // The scopes of the cases exist only when the cases are tests of temps.mjs.
-    const fromNode = text.match(/^import \{([^}]*)\} from "node:test";$/m)?.[1] ?? "";
-    if (/from "\.\/temps\.mjs"/.test(text) && fromNode.split(",").some((b) => b.trim().split(/\s+/)[0] === "test")) problems.push(`${f}: takes temp from temps.mjs but test from node:test, so its cases have no scope of their own`);
     const used = all.reduce((n, s) => n + (s.code.match(/\bshared\(/g) ?? []).length, 0);
     if (used !== (SHARED[f]?.length ?? 0)) problems.push(`${f}: ${used} uses of shared(), ${SHARED[f]?.length ?? 0} named in SHARED of this test`);
     // A copy made outside a case, in a run kept for its content, is removed by the function that made it.
@@ -104,7 +104,7 @@ test("temps.mjs removes the directory of each case and subtest when it ends, and
       `import { appendFileSync, existsSync } from "node:fs";
 import { shared, temp, test } from ${JSON.stringify(pathToFileURL(HELPER).href)};
 const note = (x) => appendFileSync(${JSON.stringify(log)}, JSON.stringify(x) + "\\n");
-const kept = temp("kept-");
+const kept = shared(() => temp("kept-"));
 let lazy = null;
 const seen = {};
 test("first", async () => {

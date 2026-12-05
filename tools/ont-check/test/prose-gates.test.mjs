@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import * as lib from "../lib.mjs";
 import * as reviewMod from "../review.mjs";
 import * as gate from "../merge-gate.mjs";
-import { temp, test } from "./temps.mjs";
+import { shared, temp, test } from "./temps.mjs";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const AUDIT = "d4a5f08";
@@ -235,7 +235,7 @@ const TEXT_CHECKS = [ENGLISH_REVIEW, SOURCE, PERSONAL, PRIMARY];
 const ENV = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" };
 let copy = null;
 before(() => {
-  copy = temp("prose-gates-");
+  copy = shared(() => temp("prose-gates-"));
   const files = spawnSync("git", ["-C", ROOT, "ls-files", "--cached", "--others", "--exclude-standard"], { encoding: "utf8", maxBuffer: 1 << 26 }).stdout.split("\n").filter((f) => f && !f.startsWith("reviews/"));
   for (const f of files) {
     if (!existsSync(join(ROOT, f))) continue;

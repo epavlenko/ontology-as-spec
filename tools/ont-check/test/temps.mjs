@@ -30,15 +30,22 @@ after(() => {
   lingering.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true, maxRetries: 3 }));
 });
 
-// A directory of the case running, removed when it ends; outside any case, or under `shared`, one of the file. It is
-// made in the system's temporary directory, or in the directory given.
+// A directory of the case running, removed when it ends; under `shared`, one of the file. It is made in the system's
+// temporary directory, or in the directory given. Outside both it is refused: a case of a test not taken from here, or
+// work at the level of the module or in a hook of the file, would keep its directory until the file ends unnoticed.
 const temp = (name = "ont-test-", at = tmpdir()) => {
+  const dirs = scope.getStore();
+  if (!dirs)
+    throw new Error(
+      `temp("${name}") outside a case of temps.mjs: take test from temps.mjs, or declare a directory that several cases share with shared(() => temp(...)), so that it is removed when the file ends`,
+    );
   const d = mkdtempSync(join(at, name));
-  (scope.getStore() ?? fileLevel).push(d);
+  dirs.push(d);
   return d;
 };
-// The work of fn outside any case: the directories it makes, now or after an await, stay until the file ends.
-const shared = (fn) => scope.exit(fn);
+// The work of fn declared shared, outside any case: the directories it makes, now or after an await, stay until the
+// file ends.
+const shared = (fn) => scope.run(fileLevel, fn);
 
 // The case of a test or subtest in a scope of its own, its directories removed by its own t.after.
 const inScope = (fn) =>

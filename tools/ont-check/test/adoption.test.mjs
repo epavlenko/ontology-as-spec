@@ -57,7 +57,7 @@ function registry(entries) {
   return `${process.execPath} ${join(d, "registry.mjs")}`;
 }
 const answered = (question, meaning) => ({ question, options: [{ key: "a", meaning }], answer: { by: "owner", date: "2026-12-04", option: "a" } });
-const ENGLISH = writeFile("yes");
+const ENGLISH = shared(() => writeFile("yes"));
 
 // The statement of a task of the project: the slice of the ticket and its commands of done; no budget, which the
 // templates leave out (the owner's answer a to question 1161).
