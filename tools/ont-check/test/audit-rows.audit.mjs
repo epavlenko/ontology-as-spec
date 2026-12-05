@@ -269,6 +269,9 @@ const approvedRoot = () =>
       writeFileSync(join(dir, d, ".keep"), "");
     }
     await gitIn(dir, "init", "-q", "-b", "main");
+    // No automatic maintenance of git in the background, still writing in the copy when its case removes it.
+    await gitIn(dir, "config", "gc.auto", "0");
+    await gitIn(dir, "config", "maintenance.auto", "false");
     await commitIn(dir, "main");
     const reg = temp("ont-audit-registry-");
     writeFileSync(join(reg, "entries.json"), JSON.stringify({ 50: { question: "Publish the work of g?", options: [{ key: "a", meaning: "publish" }], answer: { by: "owner", date: "2026-11-26", option: "a" } } }));

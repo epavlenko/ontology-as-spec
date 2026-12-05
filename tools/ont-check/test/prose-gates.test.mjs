@@ -244,6 +244,9 @@ before(() => {
   }
   const git = (...args) => spawnSync("git", ["-C", copy, ...args], { encoding: "utf8", env: ENV });
   git("init", "-q");
+  // No automatic maintenance of git in the background, still writing in the copy when its case removes it.
+  git("config", "gc.auto", "0");
+  git("config", "maintenance.auto", "false");
   git("add", "-A");
   git("commit", "-q", "-m", "base");
 });

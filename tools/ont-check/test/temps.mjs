@@ -13,21 +13,30 @@ import { after, test as nodeTest } from "node:test";
 const scope = new AsyncLocalStorage();
 const fileLevel = [];
 // A directory removed now. Git may still write in a repository of it after the command that started its work in the
-// background has ended, its automatic maintenance among it, and the removal then leaves part of the tree with no
-// error: it is tried again for a while, and what is still there is removed again when the file ends.
+// background has ended, its automatic maintenance among it: the removal then leaves part of the tree, or fails with
+// ENOTEMPTY when git adds a file to a directory it is emptying. Neither fails the case whose copy it is: the removal is
+// tried again for a while, and what is still there is tried once more when the file ends. The fixtures that commit a
+// copy of the whole repository switch that maintenance off in it (gc.auto 0, maintenance.auto false), its cause.
 const lingering = [];
 const pause = new Int32Array(new SharedArrayBuffer(4));
+const removed = (d) => {
+  try {
+    rmSync(d, { recursive: true, force: true, maxRetries: 3 });
+  } catch {
+    // git still writing in it, or a part the file system refuses: tried again
+  }
+  return !existsSync(d);
+};
 const drop = (d) => {
   for (let i = 0; i < 20; i++) {
-    rmSync(d, { recursive: true, force: true, maxRetries: 3 });
-    if (!existsSync(d)) return;
+    if (removed(d)) return;
     Atomics.wait(pause, 0, 0, 100);
   }
   lingering.push(d);
 };
 after(() => {
   fileLevel.splice(0).forEach(drop);
-  lingering.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true, maxRetries: 3 }));
+  lingering.splice(0).forEach(removed);
 });
 
 // A directory of the case running, removed when it ends; under `shared`, one of the file. It is made in the system's

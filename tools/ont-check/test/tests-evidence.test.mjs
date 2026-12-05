@@ -469,6 +469,9 @@ function rootCopy() {
     return r.stdout.trim();
   };
   git("init", "-q", "-b", "main");
+  // No automatic maintenance of git in the background, still writing in the copy when its case removes it.
+  git("config", "gc.auto", "0");
+  git("config", "maintenance.auto", "false");
   git("add", "-A");
   git("commit", "-q", "-m", "base");
   return { dir, git, base: git("rev-parse", "HEAD") };
@@ -2075,6 +2078,7 @@ test("the limitation of the audit sweep states what its bound holds and what run
     "const files = spawnSync" + String.raw`("git", ["-C", TOP, "ls-files", "--cached", "--others", "--exclude-standard"], { encoding: "utf8", env: GIT_ENV, maxBuffer: 1 << 26 }).stdout.split("\n").filter((f) => f && !f.startsWith("reviews/"));`,
     "for (const w of worktrees) spawnSync" + '("git", ["-C", TOP, "worktree", "remove", "--force", w], { env: GIT_ENV });',
     "spawnSync" + '("git", ["-C", TOP, "worktree", "prune"], { env: GIT_ENV });',
+    "spawnSync" + '("git", ["-C", TOP, "worktree", "remove", "--force", w], { env: GIT_ENV });',
     "const ls = (...a) => spawnSync" + String.raw`("git", ["-C", TOP, "ls-files", ...a, "-z"], { encoding: "utf8", env: GIT_ENV, maxBuffer: 1 << 26 }).stdout.split("\0").filter(Boolean);`,
   ];
   const page = readFileSync(join(TOP, "docs/limitations.md"), "utf8");

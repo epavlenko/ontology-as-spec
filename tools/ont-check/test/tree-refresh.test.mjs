@@ -45,6 +45,10 @@ const repo = (prefix = "ont-refresh-") => {
   const r = clone(dir);
   r.git("init", "-q", "-b", "main");
   r.git("config", "core.hooksPath", ".githooks");
+  // The first commit leaves every file of the repository a loose object, and each commit would start git's automatic
+  // maintenance in the background, still writing in the copy when its case removes it.
+  r.git("config", "gc.auto", "0");
+  r.git("config", "maintenance.auto", "false");
   r.git("add", "-A");
   r.git("commit", "-q", "-m", "start");
   return r;

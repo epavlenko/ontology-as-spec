@@ -213,7 +213,7 @@ test("the next case runs", () => {});
     delete env.NODE_TEST_CONTEXT;
     const r = spawnSync(process.execPath, ["--test", file], { encoding: "utf8", env });
     assert.equal(r.status, 0, r.stdout + r.stderr);
-    assert.match(r.stdout, /# pass 2/);
+    assert.match(r.stdout, /^(# |\u2139 )pass 2$/m, "both cases ran and passed");
   } finally {
     for (const d of existsSync(tmp) ? readdirSync(tmp) : []) if (existsSync(join(tmp, d, "locked"))) chmodSync(join(tmp, d, "locked"), 0o700);
     rmSync(root, { recursive: true, force: true });
