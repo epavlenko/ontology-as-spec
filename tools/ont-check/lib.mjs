@@ -188,7 +188,7 @@ export const guideSections = (pages, base, parse) => {
 // object whose keys are the project's own.
 // ont: inv.tool-options-documented
 export const CONFIG_KEYS = [
-  "classes", "scoped", "ontology", "root", "agentInstructions", "glossaryOut", "mockup", "notYetShown", "oracle", "adapter", "systemTests",
+  "classes", "scoped", "ontology", "root", "agentInstructions", "glossaryOut", "mockup", "notYetShown", "oracle", "oracleScope", "adapter", "systemTests",
   "headings.implementation", "headings.retired", "headings.otherWords", "headings.divergences", "headings.history", "headings.gates", "auditKeys", "gatesRequired", "goalEnd",
   "decisions.file", "decisions.entry", "decisions.ref", "decisions.accepted", "decisions.supersedes", "decisions.source",
   "decisions.returnWhen", "decisions.processLayer", "decisions.extends", "decisions.overrides", "decisions.fromAcceptance",
@@ -499,6 +499,13 @@ export function loadConfig(configPath, text) {
     notYetShown: raw.notYetShown ?? [],
     // The oracle (D-93): formal forms in behavior blocks of the ontology, traces in the catalogue.
     oracle: Boolean(raw.oracle),
+    // The oracle's limited scope (D-299): the IDs of the rows whose formal forms, and of the checks whose traces,
+    // the oracle requires; every other row and check stays prose. Absent, the oracle's scope is the whole ontology.
+    // ont: inv.form-per-row, inv.trace-per-check
+    oracleScope: raw.oracleScope === undefined ? null : (() => {
+      if (!Array.isArray(raw.oracleScope) || raw.oracleScope.some((x) => typeof x !== "string" || !x)) throw new Error("oracleScope is not a list of IDs of rows and checks (D-299)");
+      return [...raw.oracleScope];
+    })(),
     // The code adapter and the files of tests written against a system (D-101, D-102).
     adapter: at(raw.adapter),
     systemTests: (raw.systemTests ?? []).map(at),
@@ -1265,7 +1272,7 @@ const dirOf = (d) => posix.normalize(String(d ?? ".").split("\\").join("/")).rep
 // element of the base not kept, an element kept when the head has one of its name, out or ontology whose lists hold
 // the base's, whose flags that widen the cover stay on, whose flags that narrow it stay off, and whose other values
 // are the same, prose aside, or by the whole list removed; grow, a list of what is left out, narrowed by an element
-// added; obligation, held by derived.config-obligations and never listed here, since no entry waives one; classes, held apart below; none, which bounds no cover,
+// added; scope, the oracle's scope (D-299), narrowed by an ID not kept or by a scope given over the whole ontology; obligation, held by derived.config-obligations and never listed here, since no entry waives one; classes, held apart below; none, which bounds no cover,
 // with why. Every key of CONFIG_KEYS has its class, found by its path, the list it is an item of, or the nearest key
 // above it, and a test holds that, so that a key added later is classed or named.
 // ont: derived.config-narrowing
@@ -1279,6 +1286,7 @@ export const CONFIG_COVER = {
   mockup: { kind: "list" },
   notYetShown: { kind: "grow" },
   oracle: { kind: "on" },
+  oracleScope: { kind: "scope" },
   adapter: { kind: "path" },
   systemTests: { kind: "list" },
   "headings.implementation": { kind: "value" },
@@ -1440,6 +1448,18 @@ export function configNarrowings({ baseCfg, nowCfg, baseRaw, nowRaw }) {
       }
       for (const b of bu) if (!keptIn(b, Array.isArray(nv) ? nv : [], c.skip)) out.push({ key: `${k} ${labelOf(k, b)}`, text: `${k} ${labelOf(k, b)}: at the base, and not kept now; a widening adds an element beside it` });
     }
+  }
+  // The oracle's scope (D-299) narrows by an ID of the base's scope not kept, and by a scope given where the base ran
+  // the oracle on the whole ontology; a scope removed, or an ID added, widens it.
+  for (const [k, c] of Object.entries(CONFIG_COVER)) {
+    if (c.kind !== "scope") continue;
+    const [u, v] = [at(baseRaw, k), at(nowRaw, k)];
+    if (!Array.isArray(v)) continue;
+    if (!Array.isArray(u)) {
+      if (set(baseRaw.oracle)) out.push({ key: k, text: `${k}: the oracle ran on the whole ontology at the base, and is limited now` });
+      continue;
+    }
+    for (const e of u) if (!v.includes(e)) out.push({ key: `${k} ${e}`, text: `${k} ${e}: in the oracle's scope at the base, and not now` });
   }
   const objectOf = (c) => (c && typeof c === "object" && !Array.isArray(c) ? c : null);
   if (objectOf(baseRaw.classes) && !objectOf(nowRaw.classes)) out.push({ key: "classes", text: "classes: an object at the base, whose labels the check holds the kind cells to, and not now" });

@@ -2330,14 +2330,22 @@ function baseAt(ref) {
 // defined, and every check has a trace or a line that says why not; --run runs the traces.
 // ont: rule.form-follows-rows, inv.form-per-row, inv.form-names-defined, inv.trace-per-check, inv.traces-pass
 if (cfg.oracle) {
+  // The oracle's limited scope (D-299): the rows and checks it names need their forms and traces, and no other does;
+  // an ID of it that is no row and no check of this ontology is an error, so that the scope names what it limits to.
+  // ont: inv.form-per-row, inv.trace-per-check
+  const scope = cfg.oracleScope && new Set(cfg.oracleScope);
+  if (scope) report("IDs of oracleScope that are no row and no check of the ontology", [...scope].filter((x) => !rows.some((r) => r.id === x) && !checks.some((c) => c.id === x)));
+  const inScope = (id) => !scope || scope.has(id);
   const formsRead = readForms(md, rows);
-  const f = checkForms(formsRead, rows);
+  const f = checkForms(formsRead, rows, scope);
   report("formal forms that break the form of their block (rule.form-follows-rows)", f.problems);
   report("rows without a formal form", f.missing);
+  report("formal forms of rows outside oracleScope", f.outside);
   report("names in formal forms that are not defined", f.badNames);
   const checksMd = cfg.checks ? read(cfg.checks.file) : "";
   const tracesRead = readTraces(checksMd);
-  const t = checkTraces(tracesRead, checks, checksMd, rows);
+  const t = checkTraces(tracesRead, checks, checksMd, rows, scope);
+  report("traces or Not traced lines of checks outside oracleScope", t.outside);
   report("traces that break the form of their block", t.problems);
   report("checks with no trace and no Not traced line", t.untraced);
   report("traces or Not traced lines that name no check of the catalogue", t.unknown);
@@ -2346,7 +2354,7 @@ if (cfg.oracle) {
   if (flag("--run") > 0) {
     const failed = [];
     let passed = 0;
-    for (const c of checks) {
+    for (const c of checks.filter((x) => inScope(x.id))) {
       const tr = tracesRead.traces.get(c.id);
       if (!tr) {
         console.log(`RUN ${c.id} · skip · ${t.skipped.get(c.id) ?? "no trace"}`);
@@ -2443,7 +2451,7 @@ if (cfg.oracle) {
   // ont: inv.code-compared
   report(
     "implemented actions, and no test of systemTests registers the comparison with the oracle, compareTest(\"[check.formal-form.code-compared] …\") (rule.code-compared-with-oracle)",
-    [...implemented].some((x) => x.startsWith("action.")) && !registered.some((t) => t.kind === "compare" && t.check === "check.formal-form.code-compared") ? ["no comparison is registered"] : [],
+    [...implemented].some((x) => x.startsWith("action.") && inScope(x)) && !registered.some((t) => t.kind === "compare" && t.check === "check.formal-form.code-compared") ? ["no comparison is registered"] : [],
   );
   // D-101: every traced check whose concepts, and the actions its trace takes, are all built is run on the
   // code by a test of systemTests, checkTest("[check.id] …"), through the adapter, which runs every one of

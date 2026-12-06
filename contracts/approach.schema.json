@@ -706,6 +706,136 @@
         "doneWhen"
       ]
     },
+    "task-state": {
+      "title": "Facts of a task",
+      "description": "The facts of one task that derived.task-next reads, computed by the tool from the task's records, the file given and the comparison of the rules, and given to the rule's form as one record: the facts stay in the code, and the rule that reads them is the form (D-299).",
+      "x-ont": "ent.task-state",
+      "type": "object",
+      "properties": {
+        "recordsUnreadable": {
+          "description": "A record of rounds of any task cannot be read by its grammar, or a record is late; the code takes it from the reading of the records, their malformed list and the late records (readTaskInputs, lateRecords).",
+          "x-ont": "field.task-state.records-unreadable",
+          "type": "boolean"
+        },
+        "rulesDrift": {
+          "description": "--task compared the rules of main on GitHub with main's rule file, and they differ; from the comparison of the rules (merge-gate.mjs compareRules, rulesInput); false where they were not compared.",
+          "x-ont": "field.task-state.rules-drift",
+          "type": "boolean"
+        },
+        "rulesPending": {
+          "description": "The comparison found no difference, read every field, and found a ruleset of main's rule file that GitHub does not have, which the last change of the rule file on main added; from the same comparison (rulesInput).",
+          "x-ont": "field.task-state.rules-pending",
+          "type": "boolean"
+        },
+        "paused": {
+          "description": "The last record of a pause of the task has no record of resume after it; from the records of reporting (reportingNext).",
+          "x-ont": "field.task-state.paused",
+          "type": "boolean"
+        },
+        "resumeNote": {
+          "description": "A resume note follows that last pause; from the records of reporting (reportingNext).",
+          "x-ont": "field.task-state.resume-note",
+          "type": "boolean"
+        },
+        "handoff": {
+          "description": "A long unattended run of the task waits for its handoff and the sessions of the executor of this step share none with it or are not given; from the records of reporting and the sessions given (reportingNext, outstandingRun).",
+          "x-ont": "field.task-state.handoff",
+          "type": "boolean"
+        },
+        "doneCommands": {
+          "description": "The file given has at least one line Done-when:; from the reading of the statement (readStatement).",
+          "x-ont": "field.task-state.done-commands",
+          "type": "boolean"
+        },
+        "openGates": {
+          "description": "The findings not fixable of the rounds of the task after the owner's last approval that no answer of his closed; from the gates of derived.next-round (openGatesBy).",
+          "x-ont": "field.task-state.open-gates",
+          "type": "integer",
+          "minimum": 0
+        },
+        "versioned": {
+          "description": "A record of the task names a version of its statement, or the task has no record; from the records (byVersion).",
+          "x-ont": "field.task-state.versioned",
+          "type": "boolean"
+        },
+        "statementReviewed": {
+          "description": "An event of derived.approval exists for the task: a round of the review of its statement, a record of the owner's approval or a record of corrections; from the events of approval (approvalEvents).",
+          "x-ont": "field.task-state.statement-reviewed",
+          "type": "boolean"
+        },
+        "underReview": {
+          "description": "The last event of derived.approval is a round that approves nothing; from the events of approval and the rule of the round (approvalEvents, oneReview, isClean).",
+          "x-ont": "field.task-state.under-review",
+          "type": "boolean"
+        },
+        "needsFile": {
+          "description": "The caller compares the version with a statement's file, as --task and done.mjs do and --rounds and the check do not (needFile).",
+          "x-ont": "field.task-state.needs-file",
+          "type": "boolean"
+        },
+        "fileVersion": {
+          "description": "The SHA-256 of the file given with --statement; empty where none is given (readStatement).",
+          "x-ont": "field.task-state.file-version",
+          "type": "string"
+        },
+        "approvedVersion": {
+          "description": "The version approved in force, by derived.approval; empty where none is (approvedHash).",
+          "x-ont": "field.task-state.approved-version",
+          "type": "string"
+        },
+        "windowVersion": {
+          "description": "The version of the current window of the task view, the version of the approval in force or, while a later round withdraws it, the version last approved; empty where the task has no window (taskView).",
+          "x-ont": "field.task-state.window-version",
+          "type": "string"
+        },
+        "resultRounds": {
+          "description": "The rounds of the review of the result the task view reads: those of its window, or every round of the result of the task where it has no window (taskView).",
+          "x-ont": "field.task-state.result-rounds",
+          "type": "integer",
+          "minimum": 0
+        },
+        "doneRecords": {
+          "description": "The records of done of the window of the task view (taskView).",
+          "x-ont": "field.task-state.done-records",
+          "type": "integer",
+          "minimum": 0
+        },
+        "stepNext": {
+          "description": "What derived.next-round gives next for the review of the result, read from the start of the window: its next, as clean, question, no-approval or first round; empty where it is not asked (stepNext).",
+          "x-ont": "field.task-state.step-next",
+          "type": "string"
+        },
+        "forWork": {
+          "description": "The caller asks for new work on the result, as done.mjs does, so the branch done does not stand for it (forWork).",
+          "x-ont": "field.task-state.for-work",
+          "type": "boolean"
+        },
+        "statement": {
+          "description": "The statement of the task whose facts these are, and whose version the fields of versions compare.",
+          "x-ont": "edge.task-state.statement",
+          "type": "string",
+          "x-ont-ref": "ent.task-statement"
+        }
+      },
+      "required": [
+        "recordsUnreadable",
+        "rulesDrift",
+        "rulesPending",
+        "paused",
+        "resumeNote",
+        "handoff",
+        "doneCommands",
+        "openGates",
+        "versioned",
+        "statementReviewed",
+        "underReview",
+        "needsFile",
+        "resultRounds",
+        "doneRecords",
+        "forWork",
+        "statement"
+      ]
+    },
     "owner-approval": {
       "title": "Owner approval",
       "description": "The owner's approval of one version of a task's statement, given in his own words, as when a finding of its review goes to him: one file in the directory the configuration names under taskRecords, Record: approval.",

@@ -1,7 +1,7 @@
 // The form language's expressions: tokenizer, recursive-descent parser, evaluator, and a name check
 // typed by the ontology's own entities, fields and relations (D-93). No dependencies.
 // ont: ent.formal-form, inv.form-names-defined
-const KEYWORDS = new Set(["and", "or", "not", "some", "no", "every", "in", "where", "count", "first", "by", "today", "now", "actor", "the", "true", "false", "null", "day", "days"]);
+const KEYWORDS = new Set(["and", "or", "not", "some", "no", "every", "in", "where", "count", "first", "by", "today", "now", "actor", "the", "true", "false", "null", "day", "days", "when", "then", "else"]);
 const ID_CLASSES = new Set(["derived", "concept", "rule"]);
 
 export class FormError extends Error {
@@ -103,6 +103,14 @@ export function parse(src) {
       const l = loop();
       if (q === "every" && !l.where) throw new FormError("parse", "every needs where");
       return { k: "quant", q, ...l };
+    }
+    // A table of the first that holds (D-299): `when C1 then V1 when C2 then V2 else V`, the value of the first
+    // condition that is true, in their order, else the last; the hit policy FIRST of a decision table.
+    if (is("kw", "when")) {
+      const arms = [];
+      while (is("kw", "when")) { p++; const c = expr(); take("kw", "then"); arms.push({ c, v: expr() }); }
+      take("kw", "else");
+      return { k: "case", arms, else: expr() };
     }
     if (is("kw", "count")) { p++; take("op", "("); const l = loop(); take("op", ")"); return { k: "count", ...l }; }
     if (is("kw", "first")) { p++; const l = loop(); take("kw", "by"); return { k: "first", ...l, by: sum() }; }
@@ -224,6 +232,7 @@ export function names(tree, ctx) {
       }
       case "or": case "and": case "cmp": case "arith": walk(n.l, scope); walk(n.r, scope); return SCALAR;
       case "not": walk(n.e, scope); return SCALAR;
+      case "case": for (const a of n.arms) { walk(a.c, scope); walk(a.v, scope); } walk(n.else, scope); return SCALAR;
     }
     return SCALAR;
   };
@@ -265,6 +274,7 @@ export function evaluate(tree, ctx, env) {
         return o[n.f] ?? null;
       }
       case "not": return !truthy(ev(n.e, e));
+      case "case": { const a = n.arms.find((x) => truthy(ev(x.c, e))); return ev(a ? a.v : n.else, e); }
       case "and": return truthy(ev(n.l, e)) && truthy(ev(n.r, e));
       case "or": return truthy(ev(n.l, e)) || truthy(ev(n.r, e));
       case "cmp": {

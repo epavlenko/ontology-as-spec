@@ -396,7 +396,7 @@ test("[check.check.narrowed] an obligation lost from the base, of every kind, a 
 // shortened loads otherwise.
 const LOADER_TYPES = {
   classes: "classes", scoped: ["list", ["ent", "field"]], ontology: ["value", "ontology.md"], root: ["value", "."],
-  agentInstructions: "paths", glossaryOut: "path", mockup: "paths", notYetShown: "grow", oracle: "truthy", adapter: "path", systemTests: "paths",
+  agentInstructions: "paths", glossaryOut: "path", mockup: "paths", notYetShown: "grow", oracle: "truthy", oracleScope: ["scope", ["derived.a", "check.a.one"]], adapter: "path", systemTests: "paths",
   "headings.implementation": "value", "headings.retired": "value", "headings.otherWords": "value", "headings.divergences": "value", "headings.history": "value",
   "headings.gates": "value", auditKeys: "path", gatesRequired: "flag", goalEnd: "none",
   "decisions.file": "value", "decisions.entry": "value", "decisions.ref": "value", "decisions.accepted": "value", "decisions.supersedes": "value",
@@ -495,6 +495,14 @@ test("[check.check.narrowed-every-key] each key the loader reads narrows by the 
       weakenings.push(["one of two removed", b, with_(b, path, sample.slice(1))], ["removed", b, with_(b, path, undefined)]);
       const more = typeof sample[0] === "string" ? [...sample, "zz-new"] : [...sample, { ...sample[0], ...(sample[0].name ? { name: "zz" } : {}), ...(sample[0].out ? { out: "zz.md" } : {}), ...(sample[0].ontology ? { ontology: "zz.md" } : {}), ...(!sample[0].name && sample[0].dir ? { dir: "zz" } : {}) }];
       widenings.push(["one added", b, with_(b, path, more)]);
+    } else if (t === "scope") {
+      // The oracle's scope (D-299): an ID of the base's scope not kept, and a scope given where the base ran the oracle on
+      // the whole ontology, narrow it; an ID added, and the scope removed, widen it.
+      const b = baseWith(path, sample);
+      assert.ok(b.oracle, `${path}: the example turns the oracle on`);
+      weakenings.push(["one of two removed", b, with_(b, path, sample.slice(1))], ["given over the whole ontology", with_(b, path, undefined), b]);
+      widenings.push(["one added", b, with_(b, path, [...sample, "zz-new"])], ["removed", b, with_(b, path, undefined)]);
+      assert.notEqual(loaded(b), loaded(with_(b, path, sample.slice(1))), `${path}: the loader reads each ID`);
     } else if (t === "grow") {
       const b = baseWith(path, []);
       weakenings.push(["one added", b, with_(b, path, ["zz-left-out"])]);
