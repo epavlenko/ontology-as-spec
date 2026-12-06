@@ -342,6 +342,13 @@ The ontology is these tables and the check catalogue in [checks.md](./checks.md)
 ```behavior
 derived.task-next(task-state) =
   when task-state.records-unreadable then "unreadable record · correct the records · correct"
+  when task-state.rules-drift then "rules drift · question · question"
+  when task-state.rules-pending then "switch on · switch the gate on · switch-on"
+  when not task-state.for-work and task-state.step-next = "clean" and task-state.result-rounds > 0 and (task-state.window-version = null or not task-state.needs-file or task-state.file-version = task-state.window-version) then "done · merge · done"
+  when task-state.paused and not task-state.resume-note then "paused · write the resume note · correct"
+  when task-state.paused then "paused · wait for the resume · question"
+  when task-state.handoff then "handoff · record the handoff · correct"
+  when task-state.file-version != null and not task-state.done-commands and task-state.file-version = task-state.approved-version then "no command of done · question · question"
   else null
 ```
 
