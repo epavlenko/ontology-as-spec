@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { test } from "node:test";
+import { temp, test } from "./temps.mjs";
 import { fileURLToPath } from "node:url";
 import { evaluate, names, parse, schemaOf } from "../expr.mjs";
 import { parseGlossary } from "../lib.mjs";
 import { Oracle, ofType, readForms, readTraces } from "../oracle.mjs";
+// A record of a judged run, which names a commit of this repository's history: copies of the example leave it
+// out, as the records of releases, so that such records on main break no copy (D-261).
+const judgedRecord = (src) => src.endsWith(".md") && src.includes(join("verify", "runs")) && /^Origin: judged$/m.test(readFileSync(src, "utf8"));
 
 const TOOLS = fileURLToPath(new URL("../", import.meta.url));
 const EXAMPLE = fileURLToPath(new URL("../../../example/", import.meta.url));
@@ -15,9 +17,9 @@ const EXAMPLE = fileURLToPath(new URL("../../../example/", import.meta.url));
 // Each case copies the example, breaks one thing in its forms or traces, and expects the check to
 // name exactly that (D-93).
 const run = (edit, ...args) => {
-  const dir = mkdtempSync(join(tmpdir(), "ont-oracle-"));
+  const dir = temp("ont-oracle-");
   try {
-    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) });
+    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     const patch = (file, from, to) => {
       const path = join(dir, file);
       const text = readFileSync(path, "utf8");

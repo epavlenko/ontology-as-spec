@@ -10,11 +10,16 @@
 // that are not in the commit yet are listed as information, since they are protected only once committed.
 // Once the log names a source on a Source line, every entry accepted after the first source must name one.
 // A definition changed since the base must be named by a new or changed decision entry or a new history line.
-// ont: inv.accepted-never-edited, field.decision.source, inv.sourced-since-first
+// From the oldest commit of the first-parent history of HEAD whose configuration sets decisions.fromAcceptance, each
+// accepted entry is compared with its text in the first commit that accepted it, whatever the base, and an entry
+// the log gains that names no concept by ID is refused with DECISION_UNNAMED (D-270). Every file is read whole at a
+// commit; a file a commit holds that cannot be read, a tree that cannot be read, and a shallow history while the
+// rule of acceptance is on, refuse with BASE_UNREADABLE (rule.guard-reads-base).
+// ont: inv.accepted-never-edited, field.decision.source, inv.sourced-since-first, rule.guard-from-acceptance, rule.guard-reads-base, inv.entry-names-concept
 import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, relative, resolve, sep } from "node:path";
-import { backtickIds, DEFAULT_ACCEPTED, DEFAULT_SOURCE, gitEnv, loadConfig, parseGlossary, read, section } from "./lib.mjs";
+import { APPROACH_FILE, backtickIds, DEFAULT_ACCEPTED, DEFAULT_SOURCE, gitEnv, loadConfig, parseGlossary, parseRetired, read, readApproach, section } from "./lib.mjs";
 
 const argv = process.argv.slice(2);
 const values = (flag) => argv.flatMap((a, i) => (argv[i - 1] === flag ? [a] : []));
@@ -48,7 +53,34 @@ const repoOf = (path) => {
   const gitDir = spawnSync("git", ["rev-parse", "--absolute-git-dir"], { cwd: root, env: gitEnv(), encoding: "utf8" }).stdout.trim();
   return { top: root, cwd: root, workTree: hookGitDir && real(gitDir) === hookGitDir ? root : null };
 };
-const gitIn = (repo, ...args) => spawnSync("git", args, { cwd: repo.cwd, env: gitEnv(process.env, repo.workTree), encoding: "utf8" });
+// A file at a commit may be larger than the default buffer of spawnSync, 1 MiB, as the approach's ontology is: the
+// buffer is 256 MiB, or the bytes ONT_GUARD_MAX_BUFFER gives, so that a test can make a read fail (D-270).
+const MAX_BUFFER = /^\d+$/.test(process.env.ONT_GUARD_MAX_BUFFER ?? "") ? Number(process.env.ONT_GUARD_MAX_BUFFER) : 1 << 28;
+const gitIn = (repo, ...args) => spawnSync("git", args, { cwd: repo.cwd, env: gitEnv(process.env, repo.workTree), encoding: "utf8", maxBuffer: MAX_BUFFER });
+// The codes of the guard's refusals (D-270): a file of a commit it cannot read, and an entry that names no concept.
+const CODES = { unreadable: "BASE_UNREADABLE", unnamed: "DECISION_UNNAMED" };
+const unreadable = [];
+const refuseUnreadable = (line) => {
+  if (!unreadable.includes(line)) unreadable.push(line);
+};
+// A file at a commit: its text; missing, only when the commit's tree is read and has no entry at the path,
+// `git ls-tree` succeeding with no output; or unreadable, which refuses the run: a file the tree has whose read
+// fails, for any reason, and a tree that cannot be read to tell, as in a clone without the base's objects.
+function showAt(repo, rev, path) {
+  const r = gitIn(repo, "show", `${rev}:${path}`);
+  if (r.status === 0 && !r.error) return { status: 0, stdout: r.stdout };
+  const tree = gitIn(repo, "ls-tree", "-z", rev, "--", path);
+  if (tree.status === 0 && !tree.error && tree.stdout === "") return { status: 1, stdout: "" };
+  const held = tree.status === 0 && !tree.error;
+  const failed = held ? r : tree;
+  const why = (failed.error?.message || failed.stderr || `exit ${failed.status}`).trim().split("\n")[0];
+  refuseUnreadable(
+    held
+      ? `ERROR · ${CODES.unreadable} · ${path} at ${rev}: the commit holds it and it cannot be read (${why}), so nothing of it is compared`
+      : `ERROR · ${CODES.unreadable} · ${path} at ${rev}: the tree of the commit cannot be read to tell whether it holds the file (${why}), so nothing of it is compared`,
+  );
+  return { status: 1, stdout: "", unreadable: true };
+}
 const inTop = (repo, path) => relative(repo.top, resolve(path)).split(sep).join("/");
 // With --staged, the configuration is the staged one too, so that the guard checks what the commit holds.
 const stagedText = (path) => {
@@ -62,7 +94,7 @@ const targets = [
     const cfg = loadConfig(c, staged ? stagedText(c) : undefined);
     if (!cfg.decisions) throw new Error(`${c}: no decisions file in the config`);
     const { file, entry, accepted, sourceLine } = cfg.decisions;
-    return { file, entry: entry.source, accepted, sourceLine, ontology: cfg.ontology, history: cfg.headings.history, classes: cfg.classes, config: cfg.file };
+    return { file, entry: entry.source, accepted, sourceLine, ontology: cfg.ontology, retiredHeading: cfg.headings.retired, history: cfg.headings.history, classes: cfg.classes, config: cfg.file, fromAcceptance: cfg.decisions.fromAcceptance };
   }),
   ...files.map((f) => ({
     file: resolve(f),
@@ -86,12 +118,80 @@ const entries = (text, entry) => {
   );
 };
 
+// The start of the rule of acceptance (rule.guard-from-acceptance, D-270): the oldest commit of the first-parent
+// history of HEAD whose configuration sets decisions.fromAcceptance, read at each commit of that history that
+// changes the configuration's file, so that a later commit that drops the key ends nothing; null when none sets it,
+// or { unreadable } when a configuration of that history cannot be read.
+function ruleStart(config) {
+  if (!config) return null;
+  const crepo = repoOf(config);
+  if (!crepo.top) return null;
+  const rel = inTop(crepo, config);
+  const log = gitIn(crepo, "log", "--first-parent", "--format=%H", "HEAD", "--", rel);
+  if (log.status !== 0 || log.error) return null;
+  let start = null;
+  for (const c of log.stdout.split("\n").filter(Boolean)) {
+    const r = showAt(crepo, c, rel);
+    if (r.unreadable) return { unreadable: true };
+    if (r.status !== 0) continue;
+    try {
+      if (JSON.parse(r.stdout).decisions?.fromAcceptance === true) start = c;
+    } catch {}
+  }
+  return start;
+}
+// The text each accepted entry was accepted with, from the start: its text in the first commit, on the history of
+// HEAD from the start, in which it is accepted, or for an entry accepted at the start its text there; with the
+// entries the log had at the start, which no later rule judges again; or { unreadable }.
+function acceptedTexts(repo, path, start, entry, accepted) {
+  const texts = new Map();
+  let atStart = new Set();
+  const take = (commit, first) => {
+    const r = showAt(repo, commit, path);
+    if (r.unreadable) return false;
+    if (r.status !== 0) return true;
+    const found = entries(r.stdout, entry);
+    if (first) atStart = new Set(found.keys());
+    for (const [id, body] of found) if (!texts.has(id) && accepted.test(body)) texts.set(id, { body, commit });
+    return true;
+  };
+  if (!take(start, true)) return { unreadable: true };
+  const later = gitIn(repo, "rev-list", "--reverse", "--topo-order", "--full-history", `${start}..HEAD`, "--", path);
+  if (later.status !== 0 || later.error) {
+    refuseUnreadable(`ERROR · ${CODES.unreadable} · ${path} at HEAD: the history from ${start.slice(0, 12)} cannot be read (${(later.error?.message || later.stderr || "").trim().split("\n")[0]}), so nothing of it is compared`);
+    return { unreadable: true };
+  }
+  for (const c of later.stdout.split("\n").filter(Boolean)) if (!take(c, false)) return { unreadable: true };
+  return { start, texts, atStart };
+}
+// The IDs of the concepts an entry may name: the project's, by its ontology now, and the approach's, each with
+// the IDs it lists under Retired IDs, since an entry that retires a concept names it once its row is gone
+// (inv.entry-names-concept, action.remove-concept, D-251).
+let approachIds = null;
+const knownIds = (ontology, retiredHeading) => {
+  if (approachIds === null)
+    try {
+      const a = readApproach(read(APPROACH_FILE));
+      approachIds = new Set([...a.ids, ...a.retired.keys()]);
+    } catch {
+      approachIds = new Set();
+    }
+  let own = new Set();
+  try {
+    if (ontology && existsSync(ontology)) {
+      const md = read(ontology);
+      own = new Set([...parseGlossary(md).rows.map((r) => r.id), ...parseRetired(md, retiredHeading).keys()]);
+    }
+  } catch {}
+  return (x) => own.has(x) || approachIds.has(x);
+};
+
 const errors = [];
 const off = [];
 let violations = 0;
 let unsourcedCount = 0;
 let silentCount = 0;
-for (const { file, entry, accepted, sourceLine, ontology, history, classes, config } of targets) {
+for (const { file, entry, accepted, sourceLine, ontology, retiredHeading, history, classes, config, fromAcceptance } of targets) {
   const repo = repoOf(file);
   const git = (...args) => gitIn(repo, ...args);
   const path = repo.top ? inTop(repo, file) : basename(file);
@@ -111,7 +211,19 @@ for (const { file, entry, accepted, sourceLine, ontology, history, classes, conf
     errors.push(name);
     continue;
   }
-  const before = git("show", `${base}:${path}`);
+  const before = showAt(repo, base, path);
+  // A log the base holds and the guard cannot read: nothing of it is compared, and the run is refused at its end.
+  if (before.unreadable) continue;
+  // The rule of acceptance, from its start; a shallow history cannot show the start or the acceptances.
+  const startOf = ruleStart(config);
+  if (startOf?.unreadable) continue;
+  const shallow = gitIn(repo, "rev-parse", "--is-shallow-repository").stdout.trim() === "true";
+  if (shallow && (startOf || fromAcceptance)) {
+    refuseUnreadable(`ERROR · ${CODES.unreadable} · ${path} at ${git("rev-parse", "HEAD").stdout.trim()}: the history is shallow, so the commits that accepted its entries cannot be read; fetch the whole history`);
+    continue;
+  }
+  const since = startOf ? acceptedTexts(repo, path, startOf, entry, accepted) : null;
+  if (since?.unreadable) continue;
   // A log the base does not have yet protects nothing, but the entries it accepts still need sources.
   if (before.status !== 0) console.log(`info · ${name}: not in ${base}, no accepted entry to protect yet`);
   const now = staged ? git("show", `:${path}`).stdout : existsSync(file) ? read(file) : "";
@@ -119,19 +231,22 @@ for (const { file, entry, accepted, sourceLine, ontology, history, classes, conf
   const cur = entries(now, entry);
   const changed = [];
   const removed = [];
-  for (const [id, body] of old) {
-    if (!accepted.test(body)) continue;
-    if (!cur.has(id)) removed.push(id);
+  // From the start of the rule, each entry is compared with the text it was accepted with, wherever the edit was
+  // made; with no start, with the base (D-131, D-270).
+  const compared = since ? since.texts : new Map([...old].filter(([, body]) => accepted.test(body)).map(([id, body]) => [id, { body }]));
+  for (const [id, { body, commit }] of compared) {
+    if (!cur.has(id)) removed.push(`${id}${commit ? `, accepted in ${commit.slice(0, 12)}` : ""}`);
     else if (cur.get(id) !== body) {
       const a = body.split("\n");
       const b = cur.get(id).split("\n");
       const i = a.findIndex((l, n) => l !== b[n]);
-      changed.push(`${id}, first change: ${(b[i < 0 ? a.length : i] ?? "(lines removed)").slice(0, 90)}`);
+      changed.push(`${id}, first change: ${(b[i < 0 ? a.length : i] ?? "(lines removed)").slice(0, 90)}${commit ? `, against its text accepted in ${commit.slice(0, 12)}` : ""}`);
     }
   }
+  const against = since ? `their acceptance (from ${since.start.slice(0, 12)})` : base;
   for (const [label, items] of [
-    [`accepted entries edited since ${base}`, changed],
-    [`accepted entries removed since ${base}`, removed],
+    [`accepted entries edited since ${against}`, changed],
+    [`accepted entries removed since ${against}`, removed],
   ])
     if (items.length) {
       console.log(`ERROR · ${name}: ${label} (${items.length}):\n  ${items.join("\n  ")}`);
@@ -144,6 +259,17 @@ for (const { file, entry, accepted, sourceLine, ontology, history, classes, conf
     .map(([id]) => id);
   if (fresh.length && !staged)
     console.log(`info · ${name}: accepted entries not in ${base} yet, protected once committed (${fresh.length}): ${fresh.join(", ")}`);
+  // An entry the log gains since its base, and since the start of the rule, names a concept of its project or of
+  // the approach by ID (inv.entry-names-concept, D-270): readiness ties an entry to a target only so. The entries the
+  // log had at the start are not judged.
+  if (since) {
+    const known = knownIds(ontology, retiredHeading);
+    for (const [id, body] of cur)
+      if (!old.has(id) && !since.atStart.has(id) && !backtickIds(body, classes).some(known)) {
+        console.log(`ERROR · ${CODES.unnamed} · ${id} in ${name}: it names no concept of its project or of the approach by ID, so no target can wait for it; name the concepts it decides on its Concepts line`);
+        errors.push(CODES.unnamed);
+      }
+  }
   // Once the log names a source, every entry accepted after that names its own (D-47): where it was
   // decided, or the owner's answer that accepted it. If the base already named sources, that is every
   // entry accepted since the base. If the first source came later, the guard cannot tell which entries
@@ -173,7 +299,7 @@ for (const { file, entry, accepted, sourceLine, ontology, history, classes, conf
     const root = orepo.top;
     const og = (...args) => gitIn(orepo, ...args);
     const inRepo = (p) => relative(root, p).split(sep).join("/");
-    const show = (p) => og("show", `${base}:${p}`);
+    const show = (p) => showAt(orepo, base, p);
     const prior = () => {
       const now = inRepo(ontology);
       const paths = [now];
@@ -189,6 +315,7 @@ for (const { file, entry, accepted, sourceLine, ontology, history, classes, conf
         if (diff[i].startsWith("R") && diff[i + 2] === now) paths.push(diff[i + 1]);
       for (const p of paths) {
         const r = show(p);
+        if (r.unreadable) return undefined;
         if (r.status === 0) return r.stdout;
       }
       return null;
@@ -197,7 +324,9 @@ for (const { file, entry, accepted, sourceLine, ontology, history, classes, conf
     const shown = root && staged ? og("show", `:${inRepo(ontology)}`) : null;
     const is = !root ? null : staged ? (shown.status === 0 ? shown.stdout : null) : existsSync(ontology) ? read(ontology) : null;
     const missing = !root ? "not in a git repository" : was === null ? `not in ${base}` : is === null ? (staged ? "not staged" : "not found") : null;
-    if (missing) console.log(`info · ${label}: ${missing}, so no definition is compared`);
+    if (was === undefined) {
+      // Unreadable at the base: refused at the end with BASE_UNREADABLE (rule.guard-reads-base).
+    } else if (missing) console.log(`info · ${label}: ${missing}, so no definition is compared`);
     else {
       // A version whose glossary cannot be read has no definitions to compare; the check reports the current one.
       const meaning = (md, at) => {
@@ -228,6 +357,8 @@ for (const { file, entry, accepted, sourceLine, ontology, history, classes, conf
   console.log(`${name}: ${[...old.values()].filter((b) => accepted.test(b)).length} accepted entries in ${base}`);
 }
 
+for (const line of unreadable) console.log(line);
+errors.push(...unreadable);
 if (errors.length) {
   if (violations) console.log("Write a new entry that supersedes the old one instead of editing it.");
   if (unsourcedCount) console.log("Name on a Source line where each was decided, or the owner's answer that accepted it.");

@@ -1,19 +1,22 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { test } from "node:test";
+import { temp, test } from "./temps.mjs";
 import { fileURLToPath } from "node:url";
 
 const TOOLS = fileURLToPath(new URL("../", import.meta.url));
 const EXAMPLE = fileURLToPath(new URL("../../../example/", import.meta.url));
+// A record of a judged run, which judge.mjs record writes into the example's directory of verdicts on the
+// executor's machine (D-202): it names a commit of this repository, which a copy has not, so the copies
+// here leave such records out, committed or not (D-202).
+const judgedRecord = (src) => src.endsWith(".md") && src.includes(join("verify", "runs")) && /^Origin: judged$/m.test(readFileSync(src, "utf8"));
 
 // Each case copies the example, breaks one thing and expects the check to name exactly that.
 const run = (edit, ...args) => {
-  const dir = mkdtempSync(join(tmpdir(), "ont-check-"));
+  const dir = temp("ont-check-");
   try {
-    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) });
+    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     const patch = (file, from, to) => {
       const path = join(dir, file);
       const text = readFileSync(path, "utf8");
@@ -126,9 +129,9 @@ test("[check.concept.shows-unknown] a ref on a row that is no field or relation 
 });
 
 test("[check.concept.shows-unknown] the contract generator refuses a view that shows no entity of the glossary", () => {
-  const dir = mkdtempSync(join(tmpdir(), "ont-check-"));
+  const dir = temp("ont-check-");
   try {
-    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) });
+    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     const onto = join(dir, "ontology.md");
     writeFileSync(onto, readFileSync(onto, "utf8").replace("| shows `ent.member`, `ent.loan`, `ent.hold` |", "| shows `ent.member`, `ent.shelf` |"));
     const r = spawnSync("node", [join(TOOLS, "gen-contracts.mjs"), "--config", join(dir, "ont.config.json")], { encoding: "utf8" });
@@ -199,7 +202,7 @@ test("[check.check.section-key-unmatched] --gap still counts a waiting check who
       p("checks.md", "\n## Hold\n", "\n## Reserva `hold`\n");
       writeFileSync(
         join(dir, "issues", "0005-reserved-items-at-the-desk.md"),
-        "# #5 Reserved items at the desk\n\n## Slice\n\nIDs: `action.checkout`.\n\nChecks: `check.hold.reserved-for-holder-only`.\n",
+        "# #5 Reserved items at the desk\n\n## Slice\n\nIDs: `action.checkout`.\n\nChecks: `check.hold.reserved-for-holder-only`.\n\nControl test: `app/library.test.mjs · an item cannot be on two loans`\n\n## Depends on\n\nNothing open.\n",
       );
     },
     "--gap",
@@ -210,8 +213,12 @@ test("[check.check.section-key-unmatched] --gap still counts a waiting check who
   assert.match(r.out, /SLICE_OPEN: 1/);
 });
 
+// The control test of ticket 0003 is the oracle's, whose file imports the tool by its place in this repository,
+// which a copy does not hold: in a copy the ticket names a test of the copy that passes, so that only its slice is open.
+const ownControl = (p, file = "issues/0003-serve-the-hold-queue.md") => p(file, "`app/oracle.test.mjs · the code agrees with the oracle`", "`app/library.test.mjs · a loan is due 21 days after checkout`");
+
 test("[check.ticket.slice-open] --gap with a ticket reports the open slice and exits 1", () => {
-  const r = run(null, "--gap", "$DIR/issues/0003-serve-the-hold-queue.md");
+  const r = run((p) => ownControl(p), "--gap", "$DIR/issues/0003-serve-the-hold-queue.md");
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /concept\.reservation {2}target · checks: check\.hold\.reserve-on-return/);
   assert.match(r.out, /GAP · known divergences\n {2}- \*\*Hold\.\*\*/);
@@ -222,6 +229,7 @@ test("[check.ticket.slice-open] --gap with a ticket reports the open slice and e
 test("[check.ticket.slice-open] --gap exits 1 for an open slice whatever the ticket file is called", () => {
   const r = run(
     (p, dir) => {
+      ownControl(p);
       renameSync(join(dir, "issues", "0003-serve-the-hold-queue.md"), join(dir, "issues", "0003-serve-the-hold-queue.txt"));
       p("ont.config.json", '"dir": "issues"', '"dir": "issues", "match": "\\\\.(md|txt)$"');
     },
@@ -232,12 +240,12 @@ test("[check.ticket.slice-open] --gap exits 1 for an open slice whatever the tic
   assert.match(r.out, /SLICE_OPEN: 7/);
 });
 
-// A ticket for two concepts the example has built and tested, and a line to add under its known
-// divergences: the cases of a slice that is done apart from one thing.
+// A ticket for two concepts the example has built and tested, with its control test passed and nothing it
+// depends on, and a line to add under its known divergences: the cases of a slice that is done apart from one thing.
 const renewal = (more = "") => (p, dir) =>
   writeFileSync(
     join(dir, "issues", "0001-renewal.md"),
-    `# #1 Renewal\n\n## Slice\n\nIDs: \`action.renew\`, \`inv.no-renew-when-held\`.\n\nChecks: \`check.loan.renew-while-held\`.\n${more}`,
+    `# #1 Renewal\n\n## Slice\n\nIDs: \`action.renew\`, \`inv.no-renew-when-held\`.\n\nChecks: \`check.loan.renew-while-held\`.\n\nControl test: \`app/library.test.mjs · renewal is refused while someone waits for the title\`\n${more}\n## Out of scope\n\nNothing.\n\n## Depends on\n\nNothing open.\n\n## Pre-authorized\n\nNothing.\n`,
   );
 const divergence = (line) => (p) =>
   p("ontology.md", "a new decision if the target changed.\n", `a new decision if the target changed.\n\n- ${line}`);
@@ -282,7 +290,7 @@ test("[check.ticket.check-waits] a listed check that needs a concept of another 
     (p, dir) =>
       writeFileSync(
         join(dir, "issues", "0005-reserved-items-at-the-desk.md"),
-        "# #5 Reserved items at the desk\n\n## Slice\n\nIDs: `action.checkout`.\n\nChecks: `check.hold.reserved-for-holder-only`.\n",
+        "# #5 Reserved items at the desk\n\n## Slice\n\nIDs: `action.checkout`.\n\nChecks: `check.hold.reserved-for-holder-only`.\n\nControl test: `app/library.test.mjs · an item cannot be on two loans`\n\n## Depends on\n\nNothing open.\n",
       ),
     "--gap",
     "$DIR/issues/0005-reserved-items-at-the-desk.md",
@@ -302,6 +310,7 @@ test("[check.ticket.checks-line-only] a check named outside the Checks line is n
 test("reads the known divergences under the heading the config names", () => {
   const r = run(
     (p) => {
+      ownControl(p, "issues/0004-suspend-instead-of-fines.md");
       p("ontology.md", "### Known divergences between code and ontology", "### Where the code contradicts the target");
       p("ont.config.json", '"retired": "## Retired IDs"', '"retired": "## Retired IDs",\n    "divergences": "### Where the code contradicts"');
     },
@@ -364,9 +373,9 @@ test("[check.implementation-row.grouped] concepts realised in the same files may
 });
 
 test("[check.concept.formatted] format-ontology.mjs writes the kind order and the Kind cells", () => {
-  const dir = mkdtempSync(join(tmpdir(), "ont-format-"));
+  const dir = temp("ont-format-");
   try {
-    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) });
+    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     const cfg = join(dir, "ont.config.json");
     const node = (script) => spawnSync("node", [join(TOOLS, script), "--config", cfg], { encoding: "utf8" });
     const onto = join(dir, "ontology.md");
@@ -447,7 +456,7 @@ test("[check.ticket.judged-check-waits] a listed judged check that needs a conce
       p("checks.md", rowOf("check.hold.reserved-for-holder-only"), judgedRow("check.hold.reserved-for-holder-only"));
       writeFileSync(
         join(dir, "issues", "0005-reserved-items-at-the-desk.md"),
-        "# #5 Reserved items at the desk\n\n## Slice\n\nIDs: `action.checkout`.\n\nChecks: `check.hold.reserved-for-holder-only`.\n",
+        "# #5 Reserved items at the desk\n\n## Slice\n\nIDs: `action.checkout`.\n\nChecks: `check.hold.reserved-for-holder-only`.\n\nControl test: `app/library.test.mjs · an item cannot be on two loans`\n\n## Depends on\n\nNothing open.\n",
       );
     },
     "--gap",
@@ -550,7 +559,7 @@ test("[check.ticket.next-slice] --next proposes the next slice, or says what the
 });
 
 test("[check.ticket.next-slice] --next says what the gap still holds when no target is left", () => {
-  const dir = mkdtempSync(join(tmpdir(), "ont-check-"));
+  const dir = temp("ont-check-");
   try {
     const write = (file, lines) => writeFileSync(join(dir, file), lines.join("\n"));
     write("ont.config.json", [JSON.stringify({ classes: { ent: "Entity", action: "Action" }, ontology: "ontology.md", checks: { file: "checks.md", require: ["action"] }, decisions: { file: "decisions.md" } })]);
@@ -809,9 +818,9 @@ test("[check.decision.departure-malformed] checks every Extends and Overrides li
 });
 
 test("[check.agent-rules.approach-ids-stale] the approach IDs next to the tool match the approach's ontology", () => {
-  const dir = mkdtempSync(join(tmpdir(), "ont-approach-"));
+  const dir = temp("ont-approach-");
   try {
-    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) });
+    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     const cfg = join(dir, "ont.config.json");
     writeFileSync(cfg, readFileSync(cfg, "utf8").replace('"root":', '"approachIds": { "out": "approach-ids.json" },\n  "root":'));
     writeFileSync(join(dir, "approach-ids.json"), "{}\n");
@@ -860,9 +869,9 @@ test("[check.decision.deferrals-listed] lists the deferrals in force with their 
 });
 
 test("[check.doc-section.reread-after-change] a changed definition marks the sections to reread, and stamping clears it", () => {
-  const dir = mkdtempSync(join(tmpdir(), "ont-docs-"));
+  const dir = temp("ont-docs-");
   try {
-    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) });
+    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     const cfg = join(dir, "ont.config.json");
     const node = (script, ...args) =>
       spawnSync("node", [join(TOOLS, script), "--config", cfg, ...args], { encoding: "utf8" });
@@ -960,9 +969,9 @@ test("[check.doc-section.undeclared] reads sections as CommonMark does: other he
 });
 
 test("[check.doc-section.declared-empty] accepts a section with an empty anchor, which stamping leaves empty", () => {
-  const dir = mkdtempSync(join(tmpdir(), "ont-docs-"));
+  const dir = temp("ont-docs-");
   try {
-    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) });
+    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     const cfg = join(dir, "ont.config.json");
     const node = (script) => spawnSync("node", [join(TOOLS, script), "--config", cfg], { encoding: "utf8" });
     const page = join(dir, "help", "borrowing.md");
@@ -1173,9 +1182,9 @@ test("[check.doc-set.named-pages] a set of named pages reads a README and names 
 
 // The tree of the ontology (D-105): written from a copy of the example, read back as text.
 const tree = (edit, labels) => {
-  const dir = mkdtempSync(join(tmpdir(), "ont-tree-"));
+  const dir = temp("ont-tree-");
   try {
-    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) });
+    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     const patch = (file, from, to) => {
       const path = join(dir, file);
       const text = readFileSync(path, "utf8");
@@ -1390,9 +1399,14 @@ test("[check.other-word.used] the text of a mockup's script is read as JavaScrip
 // Round 3 of the review of the result of task releases-and-task (D-129).
 test("[check.tool-copy.error-fails-run] every ERROR of a flag or of the configuration it needs fails the run, with no ONT_OK", () => {
   const TEMPLATES = fileURLToPath(new URL("../../../templates/", import.meta.url));
-  const dir = mkdtempSync(join(tmpdir(), "ont-check-flags-"));
+  const dir = temp("ont-check-flags-");
   try {
     cpSync(TEMPLATES, dir, { recursive: true });
+    // A configuration without the records of a task, which the templates name since D-296, so that --task and
+    // --rounds have none to read.
+    const cfg = JSON.parse(readFileSync(join(dir, "ont.config.json"), "utf8"));
+    for (const k of ["reviewRounds", "taskRecords", "verdicts", "records", "mergeGate"]) delete cfg[k];
+    writeFileSync(join(dir, "ont.config.json"), JSON.stringify(cfg, null, 2));
     const check = (...args) => spawnSync("node", [join(TOOLS, "ont-check.mjs"), "--config", join(dir, "ont.config.json"), ...args], { encoding: "utf8" });
     const plain = check();
     assert.equal(plain.status, 0, plain.stdout);
@@ -1416,8 +1430,17 @@ test("[check.tool-copy.error-fails-run] every ERROR of a flag or of the configur
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-  // Every ERROR of the check is printed by fail or by report, the two functions that count it.
+  // Every ERROR of the check is printed by fail or by report, the two functions that count it. The line of
+  // the code of a gate (D-251, task enforcement-gates-catalog) is printed by report too, only for a fatal error
+  // that report counts on its next line, so it is no ERROR of its own: the test holds that it stays inside
+  // report, under its fatal branch, before the error is counted.
   const source = readFileSync(join(TOOLS, "ont-check.mjs"), "utf8");
   const printed = source.split("\n").filter((l) => /console\.log\(.*ERROR/.test(l));
-  assert.deepEqual(printed.map((l) => l.trim()), ["console.log(`ERROR · ${message}`);", 'console.log(`${fatal ? "ERROR" : "info"} · ${label} (${items.length}):\\n  ${shown.join("\\n  ")}`);']);
+  const gateLine = 'if (held.length) console.log(`ERROR · ${code} · ${what}: ${held.join(", ")}`);';
+  assert.deepEqual(printed.map((l) => l.trim()), ["console.log(`ERROR · ${message}`);", 'console.log(`${fatal ? "ERROR" : "info"} · ${label} (${items.length}):\\n  ${shown.join("\\n  ")}`);', gateLine]);
+  const body = source.slice(source.indexOf("const report = (label, items, fatal = true, limit = Infinity) => {"));
+  const end = body.indexOf("\n};\n");
+  assert.ok(end > 0 && body.slice(0, end).includes(gateLine), "the line of the code of a gate is printed inside report");
+  const fatalBranch = body.slice(body.indexOf("if (fatal)\n    for (const [re, code, what, of] of GATE_CODES)"), end);
+  assert.ok(fatalBranch.includes(gateLine) && fatalBranch.indexOf(gateLine) < fatalBranch.indexOf("if (fatal) errors.push(label);"), "the line of the code of a gate is printed under the fatal branch, before the error is counted");
 });

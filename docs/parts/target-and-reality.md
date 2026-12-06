@@ -38,7 +38,7 @@ It also gives agents a precise instruction. An agent implementing a ticket build
 
 `ont-check.mjs --gap` reads the table the other way round: every concept not in it is target, and together with untested checks and the known divergences that is the work left. Divergences therefore list only code that contradicts the target; what is simply not built yet comes from the table. For the same reason a note cannot hold work: a concept with a row counts as built, whatever its note says is missing. The note of a partial row names the target concept that adds what is missing, and when no concept covers it, one is added with its check. In the example, the borrow limit is fixed at five until staff can set it, and setting it is a target action with its own check.
 
-The fields of an implementation row and of a divergence, their rules and their checks are in the reference: [Implementation row](../reference.md#implementation-row) and [Divergence](../reference.md#divergence). The tool confirms that the files a row names exist and, through the names in the code, which of them name the concept; that the files realise it, and that the table stays current with the code, are manual checks. It also fails on a divergence that names no concept: `--gap` matches divergences to tickets by their IDs, and a line without them would belong to no slice.
+The fields of an implementation row and of a divergence, their rules and their checks are in the reference: [Implementation row](../reference.md#implementation-row) and [Divergence](../reference.md#divergence). The tool confirms that the files a row names exist and, through the names in the code, which of them name the concept; that the files realise it, and that the table stays current with the code, are checks of review: a reviewer of another provider opens the files a row names and reads the change before merge (`check.implementation-row.true`, `check.implementation-row.updated-with-code`). It also fails on a divergence that names no concept: `--gap` matches divergences to tickets by their IDs, and a line without them would belong to no slice.
 
 <!-- ont: rule.code-names-concepts@701aa5, inv.code-names-resolve@052349, derived.named-in-code@5e7772, inv.implemented-named@60cc4f, inv.code-has-owner@a84f3b -->
 
@@ -57,13 +57,13 @@ The check reads these names in the files of the implementation table and in the 
 
 The other direction holds too: `"codeNames": { "owner": true }` makes the check fail on a file of the code directories that names no concept the ontology defines, since the code is written from the ontology and a file that serves none of its concepts holds behavior the ontology does not state (`inv.code-has-owner`). Tests and generated files are left out through the directory's `match`.
 
-<!-- ont: action.walk-blind@2e8dcb -->
+<!-- ont: action.walk-blind@2e8dcb, rule.walk-before-release@642304 -->
 
 ## Walking the product blind
 
 Code that behaves differently from the ontology where no test looks passes every check. The cheapest way to find it is to use the product as a person would, knowing what it should do and not how it is built. An agent gets the ontology, the catalogue, the map and the run guides, but not the code, and walks the product before a release. A difference is one of three things. Behavior that contradicts the target becomes a known divergence. A case the catalogue does not have becomes a check. What is simply not built yet is already the gap, and adds nothing. In the lending library, a walker reads that renewal is refused while someone waits for the title, places a hold as ben, renews as ana at the desk, and records a divergence if the renewal goes through; finding the hold queue unserved adds nothing, since its concepts are target.
 
-A blind walk is recommended before a release; it is not required, since nothing records that it happened.
+A blind walk is required before a release, and its verdict records it (D-260): `--review` lists `check.divergence.walk-blind` for every change of a release record, an entry of `releases.md` or a record of a product's release, and the pull request of the record passes only with the verdict `pass` of that check on its commit, written by the writer of verdicts after the walk. How well the walk was done stays the reviewer's to judge.
 
 A report from a user is a finding of the same kind. An agent reproduces it with the run guides and the map, then sorts it the same three ways: behavior that contradicts the target is a known divergence, a case the catalogue does not have becomes a check before the fix, and a request for what is not built is already the gap, or a decision if it changes the target. A report that cannot be reproduced is kept with the ticket or the tracker entry, not in the ontology.
 

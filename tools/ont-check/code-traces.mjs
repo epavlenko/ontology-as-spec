@@ -78,6 +78,10 @@ export function allowedDivergences(adapter, lines, catalogue) {
 // A test of a check that runs on a system: by default its trace. Registered tests are collected for
 // --mutate when the registry is open; otherwise each runs as a test of node:test on the code.
 export const registry = () => (globalThis.__ontCheckTests ??= { open: false, tests: [] });
+// The run that only gives the cases of a file of systemTests (D-216): the full check runs each such file with
+// ONT_CASES_ONLY set, and the tool hands its registered tests to node:test with no body, so that the report names
+// every case of the file, a test of node:test written directly among them, without running the traces again.
+const body = (fn) => (process.env.ONT_CASES_ONLY ? () => {} : fn);
 export function traceTest(trace, { rows, formsRead, sample, allowed = new Map() }) {
   return (system) => {
     const d = system.isCode ? allowed.get(trace.id) : null;
@@ -189,7 +193,7 @@ export function codeTests({ config, adapter }) {
     // A check's own trace, run by the tool, is what makes the check run on the code; a test with a function
     // of the project's is run under --mutate too, but does not stand for the trace (rule.trace-runs-on-code).
     reg.tests.push({ kind: fn ? "custom" : "check", check: id, name: title, fn: run, rows, sample });
-    if (!reg.open) test(title, () => run(new CodeSystem(adapter, rows, formsRead, sample)));
+    if (!reg.open) test(title, body(() => run(new CodeSystem(adapter, rows, formsRead, sample))));
   };
 }
 
@@ -203,8 +207,11 @@ export function compareTest(title, fn) {
   const id = title.match(/^\[(check\.[a-z0-9.-]+)\]/)?.[1];
   const reg = registry();
   reg.tests.push({ kind: "compare", check: id, name: title });
-  if (!reg.open) test(title, fn);
+  if (!reg.open) test(title, body(fn));
 }
+// A plain test of a file of systemTests is registered too, as kind plain (D-216), so that its title is a case of the
+// file: it never stands for a trace, and the title of a trace it shares is a title registered twice.
 export function plainTest(title, fn) {
-  if (!registry().open) test(title, fn);
+  registry().tests.push({ kind: "plain", check: title.match(/^\[(check\.[a-z0-9.-]+)\]/)?.[1], name: title });
+  if (!registry().open) test(title, body(fn));
 }

@@ -4,10 +4,9 @@
 // cannot fall behind the code however the code is written.
 // ont: inv.tool-options-documented
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { test } from "node:test";
+import { temp, test } from "./temps.mjs";
 import { fileURLToPath } from "node:url";
 import { CONFIG_KEYS, guardConfig, loadConfig } from "../lib.mjs";
 
@@ -90,7 +89,7 @@ test("[check.tool-copy.options-documented] the loader cannot read a key its tabl
 
 test("[check.tool-copy.options-documented] a configuration with every key of the table loads", () => {
   // Every branch of the loader runs, so a key read only in one of them is still checked against the table.
-  const dir = mkdtempSync(join(tmpdir(), "every-key-"));
+  const dir = temp("every-key-");
   try {
     const every = {
       classes: { ent: "Entity", field: "Field" },
@@ -104,30 +103,39 @@ test("[check.tool-copy.options-documented] a configuration with every key of the
       oracle: true,
       adapter: "app/adapter.mjs",
       systemTests: ["traces/traces.test.mjs"],
-      headings: { implementation: null, retired: "## R", otherWords: "## O", divergences: "### D", history: "## H" },
-      decisions: { file: "d.md", entry: "^### (D-\\d+)", ref: "D-\\d+", accepted: "a", supersedes: "s", source: "s", returnWhen: "r", processLayer: "p", extends: "e", overrides: "o" },
+      headings: { implementation: null, retired: "## R", otherWords: "## O", divergences: "### D", history: "## H", gates: "## G" },
+      auditKeys: "tools/audit-keys.json",
+      gatesRequired: true,
+      goalEnd: { g: { taskRecords: false, proofs: { t: [{ kind: "refusal", check: "ont-check", within: "a", code: "SEAL_MISSING", probe: "pr 1", head: "0", about: "x" }] } } },
+      decisions: { file: "d.md", entry: "^### (D-\\d+)", ref: "D-\\d+", accepted: "a", supersedes: "s", source: "s", returnWhen: "r", processLayer: "p", extends: "e", overrides: "o", fromAcceptance: true },
+      narrowing: true,
       code: [{ dir: "src", match: "\\.js$" }],
       reviewPaths: [{ dir: "data", concepts: ["ent.x"] }],
       manualRuns: { dir: "runs", require: true },
       verdicts: { dir: "runs", require: true },
       records: { latinOnly: true, sealsFrom: true },
+      text: { latinOnly: ["docs"], latinExcept: [{ file: "docs/a.md", context: "x", reason: "y" }] },
+      agentPaths: { outside: ["tools/"] },
+      review: { textChecks: ["check.x.y"] },
       spend: { fromLogs: true },
       goals: { g: ["t"] },
       statements: { todoHeadings: ["What to do"] },
       reviewRounds: { dir: "rounds", gatesFrom: "2026-11-21T09:35:15Z" },
-      taskRecords: { dir: "tasks" },
-      mergeGate: { paths: [".github/"], rules: ".github/merge-gate.json", codes: { t: ["SEAL_MISSING"] }, taskState: true },
+      taskRecords: { dir: "tasks", pathsFrom: true },
+      mergeGate: { paths: [".github/"], rules: ".github/merge-gate.json", codes: { t: ["SEAL_MISSING"] }, taskState: true, verdicts: true, releases: true, products: ["ont.config.json"] },
       ci: { workflow: ".github/workflows/ont-check.yml" },
-      protocolReleases: { file: "releases.md" },
-      releases: { dir: "releases", pin: "tools/ontology-as-spec/upstream.json", tool: "tools/ontology-as-spec" },
+      protocolReleases: { file: "releases.md", evidence: ["ont.config.json"] },
+      releases: { dir: "releases", pin: "tools/ontology-as-spec/upstream.json", tool: "tools/ontology-as-spec", evidence: true },
       budget: { newInput: 1000, output: 500, reserve: 1.5 },
       codeNames: { require: true, owner: true },
-      approachIds: { out: "a.json" },
+      approachIds: { out: "a.json", events: true },
       contracts: { out: "c.json", classes: ["field"], propertyCase: "camel" },
       map: { file: "map.md", idColumn: 2 },
       features: { dir: "f", cover: ["rule"] },
       tests: { dir: "t", match: "\\.test\\.js$", cover: ["rule"], checks: [] },
-      testSuites: [{ name: "unit", dir: "u", match: "\\.js$", cover: ["inv"], checks: [] }],
+      testSuites: [{ name: "unit", dir: "u", match: "\\.js$", cover: ["inv"], checks: [], screens: {}, proofByChecks: false }],
+      testReport: { exclude: ["judged"] },
+      mutate: { survivors: ["inv.x · a → b"] },
       checks: { file: "checks.md", require: ["rule"], axes: ["outcome", { name: "time", values: ["now"], each: ["rule"] }], cannotOccur: "^- No:" },
       tickets: { dir: "issues", match: "\\.md$" },
       docSets: [{ name: "help", dir: "help", match: "\\.md$", cover: [], checks: [], scope: "all" }, { name: "pages", files: ["README.md"] }],

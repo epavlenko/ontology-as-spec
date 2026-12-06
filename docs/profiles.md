@@ -27,7 +27,7 @@ Required, and checked by the tool: every judged check of implemented concepts is
 
 Recommended: every value a model writes that people read has a judged check, run on a fixed sample. `JUDGE` names the model the project trusts to judge, and `JUDGE_VERDICTS` a directory outside the repository. The suite is kept apart and run before a release, or when a prompt or a model changes, since each run costs a call to a model.
 
-<!-- ont: rule.view-state-judged@f32539, rule.screens-kept@17d4e6 -->
+<!-- ont: rule.view-state-judged@f32539, rule.screens-kept@09f759 -->
 
 ## Interface
 
@@ -108,7 +108,7 @@ Required, and checked by the tool: `code` lists the code directories. A change o
 
 Recommended: `"codeNames": { "owner": true }`, so that every code file names the concept it serves and a change of it is matched to concepts too; and, in the project's CI, a linter for its language, an audit of its dependencies and a scan for secrets, such as `npm audit` or `pip-audit` and gitleaks. The approach ships none of them: each belongs to a language or a platform, and the tool parses none.
 
-<!-- ont: rule.value-checked-against-source@52bea9, inv.review-path-checked@b2df4b, inv.review-paths-known@b3168e -->
+<!-- ont: rule.value-checked-against-source@ed85e0, inv.review-path-checked@b2df4b, inv.review-paths-known@b3168e -->
 
 ## Research
 

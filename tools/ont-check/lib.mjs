@@ -1,12 +1,27 @@
 // Shared parsing for the check and the generators. One parser for all of them: if a generator and
 // the check read the ontology differently, a broken document passes unnoticed.
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import fs, { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { createHash } from "node:crypto";
-import { dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, posix, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const read = (path) => readFileSync(path, "utf8");
+// The checker's own data files beside this module, read by their own names alone through the functions of
+// node:fs as they were before the boundary of the reads is set (derived.change-list, D-191): the boundary
+// makes no exception for any path, and no reader of a project's file can reach these through it.
+const UNCONFINED = { readFileSync: fs.readFileSync, existsSync: fs.existsSync };
+export const OWN_DATA = ["approach.json", "copy.json", "upstream.json", "html-entities.json"];
+export const ownDataFile = (name) => {
+  if (!OWN_DATA.includes(name)) throw new Error(`${name} is no data file of the checker`);
+  return fileURLToPath(new URL(`./${name}`, import.meta.url));
+};
+// The text of one of the checker's own data files, or null when it was not copied with the tool.
+export const readOwnData = (name) => {
+  const file = ownDataFile(name);
+  return UNCONFINED.existsSync(file) ? UNCONFINED.readFileSync(file, "utf8") : null;
+};
 // The variables Git reads as local to one repository, which it sets for a hook and which would point a
 // git command in another clone, worktree or directory at the hook's repository, its index, its objects
 // or its configuration: the list `git rev-parse --local-env-vars` gives
@@ -87,12 +102,15 @@ export const untested = (proof) => proof === "review" || proof === "run" || proo
 // commit of the approach the copy came from; the public repository of the approach is linked at it.
 // ont: field.tool-copy.copy-info
 export const APPROACH_REPO = "https://github.com/epavlenko/ontology-as-spec";
-export const COPY_INFO_FILE = fileURLToPath(new URL("./copy.json", import.meta.url));
-export const loadCopyInfo = () => (existsSync(COPY_INFO_FILE) ? JSON.parse(readFileSync(COPY_INFO_FILE, "utf8")) : null);
+export const COPY_INFO_FILE = ownDataFile("copy.json");
+export const loadCopyInfo = () => {
+  const text = readOwnData("copy.json");
+  return text === null ? null : JSON.parse(text);
+};
 // The approach's own concept IDs travel with the tool, in approach.json next to this file, so that a
 // project's check resolves the rules of the approach that its agent instructions and process entries
 // name. Null when the file was not copied.
-export const APPROACH_FILE = fileURLToPath(new URL("./approach.json", import.meta.url));
+export const APPROACH_FILE = ownDataFile("approach.json");
 // The checks of review and of run of the approach, with their proof (D-155); an approach.json written
 // before them, whose manualChecks have no proof, reads them as manual.
 // ont: concept.approach-ids
@@ -105,7 +123,10 @@ export const readApproach = (text) => {
     checks: checks ?? manualChecks.map((c) => ({ ...c, proof: OLD_PROOF })),
   };
 };
-export const loadApproach = () => (existsSync(APPROACH_FILE) ? readApproach(readFileSync(APPROACH_FILE, "utf8")) : null);
+export const loadApproach = () => {
+  const text = readOwnData("approach.json");
+  return text === null ? null : readApproach(text);
+};
 // The checks of review and of run of the approach travel with it too, so that --review in a project can
 // hand them to a reviewer for the kinds of artifact a change touches (D-155); each check of run carries
 // the path and the anchor of its guide's section and the hash of its text (D-156), from guides.
@@ -168,14 +189,14 @@ export const guideSections = (pages, base, parse) => {
 // ont: inv.tool-options-documented
 export const CONFIG_KEYS = [
   "classes", "scoped", "ontology", "root", "agentInstructions", "glossaryOut", "mockup", "notYetShown", "oracle", "adapter", "systemTests",
-  "headings.implementation", "headings.retired", "headings.otherWords", "headings.divergences", "headings.history",
+  "headings.implementation", "headings.retired", "headings.otherWords", "headings.divergences", "headings.history", "headings.gates", "auditKeys", "gatesRequired", "goalEnd",
   "decisions.file", "decisions.entry", "decisions.ref", "decisions.accepted", "decisions.supersedes", "decisions.source",
-  "decisions.returnWhen", "decisions.processLayer", "decisions.extends", "decisions.overrides",
+  "decisions.returnWhen", "decisions.processLayer", "decisions.extends", "decisions.overrides", "decisions.fromAcceptance",
   "code[].dir", "code[].match", "reviewPaths[].dir", "reviewPaths[].concepts",
-  "manualRuns.dir", "manualRuns.require", "verdicts.dir", "verdicts.require", "records.latinOnly", "records.sealsFrom", "spend.fromLogs", "goals", "statements.todoHeadings", "reviewRounds.dir", "reviewRounds.gatesFrom", "taskRecords.dir", "mergeGate.paths", "mergeGate.rules", "mergeGate.codes", "mergeGate.taskState", "ci.workflow", "budget.newInput", "budget.output", "budget.reserve", "protocolReleases.file", "releases.dir", "releases.pin", "releases.tool", "codeNames.require", "codeNames.owner", "approachIds.out",
+  "manualRuns.dir", "manualRuns.require", "verdicts.dir", "verdicts.require", "records.latinOnly", "records.sealsFrom", "text.latinOnly", "text.latinExcept[].file", "text.latinExcept[].context", "text.latinExcept[].reason", "agentPaths.outside", "review.textChecks", "spend.fromLogs", "goals", "statements.todoHeadings", "reviewRounds.dir", "reviewRounds.gatesFrom", "taskRecords.dir", "taskRecords.pathsFrom", "mergeGate.paths", "mergeGate.rules", "mergeGate.codes", "mergeGate.taskState", "mergeGate.verdicts", "mergeGate.releases", "mergeGate.products", "narrowing", "ci.workflow", "budget.newInput", "budget.output", "budget.reserve", "protocolReleases.file", "protocolReleases.evidence", "releases.dir", "releases.pin", "releases.tool", "releases.evidence", "codeNames.require", "codeNames.owner", "approachIds.out", "approachIds.events",
   "contracts.out", "contracts.classes", "contracts.propertyCase", "map.file", "map.idColumn", "features.dir", "features.cover",
   "tests.dir", "tests.match", "tests.cover", "tests.checks",
-  "testSuites[].name", "testSuites[].dir", "testSuites[].match", "testSuites[].cover", "testSuites[].checks",
+  "testSuites[].name", "testSuites[].dir", "testSuites[].match", "testSuites[].cover", "testSuites[].checks", "testSuites[].screens", "testSuites[].proofByChecks", "testReport.exclude", "mutate.survivors",
   "checks.file", "checks.require", "checks.axes[].name", "checks.axes[].values", "checks.axes[].each", "checks.cannotOccur",
   "tickets.dir", "tickets.match",
   "docSets[].name", "docSets[].dir", "docSets[].match", "docSets[].files", "docSets[].cover", "docSets[].checks", "docSets[].scope",
@@ -188,7 +209,7 @@ export const CONFIG_KEYS = [
 const KEY_PATHS = new Set(
   CONFIG_KEYS.flatMap((k) => k.split(".").map((_, i, a) => a.slice(0, i + 1).join("."))).flatMap((k) => [k, k.replace(/\[\]$/, "")]),
 );
-const FREE_KEYS = new Set(["classes", "goals", "mergeGate.codes"]);
+const FREE_KEYS = new Set(["classes", "goals", "goalEnd", "mergeGate.codes", "testSuites[].screens"]);
 // The configuration as the loader may read it: an object or a list of it refuses a key that CONFIG_KEYS
 // does not list, by whatever way the key is reached — a property, its descriptor, `in`, or the list of
 // keys, which shows only the listed ones; values are returned as they are, objects in them guarded too.
@@ -226,6 +247,15 @@ export function guardConfig(value, path = "") {
 
 // Loads ont.config.json and resolves every path against the config file's directory. text, when given,
 // is the configuration to use instead of the file's content, such as its staged version.
+// The gates within a task's codes under mergeGate.codes (field.gate-proof.within, D-260): a list of codes is one
+// gate of the task, named by none; an object gives its gates in their order, each { codes, names }, names being
+// what the gate's own diagnostic names, such as the ID of the check of the blind walk.
+// ont: field.gate-proof.within
+export function gatesOfCodes(v) {
+  if (Array.isArray(v)) return [{ gate: null, codes: [...v], names: null }];
+  return Object.entries(v ?? {}).map(([gate, g]) => ({ gate, codes: [...(Array.isArray(g) ? g : (g?.codes ?? []))], names: Array.isArray(g) ? null : (g?.names ?? null) }));
+}
+
 export function loadConfig(configPath, text) {
   const file = resolve(configPath);
   const base = dirname(file);
@@ -241,6 +271,8 @@ export function loadConfig(configPath, text) {
     otherWords: raw.headings?.otherWords === undefined ? "## Other words" : raw.headings.otherWords,
     divergences: raw.headings?.divergences === undefined ? "### Known divergences" : raw.headings.divergences,
     history: raw.headings?.history === undefined ? "## Revision history" : raw.headings.history,
+    // The heading of the records of stages and gates, one row per key (D-250); none unless the configuration names it.
+    gates: raw.headings?.gates ?? null,
   };
   // classes: an array of class names, or an object { class: "Kind label" }. The order is the order
   // of kinds inside every definition table; labels, when given, are checked in the Kind column.
@@ -254,6 +286,10 @@ export function loadConfig(configPath, text) {
     scoped: raw.scoped ?? [],
     headings,
     ontology: at(raw.ontology),
+    // The list of the keys of an audit of the repository's obligations, read by the records of stages and gates
+    // and by --gates (D-250); never derived from the records.
+    // ont: ent.audit-key
+    auditKeys: at(raw.auditKeys),
     decisions: raw.decisions && {
       file: at(raw.decisions.file),
       entry: new RegExp(raw.decisions.entry ?? "^### (D-\\d+) · .+$", "gm"),
@@ -265,6 +301,9 @@ export function loadConfig(configPath, text) {
       processLayer: new RegExp(raw.decisions.processLayer ?? DEFAULT_PROCESS_LAYER, "im"),
       extends: new RegExp(raw.decisions.extends ?? DEFAULT_EXTENDS, "im"),
       overrides: new RegExp(raw.decisions.overrides ?? DEFAULT_OVERRIDES, "im"),
+      // The guard compares an accepted entry with its acceptance from the oldest commit that sets this
+      // (rule.guard-from-acceptance, D-270).
+      fromAcceptance: raw.decisions.fromAcceptance === true,
     },
     // Files of the agents' instructions, such as AGENTS.md, whose IDs and entries the check resolves.
     agentInstructions: (raw.agentInstructions ?? []).map(at),
@@ -280,12 +319,47 @@ export function loadConfig(configPath, text) {
     // sealsFrom: where it is set at the base of a pull request, the guard requires a seal of every record
     // of the process written after the commit that brought the key into main (D-167).
     records: { latinOnly: raw.records?.latinOnly === true, sealsFrom: raw.records?.sealsFrom === true },
-    // Spend counted from the session logs, and the goals with their tasks, the units of a budget (D-169).
+    // The text of the repository in letters of the Latin script, by the paths named and with the exceptions named,
+    // each a context of a line of a file with its reason (rule.english-only, D-290).
+    text: {
+      latinOnly: (raw.text?.latinOnly ?? []).map(at),
+      latinExcept: (raw.text?.latinExcept ?? []).map((e) => ({ file: at(e.file), context: String(e.context ?? ""), reason: String(e.reason ?? "") })),
+    },
+    // The paths the agent rules name exist, but those under the prefixes named outside the project (inv.agent-rule-paths-exist, D-290).
+    agentPaths: raw.agentPaths ? { outside: [...(raw.agentPaths.outside ?? [])] } : null,
+    // The checks of review --review lists for every change of text (field.agent-rules.text-checks, D-290).
+    review: { textChecks: [...(raw.review?.textChecks ?? [])] },
+    // Spend counted from the session logs, and the goals with their tasks, the units of spend (D-169).
     spend: { fromLogs: raw.spend?.fromLogs === true },
     goals: (() => {
       const g = raw.goals ?? {};
       for (const [k, v] of Object.entries(g)) if (!Array.isArray(v) || v.some((t) => typeof t !== "string")) throw new Error(`goals.${k} is not a list of tasks (D-169)`);
       return Object.fromEntries(Object.entries(g).map(([k, v]) => [k, [...v]]));
+    })(),
+    // --gates is a refusal where the configuration at the base, or else this one, sets it (rule.gates-required, D-298).
+    gatesRequired: raw.gatesRequired === true,
+    // The end of each goal (ent.goal-end, D-298): whether its tasks are read by their records, and the probes of
+    // gates it expects by task, each an object of its kind, check, gate within, code, probe or head, and about.
+    // ont: ent.goal-end, field.goal-end.task-records, field.goal-end.proofs, field.goal-end.gates-by-tests
+    goalEnd: (() => {
+      const g = raw.goalEnd ?? {};
+      const PROBE_KEYS = ["kind", "check", "within", "code", "probe", "head", "about"];
+      for (const [goal, e] of Object.entries(g)) {
+        if (!e || typeof e !== "object" || Array.isArray(e)) throw new Error(`goalEnd.${goal} is not an object of taskRecords, proofs and gatesByTests (D-298)`);
+        for (const k of Object.keys(e)) if (!["taskRecords", "proofs", "gatesByTests"].includes(k)) throw new Error(`goalEnd.${goal}.${k} is none of taskRecords, proofs and gatesByTests (D-298)`);
+        if (e.taskRecords !== undefined && typeof e.taskRecords !== "boolean") throw new Error(`goalEnd.${goal}.taskRecords is not true or false (D-298)`);
+        // A task whose gate is held by its tests alone is listed by name, and never also expects probes (answer 1400 b).
+        if (e.gatesByTests !== undefined && (!Array.isArray(e.gatesByTests) || e.gatesByTests.some((t) => typeof t !== "string" || !t))) throw new Error(`goalEnd.${goal}.gatesByTests is not a list of tasks (D-298)`);
+        for (const t of e.gatesByTests ?? []) if (Object.hasOwn(e.proofs ?? {}, t)) throw new Error(`goalEnd.${goal}: ${t} is under both gatesByTests and proofs (D-298)`);
+        for (const [task, ps] of Object.entries(e.proofs ?? {})) {
+          if (!Array.isArray(ps)) throw new Error(`goalEnd.${goal}.proofs.${task} is not a list of probes (D-298)`);
+          for (const p of ps) {
+            if (!p || typeof p !== "object" || !["refusal", "pass"].includes(p.kind) || typeof p.check !== "string" || !p.check) throw new Error(`goalEnd.${goal}.proofs.${task}: a probe without its kind, refusal or pass, or its check (D-298)`);
+            for (const k of Object.keys(p)) if (!PROBE_KEYS.includes(k)) throw new Error(`goalEnd.${goal}.proofs.${task}: ${k} is no field of a probe (${PROBE_KEYS.join(", ")}) (D-298)`);
+          }
+        }
+      }
+      return Object.fromEntries(Object.entries(g).map(([goal, e]) => [goal, { taskRecords: e.taskRecords !== false, gatesByTests: [...(e.gatesByTests ?? [])], proofs: Object.fromEntries(Object.entries(e.proofs ?? {}).map(([t, ps]) => [t, ps.map((p) => ({ ...p }))])) }]));
     })(),
     // The headings of the section What to do of a task's statement, whose numbered items a record of a gate
     // change names (D-170); "What to do" by default.
@@ -310,40 +384,43 @@ export function loadConfig(configPath, text) {
       })(),
     },
     // Records of a task's done and of the executor's spend, one file each (D-107, D-108).
-    taskRecords: raw.taskRecords && { dir: at(raw.taskRecords.dir) },
+    // pathsFrom: where the configuration of main sets it, a statement first approved after the commit of main that
+    // brought the key in names its own paths, or done.mjs refuses it (field.task-statement.paths-from, D-280).
+    taskRecords: raw.taskRecords && { dir: at(raw.taskRecords.dir), pathsFrom: raw.taskRecords.pathsFrom === true },
     // The merge gate on the server (D-158): the gate paths, which the guard holds, as paths from the root of
     // the repository, and the rule file of the ruleset of main and the permissions of Actions.
     // ont: field.merge-gate.gate-paths, field.merge-gate.rule-file, field.merge-gate.ci-workflow
     // codes: for each task whose gate a gate proof probes, the codes of the guard that refuse by its rules
-    // (D-170). taskState: the guard holds the merge by the state of the task where the configuration at the
-    // base of a pull request sets it (D-185); the guard reads it from the base, never from here.
+    // (D-170), all of them; gates: the gates within it, in their order, where the configuration gives them as
+    // an object of gates, each with its codes and what its own diagnostic names (field.gate-proof.within, D-260). taskState: the guard holds the merge by the state of the task where the configuration at the
+    // base of a pull request sets it (D-260); the guard reads it from the base, never from here.
     // ont: field.merge-gate.task-state
-    mergeGate: raw.mergeGate && { paths: [...(raw.mergeGate.paths ?? [])], rules: at(raw.mergeGate.rules), codes: Object.fromEntries(Object.entries(raw.mergeGate.codes ?? {}).map(([k, v]) => [k, [...v]])), taskState: raw.mergeGate.taskState === true },
+    mergeGate: raw.mergeGate && { paths: [...(raw.mergeGate.paths ?? [])], rules: at(raw.mergeGate.rules), codes: Object.fromEntries(Object.entries(raw.mergeGate.codes ?? {}).map(([k, v]) => [k, gatesOfCodes(v).flatMap((g) => g.codes)])), gates: Object.fromEntries(Object.entries(raw.mergeGate.codes ?? {}).map(([k, v]) => [k, gatesOfCodes(v)])), taskState: raw.mergeGate.taskState === true, verdicts: raw.mergeGate.verdicts === true, releases: raw.mergeGate.releases === true, products: [...(raw.mergeGate.products ?? [])].map(at) },
     // The workflow file of the project's full check in CI (D-158); a configuration without it is reported.
     ci: raw.ci && { workflow: at(raw.ci.workflow) },
-    // The approach's own releases (D-109): the file of their entries, in the approach's repository only.
-    protocolReleases: raw.protocolReleases && { file: at(raw.protocolReleases.file ?? "releases.md") },
+    // Where it is set at the base of a pull request, a narrowing of this configuration needs an accepted
+    // entry that names it (rule.narrowing-by-entry, D-262); the check reads it from the base.
+    narrowing: raw.narrowing === true,
+    // The approach's own releases (D-260): the file of their entries, in the approach's repository only.
+    protocolReleases: raw.protocolReleases && { file: at(raw.protocolReleases.file ?? "releases.md"), evidence: [...(raw.protocolReleases.evidence ?? [])].map(at) },
     // A product's releases and deployments, one file each, and the pin of the protocol whose hash a
     // release records (D-111).
-    releases: raw.releases && { dir: at(raw.releases.dir), pin: at(raw.releases.pin) },
-    // A task's default limits of new input and output tokens and their multiplier; the approach sets no
-    // number, and a limit left out is null (D-108).
-    budget: {
-      newInput: raw.budget?.newInput ?? null,
-      output: raw.budget?.output ?? null,
-      // A reserve of 1 or more with at most two decimal digits, as a statement's line is (D-150); any
-      // other value is refused at load, so that the cap stays exact.
-      reserve: (() => {
-        const r = raw.budget?.reserve ?? null;
-        if (r !== null && !(typeof r === "number" && r >= 1 && /^\d+(\.\d{1,2})?$/.test(String(r))))
-          throw new Error(`budget.reserve ${JSON.stringify(r)} is not a number of 1 or more with at most two digits after the point (D-150)`);
-        return r;
-      })(),
-    },
+    releases: raw.releases && { dir: at(raw.releases.dir), pin: at(raw.releases.pin), evidence: raw.releases.evidence === true },
+    // The keys budget.newInput, budget.output and budget.reserve are retired (D-209): a task has no limit,
+    // reserve or stop by tokens; each given gives a line of information on the error stream, so that no
+    // output a command prints for a machine changes, and the command goes on.
+    // ont: rule.spend-reported
+    ...(() => {
+      for (const k of ["newInput", "output", "reserve"])
+        if (raw.budget && Object.hasOwn(raw.budget, k)) process.stderr.write(`info · the configuration key budget.${k} is retired (D-209): spend has no limit, and the key changes nothing\n`);
+      return {};
+    })(),
     // When owner is set, a file of the code directories that names no defined concept fails the check (D-75).
     codeNames: { require: raw.codeNames?.require === true, owner: raw.codeNames?.owner === true },
     // Set only in the approach's own repository: where gen-approach.mjs writes the approach's IDs.
-    approachIds: raw.approachIds && { out: at(raw.approachIds.out) },
+    // events: the checks of review are listed by the events of a diff too (D-292), where the configuration of the
+    // checked tree sets it, so that a change checked before it, by its own configuration, is read as before.
+    approachIds: raw.approachIds && { out: at(raw.approachIds.out), events: raw.approachIds.events === true },
     glossaryOut: at(raw.glossaryOut),
     contracts: raw.contracts && {
       out: at(raw.contracts.out),
@@ -370,11 +447,17 @@ export function loadConfig(configPath, text) {
         cover: t.cover ?? [],
         // Checks the suite must implement, such as the checks it runs with a judge (D-60).
         checks: t.checks ?? [],
+        // The state of the screen of each judged check of a view the suite names (D-202).
+        // ont: field.test-suite.screens
+        screens: t.screens ?? {},
+        // A suite whose classes are proven only by a check of their concept (D-202).
+        // ont: field.test-suite.proof-by-checks
+        proofByChecks: t.proofByChecks === true,
       }),
     ),
     checks: raw.checks && {
       file: at(raw.checks.file),
-      require: raw.checks.require ?? ["inv", "rule"],
+      require: raw.checks.require ?? DEFAULT_REQUIRE,
       // Axes the catalogue must cover (D-62): "outcome" for the outcome axis of every action, or
       // { "name", "values", "each" } for an axis of the project's own.
       axes: (raw.checks.axes ?? []).map((a) => (a === "outcome" ? OUTCOME_AXIS : { name: a.name, values: a.values, each: a.each ?? [] })),
@@ -419,6 +502,15 @@ export function loadConfig(configPath, text) {
     // The code adapter and the files of tests written against a system (D-101, D-102).
     adapter: at(raw.adapter),
     systemTests: (raw.systemTests ?? []).map(at),
+    // The report of a run of the tests (D-202): where it is set, at the base of a pull request or here,
+    // ont-check --report DIR [--base REF] reads the TAP report of node --test of the run of each file of each suite,
+    // alone, of every suite but those it leaves out by name, given the base only those the base leaves out too
+    // (leftOut, D-232), and of each file of systemTests.
+    // ont: ent.test-report, field.test-report.exclude
+    testReport: raw.testReport && { exclude: [...(raw.testReport.exclude ?? [])] },
+    // The baseline of survivors of --mutate (D-202), "<concept> · <from> → <to>" each.
+    // ont: concept.mutation-baseline
+    mutate: raw.mutate && { survivors: raw.mutate.survivors ? [...raw.mutate.survivors] : null },
   };
 }
 
@@ -578,6 +670,157 @@ export function parseGlossary(md) {
   return { ONT, rows, notes };
 }
 
+// English only (D-03, D-290): the files under the paths text.latinOnly names, every file that is no binary one
+// (it holds no zero byte) outside .git and node_modules, hold letters of the Latin script only, outside the links
+// of the web and the contexts text.latinExcept names in their file. The configuration the check runs with is
+// read by its values, not by its bytes: a writer that rewrites it through JSON.stringify turns its \u escapes
+// into letters, so every key and string value of it is held, escaped or not, but the contexts of
+// text.latinExcept and the headings of statements.todoHeadings, which name text in another language on purpose;
+// a configuration that does not parse is read as text. That a text in Latin letters is English is the
+// reviewer's, by the check of review of English text the root lists for every change of text.
+// ont: rule.english-only
+const NOT_LATIN = /[^\P{L}\p{Script=Latin}]/u;
+const WEB_LINK = /\bhttps?:\/\/[^\s<>`"'|,;()\[\]]+/gi;
+// A destination of a Markdown link in angle brackets is read whole, to its closing bracket.
+const WEB_BRACKETED = /<https?:\/\/[^<>\s]*>/gi;
+const UNWALKED = new Set([".git", "node_modules"]);
+const ESCAPE = /\\u([0-9a-fA-F]{4})/g;
+// The values of the configuration that name text in another language on purpose, by their path of keys.
+const FOREIGN_ON_PURPOSE = [/^text\.latinExcept\.\d+\.context$/, /^statements\.todoHeadings\.\d+$/];
+const configValueProblems = (text, rel, except) => {
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const lines = text.split("\n").map((l) => l.replace(ESCAPE, (_, h) => String.fromCharCode(parseInt(h, 16))));
+  const lineOf = (s, letter) => {
+    const quoted = JSON.stringify(s).slice(1, -1);
+    const at = lines.findIndex((l) => l.includes(quoted));
+    return (at >= 0 ? at : Math.max(0, lines.findIndex((l) => l.includes(letter)))) + 1;
+  };
+  const out = [];
+  const hold = (s) => {
+    let v = s.replace(WEB_BRACKETED, " ").replace(WEB_LINK, " ");
+    for (const e of except) v = v.split(e.context).join(" ");
+    const m = v.match(NOT_LATIN);
+    if (m) out.push(`${rel}:${lineOf(s, m[0])}: the letter ${m[0]} is not Latin`);
+  };
+  const walk = (v, path) => {
+    if (typeof v === "string") {
+      if (!FOREIGN_ON_PURPOSE.some((p) => p.test(path))) hold(v);
+    } else if (v && typeof v === "object") {
+      for (const [k, x] of Object.entries(v)) {
+        hold(k);
+        walk(x, path ? `${path}.${k}` : k);
+      }
+    }
+  };
+  walk(parsed, "");
+  return out;
+};
+export function latinTextProblems(cfg, { read = (f) => readFileSync(f), extra = [] } = {}) {
+  const files = new Set(extra);
+  const walk = (p) => {
+    if (!existsSync(p)) return;
+    if (statSync(p).isDirectory()) {
+      for (const e of readdirSync(p)) if (!UNWALKED.has(e)) walk(join(p, e));
+    } else files.add(p);
+  };
+  (cfg.text?.latinOnly ?? []).forEach(walk);
+  const out = [];
+  for (const f of [...files].sort()) {
+    const raw = read(f);
+    const buf = typeof raw === "string" ? Buffer.from(raw, "utf8") : raw;
+    if (buf.includes(0)) continue;
+    const except = (cfg.text?.latinExcept ?? []).filter((e) => e.file === f && e.context);
+    const rel = relative(cfg.base, f).split(sep).join("/");
+    const byValues = f === cfg.file ? configValueProblems(buf.toString("utf8"), rel, except) : null;
+    if (byValues) {
+      out.push(...byValues);
+      continue;
+    }
+    buf
+      .toString("utf8")
+      .split("\n")
+      .forEach((l, i) => {
+        let line = l.replace(WEB_BRACKETED, " ").replace(WEB_LINK, " ");
+        for (const e of except) line = line.split(e.context).join(" ");
+        const m = line.match(NOT_LATIN);
+        if (m) out.push(`${rel}:${i + 1}: the letter ${m[0]} is not Latin`);
+      });
+  }
+  return out;
+}
+
+// The paths the agent rules name exist (D-290): a code span of a file of agentInstructions that is a path of
+// the repository, two parts or more joined by slashes, or one part ending with a slash, with no space, no
+// scheme and no part "." or "..", a line number after a colon left aside, exists from the file's directory or
+// from the root, unless it starts with a prefix agentPaths.outside names, a path of the approach outside the
+// project. A span of one file name, with an extension some file of the root's tree has, is a path too: it
+// exists in the file's directory, the root, a directory a file of the instructions names with its slash, or a
+// directory of agentPaths.outside in the repository of the approach this tool runs from. The file of the releases of the
+// protocol the configuration names, which its first release writes, exists before it. A command, a pattern of
+// names, a URL and a dotted ID or key, whose last part is no extension of the tree, are no paths.
+// ont: inv.agent-rule-paths-exist
+const PATH_SPAN = /`([^`\n]+)`/g;
+const A_PATH = /^(?:[A-Za-z0-9_.@-]+\/)+(?:[A-Za-z0-9_.@-]+)?$/;
+const A_NAME = /^[A-Za-z0-9_@-][A-Za-z0-9_.@-]*\.([A-Za-z0-9]+)$/;
+const SKIP_DIRS = new Set([".git", "node_modules"]);
+const APPROACH_ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const treeExtensions = (root) => {
+  const out = new Set();
+  const walk = (d) => {
+    let entries = [];
+    try {
+      entries = readdirSync(d, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      if (e.isDirectory()) {
+        if (!SKIP_DIRS.has(e.name)) walk(join(d, e.name));
+      } else if (e.name.lastIndexOf(".") > 0) out.add(e.name.slice(e.name.lastIndexOf(".") + 1));
+    }
+  };
+  walk(root);
+  return out;
+};
+export function agentPathProblems(cfg, { read = (f) => readFileSync(f, "utf8"), exists = existsSync, extensions = null } = {}) {
+  if (!cfg.agentPaths) return [];
+  const exts = extensions ?? treeExtensions(cfg.root);
+  // The file of the releases of the protocol, which the first release writes, is no stale path before it.
+  const named = new Set([cfg.protocolReleases?.file].filter(Boolean));
+  const spans = cfg.agentInstructions.filter((f) => exists(f)).map((f) => ({
+    f,
+    lines: read(f).split("\n").map((l) => [...l.matchAll(PATH_SPAN)].map((m) => m[1].replace(/:\d+(?:[-\u2013]\d+)?$/, ""))),
+  }));
+  const isPath = (p) => A_PATH.test(p) && !p.split("/").some((x) => x === "." || x === "..");
+  // The directories the instructions name with their slash, and those of the approach outside the project, in
+  // the repository of the approach this tool runs from.
+  const dirs = new Set();
+  for (const { f, lines } of spans)
+    for (const p of lines.flat())
+      if (isPath(p) && p.endsWith("/")) for (const d of [dirname(f), cfg.root]) if (exists(join(d, p))) dirs.add(join(d, p));
+  for (const o of cfg.agentPaths.outside) if (exists(join(APPROACH_ROOT, o))) dirs.add(join(APPROACH_ROOT, o));
+  const out = [];
+  for (const { f, lines } of spans) {
+    const rel = relative(cfg.root, f).split(sep).join("/");
+    lines.forEach((ps, i) => {
+      for (const p of ps) {
+        const name = !p.includes("/") && p.match(A_NAME);
+        if (name ? !exts.has(name[1]) : !isPath(p)) continue;
+        if (cfg.agentPaths.outside.some((o) => p.startsWith(o))) continue;
+        const from = name ? [dirname(f), cfg.root, ...dirs] : [dirname(f), cfg.root];
+        if (from.some((d) => named.has(join(d, p)) || exists(join(d, p)))) continue;
+        out.push(`${rel}:${i + 1}: ${p}`);
+      }
+    });
+  }
+  return out;
+}
+
 // The check catalogue: | `check.section.name` | `id`, `id` | GIVEN | WHEN | THEN | auto, judged, review or run |,
 // under one "## Section" per entity. A check states what must hold in product terms, for any
 // implementation; tests implement it and carry its ID in their title.
@@ -589,6 +832,10 @@ export const slug = (heading) => heading.toLowerCase().replace(/[^a-z0-9]+/g, "-
 export const keySpans = (heading) => [...heading.matchAll(/`([^`]*)`/g)].map((m) => m[1]);
 export const SECTION_KEY = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const sectionKey = (heading) => slug(keySpans(heading)[0] ?? heading);
+// The classes a check of each is required of where checks.require is not set (inv.required-concepts-checked); with no
+// key checks at all, the full check refuses rows of these classes (D-296).
+export const DEFAULT_REQUIRE = ["inv", "rule"];
+
 // Completeness axes (D-62): the forks along which behavior diverges. Every action has the outcome axis,
 // which a configuration turns on by listing "outcome"; a project may add axes of its own. A value is
 // written `axis: value`, or alone for the outcome axis.
@@ -612,13 +859,30 @@ export const parseCannotOccur = (md, prefix) =>
 
 export function parseChecks(md) {
   const checks = [];
+  const unreadable = [];
+  Object.defineProperty(checks, "unreadable", { value: unreadable });
   let heading = "";
   for (const line of md.split("\n")) {
     if (/^## /.test(line)) heading = line.slice(3).trim();
-    if (!/^\|.*\|\s*$/.test(line)) continue;
-    const cells = line.trim().slice(1, -1).split("|").map((c) => c.trim());
+    // Every line that holds a pipe has its first cell read, whatever its layout: its opening pipe, its final
+    // pipe and its indentation each present or missing (inv.check-row-readable, D-202).
+    if (!line.includes("|")) continue;
+    const opens = /^\|/.test(line);
+    const closes = /\|\s*$/.test(line);
+    const indented = /^\s/.test(line);
+    const cells = line.trim().replace(/^\|/, "").replace(/\|\s*$/, "").split("|").map((c) => c.trim());
+    // A line with no pipe before it is a row only when its first cell looks like a check.
+    if (!/^\s*\|/.test(line) && !/^(?:check\.|`)/.test(cells[0])) continue;
+    const plain = opens && closes;
     const m = cells[0].match(/^`(check\.[a-z0-9-]+(?:\.[a-z0-9-]+)*)`$/);
-    if (!m) continue;
+    // A row that looks like a check, its first cell starting with check. or a backtick, and gives no ID of
+    // a check in backticks, or that is indented, has no opening pipe or no final pipe, is named, never
+    // skipped (D-202).
+    if (!m || !plain) {
+      const layout = [indented && "indented before its first pipe", !/^\s*\|/.test(line) && "with no opening pipe", !closes && "with no final pipe"].filter(Boolean);
+      if (/^(?:check\.|`)/.test(cells[0])) unreadable.push(`${cells[0]} under "${heading}"${layout.length ? `, ${layout.join(", ")}` : ""}`);
+      continue;
+    }
     const [, concepts = "", given = "", when = "", then = "", proof = "", covers = ""] = cells;
     checks.push({
       id: m[1],
@@ -662,6 +926,85 @@ export function parseRetired(md, heading) {
   );
 }
 
+// The stages of field.concept.stage, in the order of the process (D-250).
+// ont: field.concept.stage
+export const STAGES = [
+  "any-time", "ontology-and-decision", "code", "docs-and-generated", "checks-catalogue", "tests", "ticket", "statement", "statement-review",
+  "approval", "budget", "owner-question", "result-review-and-verdicts", "done-record", "commit", "merge", "after-merge", "release-and-deploy",
+];
+// The kinds of a mark of field.concept.hold, the closed list of the rule of need (D-250).
+// ont: field.concept.hold
+export const MARK_KINDS = ["proved by a test of the tool", "caught by other gates", "a rare history in the limitations", "not of this project"];
+// The classes of the obligations, which alone have a stage and a gate or mark.
+export const OBLIGATION_CLASSES = ["rule", "inv", "derived", "action"];
+// A key of a sentence of the prose: file:line#n, the n-th obligation of that line at the audit's commit.
+export const TEXT_KEY = /^[^\s`#]+:\d+#\d+$/;
+const OBLIGATION_ID = /^[a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+$/;
+
+// The cell of the gate or mark of a record: `gate`, `mark: <kind>` or `waits for <task>`; anything else has no form.
+export const holdOf = (cell) => {
+  if (cell === "gate") return { form: "gate", text: cell };
+  const mark = cell.match(/^mark:\s*(.*)$/);
+  if (mark) return { form: "mark", kind: mark[1].trim(), text: cell };
+  const wait = cell.match(/^waits for ([a-z0-9][a-z0-9.-]*)$/);
+  if (wait) return { form: "waits", task: wait[1], text: cell };
+  return { form: null, text: cell };
+};
+
+// The records of stages and gates: | `key` | stage | gate or mark | holder | reason |, the rows of the one table
+// under the heading, with the line of each in the ontology. A heading the ontology does not hold is an error.
+// ont: field.concept.stage, field.concept.hold, inv.obligation-record-formed
+export function parseObligationRecords(md, heading) {
+  if (!md.includes(heading)) throw new Error(`the section "${heading}" is not in the ontology`);
+  const start = md.indexOf(heading);
+  const first = md.slice(0, start).split("\n").length;
+  const rows = [];
+  section(md, heading).split("\n").forEach((line, i) => {
+    if (!line.startsWith("|")) return;
+    const cells = line.trim().replace(/^\|/, "").replace(/\|\s*$/, "").split("|").map((c) => c.trim());
+    if (cells.every((c) => /^:?-+:?$/.test(c)) || cells[0] === "Key") return;
+    rows.push({
+      line: first + i,
+      cells: cells.length,
+      key: cells[0].match(/^`([^`]+)`$/)?.[1] ?? cells[0],
+      stage: cells[1] ?? "",
+      hold: holdOf(cells[2] ?? ""),
+      holder: cells[3] ?? "",
+      reason: cells[4] ?? "",
+    });
+  });
+  return rows;
+}
+
+// The list of the audit's keys: { "keys": [{ key, group, stage, decision, task }] }, a Map by key. A list that does
+// not read, a key out of its form or listed twice is an error that names the file (D-250).
+// ont: ent.audit-key, field.audit-key.key, field.audit-key.group, field.audit-key.stage, field.audit-key.decision, field.audit-key.task
+export function readAuditKeys(file) {
+  const fail = (what) => {
+    throw new Error(`the list of the audit's keys ${file}: ${what}`);
+  };
+  let doc;
+  try {
+    doc = JSON.parse(read(file));
+  } catch (e) {
+    fail(`does not read: ${e.message}`);
+  }
+  if (!Array.isArray(doc?.keys)) fail('no list "keys"');
+  const keys = new Map();
+  for (const k of doc.keys) {
+    const name = typeof k?.key === "string" ? k.key : JSON.stringify(k?.key);
+    if (typeof k?.key !== "string" || !(OBLIGATION_ID.test(k.key) || TEXT_KEY.test(k.key))) fail(`${name}: no ID and no key of text`);
+    if (keys.has(k.key)) fail(`${k.key} is listed twice`);
+    if (typeof k.group !== "string" || !k.group) fail(`${k.key}: no group`);
+    if (!STAGES.includes(k.stage)) fail(`${k.key}: stage ${JSON.stringify(k.stage)} is not one of the stages of field.concept.stage`);
+    if (k.decision !== "gate" && !MARK_KINDS.includes(k.decision)) fail(`${k.key}: decision ${JSON.stringify(k.decision)} is neither gate nor a kind of the closed list`);
+    if (k.decision === "gate" && (typeof k.task !== "string" || !k.task)) fail(`${k.key}: the decision gate with no task`);
+    if (k.decision !== "gate" && k.task !== undefined) fail(`${k.key}: a task for a decision that is no gate`);
+    keys.set(k.key, { group: k.group, stage: k.stage, decision: k.decision, task: k.task ?? null });
+  }
+  return keys;
+}
+
 // Other words (D-91): words people may use for a concept that are not its term, one row each under the
 // configured heading, | word | `id` |. No section, or an empty one, lists none.
 export function parseOtherWords(md, heading) {
@@ -698,7 +1041,7 @@ const TAG = /<\/?[A-Za-z][^\s/>]*(?:[^>"']|"[^"]*"|'[^']*')*>/g;
 let ENTITIES = null;
 const entities = () => {
   if (ENTITIES) return ENTITIES;
-  const { names, legacy } = JSON.parse(readFileSync(fileURLToPath(new URL("./html-entities.json", import.meta.url)), "utf8"));
+  const { names, legacy } = JSON.parse(readOwnData("html-entities.json"));
   const bare = Object.keys(legacy).sort((x, y) => y.length - x.length);
   ENTITIES = { names, legacy, pattern: new RegExp(String.raw`&(?:#(\d+);?|#[xX]([0-9a-fA-F]+);?|([A-Za-z][A-Za-z0-9]*);|(${bare.join("|")}))`, "g") };
   return ENTITIES;
@@ -871,3 +1214,569 @@ export const renderGlossary = (ONT, sourceName) =>
   `// Generated by tools/ont-check/gen-glossary.mjs from ${sourceName}. Do not edit by hand.
 window.ONT = ${JSON.stringify(ONT, null, 1)};
 `;
+
+// The suites the report leaves out (field.test-report.exclude, D-232): those testReport.exclude of the configuration
+// names, and given the configuration at the base of a pull request, as its text there, where it sets testReport, only
+// those it leaves out too: a suite the base does not leave out, or does not have, is covered, so that --run-suites
+// with that base runs it and the report reads it, and a pull request that brings a suite left out cannot take its
+// checks out of the report it is judged by.
+// ont: field.test-report.exclude, action.run-suites
+export function leftOut(cfg, baseRaw = null) {
+  const now = cfg.testReport?.exclude ?? [];
+  if (!baseRaw?.testReport) return new Set(now);
+  const then = new Set(baseRaw.testReport.exclude ?? []);
+  return new Set(now.filter((x) => then.has(x)));
+}
+
+// The obligations of a configuration (derived.config-obligations, D-202, D-203): from the configuration as
+// loadConfig gives it to the check, after its defaults, such as the requirement of inv and rule where
+// checks.require is not set, and its single-suite key tests, for the base and this one alike, the set of what
+// it obliges, each by a key and the words that name it: a check of each class under checks.require; each class
+// a suite the report covers covers; the proof of the automatic checks by the report, where it has checks and a
+// suite; the gate of the report, where it sets testReport; and each check a suite run apart, one
+// testReport.exclude leaves out, names, such as the judged suite or the suite of the audit pass (D-231). A key the edit took away, an element, its section, the last suite or
+// the whole key, is simply not in the set.
+// ont: derived.config-obligations
+export function configObligations(cfg) {
+  const out = new Map();
+  if (!cfg) return out;
+  const suites = cfg.testSuites ?? [];
+  const left = new Set(cfg.testReport?.exclude ?? []);
+  const name = (t) => t.name || "unnamed";
+  for (const x of cfg.checks?.require ?? []) out.set(`require ${x}`, { kind: "require", text: `a check of every ${x}, under checks.require` });
+  for (const t of suites.filter((t) => !left.has(t.name))) for (const x of t.cover) if (!out.has(`cover ${x}`)) out.set(`cover ${x}`, { kind: "cover", item: x, suite: name(t), text: `${x}, covered by the ${name(t)} suite` });
+  if (cfg.checks && suites.length) out.set("auto", { kind: "auto", text: "the proof of the automatic checks by the report of the run of the tests" });
+  if (cfg.testReport) out.set("report", { kind: "report", text: "the gate of the report, testReport" });
+  for (const t of suites.filter((t) => left.has(t.name))) for (const x of t.checks) out.set(`judged ${x}`, { kind: "judged", check: x, text: `${x}, named by the ${name(t)} suite, run apart` });
+  return out;
+}
+
+// The narrowings of a configuration (derived.config-narrowing, D-262): what an edit takes away from the
+// configuration at the base of a pull request to this one, each with the name an entry gives it on its line
+// Narrows: and what it is, from the JSON of each, as it is written. The obligations of derived.config-obligations
+// are not among them: inv.required-classes-kept holds each lost one, and no entry waives it.
+// ont: derived.config-narrowing
+const dirOf = (d) => posix.normalize(String(d ?? ".").split("\\").join("/")).replace(/\/+$/, "") || ".";
+// What each key the loader reads bounds of the cover of the check (derived.config-narrowing, D-262), by its class:
+// on, a key whose presence turns a check on, narrowed when it is removed; gate, a flag the loader reads as true
+// that turns a check or a rule on, narrowed when it is not true; path, a file the check reads or writes where it is
+// given, narrowed when it is changed or removed, given anew a widening; value, a path, a pattern or a name that says what is read, narrowed by any change,
+// since what another one reads cannot be told; list, a list whose elements each the check covers, narrowed by each
+// element of the base not kept, an element kept when the head has one of its name, out or ontology whose lists hold
+// the base's, whose flags that widen the cover stay on, whose flags that narrow it stay off, and whose other values
+// are the same, prose aside, or by the whole list removed; grow, a list of what is left out, narrowed by an element
+// added; obligation, held by derived.config-obligations and never listed here, since no entry waives one; classes, held apart below; none, which bounds no cover,
+// with why. Every key of CONFIG_KEYS has its class, found by its path, the list it is an item of, or the nearest key
+// above it, and a test holds that, so that a key added later is classed or named.
+// ont: derived.config-narrowing
+export const CONFIG_COVER = {
+  classes: { kind: "classes" },
+  scoped: { kind: "list" },
+  ontology: { kind: "value" },
+  root: { kind: "value" },
+  agentInstructions: { kind: "list" },
+  glossaryOut: { kind: "path" },
+  mockup: { kind: "list" },
+  notYetShown: { kind: "grow" },
+  oracle: { kind: "on" },
+  adapter: { kind: "path" },
+  systemTests: { kind: "list" },
+  "headings.implementation": { kind: "value" },
+  "headings.retired": { kind: "value" },
+  "headings.otherWords": { kind: "value" },
+  "headings.divergences": { kind: "value" },
+  "headings.history": { kind: "value" },
+  "headings.gates": { kind: "value" },
+  auditKeys: { kind: "path" },
+  gatesRequired: { kind: "gate" },
+  goalEnd: { kind: "none", why: "the probes the end of a goal expects, read from the commit --goal runs on" },
+  "decisions.file": { kind: "value" },
+  "decisions.entry": { kind: "value" },
+  "decisions.ref": { kind: "value" },
+  "decisions.accepted": { kind: "value" },
+  "decisions.supersedes": { kind: "value" },
+  "decisions.source": { kind: "value" },
+  "decisions.returnWhen": { kind: "value" },
+  "decisions.processLayer": { kind: "value" },
+  "decisions.extends": { kind: "value" },
+  "decisions.overrides": { kind: "value" },
+  "decisions.fromAcceptance": { kind: "gate" },
+  code: { kind: "list" },
+  reviewPaths: { kind: "list" },
+  "manualRuns.dir": { kind: "value" },
+  "manualRuns.require": { kind: "gate" },
+  "verdicts.dir": { kind: "value" },
+  "verdicts.require": { kind: "gate" },
+  "records.latinOnly": { kind: "gate" },
+  "records.sealsFrom": { kind: "gate" },
+  // The gates of the text of this repository (D-290): a path taken from text.latinOnly, an exception added, the
+  // check of the paths of the agent rules turned off or a prefix added outside it, and a check of review of the
+  // text taken from review.textChecks, each narrows.
+  "text.latinOnly": { kind: "list" },
+  "text.latinExcept": { kind: "grow" },
+  agentPaths: { kind: "on" },
+  "agentPaths.outside": { kind: "grow" },
+  "review.textChecks": { kind: "list" },
+  spend: { kind: "none", why: "how the spend of a task is read, no check of the product" },
+  goals: { kind: "none", why: "which tasks a permission covers, read from the base by the guard" },
+  statements: { kind: "none", why: "how the items of a statement are read, no check of the product" },
+  "reviewRounds.dir": { kind: "value" },
+  "reviewRounds.gatesFrom": { kind: "value" },
+  "taskRecords.dir": { kind: "value" },
+  "taskRecords.pathsFrom": { kind: "gate" },
+  "mergeGate.paths": { kind: "list" },
+  "mergeGate.rules": { kind: "value" },
+  "mergeGate.codes": { kind: "none", why: "the names of the codes of each gate, which the writer of proofs reads" },
+  "mergeGate.taskState": { kind: "gate" },
+  "mergeGate.verdicts": { kind: "gate" },
+  "mergeGate.releases": { kind: "gate" },
+  "mergeGate.products": { kind: "list" },
+  narrowing: { kind: "gate" },
+  "ci.workflow": { kind: "path" },
+  budget: { kind: "none", why: "the limits of the spend of a task, no check of the product" },
+  "protocolReleases.file": { kind: "value" },
+  "protocolReleases.evidence": { kind: "list" },
+  "releases.dir": { kind: "value" },
+  "releases.pin": { kind: "value" },
+  "releases.tool": { kind: "value" },
+  "releases.evidence": { kind: "gate" },
+  "codeNames.require": { kind: "gate" },
+  "codeNames.owner": { kind: "gate" },
+  "approachIds.out": { kind: "path" },
+  "approachIds.events": { kind: "gate" },
+  contracts: { kind: "on" },
+  "contracts.out": { kind: "value" },
+  "contracts.classes": { kind: "list", default: ["field", "edge"] },
+  "contracts.propertyCase": { kind: "none", why: "the case of the names of the properties the contract writes, not what it covers" },
+  map: { kind: "on" },
+  "map.file": { kind: "value" },
+  "map.idColumn": { kind: "value" },
+  features: { kind: "on" },
+  "features.dir": { kind: "value" },
+  "features.cover": { kind: "list" },
+  tests: { kind: "obligation", why: "the suite of the key tests, its cover and its checks are obligations of derived.config-obligations" },
+  "tests.dir": { kind: "value" },
+  "tests.match": { kind: "value" },
+  testSuites: { kind: "list", skip: ["cover", "checks"] },
+  "testSuites[].cover": { kind: "obligation", why: "the classes a suite covers are obligations of derived.config-obligations" },
+  "testSuites[].checks": { kind: "obligation", why: "the checks a suite names, judged ones among them, are obligations of derived.config-obligations" },
+  "testReport.exclude": { kind: "grow" },
+  "mutate.survivors": { kind: "none", why: "read from the base of the pull request (D-202), so an edit of the head moves nothing" },
+  "checks.file": { kind: "value" },
+  "checks.require": { kind: "obligation", why: "the classes a check of each must hold are obligations of derived.config-obligations" },
+  "checks.axes": { kind: "list" },
+  "checks.cannotOccur": { kind: "value" },
+  tickets: { kind: "on" },
+  "tickets.dir": { kind: "value" },
+  "tickets.match": { kind: "value" },
+  docSets: { kind: "list" },
+  references: { kind: "list" },
+  external: { kind: "list" },
+};
+// The class of a key of CONFIG_KEYS: by its path, the list it is an item of, or the nearest key above it.
+export function coverOf(key) {
+  if (CONFIG_COVER[key]) return { path: key, ...CONFIG_COVER[key] };
+  const item = key.match(/^(.*?)\[\]/)?.[1];
+  if (item && CONFIG_COVER[item]) return { path: item, ...CONFIG_COVER[item] };
+  const parts = key.split(".");
+  for (let i = parts.length - 1; i > 0; i--) {
+    const up = parts.slice(0, i).join(".");
+    if (CONFIG_COVER[up]) return { path: up, ...CONFIG_COVER[up] };
+  }
+  return null;
+}
+// The fields of an element of a list that narrow the cover when turned on, and those that are prose.
+const NARROWING_FLAGS = new Set(["implementedOnly", "proofByChecks"]);
+const PROSE = new Set(["title", "intro"]);
+const sameJSON = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// Whether the element b of the base is kept by an element of the list now.
+function keptIn(b, now, skip = []) {
+  if (!b || typeof b !== "object") return now.some((x) => sameJSON(x, b));
+  const id = ["name", "out", "ontology"].find((f) => b[f] !== undefined);
+  return now.some((x) => {
+    if (!x || typeof x !== "object" || (id && x[id] !== b[id])) return false;
+    for (const f of new Set([...Object.keys(b), ...Object.keys(x)])) {
+      if (PROSE.has(f) || skip.includes(f)) continue;
+      const [u, v] = [b[f], x[f]];
+      if (NARROWING_FLAGS.has(f)) {
+        if (v === true && u !== true) return false;
+      } else if (typeof u === "boolean" || typeof v === "boolean") {
+        if (u === true && v !== true) return false;
+      } else if (Array.isArray(u)) {
+        if (!Array.isArray(v) || !u.every((e) => v.some((w) => sameJSON(w, e)))) return false;
+      } else if (u === undefined) {
+        // A list absent at the base covers everything: one given now narrows it.
+        if (Array.isArray(v)) return false;
+      } else if (f === "dir" ? dirOf(u) !== dirOf(v) : !sameJSON(u, v)) return false;
+    }
+    return true;
+  });
+}
+const labelOf = (path, b) => (b && typeof b === "object" ? (path === "code" ? `${dirOf(b.dir)} ${b.match ?? "."}` : String(b.name ?? b.out ?? b.ontology ?? b.dir ?? JSON.stringify(b))) : String(b));
+export function configNarrowings({ baseCfg, nowCfg, baseRaw, nowRaw }) {
+  const out = [];
+  const at = (raw, key) => key.split(".").reduce((o, k) => (o && typeof o === "object" ? o[k] : undefined), raw);
+  const set = (v) => v !== undefined && v !== null && v !== false && !(Array.isArray(v) && !v.length) && !(typeof v === "object" && !Array.isArray(v) && !Object.keys(v).length);
+  for (const [k, c] of Object.entries(CONFIG_COVER)) {
+    const [u, v] = [at(baseRaw, k), at(nowRaw, k)];
+    if (c.kind === "on" && set(u) && !set(v)) out.push({ key: k, text: `${k}: set at the base, turning its check on, and not now` });
+    if (c.kind === "gate" && u === true && v !== true) out.push({ key: k, text: `${k}: true at the base, and not now` });
+    if (c.kind === "path" && set(u) && !sameJSON(u, v)) out.push({ key: k, text: `${k}: ${JSON.stringify(u)} at the base, ${JSON.stringify(v ?? null)} now, and what another one reads cannot be told` });
+    // A value narrows where it was in force at the base, given or by default under a parent given there.
+    const up = k.split(".").slice(0, -1).join(".");
+    const inForce = up ? at(baseRaw, up) !== undefined : true;
+    if (c.kind === "value" && inForce && (u !== undefined || v !== undefined) && !sameJSON(u, v)) out.push({ key: k, text: `${k}: ${JSON.stringify(u)} at the base, ${JSON.stringify(v ?? null)} now, and what another one reads cannot be told` });
+    // A list of what is left out narrows where it was in force at the base: one given with a key that turns its
+    // check on, as testReport.exclude with testReport, is part of a widening.
+    if (c.kind === "grow" && inForce) for (const e of Array.isArray(v) ? v : []) if (!(Array.isArray(u) ? u : []).some((x) => sameJSON(x, e))) out.push({ key: `${k} ${labelOf(k, e)}`, text: `${k} ${labelOf(k, e)}: left out now, and not at the base` });
+    if (c.kind === "list") {
+      // A list with a default where its parent is given, contracts.classes, is that default when absent.
+      const eff = (x, raw) => (x === undefined && c.default && up && at(raw, up) !== undefined ? c.default : x);
+      const [bu, nv] = [eff(u, baseRaw), eff(v, nowRaw)];
+      if (!Array.isArray(bu) || !bu.length) continue;
+      if (!set(nv)) {
+        out.push({ key: k, text: `${k}: set at the base, turning its check on, and not now` });
+        continue;
+      }
+      for (const b of bu) if (!keptIn(b, Array.isArray(nv) ? nv : [], c.skip)) out.push({ key: `${k} ${labelOf(k, b)}`, text: `${k} ${labelOf(k, b)}: at the base, and not kept now; a widening adds an element beside it` });
+    }
+  }
+  const objectOf = (c) => (c && typeof c === "object" && !Array.isArray(c) ? c : null);
+  if (objectOf(baseRaw.classes) && !objectOf(nowRaw.classes)) out.push({ key: "classes", text: "classes: an object at the base, whose labels the check holds the kind cells to, and not now" });
+  const baseClasses = objectOf(baseRaw.classes) ? Object.keys(baseRaw.classes) : Array.isArray(baseRaw.classes) ? baseRaw.classes : [];
+  const nowClasses = new Set(objectOf(nowRaw.classes) ? Object.keys(nowRaw.classes) : Array.isArray(nowRaw.classes) ? nowRaw.classes : []);
+  for (const c of baseClasses) if (!nowClasses.has(c)) out.push({ key: `classes.${c}`, text: `the class ${c}: at the base, and not now` });
+  return out;
+}
+// The narrowings an entry allows (field.decision.narrows): each `<configuration>#<narrowing>` in backticks on
+// its line Narrows:.
+// ont: field.decision.narrows
+export const narrowsOf = (body) => [...(body.match(/^- Narrows:(.*)$/m)?.[1] ?? "").matchAll(/`([^`#]+)#([^`]+)`/g)].map((m) => ({ config: m[1].trim(), key: m[2].trim() }));
+
+// Whether the report of one file is given (inv.report-given, D-202): the one decider for each file of each
+// suite and of systemTests. No file at its place, or a file that is no TAP report of node --test, such as
+// its spec output, is no report, with why; only a TAP report goes on to the proof of tests, with its text.
+// ont: inv.report-given
+export function reportGiven(path) {
+  if (!existsSync(path) || !statSync(path).isFile()) return { given: false, why: "is not there" };
+  const text = readFileSync(path, "utf8");
+  if (!readTestReport(text)) return { given: false, why: "is no TAP report of node --test" };
+  return { given: true, text };
+}
+
+// The evidence of the tests of a report (D-202, D-216): the one reader of the evidence of a test that every
+// reader of the tool calls, the report gate, its matcher of the traces run on the code, done.mjs, the reader and
+// the writer of judged runs, the result of a suite of a release and the sweep of the audit table. From the text
+// of a TAP report of node --test and the file or files it ran, its tests: the entries of kind test, the test
+// node --test names after a file itself dropped, as it writes one for a file with no test or one that fails
+// before any, and no entry of kind suite, which proves nothing by itself; each with its name, the names around
+// it, its own state, whether each around it passed, the IDs its tags give, of its name and, when each around it
+// passed, of theirs, and, where the file's registrations are given, the kind the tool registered it as, check
+// for a trace, custom for a test with a function of the project's, compare, or null for none. { report: false }
+// where the text is no report; a file with no test gives { report: true, tests: [] }.
+// ont: derived.report-proven, field.task-result.fix-tests, inv.report-proves
+// The form of a class name (D-216), letters, digits and hyphens after a first letter, as the IDs of the glossary
+// are written: the reader of a tag given no classes reads every class of that form, so that the tags of a report
+// are those the scanner of the sources reads for the classes of a configuration.
+export const CLASS_NAME = "[a-z][a-z0-9-]*";
+export const tagsIn = (text, classes = null) => tagIds(String(text), classes ?? [CLASS_NAME]);
+export function reportTests(text, files, cwd = process.cwd(), { registered = null, classes = null } = {}) {
+  const cases = typeof text === "string" ? readTestReport(text) : null;
+  if (!cases) return { report: false, tests: [], passing: [] };
+  const own = (c) =>
+    !(c.suites ?? []).length &&
+    [files].flat().some((file) => {
+      const abs = resolve(cwd, file);
+      return resolve(cwd, c.name) === abs || c.name === file || c.name === abs.split(/[\\/]/).at(-1);
+    });
+  // A registered case is its file, its title and its kind (D-216): an entry is labelled by the one registration of
+  // its title at the top of its file, and by none where there is no such registration or more than one.
+  // An entry of the report is labelled only when one registration and one entry of the report have its title, so
+  // that a test of node:test written directly under a registered title, which the report gives the same name,
+  // makes neither of the two the registered case (D-216).
+  const regs = Array.isArray(registered) ? registered : [];
+  const named = (t) => cases.filter((c) => !(c.suites ?? []).length && c.name === t).length;
+  const caseOf = (c) => {
+    if ((c.suites ?? []).length) return null;
+    const of = regs.filter((x) => x.title === c.name);
+    return of.length === 1 && named(c.name) === 1 ? of[0] : null;
+  };
+  const tests = cases.filter((c) => !own(c) && c.kind !== "suite").map((c) => ({ ...c, tags: tagsIn([c.name, ...(c.passedAround ? c.suites : [])].join(" "), classes), registered: caseOf(c) }));
+  return { report: true, tests, passing: tests.filter((c) => c.state === "pass") };
+}
+
+// The state of the test a record of fixes names in what reportTests gives of the report of its file (D-187,
+// D-202): the record gives a part of a test's name; the test is passed when a test whose own state is
+// passed has the part in its name, or in the name of a test around it when each of those passed too;
+// otherwise the state of a test that has the part in its name or around it, failed before skipped before
+// todo, or absent when none has it or there is no report. The report gate and done.mjs read it alike.
+// ont: derived.report-proven, field.task-result.fix-tests
+export function fixTestState(given, part) {
+  const cases = given?.report ? given.tests : [];
+  const names = (c) => [c.name, ...(c.suites ?? [])];
+  if (cases.some((c) => c.state === "pass" && [c.name, ...(c.passedAround ? c.suites ?? [] : [])].some((n) => n.includes(part)))) return "pass";
+  const held = cases.filter((c) => names(c).some((n) => n.includes(part)));
+  return ["fail", "skip", "todo"].find((x) => held.some((c) => c.state === x)) ?? (held.length ? "fail" : "absent");
+}
+
+// The state of the control test of a ticket in what reportTests gives of the run of its file (D-295): the part of a
+// name the ticket gives selects the tests that hold it in their own name; the control test passed only when exactly
+// one test holds it and its own state is passed. None is absent, two or more are many, whatever their states: unlike
+// fixTestState, a passing twin never stands for a failing control test.
+// ont: field.ticket.control-test
+export function controlTestState(given, part) {
+  const held = (given?.report ? given.tests : []).filter((c) => c.name.includes(part));
+  if (!held.length) return { state: "absent", count: 0 };
+  if (held.length > 1) return { state: "many", count: held.length };
+  return { state: held[0].state, count: 1 };
+}
+
+// The report of the run of one file of tests (D-202): the TAP report that node --test writes with its
+// built-in reporter, --test-reporter=tap. Each test, at any depth, with its name, the names of the tests
+// around it, outermost first, its own state, pass, fail, skip or todo, and whether each test around it
+// passed in its own state; TAP gives a parent's own state, which a JUnit report does not. A text that is no
+// TAP document of node --test, by tapDocument, is no report, and null is returned. Node escapes # and \ in a name.
+// ont: ent.test-report
+// Whether a text is the TAP document node --test writes (inv.report-given, D-203): its first line that is not
+// blank is TAP version, and its lines at the top level are TAP alone, comments, tests and one plan, the tests
+// numbered from 1 in order and the plan after them counting them. A spec output, or other output that logs a
+// TAP run inside it, is none; the lines of a subtest and of its YAML block are indented.
+// ont: inv.report-given, ent.test-report
+export function tapDocument(text) {
+  if (typeof text !== "string") return false;
+  const lines = text.split("\n").map((l) => l.replace(/\r$/, ""));
+  const first = lines.findIndex((l) => l.trim() !== "");
+  if (first < 0 || !/^TAP version \d+$/.test(lines[first])) return false;
+  let tests = 0;
+  let plan = null;
+  for (const l of lines.slice(first + 1)) {
+    if (l.trim() === "" || /^\s/.test(l) || l.startsWith("#")) continue;
+    const t = l.match(/^(?:not )?ok (\d+)(?: - |$| #)/);
+    if (t && plan === null && Number(t[1]) === tests + 1) {
+      tests++;
+      continue;
+    }
+    const p = l.match(/^1\.\.(\d+)$/);
+    if (p && plan === null && Number(p[1]) === tests) {
+      plan = tests;
+      continue;
+    }
+    return false;
+  }
+  return plan !== null;
+}
+const unTap = (s) => s.replace(/\\([\\#nrtbfv])/g, (m, c) => ({ n: "\n", r: "\r", t: "\t", b: "\b", f: "\f", v: "\v" })[c] ?? c);
+export function readTestReport(tap) {
+  if (!tapDocument(tap)) return null;
+  const cases = [];
+  const open = [];
+  let yaml = null;
+  for (const raw of tap.split("\n")) {
+    const depth = raw.match(/^ */)[0].length;
+    const line = raw.trim();
+    // The YAML block of a test's details, between --- and ..., is no line of a test; its line type gives the
+    // kind of the entry it follows, test or suite, as node --test writes it (D-216).
+    if (yaml !== null) {
+      if (line === "..." && depth <= yaml) yaml = null;
+      else if (cases.length && depth === yaml) {
+        const kind = line.match(/^type: '(test|suite)'$/)?.[1];
+        if (kind) cases.at(-1).node.kind = kind;
+      }
+      continue;
+    }
+    if (line === "---") {
+      yaml = depth;
+      continue;
+    }
+    const sub = line.match(/^# Subtest: (.*)$/);
+    if (sub) {
+      while (open.length && open.at(-1).depth >= depth) open.pop();
+      open.push({ depth, name: unTap(sub[1]), state: null });
+      continue;
+    }
+    const m = line.match(/^(not )?ok \d+ - (.*)$/);
+    if (!m) continue;
+    while (open.length && open.at(-1).depth > depth) open.pop();
+    const dir = m[2].match(/\s+#\s*(SKIP|TODO)\b.*$/i);
+    const name = unTap(dir ? m[2].slice(0, dir.index) : m[2]);
+    const state = m[1] ? "fail" : !dir ? "pass" : /^SKIP$/i.test(dir[1]) ? "skip" : "todo";
+    const self = open.length && open.at(-1).depth === depth ? open.pop() : { depth, name, state: null };
+    self.state = state;
+    cases.push({ name, around: [...open], node: self });
+  }
+  // The tests around each, with their own states, known once the report has been read.
+  return cases.map((c) => ({ name: c.name, suites: c.around.map((a) => a.name), passedAround: c.around.every((a) => a.state === "pass"), state: c.node.state, kind: c.node.kind ?? "test" }));
+}
+
+// ── The boundary of the reads of the checker the guard runs (derived.change-list, D-188, D-190, D-191) ─────
+// Given --confine <root> to ont-check.mjs, which imports this module first: every read of a file in the run,
+// of any reader of the checker and whatever named the path, the configuration, a listing of a directory, a
+// row of the implementation table, a ticket or a link, goes through one function, readBoundary, which takes
+// the real path and ends the run on one outside the checked tree, naming it, before anything is read. It
+// makes no exception by path: the checker's own data files beside this module are read by readOwnData, by
+// their names alone and not through the boundary, so a path of the tree that names one of them is refused
+// like any other outside it. A read is refused by ending the process, so that no reader that catches an
+// error goes on without the file.
+// ont: derived.change-list
+// The code exit of a run that tried to read outside its tree, and the line that names the path.
+export const OUTSIDE_EXIT = 3;
+export const OUTSIDE_LINE = "READ_OUTSIDE";
+
+// The functions of node:fs as they were before the boundary, which it calls itself.
+const orig = { realpathSync: fs.realpathSync, lstatSync: fs.lstatSync, readlinkSync: fs.readlinkSync, writeSync: fs.writeSync };
+
+// The real path of p: its links resolved, a link that resolves to nothing by its target, and a path that does
+// not exist by the real path of the nearest part of it that does, with the rest joined.
+export function realPath(p, depth = 0) {
+  const abs = resolve(p);
+  try {
+    return orig.realpathSync(abs);
+  } catch {}
+  try {
+    if (depth < 40 && orig.lstatSync(abs).isSymbolicLink()) return realPath(resolve(dirname(abs), orig.readlinkSync(abs)), depth + 1);
+  } catch {}
+  const parent = dirname(abs);
+  return parent === abs ? abs : join(realPath(parent, depth), basename(abs));
+}
+
+// The test of the boundary: for a root, a function that gives the real path of a path outside it, or null for
+// one inside it.
+export function outsideOf(root) {
+  const base = realPath(root);
+  return (p) => {
+    const real = realPath(p);
+    const rel = relative(base, real);
+    return rel === ".." || rel.startsWith(`..${sep}`) || rel.startsWith(sep) || /^[A-Za-z]:/.test(rel) ? real : null;
+  };
+}
+
+// The path a function of node:fs was given: a string, a Buffer or a file URL; a descriptor is null, since it
+// was opened through the boundary.
+const pathOf = (p) => (typeof p === "string" ? p : Buffer.isBuffer(p) ? p.toString() : p instanceof URL ? fileURLToPath(p) : null);
+
+// The one function every read goes through once the boundary is set.
+let boundary = null;
+export function readBoundary(p) {
+  if (!boundary) return;
+  const path = pathOf(p);
+  if (path === null) return;
+  const real = boundary.outside(path);
+  if (!real) return;
+  orig.writeSync(2, `${OUTSIDE_LINE} ${real}${real !== resolve(path) ? ` (named as ${path})` : ""}: the checker reads only the files of its tree, ${boundary.root}\n`);
+  process.exit(OUTSIDE_EXIT);
+}
+
+// The functions of node:fs that read a file, list a directory or tell of a path, sync, with a callback and
+// with a promise, whose first argument is the path; for a copy, the source too.
+const READERS = ["access", "accessSync", "exists", "existsSync", "lstat", "lstatSync", "open", "openSync", "opendir", "opendirSync", "readdir", "readdirSync", "readFile", "readFileSync", "readlink", "readlinkSync", "realpath", "realpathSync", "stat", "statSync", "statfs", "statfsSync", "createReadStream", "watch", "watchFile", "cp", "cpSync", "copyFile", "copyFileSync", "glob", "globSync"];
+const PROMISE_READERS = ["access", "lstat", "open", "opendir", "readdir", "readFile", "readlink", "realpath", "stat", "statfs", "cp", "copyFile", "glob"];
+
+// Sets the boundary at root for the rest of the run.
+export function confineReads(root) {
+  boundary = { root: realPath(root), outside: outsideOf(root) };
+  const wrap = (f) => {
+    const g = function (p, ...rest) {
+      readBoundary(p);
+      return f.call(this, p, ...rest);
+    };
+    for (const k of Object.keys(f)) g[k] = typeof f[k] === "function" ? wrap(f[k]) : f[k];
+    return g;
+  };
+  for (const k of READERS) if (typeof fs[k] === "function") fs[k] = wrap(fs[k]);
+  for (const k of PROMISE_READERS) if (typeof fs.promises[k] === "function") fs.promises[k] = wrap(fs.promises[k]);
+  syncBuiltinESMExports();
+}
+
+// Given --confine <root> to ont-check.mjs, the boundary is set as this module is evaluated: ont-check.mjs
+// imports it first, so before any other module of the checker is.
+const confineAt = process.argv.indexOf("--confine");
+if (confineAt > 0 && basename(process.argv[1] ?? "") === "ont-check.mjs") {
+  const root = process.argv[confineAt + 1];
+  if (!root || root.startsWith("--") || !fs.existsSync(root)) {
+    orig.writeSync(2, "--confine needs the root of the checked tree, a directory\n");
+    process.exit(2);
+  }
+  confineReads(root);
+}
+
+// The entries of a decision log as the full check reads them, and as done.mjs reads a departure (D-280):
+// each entry runs to the next heading of level 1 to 3, as in the guard, so that the last entry does not take
+// in the open questions and the history after it. Supersession is written on a line of its own,
+// "- Supersedes: D-05"; every entry named there exists and is older than the entry naming it, and the line
+// takes effect when its entry is accepted (D-52): an entry that no accepted entry names there is in force.
+// ont: edge.decision.supersedes, derived.in-force, inv.supersedes-older
+export function decisionEntries(cfg, dec) {
+  const heads = [...dec.matchAll(cfg.decisions.entry)];
+  const entries = heads.map((m) => m[1]);
+  const log = heads.map((m, i) => {
+    const rest = dec.slice(m.index + m[0].length, heads[i + 1]?.index);
+    const end = rest.search(/\n#{1,3} /);
+    return {
+      id: m[1],
+      title: m[0].replace(/^#+\s*/, "").replace(m[1], "").replace(/^\s*[·:—-]?\s*/, ""),
+      body: m[0] + (end < 0 ? rest : rest.slice(0, end)),
+    };
+  });
+  const number = (id) => (/\d/.test(id) ? Number(id.replace(/\D+/g, "")) : null);
+  const refIn = (text) => [...text.matchAll(new RegExp(cfg.decisions.ref.source, "g"))].map((m) => m[0]);
+  const supersededBy = new Map();
+  const badSupersedes = [];
+  for (const e of log) {
+    // Every Supersedes: line of the entry, not only its first (inv.supersedes-older, D-270).
+    const every = new RegExp(cfg.decisions.supersedes.source, cfg.decisions.supersedes.flags.includes("g") ? cfg.decisions.supersedes.flags : `${cfg.decisions.supersedes.flags}g`);
+    for (const old of [...new Set([...e.body.matchAll(every)].flatMap((line) => refIn(line[1])))]) {
+      if (!entries.includes(old)) badSupersedes.push(`${e.id} names ${old}, which has no entry`);
+      else if (number(old) !== null && number(e.id) !== null && number(old) >= number(e.id))
+        badSupersedes.push(`${e.id} names ${old}, which is not older`);
+      else if (cfg.decisions.accepted.test(e.body)) supersededBy.set(old, [...(supersededBy.get(old) ?? []), e.id]);
+    }
+  }
+  return { entries, log, number, refIn, supersededBy, badSupersedes };
+}
+
+// A project departs from a rule of the approach only by a process entry (D-53): its Extends or Overrides
+// lines, the IDs each names by anyIds, and what is wrong with it: no Layer: process line, a line that names
+// no rule, a rule the approach has retired (allowed on a superseded entry, which is history), or an ID that
+// is no concept of the approach. The full check and done.mjs read it by this one function (D-280).
+// ont: field.decision.layer, edge.decision.extends, edge.decision.overrides, inv.departure-well-formed
+export function departureOf(cfg, e, { approach, anyIds, history = false }) {
+  const every = (re, text) => [...text.matchAll(new RegExp(re.source, re.flags.includes("g") ? re.flags : `${re.flags}g`))].map((m) => m[1] ?? "");
+  const ext = every(cfg.decisions.extends, e.body);
+  const over = every(cfg.decisions.overrides, e.body);
+  const errors = [];
+  if (!ext.length && !over.length) return { extends: [], overrides: [], errors };
+  if (!cfg.decisions.processLayer.test(e.body)) errors.push(`${e.id}: no Layer: process line`);
+  for (const line of [...ext, ...over]) {
+    const named = anyIds(line);
+    if (!named.length) errors.push(`${e.id}: an Extends or Overrides line that names no rule of the approach`);
+    for (const x of named)
+      if (approach?.retired.has(x)) {
+        if (!history) errors.push(`${e.id}: ${x} is retired, now ${approach.retired.get(x) ?? "removed"}`);
+      } else if (!approach?.ids.has(x)) errors.push(`${e.id}: ${x} is not a concept of the approach`);
+  }
+  return { extends: ext.flatMap(anyIds), overrides: over.flatMap(anyIds), errors };
+}
+
+// The entries of a project's log in force that override a rule of the approach (rule.departure-by-entry,
+// D-280): accepted, superseded by no accepted entry, with Layer: process and an Overrides line that names
+// the rule, and well formed; a superseded entry, an entry that extends the rule, a tentative one and one out
+// of form lift nothing. [] where the configuration has no log or the log cannot be read.
+// ont: rule.departure-by-entry, derived.in-force
+export function overridesInForce(cfg, rule, approach = loadApproach()) {
+  if (!cfg.decisions) return [];
+  let dec;
+  try {
+    dec = readFileSync(cfg.decisions.file, "utf8");
+  } catch {
+    return [];
+  }
+  const { log, supersededBy } = decisionEntries(cfg, dec);
+  const anyIds = (text) => backtickIds(text, approach?.classes ?? []);
+  return log
+    .filter((e) => cfg.decisions.accepted.test(e.body) && !supersededBy.has(e.id))
+    .filter((e) => {
+      const d = departureOf(cfg, e, { approach, anyIds });
+      return !d.errors.length && d.overrides.includes(rule);
+    })
+    .map((e) => e.id);
+}

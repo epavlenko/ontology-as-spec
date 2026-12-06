@@ -18,15 +18,18 @@
   },
   "root": ".",
   "agentInstructions": ["AGENTS.md"],
+  "agentPaths": { "outside": ["tools/ont-check/", "docs/parts/", "skills/"] },
   "code": [{ "dir": "app", "match": "^(?!.*\\.test\\.mjs$).*\\.mjs$" }],
   "codeNames": { "owner": true },
   "verdicts": { "dir": "verify/runs" },
-  "releases": { "dir": "releases", "pin": "../tools/ont-check/approach.json" },
+  "releases": { "dir": "releases", "pin": "../tools/ont-check/approach.json", "evidence": true },
   "decisions": {
     "file": "decisions.md",
     "entry": "^### (D-\\d+) \u00b7 .+$",
-    "ref": "\\bD-\\d+\\b"
+    "ref": "\\bD-\\d+\\b",
+    "fromAcceptance": true
   },
+  "narrowing": true,
   "glossaryOut": "mockup/ontology.js",
   "contracts": {
     "out": "contracts/ontology.schema.json",
@@ -80,9 +83,16 @@
         "check.screens.loans-renew-held",
         "check.screens.loans-renew-exhausted",
         "check.screens.loans-empty"
-      ]
+      ],
+      "screens": {
+        "check.screens.loans-shown": "loans",
+        "check.screens.loans-renew-held": "renew-held",
+        "check.screens.loans-renew-exhausted": "renew-exhausted",
+        "check.screens.loans-empty": "empty"
+      }
     }
   ],
+  "testReport": { "exclude": ["judged"] },
   "tickets": {
     "dir": "issues"
   },
@@ -138,5 +148,32 @@
       ],
       "implementedOnly": true
     }
-  ]
+  ],
+  "mutate": {
+    "survivors": [
+      "inv.within-limit · refuse when count(l in loans where l.member = member and l.returned-on = null) >= member.borrow-limit → refuse when count(l in loans where l.member = member or l.returned-on = null) >= member.borrow-limit",
+      "inv.suspended-cannot-borrow · says \"{member} has an overdue item: {(first l in loans where l.member = member and derived.overdue(l) by l.due-date).item}\" → says \"{member} has an overdue item: {(first l in loans where l.member = member or derived.overdue(l) by l.due-date).item}\"",
+      "action.set-borrow-limit · let open = count(l in loans where l.member = member and l.returned-on = null) → let open = count(l in loans where l.member = member or l.returned-on = null)",
+      "action.set-borrow-limit · refuse when open > limit → refuse when open >= limit",
+      "derived.available · derived.available(item) = item.condition != \"damaged\" and (no l in loans where l.item = item and l.returned-on = null) and not concept.reservation(item) → derived.available(item) = item.condition != \"damaged\" and (no l in loans where l.item != item and l.returned-on = null) and not concept.reservation(item)",
+      "inv.no-renew-when-held · refuse when some h in holds where h.state = \"waiting\" and h.waits-for = loan.item.copy-of → refuse when some h in holds where h.state = \"waiting\" or h.waits-for = loan.item.copy-of",
+      "hook.due-reminder · set l.reminded = true → set l.reminded = false",
+      "action.checkout · each h in holds where h.state = \"waiting\" and h.reserved-item = item and h.member = member: → each h in holds where h.state = \"waiting\" or h.reserved-item = item and h.member = member:",
+      "action.return · let loan = first l in loans where l.item = item and l.returned-on = null by l.due-date → let loan = first l in loans where l.item = item or l.returned-on = null by l.due-date",
+      "action.return · says \"{item} is not on loan\" → says \"{item} is on loan\"",
+      "action.renew · let loan = first l in loans where l.item = item and l.returned-on = null by l.due-date → let loan = first l in loans where l.item = item or l.returned-on = null by l.due-date",
+      "action.renew · says \"{item} is not on loan\" → says \"{item} is on loan\"",
+      "concept.reservation · concept.reservation(item) = some h in holds where h.state = \"waiting\" and h.reserved-item = item → concept.reservation(item) = some h in holds where h.state = \"waiting\" or h.reserved-item = item",
+      "inv.queue-order · always every h in holds where h.reserved-item = null or h.state != \"waiting\" or (no e in holds where e.state = \"waiting\" and e.waits-for = h.waits-for and e.reserved-item = null and e.placed-at < h.placed-at) → always every h in holds where h.reserved-item = null or h.state != \"waiting\" or (no e in holds where e.state != \"waiting\" and e.waits-for = h.waits-for and e.reserved-item = null and e.placed-at < h.placed-at)",
+      "inv.queue-order · always every h in holds where h.reserved-item = null or h.state != \"waiting\" or (no e in holds where e.state = \"waiting\" and e.waits-for = h.waits-for and e.reserved-item = null and e.placed-at < h.placed-at) → always every h in holds where h.reserved-item = null or h.state != \"waiting\" or (no e in holds where e.state = \"waiting\" and e.waits-for != h.waits-for and e.reserved-item = null and e.placed-at < h.placed-at)",
+      "inv.queue-order · always every h in holds where h.reserved-item = null or h.state != \"waiting\" or (no e in holds where e.state = \"waiting\" and e.waits-for = h.waits-for and e.reserved-item = null and e.placed-at < h.placed-at) → always every h in holds where h.reserved-item = null or h.state != \"waiting\" or (no e in holds where e.state = \"waiting\" and e.waits-for = h.waits-for and e.reserved-item != null and e.placed-at < h.placed-at)",
+      "inv.queue-order · always every h in holds where h.reserved-item = null or h.state != \"waiting\" or (no e in holds where e.state = \"waiting\" and e.waits-for = h.waits-for and e.reserved-item = null and e.placed-at < h.placed-at) → always every h in holds where h.reserved-item = null or h.state != \"waiting\" or (no e in holds where e.state = \"waiting\" and e.waits-for = h.waits-for and e.reserved-item = null and e.placed-at <= h.placed-at)",
+      "inv.queue-order · always every h in holds where h.reserved-item = null or h.state != \"waiting\" or (no e in holds where e.state = \"waiting\" and e.waits-for = h.waits-for and e.reserved-item = null and e.placed-at < h.placed-at) → always every h in holds where h.reserved-item = null or h.state = \"waiting\" or (no e in holds where e.state = \"waiting\" and e.waits-for = h.waits-for and e.reserved-item = null and e.placed-at < h.placed-at)",
+      "hook.hold-ready · let head = first h in holds where h.state = \"waiting\" and h.waits-for = item.copy-of and h.reserved-item = null by h.placed-at → let head = first h in holds where h.state = \"waiting\" or h.waits-for = item.copy-of and h.reserved-item = null by h.placed-at",
+      "hook.hold-expire · let next = first n in holds where n.state = \"waiting\" and n.waits-for = h.waits-for and n.reserved-item = null by n.placed-at → let next = first n in holds where n.state = \"waiting\" or n.waits-for = h.waits-for and n.reserved-item = null by n.placed-at",
+      "action.cancel-hold · let hold = first h in holds where h.state = \"waiting\" and h.waits-for = title and h.member = member by h.placed-at → let hold = first h in holds where h.state = \"waiting\" or h.waits-for = title and h.member = member by h.placed-at",
+      "action.cancel-hold · refuse when actor = \"staff\" and (reason = null or reason = \"\") → refuse when actor = \"staff\" and (reason = null or reason != \"\")",
+      "action.cancel-hold · let next = first n in holds where n.state = \"waiting\" and n.waits-for = title and n.reserved-item = null by n.placed-at → let next = first n in holds where n.state = \"waiting\" or n.waits-for = title and n.reserved-item = null by n.placed-at"
+    ]
+  }
 }

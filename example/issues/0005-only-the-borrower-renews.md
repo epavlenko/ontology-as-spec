@@ -8,6 +8,8 @@ IDs: `inv.borrower-renews`.
 
 Checks: `check.loan.renew-only-borrower`.
 
+Control test: `app/oracle.test.mjs · the code agrees with the oracle`
+
 Why now: renewal does not know who renews, so any member can move the due date of another member's loan. The code compared with the oracle meets this on every run.
 
 ## Out of scope

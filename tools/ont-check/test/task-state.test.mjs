@@ -1,4 +1,4 @@
-// The merge by the state of the task (D-185): which changes need a task, how a pull request is tied to its
+// The merge by the state of the task (D-260): which changes need a task, how a pull request is tied to its
 // task by the records it adds, what the guard reads of the statement and of the owner's permission, the
 // owner's answer to a gate that approves no version, the gate paths of an approval, and the comparison of
 // the rules of main on GitHub with the rule file. Each attack of item 6 of the statement of task
@@ -7,15 +7,14 @@
 // ont: rule.merge-by-task-state, rule.records-only-pr, derived.pr-task, field.merge-gate.task-state, inv.gate-path-in-approval, inv.rules-match-file, action.compare-rules, ent.publish-permission, action.record-publication
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "../lib.mjs";
 import { compareRules, guard } from "../merge-gate.mjs";
 import { sealed } from "../seal.mjs";
 import { approvedHash, readStatement, readTaskInputs, sha256, taskNext } from "../tasks.mjs";
+import { shared, temp as caseTemp, test } from "./temps.mjs";
 
 const TOP = fileURLToPath(new URL("../../../", import.meta.url));
 const TOOLS = join(TOP, "tools/ont-check");
@@ -23,13 +22,7 @@ const ROOT_CFG = JSON.parse(readFileSync(join(TOP, "ont.config.json"), "utf8"));
 const RULES = JSON.parse(readFileSync(join(TOP, ".github/merge-gate.json"), "utf8"));
 const GIT_ENV = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.org", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.org" };
 for (const k of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMITTER_DATE", "GIT_AUTHOR_DATE", "NODE_TEST_CONTEXT", "ONT_CLAUDE_LOGS", "ONT_CODEX_LOGS", "ONT_EXECUTOR_SESSIONS", "ONT_GOAL_STATEMENT", "ONT_REGISTRY_CMD", "ONT_GH_CMD"]) delete GIT_ENV[k];
-const temps = [];
-after(() => temps.forEach((d) => rmSync(d, { recursive: true, force: true })));
-const temp = (name = "ont-task-state-") => {
-  const d = mkdtempSync(join(tmpdir(), name));
-  temps.push(d);
-  return d;
-};
+const temp = (name = "ont-task-state-") => caseTemp(name);
 const writeFile = (text) => {
   const f = join(temp("ont-file-"), "file.txt");
   writeFileSync(f, text);
@@ -59,10 +52,13 @@ function ghStub(answers) {
 // GitHub's answers that are the rule file's, every field; edit changes them.
 function githubAnswers(edit = () => {}) {
   const ruleset = structuredClone({ id: 1, ...RULES.ruleset });
+  // The tag ruleset of the rule file, as GitHub gives it (D-260).
+  const tags = structuredClone({ id: 2, ...RULES.tagRuleset });
   const actions = structuredClone(RULES.actions);
   const a = {
-    "repos/o/r/rulesets": [{ id: 1, name: ruleset.name, enforcement: ruleset.enforcement }],
+    "repos/o/r/rulesets": [{ id: 1, name: ruleset.name, enforcement: ruleset.enforcement }, { id: 2, name: tags.name, enforcement: tags.enforcement }],
     "repos/o/r/rulesets/1": ruleset,
+    "repos/o/r/rulesets/2": tags,
     "repos/o/r/actions/permissions": actions.permissions,
     "repos/o/r/actions/permissions/workflow": actions.workflow,
     "repos/o/r/actions/policies": { policies: actions.policies.map((p, i) => ({ id: 5 + i, name: p.name })) },
@@ -116,7 +112,7 @@ function helpers(dir) {
   return { dir, put, git, commit, tool, config, gate };
 }
 
-const ENGLISH = writeFile("yes");
+const ENGLISH = shared(() => writeFile("yes"));
 // The base: main with the key of the merge by the state of the task, seals, the goals and, where given, the
 // owner's permission to publish of a scope, written by approve.mjs; the task's branch from it.
 function base({ publish = "g", goals = { g: ["t", "u"], other: ["x"] }, taskState = true } = {}) {
@@ -158,8 +154,17 @@ const copy = (p) => {
 };
 
 // The brief's lines, which the reviewer's reply begins with word for word.
-const briefLines = (out) => out.split("\n").filter((l) => /^(Task|Step|Narrow|Number|Statement-hash|Goal|Budget-new-input|Budget-output|Budget-reserve|Gate-paths|Commits|Done|Brief-time): /.test(l)).join("\n");
-const reply = (lines, rest) => writeFile(`${lines}\n${rest}\n`);
+const briefLines = (out) => out.split("\n").filter((l) => /^(Task|Step|Narrow|Number|Statement-hash|Goal|Budget-new-input|Budget-output|Budget-reserve|Gate-paths|Commits|Done|Cause|Brief-time): /.test(l)).join("\n");
+// The evidence of acceptance a reply names since D-291, which the tests of task enforcement-gates-reporting
+// prove: the commit of the brief and a place read for a verdict clean or a confirmed condition, and a label for
+// a finding of a refused acceptance.
+const withEvidence = (lines, rest) => {
+  const commit = String(lines).match(/^Commits: (\S+)/m)?.[1];
+  let out = String(rest).replace(/^(- [^·\n|]+ · (?:important|nit) · (?:change|before))$/gm, "$1 · inferred: the reviewer read the diff");
+  if (commit && /^(Acceptance: (clean|pass)|Condition: holds)\s*$/m.test(out) && !/^Evidence:/m.test(out)) out += `\nEvidence:\n- commit ${commit}\n- read tools/ont-check/tasks.mjs:1`;
+  return out;
+};
+const reply = (lines, rest) => writeFile(`${lines}\n${withEvidence(lines, rest)}\n`);
 // A round of the statement by round.mjs, its reply the reviewer's, then committed.
 function statementRound(p, st, rest = "By: m (p)", triage = null, task = "t") {
   const b = p.tool("round.mjs", ["brief", task, "--step", "statement", "--statement", st.file]);
@@ -193,12 +198,13 @@ function workAndDone(p, st, path = "docs/page.md") {
 // statement with its gate paths; each test takes a copy.
 let approvedOnce = null;
 const approved = () => {
-  if (!approvedOnce) {
-    const p = base();
-    const st = statement();
-    statementRound(p, st);
-    approvedOnce = { p, st };
-  }
+  if (!approvedOnce)
+    shared(() => {
+      const p = base();
+      const st = statement();
+      statementRound(p, st);
+      approvedOnce = { p, st };
+    });
   return { p: copy(approvedOnce.p), st: approvedOnce.st };
 };
 // The usual path to its end: the work, done and a clean round of the result.
@@ -230,36 +236,124 @@ test("[check.merge-gate.task-state-usual-path] a task's pull request with the wh
   assert.deepEqual(inputs.rounds.find((r) => r.step === "statement-review").gatePaths, ["tools/ont-check/"]);
 });
 
-test("[check.merge-gate.task-state-usual-path] a task's pull request after a narrow round with findings, their fixes, the record of their tests and a new record of done passes the guard", () => {
-  const { p, st } = approved();
+// The path to the narrow round after a confirmed condition with a finding of the usual path, by the writers:
+// the work and done, round C with a finding, its fix and done, then the narrow round with the finding "a
+// slip"; its file.
+function toNarrow(p, st) {
   workAndDone(p, st);
-  // Round C confirms the condition with a finding of the usual path; the fix, done, then the narrow round,
-  // which has a finding of its own and a clean acceptance.
   resultRound(p, st, "By: m (p)\n\n| a gap | important | change |\n\nCondition: holds\nAcceptance: clean", "a gap · usual path: the work\n");
   p.put("docs/page.md", `${readFileSync(join(p.dir, "docs/page.md"), "utf8")}The fix of the gap.\n`);
   p.put("app/fix.test.mjs", 'test("the fix of the gap", () => {});\n');
   p.commit("the fix");
   recordDone(p, st);
   p.commit("done");
-  const narrow = resultRound(p, st, "By: m (p)\n\n| a slip | important | change |\n\nCondition: holds\nAcceptance: clean", "a slip · usual path: the work\n");
-  assert.ok(narrow);
-  assert.ok(readdirSync(join(p.dir, "reviews/rounds")).some((f) => /-t-result-narrow-1\.md$/.test(f)));
-  // The fixes of the narrow round with their tests, then the record of done that ends the range.
-  p.put("docs/page.md", `${readFileSync(join(p.dir, "docs/page.md"), "utf8")}The fix of the slip.\n`);
-  p.put("app/fix.test.mjs", 'test("the fix of the gap", () => {});\ntest("the fix of the slip", () => {});\n');
-  p.commit("the fixes of the narrow round");
+  resultRound(p, st, "By: m (p)\n\n| a slip | important | change |\n\nCondition: holds\nAcceptance: clean", "a slip · usual path: the work\n");
   const round = readdirSync(join(p.dir, "reviews/rounds")).find((f) => /-t-result-narrow-1\.md$/.test(f));
-  const fx = p.tool("round.mjs", ["fixes", "t", "--round", round, "--from", writeFile("a slip · app/fix.test.mjs · the fix of the slip\n")]);
-  assert.equal(fx.code, 0, fx.out);
-  recordDone(p, st);
-  p.commit("the record of the tests and done");
+  assert.ok(round);
+  return round;
+}
+// The owner's answer to the gate of a round by approve.mjs, the option tagged [accept] when meaning is
+// "accept", committed; the file of its record.
+function gateAnswer(p, st, round, meaning, n) {
+  const before = new Set(readdirSync(join(p.dir, "reviews/tasks")));
+  const a = p.tool("approve.mjs", ["t", "--statement", st.file, "--english", ENGLISH, "--question", String(n), "--kind", "gate", "--round", round], { ONT_REGISTRY_CMD: registry({ [n]: answered(`Task t: the gate of ${round}`, meaning) }) });
+  assert.equal(a.code, 0, a.out);
+  p.commit("the owner's answer");
+  return readdirSync(join(p.dir, "reviews/tasks")).find((f) => !before.has(f));
+}
+const nextOf = (p) => {
   const inputs = readTaskInputs(p.config());
-  const next = taskNext({ rounds: inputs.rounds, done: inputs.records.done, approvals: inputs.records.approvals, task: "t", malformed: inputs.malformed, head: p.git("rev-parse", "HEAD") });
-  assert.equal(next.branch, "done", next.say);
-  assert.ok(next.result.fixes?.done);
-  const g = p.gate();
-  assert.deepEqual(g.codes, [], g.out);
-  assert.match(g.out, /^GATE_OK$/m);
+  return taskNext({ rounds: inputs.rounds, done: inputs.records.done, approvals: inputs.records.approvals, task: "t", malformed: inputs.malformed, head: p.git("rev-parse", "HEAD"), tickets: inputs.records.tickets });
+};
+
+test("[check.merge-gate.task-state-usual-path] after a narrow round with a finding the guard waits for its outcome (D-210); the owner's answer that gives one round, then its clean round, passes; within the goal enforcement, once the ceiling is spent, his answer tagged [accept] and the ticket later pass (D-213); a range of fixes recorded before D-210, its fixes, the record of their tests and a new record of done, passes", () => {
+  // No outcome yet: done.mjs refuses and the guard holds the task as not done.
+  const { p, st } = approved();
+  const round = toNarrow(p, st);
+  p.put("docs/page.md", `${readFileSync(join(p.dir, "docs/page.md"), "utf8")}The fix of the slip.\n`);
+  p.commit("a fix with no outcome");
+  const refused = p.tool("done.mjs", ["t", "--statement", st.file]);
+  assert.equal(refused.code, 1, refused.out);
+  assert.match(refused.out, /no round and no fixes follow \(D-210\)/);
+  assert.ok(p.gate().codes.includes("TASK_NOT_DONE"));
+  // The owner's answer gives one round: the fix, done, then that round, clean.
+  {
+    const q = copy(p);
+    gateAnswer(q, st, round, "answer", 7);
+    recordDone(q, st);
+    q.commit("done");
+    // The narrow round found no fewer classes than C: the one round comes after the analysis of the cause.
+    const b = q.tool("round.mjs", ["brief", "t", "--step", "result", "--statement", st.file, "--cause", writeFile("The fix of a gap left a slip beside it; the cause is one reader.\n")]);
+    assert.equal(b.code, 0, b.out);
+    const r = q.tool("round.mjs", ["record", "t", "--from", reply(briefLines(b.out), "By: m (p)\n\nCondition: holds\nAcceptance: clean")]);
+    assert.equal(r.code, 0, r.out);
+    q.commit("the one round");
+    const g = q.gate();
+    assert.deepEqual(g.codes, [], g.out);
+    assert.match(g.out, /^GATE_OK$/m);
+  }
+  // Within the goal enforcement: the answer tagged [accept], the finding left in its ticket later, then the
+  // merge of the commit the narrow round reviewed.
+  {
+    const e = base({ publish: "enforcement", goals: { enforcement: ["t", "u"], other: ["x"] } });
+    const se = statement({ goal: "enforcement" });
+    statementRound(e, se);
+    const narrow = toNarrow(e, se);
+    assert.ok(e.gate().codes.includes("TASK_NOT_DONE"));
+    // Before the ceiling is spent the tag is refused (D-213): the owner's answer gives one round first, the
+    // full round 2 that spends it, which finds the slip again.
+    gateAnswer(e, se, narrow, "answer", 7);
+    e.put("docs/page.md", `${readFileSync(join(e.dir, "docs/page.md"), "utf8")}The fix of the slip.\n`);
+    e.commit("a fix");
+    recordDone(e, se);
+    e.commit("done");
+    const b = e.tool("round.mjs", ["brief", "t", "--step", "result", "--statement", se.file, "--cause", writeFile("The fix of a gap left a slip beside it; the cause is one reader.\n")]);
+    assert.equal(b.code, 0, b.out);
+    assert.match(b.out, /^BRIEF t: full round 2 of the result/m);
+    const rec = e.tool("round.mjs", ["record", "t", "--from", reply(briefLines(b.out), "By: m (p)\n\n| a slip | important | change |\n\nCondition: holds\nAcceptance: clean"), "--triage", writeFile("a slip · usual path: the work\n")]);
+    assert.equal(rec.code, 0, rec.out);
+    e.commit("full round 2");
+    const r = readdirSync(join(e.dir, "reviews/rounds")).filter((f) => /-t-result-2\.md$/.test(f)).at(-1);
+    assert.ok(r);
+    assert.ok(e.gate().codes.includes("TASK_NOT_DONE"));
+    gateAnswer(e, se, r, "accept", 8);
+    assert.match(nextOf(e).say, /as is \(D-211\): file each finding left as a ticket later .*"a slip"/);
+    e.put("issues/0001-a-slip.md", "# Left by the narrow round\n\na slip\n");
+    e.commit("the ticket later");
+    const next = nextOf(e);
+    assert.equal(next.branch, "done", next.say);
+    const g = e.gate();
+    assert.deepEqual(g.codes, [], g.out);
+    assert.match(g.out, /^GATE_OK$/m);
+  }
+  // A range of fixes recorded before D-210 (D-212): the fixes of the narrow round with their tests, the
+  // record of their tests and the record of done that ends the range, which no answer of the owner names.
+  // done.mjs writes no new such record, so it runs on a copy under the owner's answer to the gate of the
+  // narrow round, which lifts the question and leaves the range as it is, and the record alone is taken into
+  // the history.
+  {
+    const q = copy(p);
+    q.put("app/fix.test.mjs", 'import { test } from "node:test";\ntest("the fix of the gap", () => {});\ntest("the fix of the slip", () => {});\n');
+    q.commit("the fixes of the narrow round");
+    const fx = q.tool("round.mjs", ["fixes", "t", "--round", round, "--from", writeFile("a slip · app/fix.test.mjs · the fix of the slip\n")]);
+    assert.equal(fx.code, 0, fx.out);
+    q.commit("the record of the tests");
+    const w = copy(q);
+    gateAnswer(w, st, round, "answer", 9);
+    const before = new Set(readdirSync(join(w.dir, "reviews/tasks")));
+    recordDone(w, st);
+    const added = readdirSync(join(w.dir, "reviews/tasks")).filter((f) => !before.has(f));
+    assert.equal(added.length, 1);
+    q.put(join("reviews/tasks", added[0]), readFileSync(join(w.dir, "reviews/tasks", added[0]), "utf8"));
+    assert.match(readFileSync(join(q.dir, "reviews/tasks", added[0]), "utf8"), /^Fix-tests:\n- app\/fix\.test\.mjs · the fix of the slip · passed$/m);
+    q.commit("done, recorded before D-210");
+    const next = nextOf(q);
+    assert.equal(next.branch, "done", next.say);
+    assert.ok(next.result.fixes?.done);
+    const g = q.gate();
+    assert.deepEqual(g.codes, [], g.out);
+    assert.match(g.out, /^GATE_OK$/m);
+  }
 });
 
 // A command of gh api that answers by a part of the path asked, as GitHub answers the writer of a gate proof:
@@ -335,18 +429,30 @@ const forgedDone = (p, st, commit, time, checks = ["- true · pass"]) =>
   p.put(`reviews/tasks/${time.replace(/[-:]/g, "")}-t-done.md`, sealed(["Record: done", "Task: t", `Commit: ${commit}`, `Statement-hash: ${st.hash}`, "Budget-new-input: 100000000", "Budget-output: 100000000", "Budget-reserve: 1.5", "Goal: g", `Time: ${time}`, "Checks:", ...checks, ""].join("\n")));
 const soon = (s = 2) => new Date(Date.now() + s * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
 
-test("[check.merge-gate.task-not-done] no approval in force, an answer to a gate alone, done with no round of the result, a last round with a finding, an acceptance that does not hold, an open gate and a record that cannot be read are each refused", () => {
+test("[check.merge-gate.task-not-done] no approval in force, an answer to a gate alone, done with no round of the result, a last round with a finding, an acceptance that does not hold, an open gate, a record that cannot be read and a record of corrections withdrawn are each refused", () => {
   const notDone = (p) => {
     const g = p.gate();
     assert.ok(g.codes.includes("TASK_NOT_DONE"), g.out);
     assert.deepEqual(g.codes.filter((c) => !["TASK_NOT_DONE", "GATE_PATH_UNAPPROVED"].includes(c)), [], g.out);
     return g;
   };
+  // A record of corrections a later round of the statement withdrew: the one review of version v3 with a fix
+  // after the work, done and the clean round of the result of v2 (D-219).
+  {
+    const p = base();
+    const { v2 } = corrections(p);
+    workAndDone(p, v2);
+    resultRound(p, v2);
+    const v3 = statement({ extra: "A later change.\n\n" });
+    statementRound(p, v3, "By: m (p)\n\n| a hole | important | change | usual: the work | fix | the evidence |", "a hole · usual path: the statement\n");
+    assert.equal(approvedHash(readTaskInputs(p.config()).rounds, "t", null, readTaskInputs(p.config()).records.approvals), null);
+    notDone(p);
+  }
   // No approval in force: a round of a new version with findings withdraws the approval after done.
   {
     const { p, st } = finished();
     const v2 = statement({ extra: "A change.\n\n" });
-    statementRound(p, v2, "By: m (p)\n\n| a hole | important | change |", "a hole · usual path: the statement\n");
+    statementRound(p, v2, "By: m (p)\n\n| a hole | important | change | usual: the work | fix | the evidence |", "a hole · usual path: the statement\n");
     assert.equal(approvedHash(readTaskInputs(p.config()).rounds, "t", null, readTaskInputs(p.config()).records.approvals), null);
     assert.ok(st);
     notDone(p);
@@ -355,7 +461,7 @@ test("[check.merge-gate.task-not-done] no approval in force, an answer to a gate
   {
     const p = base();
     const st = statement();
-    statementRound(p, st, "By: m (p)\n\n| a choice | important | change |", "a choice · not fixable\n");
+    statementRound(p, st, "By: m (p)\n\n| a choice | important | change | usual: the work | question | the evidence |", "a choice · not fixable\n");
     const round = readdirSync(join(p.dir, "reviews/rounds")).find((f) => f.includes("-t-statement-1"));
     const cmd = registry({ 8: answered(`Task t: the gate of ${round}`, "answer") });
     assert.equal(p.tool("approve.mjs", ["t", "--statement", st.file, "--english", ENGLISH, "--question", "8", "--kind", "gate", "--round", round], { ONT_REGISTRY_CMD: cmd }).code, 0);
@@ -445,7 +551,7 @@ test("[check.merge-gate.head-unreviewed] a path of the task changed after the re
 
 // ── WORK_BEFORE_APPROVAL ────────────────────────────────────────────────────────────────────────────
 
-test("[check.merge-gate.work-before-approval] a commit outside the records made before the task's first approval is refused; work after v1 is approved, then v2 approved, passes", () => {
+test("[check.merge-gate.work-before-approval] a commit outside the records made before the task's first approval is refused; work after v1 is approved, then v2 approved, passes; work after the record of corrections of the statement's one review with a fix passes", () => {
   const p = base();
   const st = statement();
   p.put("docs/early.md", "# Work before the approval\n");
@@ -466,7 +572,30 @@ test("[check.merge-gate.work-before-approval] a commit outside the records made 
   resultRound(q, v2);
   const ok = q.gate();
   assert.deepEqual(ok.codes, [], ok.out);
+  // The one review with a fix, its record of corrections, then the work (D-219): the first approval is the
+  // record of corrections, and the work after it passes.
+  const c = base();
+  const r1 = corrections(c);
+  workAndDone(c, r1.v2);
+  resultRound(c, r1.v2);
+  const pass = c.gate();
+  assert.deepEqual(pass.codes, [], pass.out);
+  assert.equal(pass.code, 0, pass.out);
 });
+
+// The one review of the statement of t with a fix, by round.mjs, then the fix made in version v2 and its
+// record of corrections by round.mjs corrected, committed (D-219).
+function corrections(p) {
+  const v1 = statement();
+  statementRound(p, v1, "By: m (p)\n\n| a gap | important | change | usual: the work | fix | the evidence |", "a gap · usual path: the statement\n");
+  const round = readdirSync(join(p.dir, "reviews/rounds")).find((f) => /-t-statement-1\.md$/.test(f));
+  const v2 = statement({ extra: "The fix of the gap.\n\n" });
+  const fixed = writeFile("a gap\n");
+  const r = p.tool("round.mjs", ["corrected", "t", "--round", round, "--statement", v2.file, "--fixed", fixed]);
+  assert.equal(r.code, 0, r.out);
+  p.commit("the record of corrections");
+  return { v1, v2, round };
+}
 
 // ── MERGE_UNPERMITTED ───────────────────────────────────────────────────────────────────────────────
 
@@ -567,16 +696,16 @@ test("[check.merge-gate.task-state-switch] a base without mergeGate.taskState ho
 
 // ── The owner's answer to a gate ────────────────────────────────────────────────────────────────────
 
-test("[check.owner-approval.gate-answer-not-approval] the next action of an open gate names the owner's answer to the gate of that round, not a new version; the answer to a gate closes the gate it names and no other, approves no version, and is followed by a round of the statement on that step and by work on the step of the result", () => {
+test("[check.owner-approval.gate-answer-not-approval] the next action of an open gate names the owner's answer to the gate of that round, not a new version; the answer to a gate closes the gate it names and no other, approves no version, and is followed by the record of corrections on the step of the statement, never a new round, which approves the version with no fix, and by work on the step of the result", () => {
   const p = base();
   const st = statement();
   // Two rounds of the statement with a finding not fixable each.
-  statementRound(p, st, "By: m (p)\n\n| a choice | important | change |", "a choice · not fixable\n");
+  statementRound(p, st, "By: m (p)\n\n| a choice | important | change | usual: the work | question | the evidence |", "a choice · not fixable\n");
   // A second round with a gate while the first is open, which no writer briefs: written as round.mjs writes.
   const v2 = statement({ extra: "Corrected.\n\n" });
   const t2 = soon(1);
   const r2 = `${t2.replace(/[-:]/g, "")}-t-statement-2.md`;
-  p.put(`reviews/rounds/${r2}`, sealed(["Task: t", "Step: statement-review", "Narrow: false", "Number: 2", `Time: ${t2}`, "By: m (p)", `Statement-hash: ${v2.hash}`, "Findings:", "- a second choice · important · change · not fixable", ""].join("\n")));
+  p.put(`reviews/rounds/${r2}`, sealed(["Task: t", "Step: statement-review", "Narrow: false", "Number: 2", `Time: ${t2}`, "By: m (p)", `Statement-hash: ${v2.hash}`, "Gate-paths: tools/ont-check/", "Approval-rule: one-review", "Findings:", "- a second choice · important · change · not fixable", ""].join("\n")));
   p.commit("a second round");
   const r1 = readdirSync(join(p.dir, "reviews/rounds")).find((f) => f.includes("-t-statement-1"));
   const inputs = () => readTaskInputs(p.config());
@@ -597,14 +726,23 @@ test("[check.owner-approval.gate-answer-not-approval] the next action of an open
   assert.match(n.say, new RegExp(r2));
   assert.doesNotMatch(n.say, new RegExp(r1));
   assert.equal(approvedHash(inputs().rounds, "t", null, inputs().records.approvals), before);
-  // Both answered: the next is a full round of the statement, numbered after the others, not work.
+  // Both answered: the next is the record of corrections of the last round, never a new round, and not work
+  // (D-219); with no fix it approves the version that round read.
   assert.equal(p.tool("approve.mjs", ["t", "--statement", v2.file, "--english", ENGLISH, "--question", "9", "--kind", "gate", "--round", r2], { ONT_REGISTRY_CMD: cmd }).code, 0);
   p.commit("the answer to the second gate");
   n = next(v2.file);
   assert.equal(approvedHash(inputs().rounds, "t", null, inputs().records.approvals), before);
   assert.equal(n.kind, "review", n.say);
-  assert.match(n.say, /full round 3/);
+  assert.match(n.say, new RegExp(`round\\.mjs corrected t --round ${r2}`));
+  assert.doesNotMatch(n.say, /full round|narrow round/);
+  assert.equal(p.tool("round.mjs", ["brief", "t", "--step", "statement", "--statement", v2.file]).code, 1);
   assert.equal(p.tool("done.mjs", ["t", "--statement", v2.file]).code, 1);
+  const c = p.tool("round.mjs", ["corrected", "t", "--round", r2, "--statement", v2.file]);
+  assert.equal(c.code, 0, c.out);
+  p.commit("the record of corrections");
+  n = next(v2.file);
+  assert.equal(n.kind, "work", n.say);
+  assert.equal(approvedHash(inputs().rounds, "t", null, inputs().records.approvals), v2.hash);
   // On the step of the result: a gate there, answered, is followed by work under the approval in force.
   const { p: q, st: s } = approved();
   workAndDone(q, s);
@@ -674,7 +812,8 @@ test("[check.task-statement.gate-paths-carried] the statement's lines Gate-paths
 
 test("[check.merge-gate.rules-compared] the fields the token reads: a required check missing, the rule switched off and another target drift; an answer without a field and a failed call are not read; every field with an extra actor that bypasses drifts", () => {
   const cmp = (edit, fields = "token") => compareRules({ rules: RULES, repo: "o/r", fields, api: apiOf(githubAnswers(edit)) });
-  assert.deepEqual(cmp(() => {}), { drift: [], unread: [], notRead: [], read: cmp(() => {}).read });
+  // The token's reading says that it did not read the bypass actors of the tag ruleset, and refuses nothing for it (D-260).
+  assert.deepEqual(cmp(() => {}), { drift: [], unread: [], notRead: ["tagRuleset.bypass_actors of the tag ruleset release tags: a read-only token is not given them; the readback of switch-on and the check before the publication read them"], read: cmp(() => {}).read, pending: [] });
   assert.ok(cmp(() => {}).read.includes("required_status_checks.required_status_checks"));
   const checks = (a) => a["repos/o/r/rulesets/1"].rules.find((r) => r.type === "required_status_checks").parameters;
   assert.match(cmp((a) => (checks(a).required_status_checks = checks(a).required_status_checks.slice(0, 1))).drift.join("\n"), /required_status_checks\.required_status_checks/);
@@ -740,7 +879,7 @@ test("[check.merge-gate.rules-compared] merge-gate.mjs rules exits 0 on the rule
   const t = p.tool("ont-check.mjs", ["--task", "t", "--statement", st.file], { ONT_GH_CMD: bypass });
   assert.match(t.out, /^NEXT t: the rules of main on GitHub differ from the rule file: a question to the owner/m, t.out);
   const same = p.tool("ont-check.mjs", ["--task", "t", "--statement", st.file], { ONT_GH_CMD: ghStub(githubAnswers()) });
-  assert.match(same.out, /^RULES t: the rules of main on o\/r are the rule file's/m, same.out);
+  assert.match(same.out, /^RULES t: the rules of main on o\/r are main's rule file's/m, same.out);
   assert.match(same.out, /^NEXT t: the executor works under version/m, same.out);
   const cannot = p.tool("ont-check.mjs", ["--task", "t", "--statement", st.file], { ONT_GH_CMD: "false" });
   assert.match(cannot.out, /^RULES t: rules not compared: /m, cannot.out);

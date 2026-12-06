@@ -1,11 +1,10 @@
-// Records of manual runs (D-78). Each case copies the example, writes records into its verify/runs
+// Verdict records (D-78, D-157). Each case copies the example, writes records into its verify/runs
 // and runs the check. The example sets manualRuns without require.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { test } from "node:test";
+import { temp, test } from "./temps.mjs";
 import { fileURLToPath } from "node:url";
 import { parseChecks, parseGlossary } from "../lib.mjs";
 import { outsideRecord, recordVerdicts, runStamp } from "../manual-runs.mjs";
@@ -13,6 +12,10 @@ import { parseRounds } from "../review-rounds.mjs";
 
 const TOOLS = fileURLToPath(new URL("../", import.meta.url));
 const EXAMPLE = fileURLToPath(new URL("../../../example/", import.meta.url));
+// A record of a judged run, which judge.mjs record writes into the example's directory of verdicts on the
+// executor's machine (D-202): it names a commit of this repository, which a copy has not, so the copies
+// here leave such records out, committed or not (D-202).
+const judgedRecord = (src) => src.endsWith(".md") && src.includes(join("verify", "runs")) && /^Origin: judged$/m.test(readFileSync(src, "utf8"));
 const CHECK = "check.loan.overdue-in-real-time";
 
 const patch = (dir, file, from, to) => {
@@ -39,13 +42,13 @@ const record = (dir, name, fields) => {
   const text = Object.entries({ Check: CHECK, Commit: gitIn(dir, "rev-parse", "--short", "HEAD"), By: "gpt-6.1-sol, OpenAI", ...fields })
     .map(([k, v]) => `${k}: ${v}`)
     .join("\n");
-  writeFileSync(join(dir, "verify/runs", name), `# Manual run\n\n${text}\n`);
+  writeFileSync(join(dir, "verify/runs", name), `# Verdict record\n\n${text}\n`);
 };
 
 const run = (edit) => {
-  const dir = mkdtempSync(join(tmpdir(), "ont-runs-"));
+  const dir = temp("ont-runs-");
   try {
-    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) });
+    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     gitIn(dir, "init", "-q", "-b", "main");
     gitIn(dir, "commit", "-q", "--allow-empty", "-m", "the copy");
     edit?.(dir);
@@ -61,7 +64,7 @@ const noRun = (out) => (out.match(NONE)?.[2] ?? "").includes(CHECK);
 const failed = (out) => out.includes(`info · checks of review or run whose last current record failed (1):\n  ${CHECK}`);
 const requireRuns = (dir) => patch(dir, "ont.config.json", '"verdicts": { "dir": "verify/runs" }', '"verdicts": { "dir": "verify/runs", "require": true }');
 
-test("[check.manual-run.none] lists a manual check without a record as information", () => {
+test("[check.manual-run.none] lists a check of run without a record as information", () => {
   const r = run();
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /info · checks of review or run of implemented concepts with no current record/);
@@ -88,9 +91,9 @@ test("[check.manual-run.stale] lists a check whose run was stamped before its co
 // the narrow round's commit stays current when a fix of the range changes its check's stamp, until a
 // change outside the records follows the record of done that ends the range.
 test("[check.manual-run.fixes-range] a verdict given in the range of fixes after a narrow round stays current when a fix changes its stamp, and not once a change outside the records follows the record of done", () => {
-  const dir = mkdtempSync(join(tmpdir(), "ont-runs-fixes-"));
+  const dir = temp("ont-runs-fixes-");
   try {
-    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) });
+    cpSync(EXAMPLE, dir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
     patch(dir, "ont.config.json", '"verdicts": { "dir": "verify/runs" },', '"verdicts": { "dir": "verify/runs" }, "reviewRounds": { "dir": "reviews/rounds" }, "taskRecords": { "dir": "reviews/tasks" },');
     gitIn(dir, "init", "-q", "-b", "main");
     gitIn(dir, "add", "-A");
@@ -151,7 +154,7 @@ test("[check.manual-run.not-run-ignored] does not count a not-run record as a ru
   assert.ok(noRun(r.out), r.out);
 });
 
-test("[check.manual-run.required] fails on a manual check without a current run when runs are required", () => {
+test("[check.manual-run.required] fails on a check of run without a current record when records are required", () => {
   const r = run(requireRuns);
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /ERROR · checks of review or run of implemented concepts with no current record/);
@@ -242,8 +245,8 @@ test("[check.manual-run.ambiguous] fails on two records of one check with the sa
 });
 
 // Round 4 of the review of the result of task releases-and-task (D-143), and round 5 (D-145): what a
-// manual run proves does not rest on its commit, so one the clone does not have is information.
-test("[check.task-result.missing-commit-information] a manual run of a commit the repository does not have is information, and the check passes", () => {
+// verdict record proves does not rest on its commit, so one the clone does not have is information.
+test("[check.task-result.missing-commit-information] a verdict record of a commit the repository does not have is information, and the check passes", () => {
   const r = run((dir) => record(dir, `20261105T090000Z-${CHECK}-a1b2.md`, { Time: "2026-11-05T09:00:00Z", Stamp: stampIn(dir, CHECK), Verdict: "pass", Commit: "1111111" }));
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /info · verdict records whose commit this clone does not have \(what a verdict proves does not rest on it\) \(1\):\n  20261105T090000Z-check\.loan\.overdue-in-real-time-a1b2\.md: names a commit this clone does not have, 1111111/);
@@ -303,7 +306,7 @@ test("[check.manual-run.english-in-repo] refuses a record with a path outside th
   assert.deepEqual(next.records, []);
   assert.ok(next.problems.includes("no By: line naming the reviewer"), next.problems.join("\n"));
   // A record of a round is read the same way.
-  const dir = mkdtempSync(join(tmpdir(), "rounds-"));
+  const dir = temp("rounds-");
   try {
     const round = (findings) => ["Task: t", "Step: result-review", "Number: 1", "Ceiling: 3", "Time: 2026-11-20T10:00:00Z", "By: a model", "Findings:", findings, ""].join("\n");
     writeFileSync(join(dir, "a.md"), round("- a log in /tmp/log · nit · change · fixable"));

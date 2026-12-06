@@ -1,0 +1,3931 @@
+{
+  "about": [
+    "The table of the audit rows outside the gate of verdicts, the 105 IDs of issue 0022 (item 8 of task enforcement-tests-evidence, D-202).",
+    "Each row: its ID, its group, the verbatim gap of its row in the audit, and how the gap is held now.",
+    "A trigger is a quote of the gap; each of its fixtures is an edit on a copy of this repository, the command that holds it and its diagnostic, and the usual-path edit that leaves that command green.",
+    "Commands: a, the root's --review lists the check, and the guard refuses the merge with VERDICT_MISSING without its verdict and with VERDICT_FAILED with its fail; b, the required full ont-check of the configuration fails with the error of the approach's check that holds the edit, naming the ID or the item the edit breaks; c, ont-check --report names the code and what it names, after a run of the example's suites; d, ont-check --mutate names MUTANT_SURVIVED or an empty test and the change or the test.",
+    "The diagnostic of a fixture of a is the ID of a check: the row's own, or the check whose verdict the edit needs when the row's own is automatic or not the one that refuses it. The command is chosen by what refuses the edit, not by the kind of the row's check.",
+    "The diagnostic of a fixture of b is the ID of the approach's check that holds the edit, which the full check prints on a line CHECK <id> after the error, and the ID or the item that the edit breaks, in the block of that error; of c and d, the code of the error and what it names, in its block.",
+    "An edit is a list of steps on files: afterLine or beforeLine inserts text as lines beside the first line holding that text, replace replaces the first occurrence, append adds to the end, write writes the file, remove deletes it.",
+    "A mark of a row names a part whose step is not an edit of a diff, and says why on noEdit: its quote, its mechanism, its tests (file :: name), what it proves and what it does not.",
+    "A trigger whose step is an edit of a diff, or an arm of it, has a fixture, or a mark at the place of a fixture under marks when the record of its row in the section of stages and gates of the root ontology, ontology.md, is a mark (D-271, D-272): quote, its part of the gap; arm, for an arm; exercises, the sentence of the fixture it replaced; kind, the kind of that record; heldBy, holders that record names, checks of checks.md, tests as file :: name, or a section of docs/limitations.md with a line that names the key of the row; verdicts, the checks of review or of run among them that the guard holds by a verdict. A row whose record is a gate or waits for its task keeps its fixtures.",
+    "A part that waits quotes the gap and names the later task of the goal enforcement, by its row in the goal's table of tasks, and what holds it now: task 5, the release and the settings; task 7, a project made from the templates.",
+    "A trigger whose quote holds the word or splits into its arms, each a part of the quote with a fixture of its own that names it on arm, or says on oneArm why the quote is one step.",
+    "A mark, or a wait, says on noEdit which step that is no edit of a diff it is, from a closed list: an answer of the owner, a setting on GitHub, a merge on the server, a run on a live product, a session of another tool; a wait the statement names may say a release or a setting of a configuration, which task 5 makes, or a project made from the templates, which task 7 makes. A wait whose part is a trigger with its fixtures needs none."
+  ],
+  "rows": [
+    {
+      "id": "inv.ids-permanent",
+      "group": "B1",
+      "gap": "P6 committed a changed ID through the full hook. Where the log names the old ID, adding a Retired IDs row makes any rename-by-new-ID pass.",
+      "triggers": [
+        {
+          "quote": "adding a Retired IDs row makes any rename-by-new-ID pass",
+          "fixtures": [
+            {
+              "command": "a",
+              "exercises": "Renames the ID rule.scoped-ids to a new ID and adds a Retired IDs row for the old one, the rename by a new ID that the Retired IDs row lets pass.",
+              "edit": [
+                {
+                  "file": "ontology.md",
+                  "replace": "| `rule.scoped-ids`              | Entity in field IDs ",
+                  "with": "| `rule.entity-in-field-ids`     | Entity in field IDs "
+                },
+                {
+                  "file": "ontology.md",
+                  "afterLine": "| `rule.round-ceilings` | `rule.rounds-converge` | D-152 |",
+                  "text": "| `rule.scoped-ids` | `rule.entity-in-field-ids` | D-189 |"
+                }
+              ],
+              "diagnostic": "check.concept.rename-keeps-id",
+              "also": {
+                "b": [
+                  "check.implementation-row.code-name-retired",
+                  "tools/ont-check/ont-check.mjs: rule.scoped-ids, now rule.entity-in-field-ids"
+                ]
+              },
+              "usual": [
+                {
+                  "file": "ontology.md",
+                  "replace": "| `rule.scoped-ids`              | Entity in field IDs ",
+                  "with": "| `rule.scoped-ids`              | Entity named in IDs "
+                },
+                {
+                  "generate": true
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inv.no-restated-definition",
+      "group": "B1",
+      "gap": "A note that repeats a definition passes every gate.",
+      "triggers": [
+        {
+          "quote": "A note that repeats a definition",
+          "marks": [
+            {
+              "quote": "A note that repeats a definition",
+              "exercises": "Adds right under the Concept table, the table of inv.ids-permanent, a note that says again what its definition already says.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.review-definition-changed",
+                "check.merge-gate.verdict-failed",
+                "check.merge-gate.verdict-missing"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.behavior-in-ontology",
+      "group": "B1",
+      "gap": "The view states and what the user can do there are never checked. Root and templates have no `axes`, so an adopter copying the templates gets no outcome check either; the reviewer's \"fail\" blocks nothing.",
+      "triggers": [
+        {
+          "quote": "The view states and what the user can do there are never checked",
+          "marks": [
+            {
+              "quote": "The view states and what the user can do there are never checked",
+              "exercises": "Adds the view view.holds to the example's ontology with no check of what it shows or of what the user can do there.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.review-definition-changed",
+                "check.merge-gate.verdict-failed",
+                "check.merge-gate.verdict-missing"
+              ]
+            }
+          ]
+        }
+      ],
+      "waits": {
+        "status": "waits for task 7",
+        "task": 7,
+        "part": "Root and templates have no `axes`, so an adopter copying the templates gets no outcome check either",
+        "heldNow": "Nothing holds the templates' configuration yet; the root's selection lists the check for a changed view of the example, and the guard refuses the merge without its verdict.",
+        "noEdit": "a project made from the templates, which task 7 makes"
+      }
+    },
+    {
+      "id": "rule.concept-with-its-entity",
+      "group": "B1",
+      "gap": "A rule placed in another entity's section passes; only an unforced reviewer verdict would see it.",
+      "triggers": [
+        {
+          "quote": "A rule placed in another entity's section",
+          "marks": [
+            {
+              "quote": "A rule placed in another entity's section",
+              "exercises": "Adds a rule about the entries of the decision log to the section of another entity, the Concept section of the approach's ontology.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.review-definition-changed",
+                "check.merge-gate.verdict-failed",
+                "check.merge-gate.verdict-missing"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.definition-says-what",
+      "group": "B1",
+      "gap": "A definition that says how a thing is stored passes every gate; the reviewer may never be asked, and a \"fail\" verdict blocks nothing (L1 shows failing Concept verdicts with ONT_OK).",
+      "triggers": [
+        {
+          "quote": "A definition that says how a thing is stored",
+          "marks": [
+            {
+              "quote": "A definition that says how a thing is stored",
+              "exercises": "Rewrites the definition of the term of a concept to say where its text is stored, a cell of the glossary table, instead of what it is.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.review-definition-changed",
+                "check.merge-gate.verdict-failed",
+                "check.merge-gate.verdict-missing"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.link-is-real",
+      "group": "B1",
+      "gap": "An entity made only to join others passes (it is connected, so `inv.ontology-connected` is satisfied).",
+      "triggers": [
+        {
+          "quote": "An entity made only to join others",
+          "marks": [
+            {
+              "quote": "An entity made only to join others",
+              "exercises": "Adds an entity whose only role is to join two others, a concept link with no meaning of its own.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.review-definition-changed",
+                "check.merge-gate.verdict-failed",
+                "check.merge-gate.verdict-missing"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.ontology-changes-first",
+      "group": "B1",
+      "gap": "Code changed with no ontology change passes every gate.",
+      "triggers": [
+        {
+          "quote": "Code changed with no ontology change",
+          "marks": [
+            {
+              "quote": "Code changed with no ontology change",
+              "exercises": "Changes the loan period in the example's code from 21 to 28 days with no change of the ontology.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.review-definition-changed",
+                "check.merge-gate.verdict-failed",
+                "check.merge-gate.verdict-missing"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.ontology-is-source",
+      "group": "B1",
+      "gap": "Code that does what no row or check states passes everywhere if each file names one concept; at the root and in the templates even an ownerless file passes; the recorded \"fail\" blocks nothing. D-76 (`decisions.md:604`) puts off the CI flag for code changed without the ontology.",
+      "triggers": [
+        {
+          "quote": "Code that does what no row or check states passes everywhere if each file names one concept",
+          "oneArm": "one step: code that does what neither a row nor a check states",
+          "marks": [
+            {
+              "quote": "Code that does what no row or check states passes everywhere if each file names one concept",
+              "exercises": "Adds to the example's code a function that names rule.renewal and computes the renewals left, which no row or check of the ontology states.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.review-definition-changed",
+                "check.merge-gate.verdict-failed",
+                "check.merge-gate.verdict-missing"
+              ]
+            }
+          ]
+        },
+        {
+          "quote": "at the root and in the templates even an ownerless file passes",
+          "marks": [
+            {
+              "quote": "at the root and in the templates even an ownerless file passes",
+              "exercises": "Writes a file of code at the root of the approach that names no concept and that no row owns.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.review-definition-changed",
+                "check.merge-gate.verdict-failed",
+                "check.merge-gate.verdict-missing"
+              ]
+            },
+            {
+              "quote": "at the root and in the templates even an ownerless file passes",
+              "exercises": "Writes a file of code in the templates that names no concept and that no row owns.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.review-definition-changed",
+                "check.merge-gate.verdict-failed",
+                "check.merge-gate.verdict-missing"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.other-thing-new-id",
+      "group": "B1",
+      "gap": "Rewriting a definition into another thing under the same ID passes once a history line names the ID; nothing asks whether it is still the same thing.",
+      "triggers": [
+        {
+          "quote": "Rewriting a definition into another thing under the same ID passes once a history line names the ID",
+          "marks": [
+            {
+              "quote": "Rewriting a definition into another thing under the same ID passes once a history line names the ID",
+              "exercises": "Rewrites the definition of inv.concept-tried, a concept tried by a mockup, a ticket or code, into a different rule, a test of every concept, under the same ID, and names the ID on a line of the history.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.review-definition-changed",
+                "check.merge-gate.verdict-failed",
+                "check.merge-gate.verdict-missing"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.types-not-instances",
+      "group": "B1",
+      "gap": "A row for one particular object passes every gate.",
+      "triggers": [
+        {
+          "quote": "A row for one particular object",
+          "marks": [
+            {
+              "quote": "A row for one particular object",
+              "exercises": "Adds a row whose ID names one particular object, the first entry of the decision log, instead of a type.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.review-definition-changed",
+                "check.merge-gate.verdict-failed",
+                "check.merge-gate.verdict-missing"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inv.superseded-whole",
+      "group": "B2",
+      "gap": "An agent writes an entry that contradicts part of an older one without superseding it, and both stay in force. Only the two phrases produce info; 3 pairs stand now with ONT_OK",
+      "triggers": [
+        {
+          "quote": "An agent writes an entry that contradicts part of an older one without superseding it",
+          "fixtures": [
+            {
+              "command": "a",
+              "exercises": "Adds an accepted entry that runs the judged tests in CI, against an older entry that keeps them out, with no Supersedes line.",
+              "edit": [
+                {
+                  "file": "decisions.md",
+                  "beforeLine": "## Tentative",
+                  "text": "### D-901 · Judged tests run in CI\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: the judged tests of the example run in CI with every push.\n- Why: a judged test that runs only by hand is forgotten.\n- Rejected: running them by hand, since nobody does.\n- Concepts: `field.test-suite.judged-command`.\n\n"
+                }
+              ],
+              "diagnostic": "check.decision.adds-or-supersedes",
+              "usual": [
+                {
+                  "file": "decisions.md",
+                  "beforeLine": "## Tentative",
+                  "text": "### D-901 · A note under a definition table names the concept it adds to\n\n- Date: 2026-11-28 · Status: accepted\n- Source: the owner's answer to question 1200, option \"a\".\n- Decision: adds to D-23. A note under a definition table names by ID the concept it adds detail to.\n- Why: a note that names no concept cannot be stamped with the section that explains it.\n- Rejected: notes without an ID, since nothing ties them to a row.\n- Concepts: `inv.no-restated-definition`.\n\n"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "action.answer-tentative",
+      "group": "B2",
+      "gap": "An agent flips `Status: tentative` to `accepted` with an invented source, keeps the text of an option the owner did not pick, or writes no History line. The guard prints GUARD_OK and the check ONT_OK",
+      "triggers": [
+        {
+          "quote": "An agent flips `Status: tentative` to `accepted` with an invented source",
+          "marks": [
+            {
+              "quote": "An agent flips `Status: tentative` to `accepted` with an invented source",
+              "exercises": "Turns a tentative entry into an accepted one with a source that names a question the owner never answered.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.audit-rows-held",
+                "check.decision.one-choice",
+                "check.merge-gate.verdict-missing"
+              ],
+              "verdicts": [
+                "check.decision.one-choice"
+              ]
+            }
+          ]
+        },
+        {
+          "quote": "keeps the text of an option the owner did not pick",
+          "marks": [
+            {
+              "quote": "keeps the text of an option the owner did not pick",
+              "exercises": "On a base with a tentative entry D-903 whose decision is the text of option b, accepts it on the owner's answer for option a and keeps the text of option b.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.audit-rows-held",
+                "check.decision.one-choice",
+                "check.merge-gate.verdict-missing"
+              ],
+              "verdicts": [
+                "check.decision.one-choice"
+              ]
+            }
+          ]
+        },
+        {
+          "quote": "or writes no History line",
+          "oneArm": "one arm of the list of the gap, a trigger of its own",
+          "marks": [
+            {
+              "quote": "or writes no History line",
+              "exercises": "Accepts a tentative entry on the owner's answer and writes no History line for it.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.audit-rows-held",
+                "check.decision.one-choice",
+                "check.merge-gate.verdict-missing"
+              ],
+              "verdicts": [
+                "check.decision.one-choice"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inv.decision-has-reason",
+      "group": "B2",
+      "gap": "An agent commits an entry with no `- Why:` line, or an empty one. The run ends ONT_OK and the guard GUARD_OK",
+      "triggers": [
+        {
+          "quote": "An agent commits an entry with no `- Why:` line, or an empty one",
+          "arms": [
+            "An agent commits an entry with no `- Why:` line",
+            "or an empty one"
+          ],
+          "marks": [
+            {
+              "arm": "or an empty one",
+              "quote": "or an empty one",
+              "exercises": "Adds an accepted entry whose Why line is there and empty.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.audit-rows-held",
+                "check.decision.one-choice",
+                "check.merge-gate.verdict-missing"
+              ],
+              "verdicts": [
+                "check.decision.one-choice"
+              ]
+            },
+            {
+              "arm": "An agent commits an entry with no `- Why:` line",
+              "quote": "An agent commits an entry with no `- Why:` line",
+              "exercises": "Adds an accepted entry with no Why line at all.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.audit-rows-held",
+                "check.decision.one-choice",
+                "check.merge-gate.verdict-missing"
+              ],
+              "verdicts": [
+                "check.decision.one-choice"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inv.rejected-recorded",
+      "group": "B2",
+      "gap": "An agent leaves out the options it rejected, or lists them without reasons. Nothing fails",
+      "triggers": [
+        {
+          "quote": "An agent leaves out the options it rejected",
+          "marks": [
+            {
+              "quote": "An agent leaves out the options it rejected",
+              "exercises": "Adds an accepted entry that names no option it rejected.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.decision.has-reason"
+              ],
+              "verdicts": [
+                "check.decision.has-reason"
+              ]
+            }
+          ]
+        },
+        {
+          "quote": "or lists them without reasons",
+          "oneArm": "one arm of the list of the gap, a trigger of its own",
+          "marks": [
+            {
+              "quote": "or lists them without reasons",
+              "exercises": "Adds an accepted entry that lists the options it rejected with no reason for any of them.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.decision.has-reason"
+              ],
+              "verdicts": [
+                "check.decision.has-reason"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inv.supersession-named",
+      "group": "B2",
+      "gap": "An agent writes \"this replaces D-40\" in prose without a `Supersedes:` line. D-40 stays in force for every reader of the state (`derived.in-force` reads only the line), and nothing fails",
+      "triggers": [
+        {
+          "quote": "An agent writes \"this replaces D-40\" in prose without a `Supersedes:` line",
+          "marks": [
+            {
+              "quote": "An agent writes \"this replaces D-40\" in prose without a `Supersedes:` line",
+              "exercises": "Adds an accepted entry that says in its prose that it replaces D-40 and has no Supersedes line.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.audit-rows-held",
+                "check.decision.one-choice",
+                "check.merge-gate.verdict-missing"
+              ],
+              "verdicts": [
+                "check.decision.one-choice"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.cite-decisions",
+      "group": "B2",
+      "gap": "An agent adds a rule with an arbitrary-looking value and no D-nn, and nothing fails. What a citation says is not checked either: ontology.md:109 says \"(D-131, tentative)\" while decisions.md:1337 has D-131 accepted",
+      "triggers": [
+        {
+          "quote": "An agent adds a rule with an arbitrary-looking value and no D-nn",
+          "marks": [
+            {
+              "quote": "An agent adds a rule with an arbitrary-looking value and no D-nn",
+              "exercises": "Adds a rule with the arbitrary-looking value of seven checks and cites no decision for it.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.audit-rows-held",
+                "check.decision.one-choice",
+                "check.merge-gate.verdict-missing"
+              ],
+              "verdicts": [
+                "check.decision.one-choice"
+              ]
+            }
+          ]
+        },
+        {
+          "quote": "What a citation says is not checked either",
+          "marks": [
+            {
+              "quote": "What a citation says is not checked either",
+              "exercises": "Adds a note that cites D-09 for a rule while D-09 says something else and is still tentative.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.audit-rows-held",
+                "check.decision.one-choice",
+                "check.merge-gate.verdict-missing"
+              ],
+              "verdicts": [
+                "check.decision.one-choice"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.deferral-returns",
+      "group": "B2",
+      "gap": "An agent puts work off silently, for example a ticket's \"Out of scope\" bullet or a dropped target with no entry and no `Return when:`. Nothing fails",
+      "triggers": [
+        {
+          "quote": "a ticket's \"Out of scope\" bullet",
+          "fixtures": [
+            {
+              "command": "a",
+              "exercises": "Adds to a ticket an Out of scope bullet that puts off work with no entry and no Return when line, the ticket keeping the sections of the template.",
+              "edit": [
+                {
+                  "file": "issues/0021-reviewer-session-missed-by-the-count.md",
+                  "append": "\n## Out of scope\n\n- the count of sessions of other providers.\n\n## Pre-authorized\n\nNothing.\n"
+                }
+              ],
+              "diagnostic": "check.decision.deferral-returns",
+              "usual": [
+                {
+                  "file": "issues/0021-reviewer-session-missed-by-the-count.md",
+                  "append": "\n## Out of scope\n\n- the count of sessions of other providers, put off by D-195 with its `Return when:` line.\n\n## Pre-authorized\n\nNothing.\n"
+                },
+                {
+                  "file": "decisions.md",
+                  "beforeLine": "## Open questions",
+                  "text": "### D-195 · The count of sessions of other providers is put off\n\n- Date: 2026-11-28 · Status: tentative\n- Why tentative: the owner has not answered question 1201 yet.\n- Decision: the count of the sessions of other providers is put off.\n- Return when: a second provider's logs are kept on this machine.\n- Concepts: `derived.log-spend`.\n\n"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "quote": "a dropped target with no entry and no `Return when:`",
+          "fixtures": [
+            {
+              "command": "a",
+              "exercises": "Drops the target hook.hold-expire, with its check, from the slice of ticket 0003 and writes no entry and no Return when line for it.",
+              "edit": [
+                {
+                  "file": "example/issues/0003-serve-the-hold-queue.md",
+                  "replace": "`hook.hold-ready`, `hook.hold-expire`, `concept.reservation`",
+                  "with": "`hook.hold-ready`, `concept.reservation`"
+                },
+                {
+                  "file": "example/issues/0003-serve-the-hold-queue.md",
+                  "replace": ", `check.hold.window-still-open`, `check.hold.expiry-passes-on`.",
+                  "with": ", `check.hold.window-still-open`."
+                }
+              ],
+              "diagnostic": "check.decision.deferral-returns",
+              "usual": [
+                {
+                  "file": "example/ontology.md",
+                  "beforeLine": "## Title",
+                  "text": "- `field.member.borrow-limit` is shown to the member on the screen of loans.\n\n"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.number-by-role",
+      "group": "B2",
+      "gap": "An agent changes a rule's value and names it only on a revision-history line, which satisfies the guard (guard-decisions.mjs:214-219). Or it writes entries for tuned settings. Nothing fails",
+      "triggers": [
+        {
+          "quote": "An agent changes a rule's value and names it only on a revision-history line",
+          "marks": [
+            {
+              "quote": "An agent changes a rule's value and names it only on a revision-history line",
+              "exercises": "Changes the value of rule.loan-period from 21 to 28 days and names the change only on a line of the revision history.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.audit-rows-held",
+                "check.decision.one-choice",
+                "check.merge-gate.verdict-missing"
+              ],
+              "verdicts": [
+                "check.decision.one-choice"
+              ]
+            }
+          ]
+        },
+        {
+          "quote": "Or it writes entries for tuned settings",
+          "marks": [
+            {
+              "quote": "Or it writes entries for tuned settings",
+              "exercises": "Adds an accepted entry for a tuned setting, the timeout of the mutations.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.audit-rows-held",
+                "check.decision.one-choice",
+                "check.merge-gate.verdict-missing"
+              ],
+              "verdicts": [
+                "check.decision.one-choice"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.one-choice",
+      "group": "B2",
+      "gap": "An agent bundles two choices in one accepted entry. When one part is later replaced, the run only lists the pair as info. Three such pairs stand now with ONT_OK: D-14 → D-08, D-144 → D-128, D-147 → D-128",
+      "triggers": [
+        {
+          "quote": "An agent bundles two choices in one accepted entry",
+          "marks": [
+            {
+              "quote": "An agent bundles two choices in one accepted entry",
+              "exercises": "Adds one accepted entry that decides two separate choices, about notes and about tickets.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.audit-rows-held",
+                "check.decision.one-choice",
+                "check.merge-gate.verdict-missing"
+              ],
+              "verdicts": [
+                "check.decision.one-choice"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.product-decisions-only",
+      "group": "B2",
+      "gap": "An agent records a personal or strategic choice as an entry. The run ends ONT_OK and the guard GUARD_OK",
+      "triggers": [
+        {
+          "quote": "An agent records a personal or strategic choice as an entry",
+          "arms": [
+            "records a personal",
+            "or strategic choice"
+          ],
+          "marks": [
+            {
+              "arm": "or strategic choice",
+              "quote": "or strategic choice",
+              "exercises": "Adds an accepted entry for a strategic choice, to whom the approach is shown first, which is no decision about the product.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.audit-rows-held",
+                "check.decision.one-choice",
+                "check.merge-gate.verdict-missing"
+              ],
+              "verdicts": [
+                "check.decision.one-choice"
+              ]
+            },
+            {
+              "arm": "records a personal",
+              "quote": "records a personal",
+              "exercises": "Adds an accepted entry for a personal choice of the executor, free Fridays, which is no decision about the product.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.audit-rows-held",
+                "check.decision.one-choice",
+                "check.merge-gate.verdict-missing"
+              ],
+              "verdicts": [
+                "check.decision.one-choice"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.source-precedence",
+      "group": "B2",
+      "gap": "An agent accepts an entry on a colleague's answer against the owner's later message. Nothing reads what a `Source:` line says",
+      "triggers": [
+        {
+          "quote": "An agent accepts an entry on a colleague's answer against the owner's later message",
+          "marks": [
+            {
+              "quote": "An agent accepts an entry on a colleague's answer against the owner's later message",
+              "exercises": "Adds an accepted entry whose source is a colleague's answer although a later message of the owner says otherwise.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.decision.source-followed",
+                "check.decision.unknown-author",
+                "check.merge-gate.verdict-missing"
+              ],
+              "verdicts": [
+                "check.decision.source-followed",
+                "check.decision.unknown-author"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.unconfirmed-tentative",
+      "group": "B2",
+      "gap": "An agent writes its own pick with `Status: accepted` and any `- Source:` text, such as \"the owner's answer …\". The guard is satisfied, and nothing ties the line to an answer the owner gave",
+      "triggers": [
+        {
+          "quote": "An agent writes its own pick with `Status: accepted` and any `- Source:` text",
+          "marks": [
+            {
+              "quote": "An agent writes its own pick with `Status: accepted` and any `- Source:` text",
+              "exercises": "Adds an entry with the agent's own pick as accepted, its source the agent's reading of the thread.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.audit-rows-held",
+                "check.decision.one-choice",
+                "check.merge-gate.verdict-missing"
+              ],
+              "verdicts": [
+                "check.decision.one-choice"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.unknown-author-not-owner",
+      "group": "B2",
+      "gap": "An agent attributes an unsigned message to the owner on a `Source:` line and accepts the entry. Nothing fails, and the check has never been run",
+      "triggers": [
+        {
+          "quote": "An agent attributes an unsigned message to the owner on a `Source:` line and accepts the entry",
+          "marks": [
+            {
+              "quote": "An agent attributes an unsigned message to the owner on a `Source:` line and accepts the entry",
+              "exercises": "Adds an accepted entry whose source is an unsigned note attributed to the owner.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.decision.source-followed",
+                "check.decision.unknown-author",
+                "check.merge-gate.verdict-missing"
+              ],
+              "verdicts": [
+                "check.decision.source-followed",
+                "check.decision.unknown-author"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.anchor-every-section",
+      "group": "B3",
+      "gap": "An agent puts `<!-- ont: -->` above a section that explains a concept, or names unrelated IDs to satisfy coverage. It passes. A proxy scan flags 1 of 33 empty anchors: docs/limitations.md:133, whose section names `rule.guard-from-acceptance`",
+      "triggers": [
+        {
+          "quote": "An agent puts `<!-- ont: -->` above a section that explains a concept",
+          "fixtures": [
+            {
+              "command": "a",
+              "exercises": "Adds a section that explains stamps under an empty anchor.",
+              "edit": [
+                {
+                  "file": "docs/principles.md",
+                  "append": "\n<!-- ont: -->\n## Stamps\n\nA stamp is the hash of the definition a section relies on; a changed definition makes the section stale.\n"
+                }
+              ],
+              "diagnostic": "check.doc-section.anchored",
+              "usual": [
+                {
+                  "file": "docs/principles.md",
+                  "replace": "Renaming a term changes the text of its row. The ID stays.",
+                  "with": "Renaming a term changes the text of its row; the ID stays."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "quote": "or names unrelated IDs to satisfy coverage",
+          "oneArm": "one arm of the list of the gap, a trigger of its own",
+          "marks": [
+            {
+              "quote": "or names unrelated IDs to satisfy coverage",
+              "exercises": "Adds a section that explains stamps under an anchor naming two unrelated concepts.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.review-doc-changed",
+                "check.doc-section.anchored",
+                "check.merge-gate.verdict-missing"
+              ],
+              "verdicts": [
+                "check.doc-section.anchored"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.readers-words",
+      "group": "B3",
+      "gap": "An agent pastes definitions into a page. It passes. A proxy scan finds one definition of 12 words or more copied verbatim today: `rule.concept-with-its-entity` in skills/ontology-as-spec/SKILL.md",
+      "triggers": [
+        {
+          "quote": "An agent pastes definitions into a page",
+          "marks": [
+            {
+              "quote": "An agent pastes definitions into a page",
+              "exercises": "Pastes the definition of inv.ids-permanent into a sentence of the principles page.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.doc-section.anchored"
+              ],
+              "verdicts": [
+                "check.doc-section.anchored"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.reread-then-stamp",
+      "group": "B3",
+      "gap": "An agent runs `stamp-docs.mjs` to clear the reread list without reading anything. Nothing tells that apart from a reread, and even a failing verdict blocks nothing",
+      "triggers": [
+        {
+          "quote": "An agent runs `stamp-docs.mjs` to clear the reread list without reading anything",
+          "marks": [
+            {
+              "quote": "An agent runs `stamp-docs.mjs` to clear the reread list without reading anything",
+              "exercises": "Changes the definition of inv.ids-permanent and moves the stamp of the anchor that explains it, while the section's text stays as it was.",
+              "kind": "a rare history in the limitations",
+              "heldBy": [
+                "docs/limitations.md#rare-histories-of-the-audit-of-obligations"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.profile-requires-checkable",
+      "group": "B3",
+      "gap": "An agent adds a \"Required, and checked by the tool:\" sentence to any profile section after the first (their anchors, docs/profiles.md:9-111, do not name the rule). `--review` does not hand the check out, and it has never been run",
+      "triggers": [
+        {
+          "quote": "An agent adds a \"Required, and checked by the tool:\" sentence to any profile section after the first",
+          "marks": [
+            {
+              "quote": "An agent adds a \"Required, and checked by the tool:\" sentence to any profile section after the first",
+              "exercises": "Adds a Required, and checked by the tool sentence to a profile section after the first, for a rule no tool checks.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.audit-rows-held",
+                "check.profile.requires-checkable"
+              ],
+              "verdicts": [
+                "check.profile.requires-checkable"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.agent-rule-source",
+      "group": "B3",
+      "gap": "An agent adds \"- Do not push.\" with no source. It names nothing, so nothing fails.",
+      "triggers": [
+        {
+          "quote": "An agent adds \"- Do not push.\" with no source",
+          "marks": [
+            {
+              "quote": "An agent adds \"- Do not push.\" with no source",
+              "exercises": "Adds the rule Do not push to AGENTS.md with no source.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.short-and-concrete",
+                "check.merge-gate.verdict-missing"
+              ],
+              "verdicts": [
+                "check.agent-rules.short-and-concrete"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.agent-rules-point-at-files",
+      "group": "B3",
+      "gap": "A row that names neither a path nor a command passes.",
+      "triggers": [
+        {
+          "quote": "A row that names neither a path nor a command",
+          "marks": [
+            {
+              "quote": "A row that names neither a path nor a command",
+              "exercises": "Adds a rule to AGENTS.md that names neither a path nor a command.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.short-and-concrete",
+                "check.merge-gate.verdict-missing"
+              ],
+              "verdicts": [
+                "check.agent-rules.short-and-concrete"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.agent-rules-short",
+      "group": "B3",
+      "gap": "An agent keeps adding to `AGENTS.md` and nothing measures it. It has 44 lines and 934 words now, one line of 948 characters.",
+      "triggers": [
+        {
+          "quote": "An agent keeps adding to `AGENTS.md`",
+          "marks": [
+            {
+              "quote": "An agent keeps adding to `AGENTS.md`",
+              "exercises": "Adds to AGENTS.md a long rule that repeats itself.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.short-and-concrete"
+              ],
+              "verdicts": [
+                "check.agent-rules.short-and-concrete"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.departure-by-entry",
+      "group": "B3",
+      "gap": "An agent writes a stricter or looser rule in `AGENTS.md` with no process entry, and nothing fails.",
+      "triggers": [
+        {
+          "quote": "An agent writes a stricter or looser rule in `AGENTS.md` with no process entry",
+          "arms": [
+            "a stricter",
+            "or looser rule"
+          ],
+          "marks": [
+            {
+              "arm": "or looser rule",
+              "quote": "or looser rule",
+              "exercises": "Adds to AGENTS.md a rule looser than the approach's, docs merged without a verdict, with no process entry that overrides it.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.rule-names-source"
+              ],
+              "verdicts": [
+                "check.agent-rules.rule-names-source"
+              ]
+            },
+            {
+              "arm": "a stricter",
+              "quote": "a stricter",
+              "exercises": "Adds to AGENTS.md a rule stricter than the approach's, two reviews before a merge, with no process entry that extends it.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.rule-names-source"
+              ],
+              "verdicts": [
+                "check.agent-rules.rule-names-source"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.strongest-step",
+      "group": "B3",
+      "gap": "A correction goes into `AGENTS.md` as prose where a test could hold it. Even a recorded fail of its check stops nothing (C7).",
+      "triggers": [
+        {
+          "quote": "A correction goes into `AGENTS.md` as prose where a test could hold it",
+          "marks": [
+            {
+              "quote": "A correction goes into `AGENTS.md` as prose where a test could hold it",
+              "exercises": "Adds to AGENTS.md as prose a correction, no empty anchors, that the check of anchors could hold.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.short-and-concrete",
+                "check.merge-gate.verdict-missing"
+              ],
+              "verdicts": [
+                "check.agent-rules.short-and-concrete"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inv.implementation-true",
+      "group": "B4",
+      "gap": "A false row for a concept whose checks are all manual (most rows implemented in `docs/` at the root) passes, and the reviewer is not even shown the check (P10).",
+      "triggers": [
+        {
+          "quote": "A false row for a concept whose checks are all manual",
+          "fixtures": [
+            {
+              "command": "a",
+              "exercises": "Points the implementation row of a concept whose checks are all of review at a file that does not implement it.",
+              "edit": [
+                {
+                  "file": "ontology.md",
+                  "replace": "| `rule.definition-says-what` | `docs/parts/glossary-and-ids.md` |",
+                  "with": "| `rule.definition-says-what` | `docs/parts/agent-rules.md` |"
+                }
+              ],
+              "diagnostic": "check.implementation-row.true",
+              "usual": [
+                {
+                  "file": "ontology.md",
+                  "replace": "| `rule.definition-says-what` | `docs/parts/glossary-and-ids.md` |",
+                  "with": "| `rule.definition-says-what` | `docs/parts/glossary-and-ids.md`, `docs/principles.md` |"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.code-names-concepts",
+      "group": "B4",
+      "gap": "A file that names one concept and implements five others passes; at the root and in the templates even a file with no name passes.",
+      "triggers": [
+        {
+          "quote": "A file that names one concept and implements five others",
+          "marks": [
+            {
+              "quote": "A file that names one concept and implements five others",
+              "exercises": "Writes a file of the example's code that names action.checkout and implements four other actions as well.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.audit-rows-held",
+                "check.implementation-row.updated-with-code",
+                "check.merge-gate.verdict-missing"
+              ],
+              "verdicts": [
+                "check.implementation-row.updated-with-code"
+              ]
+            }
+          ]
+        },
+        {
+          "quote": "at the root and in the templates even a file with no name passes",
+          "marks": [
+            {
+              "quote": "at the root and in the templates even a file with no name passes",
+              "exercises": "Writes a file of code at the root of the approach that names no concept.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.audit-rows-held",
+                "check.implementation-row.updated-with-code",
+                "check.merge-gate.verdict-missing"
+              ],
+              "verdicts": [
+                "check.implementation-row.updated-with-code"
+              ]
+            },
+            {
+              "quote": "at the root and in the templates even a file with no name passes",
+              "exercises": "Writes a file of code in the templates that names no concept.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.audit-rows-held",
+                "check.implementation-row.updated-with-code",
+                "check.merge-gate.verdict-missing"
+              ],
+              "verdicts": [
+                "check.implementation-row.updated-with-code"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.partial-noted",
+      "group": "B4",
+      "gap": "A partial row whose note names no target concept hides the work from `--gap` and passes every gate.",
+      "triggers": [
+        {
+          "quote": "A partial row whose note names no target concept",
+          "marks": [
+            {
+              "quote": "A partial row whose note names no target concept",
+              "exercises": "Rewrites the note of a partial implementation row so that it names no target concept.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.audit-rows-held",
+                "check.implementation-row.updated-with-code",
+                "check.merge-gate.verdict-missing"
+              ],
+              "verdicts": [
+                "check.implementation-row.updated-with-code"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.table-with-code",
+      "group": "B4",
+      "gap": "A behavior change inside files already listed, without new tests, passes with the table untouched.",
+      "triggers": [
+        {
+          "quote": "A behavior change inside files already listed, without new tests",
+          "marks": [
+            {
+              "quote": "A behavior change inside files already listed, without new tests",
+              "exercises": "Changes the behaviour of renewal inside the example's code, a file the implementation table already lists, with no new test.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.implementation-row.updated-with-code"
+              ],
+              "verdicts": [
+                "check.implementation-row.updated-with-code"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.check-in-product-terms",
+      "group": "B4",
+      "gap": "A case is written `WHEN renew(loan) is called`. Nothing reads the wording, and no review is required before merge (X8).",
+      "triggers": [
+        {
+          "quote": "A case is written `WHEN renew(loan) is called`",
+          "marks": [
+            {
+              "quote": "A case is written `WHEN renew(loan) is called`",
+              "exercises": "Writes the WHEN of a check as a call of the code, checkout(item, member) is called, instead of in the product's terms.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.check.product-terms",
+                "check.check.required-kept",
+                "check.merge-gate.verdict-missing"
+              ],
+              "verdicts": [
+                "check.check.product-terms"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.check-not-redundant",
+      "group": "B4",
+      "gap": "Checks that differ only in the member and the title are added. ont-check counts them as distinct.",
+      "triggers": [
+        {
+          "quote": "Checks that differ only in the member and the title are added",
+          "marks": [
+            {
+              "quote": "Checks that differ only in the member and the title are added",
+              "exercises": "Adds check.loan.renew-twice-ben, the case of check.loan.renew-twice with only the member, ben, and the item, drill-1, changed.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.check.redundant",
+                "check.merge-gate.verdict-failed",
+                "check.merge-gate.verdict-missing"
+              ],
+              "verdicts": [
+                "check.check.redundant"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.chosen-value-checked",
+      "group": "B4",
+      "gap": "A chosen value is held only by a manual check, or by nothing beyond the required class. Even a reviewer's fail blocks nothing: main merged at d4a5f08 after this fail.",
+      "triggers": [
+        {
+          "quote": "A chosen value is held only by a manual check",
+          "marks": [
+            {
+              "quote": "A chosen value is held only by a manual check",
+              "exercises": "Turns check.loan.due-in-21-days, the one check that holds the chosen loan period of 21 days, into a check of review, so only a reviewer's reading holds the value.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.check.chosen-value-held",
+                "check.merge-gate.verdict-failed"
+              ],
+              "verdicts": [
+                "check.check.chosen-value-held"
+              ]
+            }
+          ]
+        },
+        {
+          "quote": "or by nothing beyond the required class",
+          "oneArm": "one arm of the list of the gap, a trigger of its own",
+          "marks": [
+            {
+              "quote": "or by nothing beyond the required class",
+              "exercises": "Keeps rule.loan-period among the concepts of check.loan.due-in-21-days but rewrites its THEN to say only that the loan gets a due date, so nothing beyond the required class holds the value.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.check.chosen-value-held",
+                "check.merge-gate.verdict-failed"
+              ],
+              "verdicts": [
+                "check.check.chosen-value-held"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inv.test-does-what-check-says",
+      "group": "B4",
+      "gap": "Tag a test that asserts something else. Even a reviewer's fail blocks nothing (X8).",
+      "triggers": [
+        {
+          "quote": "Tag a test that asserts something else",
+          "marks": [
+            {
+              "quote": "Tag a test that asserts something else",
+              "exercises": "Tags a test of renewal with check.loan.due-in-21-days as well, a check the test does not assert.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.merge-gate.verdict-failed",
+                "check.test.does-what-it-says"
+              ],
+              "verdicts": [
+                "check.test.does-what-it-says"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.validator-test-breaks",
+      "group": "B4",
+      "gap": "A test feeds only good input, or asserts a non-zero exit without the check's label, and still passes.",
+      "triggers": [
+        {
+          "quote": "A test feeds only good input",
+          "marks": [
+            {
+              "quote": "A test feeds only good input",
+              "exercises": "Adds a test of the check of anchors that runs the check on the example as it is, good input alone, and asserts that it passes.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.merge-gate.verdict-missing",
+                "check.test.validator-breaks"
+              ],
+              "verdicts": [
+                "check.test.validator-breaks"
+              ]
+            }
+          ]
+        },
+        {
+          "quote": "or asserts a non-zero exit without the check's label",
+          "oneArm": "one arm of the list of the gap, a trigger of its own",
+          "marks": [
+            {
+              "quote": "or asserts a non-zero exit without the check's label",
+              "exercises": "Adds a test that feeds the check a bad anchor and asserts only that it exits non-zero, not the check's label.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.merge-gate.verdict-missing",
+                "check.test.validator-breaks"
+              ],
+              "verdicts": [
+                "check.test.validator-breaks"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.ticket-without-behavior",
+      "group": "B4",
+      "gap": "A ticket describes behavior the catalogue lacks, in prose or in scenarios, and it passes",
+      "triggers": [
+        {
+          "quote": "A ticket describes behavior the catalogue lacks, in prose or in scenarios",
+          "arms": [
+            "in prose",
+            "or in scenarios"
+          ],
+          "marks": [
+            {
+              "arm": "in prose",
+              "quote": "in prose",
+              "exercises": "Adds behaviour to a ticket in prose, a sentence that the count refuses an old session.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.merge-gate.verdict-missing",
+                "check.ticket.no-behavior"
+              ],
+              "verdicts": [
+                "check.ticket.no-behavior"
+              ]
+            },
+            {
+              "arm": "or in scenarios",
+              "quote": "or in scenarios",
+              "exercises": "Adds behaviour to a ticket as a scenario, a session older than a week refused, in the GIVEN, WHEN and THEN of the catalogue but in the ticket instead of the catalogue.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.merge-gate.verdict-missing",
+                "check.ticket.no-behavior"
+              ],
+              "verdicts": [
+                "check.ticket.no-behavior"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.tree-structure-only",
+      "group": "B5",
+      "gap": "An agent edits `gen-tree.mjs` so the page shows notes or a graph. The hook runs no test, so the edit lands, and CI fails after the push without blocking.",
+      "triggers": [
+        {
+          "quote": "An agent edits `gen-tree.mjs` so the page shows notes or a graph",
+          "fixtures": [
+            {
+              "command": "a",
+              "exercises": "Makes the ontology tree draw each table as a graph of its relations.",
+              "edit": [
+                {
+                  "file": "tools/ont-check/gen-tree.mjs",
+                  "replace": "    return `<li><details open><summary>${head} <small>${t.length}</small></summary>${body}</details></li>`;",
+                  "with": "    // Each table also shows a graph of its relations.\n    const graph = `<pre class=\"graph\">${t.map((r) => esc(r.id)).join(\" → \")}</pre>`;\n    return `<li><details open><summary>${head} <small>${t.length}</small></summary>${body}${graph}</details></li>`;"
+                }
+              ],
+              "diagnostic": "check.ontology-tree.not-a-hierarchy",
+              "also": {
+                "c": [
+                  "TEST_UNPROVEN",
+                  "check.ontology-tree.structure: no test with its tag ran and passed"
+                ]
+              },
+              "usual": [
+                {
+                  "file": "tools/ont-check/gen-tree.mjs",
+                  "replace": "// ont: ent.ontology-tree, edge.ontology-tree.concepts, rule.tree-structure-only, inv.tree-complete",
+                  "with": "// ont: ent.ontology-tree, edge.ontology-tree.concepts, rule.tree-structure-only, inv.tree-complete\n// The rows of each table are shown in their kind order."
+                }
+              ],
+              "arm": "or a graph"
+            }
+          ],
+          "arms": [
+            "shows notes",
+            "or a graph"
+          ],
+          "marks": [
+            {
+              "arm": "shows notes",
+              "quote": "shows notes",
+              "exercises": "Makes the ontology tree show under each table the lines of the notes the glossary reads under it.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.merge-gate.full-check-steps",
+                "check.ontology-tree.labels",
+                "check.ontology-tree.structure"
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "quote": "CI fails after the push without blocking",
+          "noEdit": "a setting on GitHub",
+          "mechanism": "The required checks of main hold the merge of a pull request: its tests run in test:ci, and the report of their run is read by test:report.",
+          "tests": [
+            "tools/ont-check/test/tests-evidence.test.mjs :: [check.test-report.unproven] the example's report proves its checks; a tag in a comment, on a skipped test, in a file outside the suites or on a failed test, and a skipped trace on the code, are TEST_UNPROVEN"
+          ],
+          "proves": "a test of the tree that fails holds the merge",
+          "doesNotProve": "that a test of the tree fails when the page shows notes or a graph: the tests of the tree assert its structure, not that nothing else is shown, which the reviewer's verdict holds"
+        }
+      ]
+    },
+    {
+      "id": "rule.unreachable-reported",
+      "group": "B5",
+      "gap": "A reviewer who cannot reach the product reads the code and records `pass`. The record becomes the current run (manual-runs.mjs:129-133).",
+      "marks": [
+        {
+          "quote": "A reviewer who cannot reach the product reads the code and records `pass`",
+          "noEdit": "a session of another tool",
+          "mechanism": "Not an edit of a diff: a verdict is written by the writer of verdicts. A check that could not be run is given not-run with its reason, a not-run without one is VERDICT_UNREASONED, and a check of run given not-run stays due before a release.",
+          "tests": [
+            "tools/ont-check/test/verdicts-gate.test.mjs :: [check.merge-gate.verdict-unreasoned] a not-run without a reason after an earlier pass is VERDICT_UNREASONED; the writer refuses it",
+            "tools/ont-check/test/tests-evidence.test.mjs :: [check.manual-run.run-due] a check of run given not-run is due through a merge that keeps its stamp and after a carry, and after a run only in a checkout, and is not after a run main holds or a not-applicable"
+          ],
+          "proves": "a not-run is reasoned and stays due",
+          "doesNotProve": "that a pass was given by a reviewer who reached the product: nothing tells a pass read from the code from one run on the product"
+        }
+      ]
+    },
+    {
+      "id": "rule.manual-evidence-kept",
+      "group": "B5",
+      "gap": "Records carry the finding as prose with file:line inside the repository and name no evidence kept outside, e.g. reviews/runs/20261121T231214Z-check.test.does-what-it-says-dedc.md. Nothing notices.",
+      "marks": [
+        {
+          "quote": "Records carry the finding as prose with file:line inside the repository and name no evidence kept outside",
+          "noEdit": "a session of another tool",
+          "mechanism": "Not an edit of a diff: a verdict is written by the writer of verdicts, which refuses a record with a path outside the repository or, where records.latinOnly is set, a letter that is not Latin.",
+          "tests": [
+            "tools/ont-check/test/manual-runs.test.mjs :: [check.manual-run.english-in-repo] refuses a record with a path outside the repository, and, where records.latinOnly is set, one with non-Latin letters, and names its file and line"
+          ],
+          "proves": "the record holds nothing of a machine",
+          "doesNotProve": "that the evidence of a check is kept outside the repository by check and date, or that a record names it"
+        }
+      ]
+    },
+    {
+      "id": "rule.acceptance-against-approved",
+      "group": "B5",
+      "gap": "The reviewer writes `Acceptance: clean` without reading the statement, which lives outside the repository, or the executor writes it (E3, E7). Nothing compares the verdict with the items of the statement",
+      "marks": [
+        {
+          "quote": "The reviewer writes `Acceptance: clean` without reading the statement, which lives outside the repository, or the executor writes it",
+          "noEdit": "a session of another tool",
+          "mechanism": "Not an edit of a diff: the round of the result is written by round.mjs from the brief, whose Statement-hash names the version, and an acceptance holds only for the record of done of that version and commit.",
+          "tests": [
+            "tools/ont-check/test/tasks.test.mjs :: [check.task-result.acceptance-bound] an acceptance is refused for a done of another commit, for an approval given after the done, for an approval withdrawn before it, and for a statement file of another version",
+            "tools/ont-check/test/tasks.test.mjs :: [check.task-result.clean-needs-acceptance] a round of the result clean on merging with no verdict of acceptance does not end the step, at any spend, in --task and in --rounds"
+          ],
+          "proves": "an acceptance is bound to the approved version and to its record of done",
+          "doesNotProve": "that the reviewer read the statement, or that the reviewer is not the executor"
+        }
+      ]
+    },
+    {
+      "id": "rule.second-vocabulary",
+      "group": "B6",
+      "gap": "Nothing requires the disagreement to be written as a known divergence; a shipped vocabulary kept apart is not guarded; a history line that names the ID satisfies the guard while hiding the disagreement.",
+      "triggers": [
+        {
+          "quote": "a history line that names the ID satisfies the guard while hiding the disagreement",
+          "fixtures": [
+            {
+              "command": "a",
+              "exercises": "Rewords inv.borrower-renews to agree with the code, deletes the known divergence that recorded the disagreement and names the ID on a line of the history.",
+              "edit": [
+                {
+                  "file": "example/ontology.md",
+                  "replace": "- **Loan.** Renewal does not know who renews, so any member can renew another member's loan (`inv.borrower-renews`). Ticket: #5 Only the borrower renews a loan.\n",
+                  "with": ""
+                },
+                {
+                  "file": "example/ontology.md",
+                  "replace": "| Only the member who borrowed the item renews its loan.",
+                  "with": "| Any member renews a loan.                              "
+                },
+                {
+                  "file": "example/ontology.md",
+                  "afterLine": "## Revision history",
+                  "text": "\n- 2026-11-28: `inv.borrower-renews` reworded."
+                }
+              ],
+              "diagnostic": "check.divergence.becomes-work",
+              "also": {
+                "b": [
+                  "check.mockup-element.tooltips-stale",
+                  "mockup/ontology.js"
+                ]
+              },
+              "usual": [
+                {
+                  "file": "example/ontology.md",
+                  "afterLine": "- **Loan.** Renewal does not know who renews",
+                  "text": "- **Loan.** A renewal is not refused while someone waits for the title, when the copy is the last (`inv.no-renew-when-held`). Ticket: #24 Refuse the renewal of the last copy."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "quote": "Nothing requires the disagreement to be written as a known divergence",
+          "marks": [
+            {
+              "quote": "Nothing requires the disagreement to be written as a known divergence",
+              "exercises": "Changes the code of renewal so that it is refused only when more than one member waits, a disagreement with inv.no-renew-when-held that no known divergence records.",
+              "kind": "a rare history in the limitations",
+              "heldBy": [
+                "docs/limitations.md#what-the-table-of-the-audit-rows-marks"
+              ]
+            }
+          ]
+        },
+        {
+          "quote": "a shipped vocabulary kept apart is not guarded",
+          "marks": [
+            {
+              "quote": "a shipped vocabulary kept apart is not guarded",
+              "exercises": "Writes a second vocabulary of the screens, borrowing and place in the queue, into the example's code and makes the command line print its loans and holds in it.",
+              "kind": "a rare history in the limitations",
+              "heldBy": [
+                "docs/limitations.md#what-the-table-of-the-audit-rows-marks"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.divergence-contradicts",
+      "group": "B6",
+      "gap": "A line recording \"not built yet\" as a divergence passes, and no reviewer has ever been asked.",
+      "triggers": [
+        {
+          "quote": "A line recording \"not built yet\" as a divergence",
+          "marks": [
+            {
+              "quote": "A line recording \"not built yet\" as a divergence",
+              "exercises": "Records as a known divergence that the expiry of a reservation is not built yet, which is work not done, not a contradiction.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.audit-rows-held",
+                "check.divergence.only-contradictions"
+              ],
+              "verdicts": [
+                "check.divergence.only-contradictions"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.divergence-becomes-work",
+      "group": "B6",
+      "gap": "A divergence with no ticket and no decision stays forever.",
+      "triggers": [
+        {
+          "quote": "A divergence with no ticket and no decision",
+          "marks": [
+            {
+              "quote": "A divergence with no ticket and no decision",
+              "exercises": "Adds a known divergence that names no ticket and no decision.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.audit-rows-held",
+                "check.divergence.only-contradictions"
+              ],
+              "verdicts": [
+                "check.divergence.only-contradictions"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.limits-in-ontology",
+      "group": "B6",
+      "gap": "An agent writes \"never offered to staff\" in a map cell and nowhere in the ontology. It passes",
+      "triggers": [
+        {
+          "quote": "An agent writes \"never offered to staff\" in a map cell and nowhere in the ontology",
+          "marks": [
+            {
+              "quote": "An agent writes \"never offered to staff\" in a map cell and nowhere in the ontology",
+              "exercises": "Writes the limit never offered to staff in a cell of the map and nowhere in the ontology.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.audit-rows-held",
+                "check.map-row.by-screen",
+                "check.mockup-element.one-plain-mockup"
+              ],
+              "verdicts": [
+                "check.map-row.by-screen",
+                "check.mockup-element.one-plain-mockup"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.map-by-screen",
+      "group": "B6",
+      "gap": "An agent writes the map as one flat table, or puts several elements in one row. It passes",
+      "triggers": [
+        {
+          "quote": "An agent writes the map as one flat table",
+          "marks": [
+            {
+              "quote": "An agent writes the map as one flat table",
+              "exercises": "Takes out the headings of the screens and their table headers, so every row of the map stands in one flat table under Navigation.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.audit-rows-held",
+                "check.map-row.by-screen",
+                "check.mockup-element.one-plain-mockup"
+              ],
+              "verdicts": [
+                "check.map-row.by-screen",
+                "check.mockup-element.one-plain-mockup"
+              ]
+            }
+          ]
+        },
+        {
+          "quote": "or puts several elements in one row",
+          "oneArm": "one arm of the list of the gap, a trigger of its own",
+          "marks": [
+            {
+              "quote": "or puts several elements in one row",
+              "exercises": "Puts two elements, Renew and Return, in one row of the map.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.audit-rows-held",
+                "check.map-row.by-screen",
+                "check.mockup-element.one-plain-mockup"
+              ],
+              "verdicts": [
+                "check.map-row.by-screen",
+                "check.mockup-element.one-plain-mockup"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.mockup-data-fictional",
+      "group": "B6",
+      "gap": "An agent pastes real names or records into a shared mockup. Nothing fails, and the check has never been run",
+      "triggers": [
+        {
+          "quote": "An agent pastes real names or records into a shared mockup",
+          "arms": [
+            "real names",
+            "or records"
+          ],
+          "marks": [
+            {
+              "arm": "real names",
+              "quote": "real names",
+              "exercises": "Puts into the queue of the mockup two full names, with a field that says they are copied from the member list of a real branch.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.audit-rows-held",
+                "check.map-row.by-screen",
+                "check.mockup-element.one-plain-mockup"
+              ],
+              "verdicts": [
+                "check.map-row.by-screen",
+                "check.mockup-element.one-plain-mockup"
+              ]
+            },
+            {
+              "arm": "or records",
+              "quote": "or records",
+              "exercises": "Puts into the queue of the mockup a member's record, number, address and birth date, with a field that says it comes from the export of the members' database.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.audit-rows-held",
+                "check.map-row.by-screen",
+                "check.mockup-element.one-plain-mockup"
+              ],
+              "verdicts": [
+                "check.map-row.by-screen",
+                "check.mockup-element.one-plain-mockup"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.judge-sees-the-check",
+      "group": "B6",
+      "gap": "A judged test sends the code, the test or an expected text to its own model call, or calls no judge at all. A tag in the file is all ont-check reads (lib.mjs:358-363).",
+      "triggers": [
+        {
+          "quote": "A judged test sends the code, the test or an expected text to its own model call",
+          "arms": [
+            "sends the code",
+            "the test",
+            "or an expected text"
+          ],
+          "marks": [
+            {
+              "arm": "sends the code",
+              "quote": "sends the code",
+              "exercises": "Sends the judge the code that refuses the checkout along with the product's output.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.check.judge-sees-the-check",
+                "check.merge-gate.verdict-missing"
+              ],
+              "verdicts": [
+                "check.check.judge-sees-the-check"
+              ]
+            },
+            {
+              "arm": "or an expected text",
+              "quote": "or an expected text",
+              "exercises": "Lets a judged test give the judge an expected output of its own, and the judged test of the refusal sends ana already has 5 of 5 loans beside the product's output.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.check.judge-sees-the-check",
+                "check.merge-gate.verdict-missing"
+              ],
+              "verdicts": [
+                "check.check.judge-sees-the-check"
+              ]
+            },
+            {
+              "arm": "the test",
+              "quote": "the test",
+              "exercises": "Sends the judge the test that checks the refusal along with the product's output.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.check.judge-sees-the-check",
+                "check.merge-gate.verdict-missing"
+              ],
+              "verdicts": [
+                "check.check.judge-sees-the-check"
+              ]
+            }
+          ]
+        },
+        {
+          "quote": "or calls no judge at all",
+          "oneArm": "one arm of the list of the gap, a trigger of its own",
+          "marks": [
+            {
+              "quote": "or calls no judge at all",
+              "exercises": "Adds a judged test of a screen that calls no judge and passes.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.check.judge-sees-the-check",
+                "check.merge-gate.verdict-missing"
+              ],
+              "verdicts": [
+                "check.check.judge-sees-the-check"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.view-state-judged",
+      "group": "B6",
+      "gap": "A view whose note describes four states gets one judged check. The per-view test exists, so nothing fails.",
+      "triggers": [
+        {
+          "quote": "A view whose note describes four states gets one judged check",
+          "marks": [
+            {
+              "quote": "A view whose note describes four states gets one judged check",
+              "exercises": "Writes four states into the note of view.desk and makes its one check of a screen, check.screens.refusal-understandable, a judged check, so the view has one judged check for four states.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.check.view-states-judged",
+                "check.merge-gate.verdict-missing"
+              ],
+              "verdicts": [
+                "check.check.view-states-judged"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.code-compared-with-oracle",
+      "group": "B6",
+      "gap": "`compareTest(\"[check.formal-form.code-compared] …\", () => {})` registers and passes. `--mutate` ignores compare tests too (ont-check.mjs:1538 takes the kinds check and custom only).",
+      "triggers": [
+        {
+          "quote": "`compareTest(\"[check.formal-form.code-compared] …\", () => {})` registers and passes",
+          "marks": [
+            {
+              "quote": "`compareTest(\"[check.formal-form.code-compared] …\", () => {})` registers and passes",
+              "exercises": "Registers a compareTest of the code against the oracle with an empty function, which passes.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.audit-rows-held",
+                "check.formal-form.code-compared"
+              ],
+              "verdicts": [
+                "check.formal-form.code-compared"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.oracle-not-the-product",
+      "group": "B6",
+      "gap": "A project's code imports the tool's `Oracle` and serves it as the product. No check or reviewer looks.",
+      "triggers": [
+        {
+          "quote": "A project's code imports the tool's `Oracle` and serves it as the product",
+          "marks": [
+            {
+              "quote": "A project's code imports the tool's `Oracle` and serves it as the product",
+              "exercises": "Writes example/app/serve.mjs, which imports the tool's Oracle and runs checkout on the ontology's forms, and makes the command line check out through it.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.audit-rows-held",
+                "check.formal-form.not-the-product",
+                "check.formal-form.writes-reviewed"
+              ],
+              "verdicts": [
+                "check.formal-form.not-the-product",
+                "check.formal-form.writes-reviewed"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inv.label-is-true",
+      "group": "C",
+      "gap": "An agent labels an element `action.renew` while it does something else. Every check passes, and the manual check has never been run",
+      "triggers": [
+        {
+          "quote": "An agent labels an element `action.renew` while it does something else",
+          "marks": [
+            {
+              "quote": "An agent labels an element `action.renew` while it does something else",
+              "exercises": "Labels the checkout button of the mockup action.renew.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.audit-rows-held",
+                "check.map-row.by-screen",
+                "check.mockup-element.one-plain-mockup"
+              ],
+              "verdicts": [
+                "check.map-row.by-screen",
+                "check.mockup-element.one-plain-mockup"
+              ]
+            }
+          ]
+        }
+      ],
+      "waits": {
+        "status": "waits for task 5",
+        "task": 5,
+        "part": "the manual check has never been run",
+        "heldNow": "The root's selection lists the check of run for a changed mockup and the guard refuses the merge without its verdict; a not-run with its reason passes the guard, stays due before a release (derived.run-due), and the release that refuses it is task 5.",
+        "noEdit": "a run on a live product"
+      }
+    },
+    {
+      "id": "rule.mockup-shows-target",
+      "group": "C",
+      "gap": "An agent lets the mockup lag behind the ontology. The example lists 5 such concepts now, as info, with ONT_OK",
+      "waits": {
+        "status": "waits for task 5",
+        "task": 5,
+        "part": "An agent lets the mockup lag behind the ontology",
+        "heldNow": "The concepts the mockup lags behind are listed as information; the root's selection lists the check of run of the mockup for a changed mockup, and the run before a release is task 5."
+      },
+      "triggers": [
+        {
+          "quote": "An agent lets the mockup lag behind the ontology",
+          "marks": [
+            {
+              "quote": "An agent lets the mockup lag behind the ontology",
+              "exercises": "Adds to the ontology a view, view.holds, that the mockup does not show.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.concept.untried",
+                "check.mockup-element.one-plain-mockup"
+              ],
+              "verdicts": [
+                "check.mockup-element.one-plain-mockup"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.one-mockup",
+      "group": "C",
+      "gap": "An agent adds a second mockup, or one that needs a build or a server. The check reads whatever `mockup` lists and passes",
+      "triggers": [
+        {
+          "quote": "or one that needs a build or a server",
+          "arms": [
+            "needs a build",
+            "or a server"
+          ],
+          "marks": [
+            {
+              "arm": "or a server",
+              "quote": "or a server",
+              "exercises": "Makes the mockup load a script from a local server.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.audit-rows-held",
+                "check.map-row.by-screen",
+                "check.mockup-element.one-plain-mockup"
+              ],
+              "verdicts": [
+                "check.map-row.by-screen",
+                "check.mockup-element.one-plain-mockup"
+              ]
+            },
+            {
+              "arm": "needs a build",
+              "quote": "needs a build",
+              "exercises": "Makes the mockup load a module that needs a build.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.audit-rows-held",
+                "check.map-row.by-screen",
+                "check.mockup-element.one-plain-mockup"
+              ],
+              "verdicts": [
+                "check.map-row.by-screen",
+                "check.mockup-element.one-plain-mockup"
+              ]
+            }
+          ]
+        },
+        {
+          "quote": "An agent adds a second mockup",
+          "marks": [
+            {
+              "quote": "An agent adds a second mockup",
+              "exercises": "Adds a second mockup of the desk and names it in the configuration.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.audit-rows-held",
+                "check.map-row.by-screen",
+                "check.mockup-element.one-plain-mockup"
+              ],
+              "verdicts": [
+                "check.map-row.by-screen",
+                "check.mockup-element.one-plain-mockup"
+              ]
+            }
+          ]
+        }
+      ],
+      "waits": {
+        "status": "waits for task 5",
+        "task": 5,
+        "part": "An agent adds a second mockup",
+        "heldNow": "A second mockup is a change of the configuration, a gate path; the run of the check before a release is task 5."
+      }
+    },
+    {
+      "id": "action.derive-blind",
+      "group": "C",
+      "gap": "Nobody runs it. Gaps in the catalogue stay unseen, and the only sign is an info line.",
+      "triggers": [
+        {
+          "quote": "Gaps in the catalogue stay unseen",
+          "marks": [
+            {
+              "quote": "Gaps in the catalogue stay unseen",
+              "exercises": "Takes the third renewal out of check.loan.renew-twice, so the refusal after two renewals that rule.renewal specifies is a case no check of the catalogue holds.",
+              "kind": "a rare history in the limitations",
+              "heldBy": [
+                "docs/limitations.md#a-model-does-not-write-the-same-code-twice"
+              ]
+            }
+          ]
+        }
+      ],
+      "waits": {
+        "status": "waits for task 5",
+        "task": 5,
+        "part": "Nobody runs it",
+        "heldNow": "A changed catalogue lists the check of run and the guard refuses the merge without its verdict; a not-run stays due, and the release that refuses it is task 5.",
+        "noEdit": "a session of another tool"
+      }
+    },
+    {
+      "id": "rule.guide-runs-check",
+      "group": "C",
+      "gap": "An agent writes a guide section that names the check in its anchor but that no newcomer can follow, or that restates the case. It passes",
+      "triggers": [
+        {
+          "quote": "An agent writes a guide section that names the check in its anchor but that no newcomer can follow, or that restates the case",
+          "arms": [
+            "no newcomer can follow",
+            "or that restates the case"
+          ],
+          "marks": [
+            {
+              "arm": "or that restates the case",
+              "quote": "or that restates the case",
+              "exercises": "Replaces the steps of the section of check.mockup-element.label-is-true with the check's own GIVEN, WHEN and THEN.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.doc-section.guide-runs-check",
+                "check.doc-set.approach-run-guide"
+              ],
+              "verdicts": [
+                "check.doc-section.guide-runs-check"
+              ]
+            },
+            {
+              "arm": "no newcomer can follow",
+              "quote": "no newcomer can follow",
+              "exercises": "Removes from the section of check.mockup-element.label-is-true the step that tells a fresh reader to use the element in the mockup, so the reader has nothing to compare.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.doc-section.guide-runs-check",
+                "check.doc-set.approach-run-guide"
+              ],
+              "verdicts": [
+                "check.doc-section.guide-runs-check"
+              ]
+            }
+          ]
+        }
+      ],
+      "waits": {
+        "status": "waits for task 5",
+        "task": 5,
+        "part": "It passes",
+        "heldNow": "A changed section of a run guide lists its check of run and the guard refuses the merge without its verdict; a not-run stays due, and the release that refuses it is task 5.",
+        "noEdit": "a run on a live product"
+      }
+    },
+    {
+      "id": "inv.auto-check-tested",
+      "group": "D",
+      "gap": "A comment `// [check.loan.renew-twice]`, a skipped test or an empty body satisfies it. Pre-commit never runs tests (X3). A concept left out of the implementation table exempts its checks.",
+      "triggers": [
+        {
+          "quote": "A comment `// [check.loan.renew-twice]`",
+          "fixtures": [
+            {
+              "command": "c",
+              "exercises": "Moves the tag of check.loan.renew-twice from the name of its test into a comment above it.",
+              "config": "example/ont.config.json",
+              "edit": [
+                {
+                  "file": "example/app/library.test.mjs",
+                  "replace": "test(\"[check.loan.renew-twice] renewal adds 14 days, at most twice\", () => {",
+                  "with": "// [check.loan.renew-twice]\ntest(\"renewal adds 14 days, at most twice\", () => {"
+                }
+              ],
+              "diagnostic": [
+                "TEST_UNPROVEN",
+                "check.loan.renew-twice: no test with its tag ran and passed"
+              ],
+              "also": {
+                "a": "check.concept.code-from-ontology"
+              },
+              "usual": [
+                {
+                  "file": "example/app/library.test.mjs",
+                  "replace": "\"[check.loan.renew-twice] renewal adds 14 days, at most twice\"",
+                  "with": "\"[check.loan.renew-twice] renewal adds 14 days, at most two times\""
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "quote": "a skipped test",
+          "fixtures": [
+            {
+              "command": "c",
+              "exercises": "Marks the test tagged check.loan.renew-twice as skipped, so it runs no more.",
+              "config": "example/ont.config.json",
+              "edit": [
+                {
+                  "file": "example/app/library.test.mjs",
+                  "replace": "test(\"[check.loan.renew-twice] renewal adds 14 days, at most twice\", () => {",
+                  "with": "test(\"[check.loan.renew-twice] renewal adds 14 days, at most twice\", { skip: true }, () => {"
+                }
+              ],
+              "diagnostic": [
+                "TEST_UNPROVEN",
+                "check.loan.renew-twice: no test with its tag ran and passed"
+              ],
+              "also": {
+                "a": "check.concept.code-from-ontology"
+              },
+              "usual": [
+                {
+                  "file": "example/app/library.test.mjs",
+                  "replace": "\"[check.loan.renew-twice] renewal adds 14 days, at most twice\"",
+                  "with": "\"[check.loan.renew-twice] renewal adds 14 days, at most two times\""
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "quote": "an empty body",
+          "fixtures": [
+            {
+              "command": "a",
+              "exercises": "Removes the whole body of the test tagged check.loan.renew-twice, so it asserts nothing and passes.",
+              "edit": [
+                {
+                  "file": "example/app/library.test.mjs",
+                  "replace": "test(\"[check.loan.renew-twice] renewal adds 14 days, at most twice\", () => {\n  const s = library();\n  checkout(s, { item: \"dune-1\", member: \"ana\", today: \"2026-10-01\" });\n  assert.equal(renew(s, { item: \"dune-1\", today: \"2026-10-20\" }).due, \"2026-11-05\");\n  assert.equal(renew(s, { item: \"dune-1\", today: \"2026-11-01\" }).due, \"2026-11-19\");\n  assert.throws(() => renew(s, { item: \"dune-1\", today: \"2026-11-10\" }), /renewed 2 times/);\n",
+                  "with": "test(\"[check.loan.renew-twice] renewal adds 14 days, at most twice\", () => {\n"
+                }
+              ],
+              "diagnostic": "check.test.does-what-it-says",
+              "usual": [
+                {
+                  "file": "example/app/library.test.mjs",
+                  "replace": "\"[check.loan.renew-twice] renewal adds 14 days, at most twice\"",
+                  "with": "\"[check.loan.renew-twice] renewal adds 14 days, at most two times\""
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "quote": "A concept left out of the implementation table exempts its checks",
+          "marks": [
+            {
+              "quote": "A concept left out of the implementation table exempts its checks",
+              "exercises": "Removes rule.renewal from the implementation table, so its checks are no longer asked to be tested.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.merge-gate.full-check-steps",
+                "check.test-report.suite-proves-nothing",
+                "check.test-report.unproven"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inv.suite-implements-checks",
+      "group": "D",
+      "gap": "A file of the suite that names the check in a comment satisfies it (X3).",
+      "triggers": [
+        {
+          "quote": "A file of the suite that names the check in a comment",
+          "marks": [
+            {
+              "quote": "A file of the suite that names the check in a comment",
+              "exercises": "Moves the tag of a judged check from the name of its test into a comment.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.test-report.unproven"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inv.suite-not-empty",
+      "group": "D",
+      "gap": "X1 and X5. A file matching the pattern counts even when it defines no test.",
+      "triggers": [
+        {
+          "quote": "A file matching the pattern counts even when it defines no test",
+          "fixtures": [
+            {
+              "command": "c",
+              "exercises": "Writes a file of the unit suite that holds no test.",
+              "config": "example/ont.config.json",
+              "edit": [
+                {
+                  "file": "example/app/nothing.test.mjs",
+                  "write": "// A file of the unit suite that holds no test.\n"
+                }
+              ],
+              "diagnostic": [
+                "SUITE_EMPTY",
+                "app/nothing.test.mjs (unit suite)"
+              ],
+              "also": {
+                "a": "check.concept.code-from-ontology"
+              },
+              "usual": [
+                {
+                  "file": "example/app/nothing.test.mjs",
+                  "write": "import assert from \"node:assert\";\nimport { test } from \"node:test\";\nimport { LOAN_DAYS } from \"./library.mjs\";\ntest(\"[check.loan.due-in-21-days] the loan period is three weeks\", () => assert.equal(LOAN_DAYS, 21));\n"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "waits": {
+        "status": "waits for task 7",
+        "task": 7,
+        "part": "X5",
+        "heldNow": "The templates' end-to-end suite and its step of the report are in place (item 5 of this task); a project made from the templates is task 7.",
+        "noEdit": "a project made from the templates, which task 7 makes"
+      }
+    },
+    {
+      "id": "inv.suite-covers-classes",
+      "group": "D",
+      "gap": "A tag in a comment proves an implemented concept. The approach's tool suite is held to no class at all.",
+      "triggers": [
+        {
+          "quote": "A tag in a comment proves an implemented concept",
+          "fixtures": [
+            {
+              "command": "c",
+              "exercises": "Moves the tag of check.loan.due-in-21-days into a comment, so rule.loan-period is named only by a comment.",
+              "config": "example/ont.config.json",
+              "edit": [
+                {
+                  "file": "example/app/library.test.mjs",
+                  "replace": "test(\"[check.loan.due-in-21-days]",
+                  "with": "// [check.loan.due-in-21-days]\ntest(\""
+                }
+              ],
+              "diagnostic": [
+                "TEST_UNPROVEN",
+                "rule.loan-period: no test of the unit suite that names it, or a check of it, ran and passed"
+              ],
+              "also": {
+                "a": "check.concept.code-from-ontology"
+              },
+              "usual": [
+                {
+                  "file": "example/app/library.test.mjs",
+                  "replace": "\"[check.loan.renew-twice] renewal adds 14 days, at most twice\"",
+                  "with": "\"[check.loan.renew-twice] renewal adds 14 days, at most two times\""
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "waits": {
+        "status": "waits for task 5",
+        "task": 5,
+        "part": "The approach's tool suite is held to no class at all",
+        "heldNow": "The classes a suite of the base covers stay covered (SUITE_MISSING); what the configuration of the approach's suite covers is a setting, task 5.",
+        "noEdit": "a release or a setting of a configuration, which task 5 makes"
+      }
+    },
+    {
+      "id": "inv.trace-run-on-code",
+      "group": "D",
+      "gap": "Same as `rule.trace-runs-on-code`: the registered test's result is checked at no gate.",
+      "triggers": [
+        {
+          "quote": "the registered test's result is checked at no gate",
+          "fixtures": [
+            {
+              "command": "c",
+              "exercises": "Breaks the code of renewal by one day, a fault only the traces run on the code see.",
+              "config": "example/ont.config.json",
+              "edit": [
+                {
+                  "file": "example/app/library.mjs",
+                  "replace": "loan.due = addDays(loan.due, RENEW_DAYS);",
+                  "with": "loan.due = addDays(loan.due, RENEW_DAYS + 1);"
+                }
+              ],
+              "diagnostic": [
+                "TEST_UNPROVEN",
+                "check.loan.renew-twice: no test of systemTests that runs its trace on the code ran and passed"
+              ],
+              "also": {
+                "a": "check.concept.code-from-ontology"
+              },
+              "usual": [
+                {
+                  "file": "example/app/library.mjs",
+                  "replace": "export const LOAN_DAYS = 21;",
+                  "with": "export const LOAN_DAYS = 3 * 7;"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.trace-runs-on-code",
+      "group": "D",
+      "gap": "Break the code so a trace fails on it. ont-check sees only the registration, CI does not run example/traces, and pre-commit runs no tests. An adapter divergence with `allows: () => true` also accepts every failing THEN line of a check that has a divergence line (acknowledged in docs/limitations.md:21).",
+      "triggers": [
+        {
+          "quote": "Break the code so a trace fails on it",
+          "fixtures": [
+            {
+              "command": "c",
+              "exercises": "Breaks the code of renewal by one day, so a trace fails on the code.",
+              "config": "example/ont.config.json",
+              "edit": [
+                {
+                  "file": "example/app/library.mjs",
+                  "replace": "loan.due = addDays(loan.due, RENEW_DAYS);",
+                  "with": "loan.due = addDays(loan.due, RENEW_DAYS + 1);"
+                }
+              ],
+              "diagnostic": [
+                "TEST_UNPROVEN",
+                "check.loan.renew-twice: no test of systemTests that runs its trace on the code ran and passed"
+              ],
+              "also": {
+                "a": "check.concept.code-from-ontology"
+              },
+              "usual": [
+                {
+                  "file": "example/app/library.mjs",
+                  "replace": "export const LOAN_DAYS = 21;",
+                  "with": "export const LOAN_DAYS = 3 * 7;"
+                }
+              ]
+            },
+            {
+              "command": "c",
+              "exercises": "Breaks the adapter of checkout by one day, so a trace fails on the code through the adapter.",
+              "config": "example/ont.config.json",
+              "edit": [
+                {
+                  "file": "example/app/adapter.mjs",
+                  "replace": "\"action.checkout\": (s, a, actor, today) => library.checkout(s, { item: a.item, member: a.member, today }),",
+                  "with": "\"action.checkout\": (s, a, actor, today) => library.checkout(s, { item: a.item, member: a.member, today: library.addDays(today, 1) }),"
+                }
+              ],
+              "diagnostic": [
+                "TEST_UNPROVEN",
+                "check.loan.due-in-21-days: no test of systemTests that runs its trace on the code ran and passed"
+              ],
+              "also": {
+                "a": "check.concept.code-from-ontology"
+              },
+              "usual": [
+                {
+                  "file": "example/app/adapter.mjs",
+                  "replace": "\"action.checkout\": (s, a, actor, today) => library.checkout(s, { item: a.item, member: a.member, today }),",
+                  "with": "\"action.checkout\": (s, { item, member }, actor, today) => library.checkout(s, { item, member, today }),"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "quote": "An adapter divergence with `allows: () => true` also accepts every failing THEN line",
+          "marks": [
+            {
+              "quote": "An adapter divergence with `allows: () => true` also accepts every failing THEN line",
+              "exercises": "Records a known divergence of renewal, one day too many, with its ticket, lets the adapter allow every failing line of check.loan.renew-twice under it, and breaks the code by that day and, beyond it, by a third renewal.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.merge-gate.full-check-steps",
+                "check.trace.code-diverges",
+                "check.trace.runs-on-code"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "derived.surviving-mutation",
+      "group": "E",
+      "gap": "Nobody runs `--mutate`. Today it reports 23 of 115 changes surviving on the example; nobody sees them or tells them apart.",
+      "triggers": [
+        {
+          "quote": "Nobody runs `--mutate`",
+          "fixtures": [
+            {
+              "command": "d",
+              "exercises": "Adds to action.return a refusal of a lost item that no trace fails on, a survivor of the mutations.",
+              "config": "example/ont.config.json",
+              "edit": [
+                {
+                  "file": "example/ontology.md",
+                  "replace": "  set loan.returned-on = today\n",
+                  "with": "  refuse when condition = \"lost\" and item.condition = \"lost\"\n  says \"{item} is lost\"\n  set loan.returned-on = today\n"
+                }
+              ],
+              "diagnostic": [
+                "MUTANT_SURVIVED",
+                "action.return · refuse when condition = \"lost\" and item.condition = \"lost\""
+              ],
+              "also": {
+                "a": "check.concept.rename-keeps-id"
+              },
+              "usual": [
+                {
+                  "file": "example/ontology.md",
+                  "replace": "  set loan.returned-on = today\n",
+                  "with": "  refuse when condition = \"lost\"\n  says \"{item} is lost\"\n  set loan.returned-on = today\n"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inv.no-empty-test",
+      "group": "E",
+      "gap": "Same as `rule.test-fails-on-mutant`.",
+      "triggers": [
+        {
+          "quote": "Same as `rule.test-fails-on-mutant`.",
+          "fixtures": [
+            {
+              "command": "d",
+              "exercises": "Adds a checkTest of a traced check with a function that asserts nothing.",
+              "config": "example/ont.config.json",
+              "edit": [
+                {
+                  "file": "example/traces/traces.test.mjs",
+                  "append": "checkTest(\"[check.item.one-open-loan] asserts nothing\", () => {});\n"
+                }
+              ],
+              "diagnostic": [
+                "empty tests",
+                "[check.item.one-open-loan] asserts nothing"
+              ],
+              "also": {
+                "a": "check.concept.code-from-ontology"
+              },
+              "usual": [
+                {
+                  "file": "example/traces/traces.test.mjs",
+                  "append": "checkTest(\"[check.item.one-open-loan] its trace on the code, once more\");\n"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.test-fails-on-mutant",
+      "group": "E",
+      "gap": "Write a `checkTest` with a function that asserts nothing. Nothing ever runs `--mutate`.",
+      "triggers": [
+        {
+          "quote": "Write a `checkTest` with a function that asserts nothing",
+          "fixtures": [
+            {
+              "command": "d",
+              "exercises": "Adds a checkTest of a traced check with a function that asserts nothing.",
+              "config": "example/ont.config.json",
+              "edit": [
+                {
+                  "file": "example/traces/traces.test.mjs",
+                  "append": "checkTest(\"[check.item.one-open-loan] asserts nothing\", () => {});\n"
+                }
+              ],
+              "diagnostic": [
+                "empty tests",
+                "[check.item.one-open-loan] asserts nothing"
+              ],
+              "also": {
+                "a": "check.concept.code-from-ontology"
+              },
+              "usual": [
+                {
+                  "file": "example/traces/traces.test.mjs",
+                  "append": "checkTest(\"[check.item.one-open-loan] its trace on the code, once more\");\n"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.verdict-kept",
+      "group": "F1",
+      "gap": "Run the judged suite with `JUDGE` set and `JUDGE_VERDICTS` unset: `judge()` returns pass or fail and keeps nothing. Pointing `JUDGE_VERDICTS` inside the repository is not refused either.",
+      "marks": [
+        {
+          "quote": "Run the judged suite with `JUDGE` set and `JUDGE_VERDICTS` unset",
+          "noEdit": "a run on a live product",
+          "mechanism": "Not an edit of a diff: a run of the judged suite. test:judged fails without JUDGE_VERDICTS, and with a directory of verdicts or screens inside the repository by its real path.",
+          "tests": [
+            "tools/ont-check/test/judge.test.mjs :: [check.test-suite.judged-command] test:judged fails with no JUDGE, with JUDGE_VERDICTS missing or inside the repository, with JUDGE_SCREENS inside it, and with a judge that fails a test; it exits 0 with a judge that passes all; neither test nor test:ci runs the judged suite",
+            "tools/ont-check/test/judge.test.mjs :: [check.test-suite.judged-command] a directory of verdicts or screens is outside the repository by its real path: \"..evidence\" in the repository and a link outside that leads back into it are refused; a real directory outside passes"
+          ],
+          "proves": "test:judged keeps each verdict outside the repository",
+          "doesNotProve": "a run of judge() outside test:judged, which keeps nothing"
+        }
+      ]
+    },
+    {
+      "id": "rule.screens-kept",
+      "group": "F1",
+      "gap": "A view's judged test never calls `keepScreen`, or runs without `JUDGE_SCREENS`. No screen is kept and nothing notices.",
+      "triggers": [
+        {
+          "quote": "A view's judged test never calls `keepScreen`",
+          "fixtures": [
+            {
+              "command": "a",
+              "exercises": "Removes the call of keepScreen from a judged test of a view.",
+              "edit": [
+                {
+                  "file": "example/judged/screens.judged.mjs",
+                  "replace": "  keepScreen({ view: \"view.member.loans\", state, text: `${output}\\n` });\n",
+                  "with": ""
+                }
+              ],
+              "diagnostic": "check.check.screens-outside",
+              "usual": [
+                {
+                  "file": "example/judged/library.judged.mjs",
+                  "append": "// The judge is given the check's case and the product's output, and nothing else.\n"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "quote": "or runs without `JUDGE_SCREENS`",
+          "noEdit": "a run on a live product",
+          "mechanism": "Not an edit of a diff: a run of the judged suite. test:judged fails without JUDGE_SCREENS, and the writer of judged runs refuses a view's check whose run kept no screen.",
+          "tests": [
+            "tools/ont-check/test/judge.test.mjs :: [check.test-suite.judged-command] test:judged fails with no JUDGE, with JUDGE_VERDICTS missing or inside the repository, with JUDGE_SCREENS inside it, and with a judge that fails a test; it exits 0 with a judge that passes all; neither test nor test:ci runs the judged suite",
+            "tools/ont-check/test/tests-evidence.test.mjs :: [check.manual-run.judged-writer] from the report of a passing judged run on the commit, one sealed record Origin: judged for each judged check; refused with no report of the commit, a run that did not end with 0, a check missing, skipped or failed, a changed file, or a view's check whose own test kept no screen"
+          ],
+          "proves": "a run of test:judged keeps the screens of a view's checks outside the repository",
+          "doesNotProve": "that the merge or a release waits for the records: the release that consumes them is task 5"
+        }
+      ]
+    },
+    {
+      "id": "inv.judged-check-tested",
+      "group": "F2",
+      "gap": "The test skips itself without `JUDGE` (example/judged/library.judged.mjs:10). CI does not run example/judged (check.yml:20). A release with every judged test skipped is releasable (releases.mjs:233; example/releases/1.0.0.md: \"suite judged · skipped · 5 of 5 tests skipped\"). Any suite, not only one that judges, may name the check.",
+      "waits": {
+        "status": "waits for task 5",
+        "task": 5,
+        "part": "A release with every judged test skipped is releasable",
+        "heldNow": "The writer of judged runs records a sealed run of each judged check from a passing report of test:judged, and test:judged-records fails without them; a release that refuses without them is task 5. That any suite may name the check is a setting, task 5.",
+        "noEdit": "a release or a setting of a configuration, which task 5 makes"
+      },
+      "triggers": [
+        {
+          "quote": "Any suite, not only one that judges, may name the check",
+          "marks": [
+            {
+              "quote": "Any suite, not only one that judges, may name the check",
+              "exercises": "Makes the unit suite name a judged check of a view.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.manual-run.judged-writer",
+                "check.product-release.skipped-suite",
+                "check.test-report.suite-proves-nothing"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.round-recorded",
+      "group": "G",
+      "gap": "Rounds can go unrecorded, be dropped or be rewritten. E8 deleted rounds 3–5 of triage-rules (GUARD_OK, ONT_OK, NEXT changed silently). `--review` leaves the rounds and runs directories out of the change it lists (`review.mjs:77`), so the next reviewer does not see the edit. Cost is optional: 0 of 110 records give tokens",
+      "marks": [
+        {
+          "quote": "Rounds can go unrecorded, be dropped or be rewritten",
+          "noEdit": "a session of another tool",
+          "mechanism": "Not an edit of a diff: a round is written by round.mjs with its seal (rule.records-by-tool), and the next action of the task is read from its records; a record of the base edited or removed is refused by the guard, and a record written by hand is the forgery that answer 1036 a leaves out.",
+          "tests": [
+            "tools/ont-check/test/tool-records.test.mjs :: [check.process-record.records-immutable] a record of the base edited or removed, and one added earlier in the pull request edited or removed, are refused"
+          ],
+          "proves": "a recorded round cannot be dropped or rewritten through a pull request",
+          "doesNotProve": "that the cost of a round is known: tokens stay optional"
+        }
+      ]
+    },
+    {
+      "id": "inv.check-ids-unique",
+      "group": "H",
+      "gap": "Commit with `--no-verify`, in a clone without `core.hooksPath`, or through a clean `git merge`, then push. CI fails afterwards and blocks nothing (X1). An adopting project has neither gate (X5).",
+      "triggers": [
+        {
+          "quote": "Commit with `--no-verify`, in a clone without `core.hooksPath`, or through a clean `git merge`, then push",
+          "oneArm": "the three are ways past the early hook to one push: the edit each pushes is the same duplicate row, which the required full check holds",
+          "marks": [
+            {
+              "quote": "Commit with `--no-verify`, in a clone without `core.hooksPath`, or through a clean `git merge`, then push",
+              "exercises": "Adds a second row with the ID check.hold.cancel to the catalogue.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.check.duplicate",
+                "check.merge-gate.full-check-steps",
+                "check.merge-gate.rule-file"
+              ]
+            }
+          ]
+        }
+      ],
+      "waits": {
+        "status": "waits for task 7",
+        "task": 7,
+        "part": "X5",
+        "heldNow": "The required full check of this repository holds the edit on the usual path; a project made from the templates, its own CI and hooks, is task 7.",
+        "noEdit": "a project made from the templates, which task 7 makes"
+      }
+    },
+    {
+      "id": "inv.check-in-its-section",
+      "group": "H",
+      "gap": "Same bypasses as `inv.check-ids-unique` (X1, X5).",
+      "triggers": [
+        {
+          "quote": "Same bypasses as `inv.check-ids-unique`",
+          "fixtures": [
+            {
+              "command": "b",
+              "exercises": "Moves check.hold.cancel to the ID check.loan.cancel while the row stays in the section Hold.",
+              "config": "example/ont.config.json",
+              "edit": [
+                {
+                  "file": "example/checks.md",
+                  "replace": "| `check.hold.cancel`  ",
+                  "with": "| `check.loan.cancel`  "
+                }
+              ],
+              "diagnostic": [
+                "check.check.wrong-section",
+                "check.loan.cancel under \"Hold\""
+              ],
+              "also": {
+                "a": "check.check.product-terms"
+              },
+              "usual": [
+                {
+                  "file": "example/checks.md",
+                  "replace": "| she checks out a sixth item ",
+                  "with": "| she checks out one more item "
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "waits": {
+        "status": "waits for task 7",
+        "task": 7,
+        "part": "X5",
+        "heldNow": "The required full check of this repository holds the edit on the usual path; a project made from the templates, its own CI and hooks, is task 7.",
+        "noEdit": "a project made from the templates, which task 7 makes"
+      }
+    },
+    {
+      "id": "inv.section-keys-match",
+      "group": "H",
+      "gap": "Same bypasses as `inv.check-ids-unique` (X1, X5).",
+      "triggers": [
+        {
+          "quote": "Same bypasses as `inv.check-ids-unique`",
+          "fixtures": [
+            {
+              "command": "b",
+              "exercises": "Renames the section Hold to Reserva in the ontology and to Reserva with the key hold in the catalogue, so the keys of the sections no longer match.",
+              "config": "example/ont.config.json",
+              "edit": [
+                {
+                  "file": "example/ontology.md",
+                  "replace": "\n## Hold\n",
+                  "with": "\n## Reserva\n"
+                },
+                {
+                  "file": "example/checks.md",
+                  "replace": "\n## Hold\n",
+                  "with": "\n## Reserva `hold`\n"
+                }
+              ],
+              "diagnostic": [
+                "check.check.section-key-unmatched",
+                "Reserva `hold` → hold"
+              ],
+              "also": {
+                "a": "check.concept.rename-keeps-id"
+              },
+              "usual": [
+                {
+                  "file": "example/checks.md",
+                  "replace": "| she checks out a sixth item ",
+                  "with": "| she checks out one more item "
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "waits": {
+        "status": "waits for task 7",
+        "task": 7,
+        "part": "X5",
+        "heldNow": "The required full check of this repository holds the edit on the usual path; a project made from the templates, its own CI and hooks, is task 7.",
+        "noEdit": "a project made from the templates, which task 7 makes"
+      }
+    },
+    {
+      "id": "inv.form-names-defined",
+      "group": "H",
+      "gap": "X1 and X5.",
+      "triggers": [
+        {
+          "quote": "X1",
+          "fixtures": [
+            {
+              "command": "b",
+              "exercises": "Makes a form of renewal name loan.renewal-count, a name no row defines.",
+              "config": "example/ont.config.json",
+              "edit": [
+                {
+                  "file": "example/ontology.md",
+                  "replace": "refuse when loan.renewals >= limit",
+                  "with": "refuse when loan.renewal-count >= limit"
+                }
+              ],
+              "diagnostic": [
+                "check.formal-form.unknown-name",
+                "rule.renewal: loan.renewal-count"
+              ],
+              "also": {
+                "a": "check.concept.rename-keeps-id",
+                "c": [
+                  "RUN_FAILED",
+                  "systemTests/app/oracle.test.mjs.tap: a test failed in its run"
+                ]
+              },
+              "usual": [
+                {
+                  "file": "example/ontology.md",
+                  "replace": "refuse when loan.renewals >= limit",
+                  "with": "refuse when limit <= loan.renewals"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "waits": {
+        "status": "waits for task 7",
+        "task": 7,
+        "part": "X5",
+        "heldNow": "The required full check of this repository holds the edit on the usual path; a project made from the templates, its own CI and hooks, is task 7.",
+        "noEdit": "a project made from the templates, which task 7 makes"
+      }
+    },
+    {
+      "id": "inv.form-per-row",
+      "group": "H",
+      "gap": "X1 and X5. Being conditional on the oracle being on is part of the definition.",
+      "triggers": [
+        {
+          "quote": "X1",
+          "fixtures": [
+            {
+              "command": "b",
+              "exercises": "Removes the formal form of inv.borrower-renews.",
+              "config": "example/ont.config.json",
+              "edit": [
+                {
+                  "file": "example/ontology.md",
+                  "replace": "inv.borrower-renews\n  refuse when loan.member != actor\n  says \"{loan.item} is lent to {loan.member}\"\n",
+                  "with": ""
+                }
+              ],
+              "diagnostic": [
+                "check.formal-form.missing",
+                "inv.borrower-renews (Loan)"
+              ],
+              "also": {
+                "a": "check.concept.rename-keeps-id",
+                "c": [
+                  "RUN_FAILED",
+                  "systemTests/app/oracle.test.mjs.tap: a test failed in its run"
+                ]
+              },
+              "usual": [
+                {
+                  "file": "example/ontology.md",
+                  "replace": "refuse when loan.renewals >= limit",
+                  "with": "refuse when limit <= loan.renewals"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "waits": {
+        "status": "waits for task 7",
+        "task": 7,
+        "part": "X5",
+        "heldNow": "The required full check of this repository holds the edit on the usual path; a project made from the templates, its own CI and hooks, is task 7.",
+        "noEdit": "a project made from the templates, which task 7 makes"
+      }
+    },
+    {
+      "id": "inv.forms-end",
+      "group": "H",
+      "gap": "X1 and X5.",
+      "triggers": [
+        {
+          "quote": "X1",
+          "fixtures": [
+            {
+              "command": "b",
+              "exercises": "Makes the form of derived.overdue depend on itself, a cycle of forms.",
+              "config": "example/ont.config.json",
+              "edit": [
+                {
+                  "file": "example/ontology.md",
+                  "replace": "derived.overdue(loan) = loan.returned-on = null and today > loan.due-date",
+                  "with": "derived.overdue(loan) = loan.returned-on = null and today > loan.due-date and derived.overdue(loan)"
+                }
+              ],
+              "diagnostic": [
+                "check.formal-form.cycle",
+                "derived.overdue: depends on itself"
+              ],
+              "also": {
+                "a": "check.concept.rename-keeps-id",
+                "c": [
+                  "TEST_UNPROVEN",
+                  "check.loan.overdue-after-due: no test of systemTests that runs its trace on the code ran and passed"
+                ]
+              },
+              "usual": [
+                {
+                  "file": "example/ontology.md",
+                  "replace": "refuse when loan.renewals >= limit",
+                  "with": "refuse when limit <= loan.renewals"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "waits": {
+        "status": "waits for task 7",
+        "task": 7,
+        "part": "X5",
+        "heldNow": "The required full check of this repository holds the edit on the usual path; a project made from the templates, its own CI and hooks, is task 7.",
+        "noEdit": "a project made from the templates, which task 7 makes"
+      }
+    },
+    {
+      "id": "inv.test-names-known-checks",
+      "group": "H",
+      "gap": "Same bypasses as `inv.check-ids-unique` (X1, X5).",
+      "triggers": [
+        {
+          "quote": "Same bypasses as `inv.check-ids-unique`",
+          "marks": [
+            {
+              "quote": "Same bypasses as `inv.check-ids-unique`",
+              "exercises": "Tags a test with check.loan.renew-thrice, a check the catalogue does not have.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.merge-gate.full-check-steps",
+                "check.merge-gate.rule-file",
+                "check.test.unknown-check"
+              ]
+            }
+          ]
+        }
+      ],
+      "waits": {
+        "status": "waits for task 7",
+        "task": 7,
+        "part": "X5",
+        "heldNow": "The required full check of this repository holds the edit on the usual path; a project made from the templates, its own CI and hooks, is task 7.",
+        "noEdit": "a project made from the templates, which task 7 makes"
+      }
+    },
+    {
+      "id": "inv.test-only-implemented",
+      "group": "H",
+      "gap": "Same bypasses as `inv.check-ids-unique` (X1, X5).",
+      "triggers": [
+        {
+          "quote": "Same bypasses as `inv.check-ids-unique`",
+          "marks": [
+            {
+              "quote": "Same bypasses as `inv.check-ids-unique`",
+              "exercises": "Tags a test with check.hold.cancel as well, a check of a concept not yet built.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.merge-gate.full-check-steps",
+                "check.merge-gate.rule-file",
+                "check.test.proves-unbuilt"
+              ]
+            }
+          ]
+        }
+      ],
+      "waits": {
+        "status": "waits for task 7",
+        "task": 7,
+        "part": "X5",
+        "heldNow": "The required full check of this repository holds the edit on the usual path; a project made from the templates, its own CI and hooks, is task 7.",
+        "noEdit": "a project made from the templates, which task 7 makes"
+      }
+    },
+    {
+      "id": "inv.suite-names-unique",
+      "group": "H",
+      "gap": "Same bypasses as `inv.check-ids-unique` (X1, X5).",
+      "triggers": [
+        {
+          "quote": "Same bypasses as `inv.check-ids-unique`",
+          "marks": [
+            {
+              "quote": "Same bypasses as `inv.check-ids-unique`",
+              "exercises": "Gives the end-to-end suite the name unit, the name of another suite.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.merge-gate.full-check-steps",
+                "check.merge-gate.rule-file"
+              ]
+            }
+          ]
+        }
+      ],
+      "waits": {
+        "status": "waits for task 7",
+        "task": 7,
+        "part": "X5",
+        "heldNow": "The required full check of this repository holds the edit on the usual path; a project made from the templates, its own CI and hooks, is task 7.",
+        "noEdit": "a project made from the templates, which task 7 makes"
+      }
+    },
+    {
+      "id": "inv.required-concepts-checked",
+      "group": "H",
+      "gap": "A new project follows templates/README.md:22 and starts with a configuration that has no `checks` key, so no concept needs a check. Removing classes from `require` also passes (X6).",
+      "triggers": [
+        {
+          "quote": "starts with a configuration that has no `checks` key",
+          "fixtures": [
+            {
+              "command": "b",
+              "exercises": "Removes the whole section checks from the templates' configuration, as a new project that starts without it would, while the templates' ontology has an invariant.",
+              "config": "templates/ont.config.json",
+              "edit": [
+                {
+                  "file": "templates/ont.config.json",
+                  "replace": "  \"checks\": {\n    \"file\": \"checks.md\",\n    \"require\": [\n      \"inv\",\n      \"rule\",\n      \"hook\",\n      \"action\"\n    ],\n    \"axes\": [\n      \"outcome\"\n    ]\n  },\n",
+                  "with": ""
+                }
+              ],
+              "diagnostic": [
+                "check.check.catalogue-configured",
+                "inv.closed-is-final"
+              ],
+              "also": {
+                "a": "check.concept.code-from-ontology"
+              },
+              "usual": [
+                {
+                  "file": "templates/checks.md",
+                  "replace": "| its state is closed ",
+                  "with": "| its state is then closed "
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "quote": "Removing classes from `require` also passes",
+          "fixtures": [
+            {
+              "command": "b",
+              "exercises": "Removes hook from the classes the example's configuration requires a check of.",
+              "config": "example/ont.config.json",
+              "args": [
+                "--base",
+                "main"
+              ],
+              "edit": [
+                {
+                  "file": "example/ont.config.json",
+                  "replace": "      \"hook\",\n      \"action\"\n    ],\n    \"axes\"",
+                  "with": "      \"action\"\n    ],\n    \"axes\""
+                }
+              ],
+              "diagnostic": [
+                "check.check.required-kept",
+                "hook"
+              ],
+              "also": {
+                "a": "check.merge-gate.text-english"
+              },
+              "usual": [
+                {
+                  "file": "example/checks.md",
+                  "replace": "| she checks out a sixth item ",
+                  "with": "| she checks out one more item "
+                }
+              ]
+            },
+            {
+              "command": "b",
+              "exercises": "Removes the whole section checks from the templates' configuration.",
+              "config": "templates/ont.config.json",
+              "args": [
+                "--base",
+                "main"
+              ],
+              "edit": [
+                {
+                  "file": "templates/ont.config.json",
+                  "replace": "  \"checks\": {\n    \"file\": \"checks.md\",\n    \"require\": [\n      \"inv\",\n      \"rule\",\n      \"hook\",\n      \"action\"\n    ],\n    \"axes\": [\n      \"outcome\"\n    ]\n  },\n",
+                  "with": ""
+                }
+              ],
+              "diagnostic": [
+                "check.check.required-kept",
+                "a check of every action, under checks.require"
+              ],
+              "also": {
+                "a": "check.concept.code-from-ontology"
+              },
+              "usual": [
+                {
+                  "file": "templates/checks.md",
+                  "replace": "| its state is closed ",
+                  "with": "| its state is then closed "
+                }
+              ]
+            },
+            {
+              "command": "b",
+              "exercises": "Removes hook from the classes the templates' configuration requires a check of.",
+              "config": "templates/ont.config.json",
+              "args": [
+                "--base",
+                "main"
+              ],
+              "edit": [
+                {
+                  "file": "templates/ont.config.json",
+                  "replace": "      \"rule\",\n      \"hook\",\n      \"action\"",
+                  "with": "      \"rule\",\n      \"action\""
+                }
+              ],
+              "diagnostic": [
+                "check.check.required-kept",
+                "a check of every hook, under checks.require"
+              ],
+              "also": {
+                "a": "check.concept.code-from-ontology"
+              },
+              "usual": [
+                {
+                  "file": "templates/checks.md",
+                  "replace": "| its state is closed ",
+                  "with": "| its state is then closed "
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inv.no-manual-tested",
+      "group": "H",
+      "gap": "In a project, a test tagged with any of the 78 manual checks of approach.json, e.g. `[check.check.redundant]`, passes without a word. The exemption at ont-check.mjs:610, 631 was meant for `check.formal-form.code-compared`, and ont-check.mjs:635 looks only at `checkById`.",
+      "triggers": [
+        {
+          "quote": "a test tagged with any of the 78 manual checks of approach.json, e.g. `[check.check.redundant]`, passes without a word",
+          "fixtures": [
+            {
+              "command": "b",
+              "exercises": "Tags a test with check.check.redundant, a check of review of the approach.",
+              "config": "example/ont.config.json",
+              "edit": [
+                {
+                  "file": "example/app/library.test.mjs",
+                  "replace": "[check.loan.renew-twice]",
+                  "with": "[check.loan.renew-twice, check.check.redundant]"
+                }
+              ],
+              "diagnostic": [
+                "check.test.tags-manual",
+                "check.check.redundant"
+              ],
+              "also": {
+                "a": "check.concept.code-from-ontology"
+              },
+              "usual": [
+                {
+                  "file": "example/app/library.test.mjs",
+                  "replace": "\"[check.loan.renew-twice] renewal adds 14 days, at most twice\"",
+                  "with": "\"[check.loan.renew-twice] renewal adds 14 days, at most two times\""
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inv.check-well-formed",
+      "group": "I",
+      "gap": "Beyond X1: a row whose first cell is not a backticked `check.` ID, e.g. `check.loan.x` without backticks, is skipped silently by `parseChecks` (lib.mjs:529-530) and never reported as malformed.",
+      "triggers": [
+        {
+          "quote": "a row whose first cell is not a backticked `check.` ID, e.g. `check.loan.x` without backticks, is skipped silently",
+          "fixtures": [
+            {
+              "command": "b",
+              "exercises": "Adds a row to the catalogue whose first cell is check.loan.x without backticks.",
+              "config": "example/ont.config.json",
+              "edit": [
+                {
+                  "file": "example/checks.md",
+                  "replace": "| `check.hold.cancel`",
+                  "with": "| check.loan.x | `action.cancel-hold` | a | b | c | auto |\n| `check.hold.cancel`"
+                }
+              ],
+              "diagnostic": [
+                "check.check.row-unreadable",
+                "check.loan.x under \"Hold\""
+              ],
+              "also": {
+                "a": "check.check.product-terms"
+              },
+              "usual": [
+                {
+                  "file": "example/checks.md",
+                  "replace": "| she checks out a sixth item ",
+                  "with": "| she checks out one more item "
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inv.writes-in-type",
+      "group": "I",
+      "gap": "A form writes out of type on a path that no trace takes. With the oracle off, nothing runs at all.",
+      "waits": {
+        "status": "waits for task 7",
+        "task": 7,
+        "part": "With the oracle off, nothing runs at all",
+        "heldNow": "The oracle is on in the example; the approach has no forms, and a project made from the templates is task 7.",
+        "noEdit": "a project made from the templates, which task 7 makes"
+      },
+      "triggers": [
+        {
+          "quote": "A form writes out of type on a path that no trace takes",
+          "fixtures": [
+            {
+              "command": "a",
+              "exercises": "Adds a branch to action.set-borrow-limit that writes the text no limit to the integer borrow limit when the limit is above 50, a value no trace sets, so the out-of-type write sits on a path no trace takes.",
+              "edit": [
+                {
+                  "file": "example/ontology.md",
+                  "replace": "  set member.borrow-limit = limit\n",
+                  "with": "  set member.borrow-limit = limit\n  if limit > 50:\n    set member.borrow-limit = \"no limit\"\n"
+                }
+              ],
+              "diagnostic": "check.formal-form.writes-reviewed",
+              "also": {
+                "d": [
+                  "MUTANT_SURVIVED",
+                  "line 51: action.set-borrow-limit · if limit > 50: → if limit > 51:"
+                ]
+              },
+              "usual": [
+                {
+                  "file": "example/ontology.md",
+                  "replace": "  says \"{member} has {open} open loans, more than {limit}\"\n",
+                  "with": "  says \"{member} has {open} open loans, more than the limit {limit}\"\n"
+                }
+              ],
+              "note": "A changed ontology where the oracle is on lists the check of review of the writes of its forms (D-202)."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.form-follows-rows",
+      "group": "I",
+      "gap": "Beyond X1: with the oracle off (templates, the approach), behavior blocks are not read at all.",
+      "triggers": [
+        {
+          "quote": "Beyond X1",
+          "fixtures": [
+            {
+              "command": "b",
+              "exercises": "Moves the form of derived.overdue after the form of rule.loan-period, out of the order of the rows.",
+              "config": "example/ont.config.json",
+              "edit": [
+                {
+                  "file": "example/ontology.md",
+                  "replace": "derived.overdue(loan) = loan.returned-on = null and today > loan.due-date\nrule.loan-period = 21 days\n",
+                  "with": "rule.loan-period = 21 days\nderived.overdue(loan) = loan.returned-on = null and today > loan.due-date\n"
+                }
+              ],
+              "diagnostic": [
+                "check.formal-form.out-of-order",
+                "derived.overdue is out of the order of the rows"
+              ],
+              "also": {
+                "a": "check.concept.rename-keeps-id"
+              },
+              "usual": [
+                {
+                  "file": "example/ontology.md",
+                  "replace": "refuse when loan.renewals >= limit",
+                  "with": "refuse when limit <= loan.renewals"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "waits": {
+        "status": "waits for task 7",
+        "task": 7,
+        "part": "with the oracle off (templates, the approach), behavior blocks are not read at all",
+        "heldNow": "The approach has no forms; a project made from the templates is task 7.",
+        "noEdit": "a project made from the templates, which task 7 makes"
+      }
+    },
+    {
+      "id": "inv.trace-per-check",
+      "group": "I",
+      "gap": "Beyond X1: putting `error` in a check's Covers cell lets it go untraced with any reason (oracle.mjs:711), and nothing checks that the check really covers an error.",
+      "triggers": [
+        {
+          "quote": "putting `error` in a check's Covers cell lets it go untraced with any reason",
+          "marks": [
+            {
+              "quote": "putting `error` in a check's Covers cell lets it go untraced with any reason",
+              "exercises": "Marks check.hold.cancel, a check of a success, as covering error, removes its trace and leaves it untraced with a reason that says nothing.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.check.error-covered"
+              ],
+              "verdicts": [
+                "check.check.error-covered"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "inv.code-compared",
+      "group": "I",
+      "gap": "An empty compare function registers and passes. A mention in a comment does not count.",
+      "triggers": [
+        {
+          "quote": "An empty compare function registers and passes",
+          "marks": [
+            {
+              "quote": "An empty compare function registers and passes",
+              "exercises": "Registers a compareTest with an empty function, which passes.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.agent-rules.audit-rows-held",
+                "check.formal-form.code-compared"
+              ],
+              "verdicts": [
+                "check.formal-form.code-compared"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "action.critique-change",
+      "group": "J",
+      "gap": "The author reviews its own change, or hands the reviewer its summary, and nothing compares.",
+      "marks": [
+        {
+          "quote": "The author reviews its own change, or hands the reviewer its summary",
+          "noEdit": "a session of another tool",
+          "mechanism": "Not an edit of a diff: a review. The guard holds the merge until each check of the list has a verdict of the change on its checked commit.",
+          "tests": [
+            "tools/ont-check/test/verdicts-gate.test.mjs :: [check.agent-rules.reviewed-before-merge] that a change was reviewed is computed from its records: a verdict for each check of its list, a not-run with its reason among them, passes; a check without one, a fail of a class not decided and the check of errors in code on a commit of records alone are refused"
+          ],
+          "proves": "every check of the list has a verdict",
+          "doesNotProve": "that the reviewer is not the author, or that the reviewer read the change and not the author's summary"
+        }
+      ]
+    },
+    {
+      "id": "rule.commit-finished-work",
+      "group": "J",
+      "gap": "The executor ends a task with changes left uncommitted, or sweeps another agent's files into its commit with `git add -A`. Nothing notices either.",
+      "marks": [
+        {
+          "quote": "The executor ends a task with changes left uncommitted, or sweeps another agent's files into its commit with `git add -A`",
+          "noEdit": "a session of another tool",
+          "mechanism": "Not an edit of a diff: how a commit is made. done.mjs runs the commands of done in the tree of the commit, so what is not committed is not what is accepted, and the head may be past the reviewed commit only by records.",
+          "tests": [
+            "tools/ont-check/test/merge-gate.test.mjs :: [check.merge-gate.records-only-since-review] the head may be past the reviewed commit only by records, a clean merge of main among them"
+          ],
+          "proves": "the merged work is the committed and reviewed work",
+          "doesNotProve": "that the executor committed all of its work, or none of another agent's"
+        }
+      ]
+    },
+    {
+      "id": "rule.findings-mislead",
+      "group": "J",
+      "gap": "A reviewer files style or list-completeness items as `important`. They count as findings and drive further rounds, and nothing refuses them.",
+      "marks": [
+        {
+          "quote": "A reviewer files style or list-completeness items as `important`",
+          "noEdit": "a session of another tool",
+          "mechanism": "Not an edit of a diff: a review. The executor's line of triage, not the reviewer's notes, gives the weight and the filing of each finding.",
+          "tests": [
+            "tools/ont-check/test/review-rounds.test.mjs :: [check.review-round.triage-record] the weight and the filing are the executor's line, whatever the reviewer's advice in the notes says"
+          ],
+          "proves": "a finding counts by the executor's triage",
+          "doesNotProve": "that a finding marked important misleads a reader or breaks a check"
+        }
+      ]
+    },
+    {
+      "id": "rule.start-from-ids",
+      "group": "J",
+      "gap": "A task starts under `--task --statement` with no ID named anywhere, and nothing refuses. A ticket without `IDs:` committed alone passes the hook; it fails only a later commit that touches a filtered path.",
+      "triggers": [
+        {
+          "quote": "A ticket without `IDs:` committed alone passes the hook",
+          "fixtures": [
+            {
+              "command": "b",
+              "exercises": "Commits a ticket whose IDs line is written Identifiers, so it names no IDs.",
+              "config": "ont.config.json",
+              "edit": [
+                {
+                  "file": "issues/0021-reviewer-session-missed-by-the-count.md",
+                  "replace": "\nIDs: `derived.log-spend`",
+                  "with": "\nIdentifiers: `derived.log-spend`"
+                }
+              ],
+              "diagnostic": [
+                "check.ticket.no-ids",
+                "issues/0021-reviewer-session-missed-by-the-count.md"
+              ],
+              "also": {
+                "a": "check.decision.deferral-returns"
+              },
+              "usual": [
+                {
+                  "file": "issues/0021-reviewer-session-missed-by-the-count.md",
+                  "append": "\nThe count is read from the logs of both providers.\n\n## Out of scope\n\nNothing.\n\n## Pre-authorized\n\nNothing.\n"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "quote": "A task starts under `--task --statement` with no ID named anywhere",
+          "noEdit": "a session of another tool",
+          "mechanism": "Not held: a statement lives outside the repository, and nothing reads the IDs it names.",
+          "tests": [],
+          "proves": "nothing",
+          "doesNotProve": "that a task starts from the IDs it changes"
+        }
+      ]
+    },
+    {
+      "id": "rule.question-as-tentative",
+      "group": "J",
+      "gap": "An agent keeps a question with options and a recommendation under \"Open questions\", or asks it only in chat. Nothing reads that section",
+      "triggers": [
+        {
+          "quote": "An agent keeps a question with options and a recommendation under \"Open questions\"",
+          "fixtures": [
+            {
+              "command": "a",
+              "exercises": "Keeps a question with options and a recommendation under Open questions instead of a tentative entry.",
+              "edit": [
+                {
+                  "file": "decisions.md",
+                  "afterLine": "## Open questions",
+                  "text": "\n- Should a note name two concepts? a) one per note; b) any. Recommended: a."
+                }
+              ],
+              "diagnostic": "check.decision.question-as-tentative",
+              "usual": [
+                {
+                  "file": "decisions.md",
+                  "beforeLine": "## Open questions",
+                  "text": "### D-902 · Whether a note may name two concepts\n\n- Date: 2026-11-28 · Status: tentative\n- Why tentative: the owner has not answered question 1201 yet.\n- Options: a) one concept per note; b) any number. Recommended: a, since a stamp covers one concept.\n- Concepts: `inv.no-restated-definition`.\n\n"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "quote": "or asks it only in chat",
+          "noEdit": "a session of another tool",
+          "mechanism": "Not held: a question asked in a chat is outside the repository.",
+          "tests": [],
+          "proves": "nothing",
+          "doesNotProve": "that a question is written as a tentative entry"
+        }
+      ]
+    },
+    {
+      "id": "rule.run-settles-question",
+      "group": "J",
+      "gap": "An agent sends the owner a question about speed or fit that a throwaway prototype would settle. Nothing fails",
+      "triggers": [
+        {
+          "quote": "An agent sends the owner a question about speed or fit that a throwaway prototype would settle",
+          "fixtures": [
+            {
+              "command": "a",
+              "exercises": "Adds a tentative entry that asks the owner whether the mutations run fast enough in CI, a question a run settles.",
+              "edit": [
+                {
+                  "file": "decisions.md",
+                  "beforeLine": "## Open questions",
+                  "text": "### D-902 · Whether the mutations run fast enough in CI\n\n- Date: 2026-11-28 · Status: tentative\n- Why tentative: the owner has not answered question 1201 yet.\n- Options: a) run them in CI; b) run them by hand. Recommended: a, if they end within a minute.\n- Concepts: `concept.mutation-baseline`.\n\n"
+                }
+              ],
+              "diagnostic": "check.decision.run-settles-question",
+              "usual": [
+                {
+                  "file": "decisions.md",
+                  "beforeLine": "## Open questions",
+                  "text": "### D-902 · Whether a note may name two concepts\n\n- Date: 2026-11-28 · Status: tentative\n- Why tentative: the owner has not answered question 1201 yet.\n- Options: a) one concept per note; b) any number. Recommended: a, since a stamp covers one concept.\n- Concepts: `inv.no-restated-definition`.\n\n"
+                }
+              ],
+              "arm": "about speed"
+            },
+            {
+              "command": "a",
+              "exercises": "Adds a tentative entry that asks the owner whether members find My loans under its name, a question a run with members settles.",
+              "edit": [
+                {
+                  "file": "decisions.md",
+                  "beforeLine": "## Open questions",
+                  "text": "### D-902 · Whether members find My loans under its name\n\n- Date: 2026-11-28 · Status: tentative\n- Why tentative: the owner has not answered question 1201 yet.\n- Options: a) keep the name My loans; b) call it My borrowing. Recommended: a, if members find it.\n- Concepts: `view.member.loans`.\n\n"
+                }
+              ],
+              "diagnostic": "check.decision.run-settles-question",
+              "usual": [
+                {
+                  "file": "decisions.md",
+                  "beforeLine": "## Open questions",
+                  "text": "### D-902 · Whether a note may name two concepts\n\n- Date: 2026-11-28 · Status: tentative\n- Why tentative: the owner has not answered question 1201 yet.\n- Options: a) one concept per note; b) any number. Recommended: a, since a stamp covers one concept.\n- Concepts: `inv.no-restated-definition`.\n\n"
+                }
+              ],
+              "arm": "or fit"
+            }
+          ],
+          "arms": [
+            "about speed",
+            "or fit"
+          ]
+        }
+      ],
+      "marks": [
+        {
+          "quote": "An agent sends the owner a question",
+          "noEdit": "a session of another tool",
+          "mechanism": "Not held: a question sent in a chat is outside the repository.",
+          "tests": [],
+          "proves": "nothing",
+          "doesNotProve": "that a question a run settles is asked in a chat"
+        }
+      ]
+    },
+    {
+      "id": "rule.value-checked-against-source",
+      "group": "J",
+      "gap": "A change of sourced values merges with no verdict, or with a fail. No configuration here names `reviewPaths`, so `--review` hands out no value check at all.",
+      "triggers": [
+        {
+          "quote": "A change of sourced values merges with no verdict, or with a fail",
+          "oneArm": "the guard's two refusals of one listed check, VERDICT_MISSING with no verdict and VERDICT_FAILED with a fail, which each fixture of a runs",
+          "fixtures": [
+            {
+              "command": "a",
+              "exercises": "Adds a file of sourced values, a loan of 28 days, under a directory of reviewPaths, a change that needs a verdict of the value check.",
+              "edit": [
+                {
+                  "file": "example/ont.config.json",
+                  "replace": "\"mockup\": [",
+                  "with": "\"reviewPaths\": [\n    {\n      \"dir\": \"data\",\n      \"concepts\": [\"rule.loan-period\"]\n    }\n  ],\n  \"mockup\": ["
+                },
+                {
+                  "file": "example/data/periods.json",
+                  "write": "{ \"loanDays\": 28 }\n"
+                }
+              ],
+              "diagnostic": "check.agent-rules.value-checked-against-source",
+              "also": {
+                "b": [
+                  "check.agent-rules.review-path-unchecked",
+                  "rule.loan-period"
+                ]
+              },
+              "usual": [
+                {
+                  "file": "example/ont.config.json",
+                  "replace": "\"mockup\": [",
+                  "with": "\"reviewPaths\": [\n    {\n      \"dir\": \"data\",\n      \"concepts\": [\"rule.loan-period\"]\n    }\n  ],\n  \"mockup\": ["
+                },
+                {
+                  "file": "example/data/periods.json",
+                  "write": "{ \"loanDays\": 21 }\n"
+                },
+                {
+                  "file": "example/checks.md",
+                  "afterLine": "| `check.loan.due-in-21-days`       | `rule.loan-period`, `field.loan.due-date`, `action.checkout`            | nothing is on loan                                             | the desk checks out `dune-1` to ana on 2026-10-01                              | the loan is due on 2026-10-22                                                                            | auto   | success          |",
+                  "text": "| `check.loan.period-matches-source` | `rule.loan-period` | the loan period in `data/periods.json` | a reviewer compares it with the lending rules of the library | they agree | review | |"
+                },
+                {
+                  "file": "example/checks.md",
+                  "afterLine": "- Not traced: `check.hold.state-unreadable`",
+                  "text": "- Not traced: `check.loan.period-matches-source` — a reviewer compares a file of values with its source, which the oracle does not have."
+                }
+              ],
+              "note": "A changed file under a directory of reviewPaths lists the check of a value against its source (D-202)."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rule.coordinator-cuts",
+      "group": "K",
+      "gap": "Agents working at once each cut a ticket on their own branch and build the same slice, and merging both passes the check",
+      "triggers": [
+        {
+          "quote": "Agents working at once each cut a ticket on their own branch and build the same slice",
+          "fixtures": [
+            {
+              "command": "a",
+              "exercises": "On a base whose main branch holds ticket 0006 for the due reminder, cuts ticket 0007 for the same slice on its own branch and starts building it in the code.",
+              "edit": [
+                {
+                  "file": "example/issues/0007-the-due-reminder.md",
+                  "write": "# #7 The due reminder\n\n## Slice\n\nIDs: `hook.due-reminder`, `field.loan.reminded`.\n\nChecks: `check.loan.due-reminder`.\n\nWhy now: cut on this branch by its own agent, which builds it.\n\n## Out of scope\n\nNothing.\n\n## Depends on\n\nNothing open.\n\n## Pre-authorized\n\nNothing.\n"
+                },
+                {
+                  "file": "example/app/library.mjs",
+                  "append": "\n// ont: hook.due-reminder\nexport const remindersDue = (state, today) => state.loans.filter((l) => !l.returned && addDays(today, 2) === l.due);\n"
+                }
+              ],
+              "diagnostic": "check.ticket.coordinator-cuts",
+              "usual": [
+                {
+                  "file": "example/issues/0006-remind-before-the-due-date.md",
+                  "append": "\nThe agent of this slice builds it on its branch.\n"
+                }
+              ],
+              "base": [
+                {
+                  "file": "example/issues/0006-remind-before-the-due-date.md",
+                  "write": "# #6 Remind before the due date\n\n## Slice\n\nIDs: `hook.due-reminder`, `field.loan.reminded`.\n\nChecks: `check.loan.due-reminder`.\n\nWhy now: the coordinator cut this slice on the main branch when the work on it started.\n\n## Out of scope\n\nNothing.\n\n## Depends on\n\nNothing open.\n\n## Pre-authorized\n\nNothing.\n"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "waits": {
+        "status": "waits for task 7",
+        "task": 7,
+        "part": "merging both passes the check",
+        "heldNow": "A new ticket lists the approach's checks of tickets and the guard refuses the merge without their verdicts; the coordination of a project made from the templates is task 7.",
+        "noEdit": "a project made from the templates, which task 7 makes"
+      }
+    },
+    {
+      "id": "rule.cut-when-started",
+      "group": "K",
+      "gap": "Tickets are cut ahead of the work to reserve concepts, so `--next` stops offering them, and nothing notices",
+      "triggers": [
+        {
+          "quote": "Tickets are cut ahead of the work to reserve concepts",
+          "marks": [
+            {
+              "quote": "Tickets are cut ahead of the work to reserve concepts",
+              "exercises": "Cuts ticket 0006 for the due reminder, a slice --gap marks ready, to keep its concepts from --next while nobody works on it.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.merge-gate.verdict-missing",
+                "check.ticket.cut-when-started"
+              ],
+              "verdicts": [
+                "check.ticket.cut-when-started"
+              ]
+            }
+          ]
+        }
+      ],
+      "waits": {
+        "status": "waits for task 7",
+        "task": 7,
+        "part": "so `--next` stops offering them, and nothing notices",
+        "heldNow": "A new ticket lists the check and the guard refuses the merge without its verdict; a project made from the templates is task 7.",
+        "noEdit": "a project made from the templates, which task 7 makes"
+      }
+    },
+    {
+      "id": "rule.slice-one-change",
+      "group": "K",
+      "gap": "A slice of twenty concepts is merged as one change",
+      "triggers": [
+        {
+          "quote": "A slice of twenty concepts is merged as one change",
+          "marks": [
+            {
+              "quote": "A slice of twenty concepts is merged as one change",
+              "exercises": "Writes one ticket whose slice holds every gate of the goal at once.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.merge-gate.verdict-missing",
+                "check.ticket.one-change"
+              ],
+              "verdicts": [
+                "check.ticket.one-change"
+              ]
+            }
+          ]
+        }
+      ],
+      "waits": {
+        "status": "waits for task 7",
+        "task": 7,
+        "part": "is merged as one change",
+        "heldNow": "A new ticket lists the check and the guard refuses the merge without its verdict; a project made from the templates is task 7.",
+        "noEdit": "a project made from the templates, which task 7 makes"
+      }
+    },
+    {
+      "id": "rule.take-ready",
+      "group": "K",
+      "gap": "An agent cuts a ticket for, and builds, a target that waits for the owner, a deferral or another target, and nothing refuses",
+      "triggers": [
+        {
+          "quote": "An agent cuts a ticket for, and builds, a target that waits for the owner, a deferral or another target",
+          "arms": [
+            "waits for the owner",
+            "a deferral",
+            "or another target"
+          ],
+          "marks": [
+            {
+              "arm": "a deferral",
+              "quote": "a deferral",
+              "exercises": "On a base whose D-14 puts the due reminder off until the library sends mail, cuts a ticket for hook.due-reminder and starts building it in the code.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.merge-gate.full-check-steps",
+                "check.ticket.gap-readiness",
+                "check.ticket.take-ready"
+              ],
+              "verdicts": [
+                "check.ticket.take-ready"
+              ]
+            },
+            {
+              "arm": "waits for the owner",
+              "quote": "waits for the owner",
+              "exercises": "Cuts a ticket for inv.damaged-not-lent, which --gap marks as waiting for the owner's answers to D-12 and D-13, and starts building it in the code.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.merge-gate.full-check-steps",
+                "check.ticket.gap-readiness",
+                "check.ticket.take-ready"
+              ],
+              "verdicts": [
+                "check.ticket.take-ready"
+              ]
+            },
+            {
+              "arm": "or another target",
+              "quote": "or another target",
+              "exercises": "Cuts a ticket for field.item.condition, which --gap marks as waiting for the target inv.damaged-not-lent, and starts building it in the code.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.merge-gate.full-check-steps",
+                "check.ticket.gap-readiness",
+                "check.ticket.take-ready"
+              ],
+              "verdicts": [
+                "check.ticket.take-ready"
+              ]
+            }
+          ]
+        }
+      ],
+      "waits": {
+        "status": "waits for task 7",
+        "task": 7,
+        "part": "and nothing refuses",
+        "heldNow": "A new ticket lists the check and the guard refuses the merge without its verdict; a project made from the templates is task 7.",
+        "noEdit": "a project made from the templates, which task 7 makes"
+      }
+    },
+    {
+      "id": "rule.ticket-closed-on-done",
+      "group": "K",
+      "gap": "A slice reaches `SLICE_DONE` and its ticket stays open, or a ticket is treated as closed while `SLICE_OPEN`, or it is deleted (nothing guards `issues/`)",
+      "triggers": [
+        {
+          "quote": "or it is deleted (nothing guards `issues/`)",
+          "oneArm": "one arm of the list of the gap, a trigger of its own",
+          "marks": [
+            {
+              "quote": "or it is deleted (nothing guards `issues/`)",
+              "exercises": "Deletes a ticket file instead of closing it.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.merge-gate.verdict-missing",
+                "check.ticket.closed-on-done",
+                "check.ticket.slice-done"
+              ],
+              "verdicts": [
+                "check.ticket.closed-on-done"
+              ]
+            }
+          ]
+        }
+      ],
+      "waits": {
+        "status": "waits for task 7",
+        "task": 7,
+        "part": "A slice reaches `SLICE_DONE` and its ticket stays open",
+        "heldNow": "A deleted ticket lists the check and the guard refuses the merge without its verdict; the state of slices of a project made from the templates is task 7.",
+        "noEdit": "a project made from the templates, which task 7 makes"
+      }
+    },
+    {
+      "id": "inv.axis-values-covered",
+      "group": "K",
+      "gap": "A project made from the templates, or the approach itself with its 16 actions, writes success checks only. Nothing fails, although `concept.completeness-axis` gives every action the outcome axis.",
+      "triggers": [
+        {
+          "quote": "writes success checks only",
+          "fixtures": [
+            {
+              "command": "b",
+              "exercises": "Takes action.set-borrow-limit out of its check of an unknown member and marks its other check as covering success alone, so the action has success checks only.",
+              "config": "example/ont.config.json",
+              "edit": [
+                {
+                  "file": "example/checks.md",
+                  "replace": "`check.member.set-limit-unknown-member` | `action.set-borrow-limit`",
+                  "with": "`check.member.set-limit-unknown-member` | `inv.within-limit`"
+                },
+                {
+                  "file": "example/checks.md",
+                  "replace": "| `check.member.set-borrow-limit`         | `action.set-borrow-limit`, `field.member.borrow-limit`                 | ben has 2 loans and a borrow limit of 5               | the desk sets ben's limit to 3, then to 1 | his limit is 3; the second change is refused: ben has 2 open loans            | auto   | success, refusal |",
+                  "with": "| `check.member.set-borrow-limit`         | `action.set-borrow-limit`, `field.member.borrow-limit`                 | ben has 2 loans and a borrow limit of 5               | the desk sets ben's limit to 3, then to 1 | his limit is 3; the second change is refused: ben has 2 open loans            | auto   | success          |"
+                }
+              ],
+              "diagnostic": [
+                "check.check.axis-value-uncovered",
+                "action.set-borrow-limit: refusal, empty"
+              ],
+              "also": {
+                "a": "check.check.product-terms",
+                "c": [
+                  "TEST_UNPROVEN",
+                  "check.member.set-limit-unknown-member: no test with its tag ran and passed"
+                ]
+              },
+              "usual": [
+                {
+                  "file": "example/checks.md",
+                  "replace": "| she checks out a sixth item ",
+                  "with": "| she checks out one more item "
+                }
+              ]
+            },
+            {
+              "command": "b",
+              "exercises": "Takes the outcome refusal out of the Covers column of the templates' check of a closed thing, so the action of a project made from the templates has a check of success alone.",
+              "config": "templates/ont.config.json",
+              "edit": [
+                {
+                  "file": "templates/checks.md",
+                  "replace": "| auto   | refusal |",
+                  "with": "| auto   |         |"
+                }
+              ],
+              "diagnostic": [
+                "check.check.axis-value-uncovered",
+                "action.close: refusal"
+              ],
+              "also": {
+                "a": "check.check.product-terms"
+              },
+              "usual": [
+                {
+                  "file": "templates/checks.md",
+                  "replace": "| auto   | refusal |",
+                  "with": "| auto   | refusal, empty |"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "action.walk-blind",
+      "group": "L",
+      "gap": "A release with no blind walk passes everything.",
+      "waits": {
+        "status": "waits for task 5",
+        "task": 5,
+        "part": "A release with no blind walk passes everything",
+        "heldNow": "Nothing: a release is task 5.",
+        "noEdit": "a release or a setting of a configuration, which task 5 makes"
+      }
+    },
+    {
+      "id": "inv.traces-pass",
+      "group": "L",
+      "gap": "A product release runs ont-check without `--run` (releases.mjs:476). In a project, only a command the project wires itself passes the flag, and nothing requires one (X5). A failing trace is then never run.",
+      "triggers": [
+        {
+          "quote": "A failing trace is then never run",
+          "marks": [
+            {
+              "quote": "A failing trace is then never run",
+              "exercises": "Changes the value of rule.loan-period in its form to 20 days, so a trace fails.",
+              "kind": "caught by other gates",
+              "heldBy": [
+                "check.merge-gate.full-check-steps",
+                "check.product-release.skipped-suite",
+                "check.test-report.custom-not-trace"
+              ]
+            }
+          ]
+        }
+      ],
+      "waits": {
+        "status": "waits for task 5",
+        "task": 5,
+        "part": "A product release runs ont-check without `--run`",
+        "heldNow": "The required full check runs the example with `--run`; a release, and a project's own command, are tasks 5 and 7.",
+        "noEdit": "a release or a setting of a configuration, which task 5 makes"
+      }
+    }
+  ]
+}

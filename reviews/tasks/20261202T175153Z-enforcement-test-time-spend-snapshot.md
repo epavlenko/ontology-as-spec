@@ -1,0 +1,24 @@
+Seal: v1 cd76bb534b0c255e69d2d5db1156181be05cfbf7f578a94d35febc6e2c44450d
+Record: spend-snapshot
+Task: enforcement-test-time
+Unit: enforcement
+Round: 20261202T175153Z-enforcement-test-time-statement-1.md
+Time: 2026-12-02T17:51:53Z
+Unit-start: 2026-11-22T20:03:29Z
+Unit-new: 252316233
+Unit-cached: 6209367882
+Unit-out: 16180465
+Task-new: 330050
+Task-cached: 2221311
+Task-out: 16542
+Round-new: 90729
+Round-cached: 543616
+Round-out: 5879
+Unit-limit-new: 1000000000
+Unit-limit-out: 100000000
+Unit-reserve: 1.5
+Unit-statement-hash: 643630d7517a15a48580cc69cba83da53f95ee4bc70eb82ad10d38724f0066ff
+Task-limit-new: 1000000000
+Task-limit-out: 100000000
+Task-reserve: 1.5
+Task-statement-hash: e690c6802877c3b0e55a18e3c9c5bc1db40de0da0ee59e58545edad6dec8488b

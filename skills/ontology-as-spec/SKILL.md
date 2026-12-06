@@ -102,12 +102,12 @@ node tools/ont-check/guard-decisions.mjs --config ont.config.json    # GUARD_OK,
 
 When the ontology has formal forms, set `"oracle": true`: the check then refuses a form it cannot run and a check with neither a trace nor a reason, and `ont-check.mjs --run` runs every trace on the oracle (`docs/parts/oracle.md`).
 
-Fix every line the check prints; do not weaken the configuration to make it pass. Add the section from `templates/agents-section.md` to the project's agent instructions: it tells every later agent what else to update after each kind of change.
+Fix every line the check prints; do not weaken the configuration to make it pass (`rule.narrowing-by-entry`). Add the section from `templates/agents-section.md` to the project's agent instructions: it tells every later agent what else to update after each kind of change.
 
 <!-- ont: ent.check@d0dcbc, ent.test@af89b6, ent.trace@eb1f36 -->
 ## 5. Write the checks and tag the tests
 
-Copy `templates/checks.md`. Every invariant and rule gets at least one check: GIVEN, WHEN, THEN, in the product's own terms, true for any implementation. `auto` means a test proves it, `judged` that a model judges the product's output, `review` that a reviewer of another provider gives it a verdict reading the change before merge, `run` that an agent carries it out on the working product, by its section in a run guide, or a person where the project chooses so.
+Copy `templates/checks.md`. Every invariant and rule gets at least one check: GIVEN, WHEN, THEN, in the product's own terms, true for any implementation. `auto` means a test proves it, `judged` that a model judges the product's output, `review` that a reviewer of another provider gives it a verdict reading the change before merge, `run` that an agent carries it out on the working product, in the mockup or blind, by its section in a run guide, or a person where the project chooses so.
 
 ```markdown
 | Check                         | Concepts                 | GIVEN                      | WHEN              | THEN                                    | Proof |
@@ -129,7 +129,7 @@ A test starts its title with the check's ID: `test("[check.loan.renew-while-held
 - Write an adapter (`adapter` in the configuration, like `example/app/adapter.mjs`) so that each check's trace runs on the code, by `checkTest("[check.id] …")` in a file of `systemTests` (`example/traces/traces.test.mjs`), and run `--mutate`: it lists the changes of the forms no trace fails on, cases the catalogue may not hold, and fails on a test that passes where its trace fails.
 - When the code disagrees with the ontology, add a line under "Known divergences" naming the IDs. Do not silently change either side: a divergence becomes a ticket, or a new decision if the target changed.
 
-<!-- ont: derived.gap@14d3ee, derived.next-slice@187668 -->
+<!-- ont: derived.gap@14d3ee, derived.next-slice@ca4501 -->
 ## 7. Plan the work from the gap
 
 ```bash
@@ -137,19 +137,19 @@ node tools/ont-check/ont-check.mjs --config ont.config.json --gap    # concepts 
 node tools/ont-check/ont-check.mjs --config ont.config.json --next   # the next slice of what is ready, as IDs: and Checks: lines
 ```
 
-A ticket is a slice of the gap: an `IDs:` line, a `Checks:` line, what is out of scope, dependencies and permissions. It does not describe behavior; new behavior goes into the check catalogue first. The ticket is done when `--gap <ticket>` prints `SLICE_DONE`.
+A ticket is a slice of the gap: an `IDs:` line, a `Checks:` line, a `Control test:` line naming the one test that shows the slice works, what is out of scope, the slices it depends on and permissions. It does not describe behavior; new behavior goes into the check catalogue first. The ticket is done when `--gap <ticket>` prints `SLICE_DONE`: its concepts built and tested, its control test passed, and each slice it depends on done.
 
 Later parts, when the product has them: the mockup, the first implementation of the interface, written from the ontology, with each element labelled by `data-ont` and a map that links elements to concepts, and anchoring help pages so the check says which sections to reread after a definition changed. Both are described in `docs/parts/` of the repository.
 
-<!-- ont: rule.start-from-ids@8804d9, rule.ontology-changes-first@a547a8, rule.reviewed-before-merge@8f811c, rule.work-under-approval@619f52, rule.budget-before-next@367985, rule.merge-by-task-state@305ad5, rule.records-only-pr@846d6f -->
+<!-- ont: rule.start-from-ids@8804d9, rule.ontology-changes-first@a547a8, rule.reviewed-before-merge@8f811c, rule.work-under-approval@c7e7f5, rule.spend-reported@53a044, rule.merge-by-task-state@8a6c81, rule.records-only-pr@d69da8 -->
 ## Rules for you, the agent
 
 - **Start every task from the IDs it touches.** If a concept you need has no ID, propose its definition row, in its entity's table, before writing code or markup.
 - **Never invent product meaning.** You propose; the owner decides. Record your proposal as a tentative entry with your recommendation.
 - **Change behavior in the ontology first**, its rows or its checks, then write the code and tests from it. What you would build that the ontology does not say goes into it first. Generated files (tooltips, contracts, reference pages) are regenerated, never edited by hand.
 - **Removing a concept is a decision**: write the entry and retire the ID; the check then finds every reference left.
-- **Work under an approved statement, within its budget.** Before each step and each round, run `ont-check --task <task> --statement <file>`: start only when it says work may start, stop and ask the owner when it says the budget is exhausted, and when done run `done.mjs` so that the result can be accepted (`rule.work-under-approval`, `rule.budget-before-next`, D-182, D-108).
-- **Merge by the state of the task.** Where the configuration sets `mergeGate.taskState`, a pull request that changes any file that is no record of the process is the work of the task its records of done and of gate changes name; it merges only when that task's next action is the merge, the owner's permission to publish of the task or its goal is recorded, and each gate path it changes is in the line `Gate-paths:` of the approved statement. The owner's answer to a gate closes that gate and approves no version (`rule.merge-by-task-state`, `rule.records-only-pr`, D-185).
+- **Work under an approved statement.** Before each step and each round, run `ont-check --task <task> --statement <file>`: start only when it says work may start, give its line of spend with your report, never stopping by it, and when done run `done.mjs` so that the result can be accepted (`rule.work-under-approval`, `rule.spend-reported`, D-182, D-209).
+- **Merge by the state of the task.** Where the configuration sets `mergeGate.taskState`, a pull request that changes any file that is no record of the process is the work of the task its records of done and of gate changes name; it merges only when that task's next action is the merge, the owner's permission to publish of the task or its goal is recorded, and each gate path it changes is in the line `Gate-paths:` of the approved statement. The owner's answer to a gate closes that gate and approves no version (`rule.merge-by-task-state`, `rule.records-only-pr`, D-260).
 - **Report what misleads.** A consistency review lists what would mislead a reader or an agent, or would break a check, not style or the completeness of lists.
 
 <!-- ont: -->

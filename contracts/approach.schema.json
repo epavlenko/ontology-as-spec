@@ -33,6 +33,16 @@
           "x-ont": "field.concept.definition",
           "type": "string"
         },
+        "stage": {
+          "description": "For an obligation, the stage of the process at which it acts, on its record of stages and gates: one of the stages the note below lists.",
+          "x-ont": "field.concept.stage",
+          "type": "string"
+        },
+        "hold": {
+          "description": "For an obligation, what holds it, on its record of stages and gates: a gate, a mark of the closed list or a wait for a task, in the forms the note below gives.",
+          "x-ont": "field.concept.hold",
+          "type": "string"
+        },
         "entity": {
           "description": "The entity a field or relation belongs to, named in its ID.",
           "x-ont": "edge.concept.entity",
@@ -155,6 +165,11 @@
             "product",
             "process"
           ]
+        },
+        "narrows": {
+          "description": "The narrowings of a configuration the entry allows, named on a Narrows: line, each  <configuration>#<narrowing> , the configuration by its path from the top of the repository and the narrowing as derived.config-narrowing names it (rule.narrowing-by-entry).",
+          "x-ont": "field.decision.narrows",
+          "type": "string"
         },
         "concepts": {
           "description": "The concepts the choice touches.",
@@ -356,7 +371,7 @@
       "type": "object",
       "properties": {
         "time": {
-          "description": "When the verdict was given, in UTC to the second; it orders the records of a check.",
+          "description": "When the verdict was given, in UTC to the second; it orders the records of a check. Its writer, --review --record or --run-record, gives it a second later than every record of the process kept that is not dated after the clock, a round, a record of a task or a verdict, waiting while the clock still shows that second, and never writes a record over one kept, so that two tables of verdicts never share a name and a verdict never ties in order with a record written before it (D-194).",
           "x-ont": "field.manual-run.time",
           "type": "string",
           "format": "date-time"
@@ -402,11 +417,41 @@
           "type": "string"
         },
         "origin": {
-          "description": "Who wrote the record: review, the reviewer's verdict by --review --record, or run, a run of a check of run outside a review by --run-record; a record without the line is the reviewer's, as before.",
+          "description": "Who wrote the record: review, the reviewer's verdict by --review --record, run, a run of a check of run outside a review by --run-record, or judged, a judged run of a judged check that judge.mjs record writes from the report of test:judged; a record without the line is the reviewer's, as before.",
           "x-ont": "field.manual-run.origin",
           "enum": [
             "review",
-            "run"
+            "run",
+            "judged"
+          ]
+        },
+        "class": {
+          "description": "On a fail, the classes of problem of its findings, separated by  · , as the reviewer names them, each in square brackets at the start of the evidence of the table's row; --record refuses a fail without one, and a not-run or a not-applicable without its reason in the evidence (D-187).",
+          "x-ont": "field.manual-run.class",
+          "type": "string"
+        },
+        "carried": {
+          "description": "The record a carried verdict carries: --record writes a record of its own for each carry it checked, on the checked commit, with the carried record's verdict and class, so that a verdict of an earlier result reaches the checked commit only by a carry the writer checked (D-187). A carried not-run or not-applicable has the reason of the record it carries, followed through carries, never the carry's own evidence, which is its citation: the writer refuses the carry of one that gives none of its own. The check of errors in code and the check of the analysis of the cause are never carried; the writer refuses their carry, and a record of either with Carried: is no verdict of it to any reader (D-192).",
+          "x-ont": "field.manual-run.carried",
+          "type": "string"
+        },
+        "base": {
+          "description": "The commit the diff of the review starts from, the base given to --review, which --record writes on each record: the one issue of verdicts after the narrow round is held only by records whose base is the narrow round's commit, verdicts given on its own diff (rule.one-issue-after-narrow, D-187).",
+          "x-ont": "field.manual-run.base",
+          "type": "string"
+        },
+        "screen": {
+          "description": "On a record of a judged run of a check of a view, <view> · <state> · <hash>: the screen of that view, in the state the suite names for the check, that the run captured and the judge judged, by the hash of its snapshot; judge.mjs record writes one for each view of the check, and the evidence of a release reads it (rule.screens-kept).",
+          "x-ont": "field.manual-run.screen",
+          "type": "string"
+        },
+        "way": {
+          "description": "How a check of run was carried out, on a pass or a fail of one: product, on the working product, mockup, in the mockup, or blind, by a fresh reader without context; a person who carried it out where the project chooses so is named by Performer:. --review --record takes it from the fifth cell of a row, --run-record from --way; a carry has the way of the record it carries (D-240).",
+          "x-ont": "field.manual-run.way",
+          "enum": [
+            "product",
+            "mockup",
+            "blind"
           ]
         },
         "check": {
@@ -508,7 +553,7 @@
           "minimum": 0
         },
         "findings": {
-          "description": "One line for each finding: its class of problem, named the same in every round of the task; its weight, important or nit; whether it is of this change or was there before; whether it is fixable within the task, not fixable without changing what the owner decided, or filed as a limitation or for later (rule.findings-filed); and the test that holds its fix, once fixed, or the file it is filed in.",
+          "description": "One line for each finding: its class of problem, named the same in every round of the task; its weight, important or nit; whether it is of this change or was there before; whether it is fixable within the task, not fixable without changing what the owner decided, or filed as a limitation or for later (rule.findings-filed); and the test that holds its fix, once fixed, or the file it is filed in. On a round of the review of a statement with Approval-rule: (field.review-round.approval-rule), the fourth field is the reviewer's kind of the finding, as round.mjs record copies it: fixable for a fix, which the executor makes with no new verdict; not fixable for a question, which only the owner answers, never filed, opening the gate of the round as derived.next-round says, except a question of a class that is no class of a finding of the full round before it on the narrow round of a goal's statement, which holds nothing and opens no gate; suggestion for a suggestion, which holds no approval, opens no gate and makes no round unclean; suggestion on a round of the result is an error of the record (D-219).",
           "x-ont": "field.review-round.findings",
           "type": "string"
         },
@@ -533,13 +578,13 @@
           "x-ont": "field.review-round.condition",
           "type": "string"
         },
-        "overspend": {
-          "description": "On the round that ends the task, what it spent past its budget with reserve, new input and output each, exactly as --task prints it, new input N of L, output N of L: the spend and the limit the tool computes, by the limits derived.task-budget gives, each number written one way, a whole number or a decimal with a point, such as 151.5; required past the limit and absent within it, by --task and the check alike. A round written with a snapshot of spend, Spend-record:, is compared with that snapshot's sums and limits, by --task and the check alike, so that CI, with no logs, and a later spend leave it as it was written (D-169). For a task of a goal past the goal's reserve, the goal's part follows, ; goal <goal>: new input N of L, output N of L; a goal itself, its own unit, is one sum against one set of limits and has the task's part alone, by the state of spend from the logs and by its snapshot alike (D-179).",
-          "x-ont": "field.review-round.overspend",
+        "acceptanceEvidence": {
+          "description": "On a review of the result whose reply gives Acceptance: clean or Condition: holds, the block Evidence: of the reply: - commit <hex>, the commit of the brief, and at least one of - ran <command> · <result>, a command the reviewer ran, - run <the executor's run> · <result> on <hex>, the executor's full run on the same commit, or - read <path>:<line>, a place read; a finding of a refused acceptance names its evidence, a file of the repository at the commit of the brief among them and a path that is no file there none, or a label measured, inferred or guessed after its origin; round.mjs record refuses a reply without them, ACCEPTANCE_EVIDENCE, and keeps them in the notes of the round (docs/parts/agent-workflow.md, Reporting back, D-291)",
+          "x-ont": "field.review-round.acceptance-evidence",
           "type": "string"
         },
         "briefTime": {
-          "description": "When round.mjs brief gave the round's brief, copied from it by round.mjs record; the start of the unit of budget is the earliest of them.",
+          "description": "When round.mjs brief gave the round's brief, copied from it by round.mjs record; the start of the unit of spend is the earliest of them.",
           "x-ont": "field.review-round.brief-time",
           "type": "string",
           "format": "date-time"
@@ -550,18 +595,31 @@
           "type": "string"
         },
         "spendRecord": {
-          "description": "The snapshot of spend round.mjs record wrote with the round, by its file name; the round's tokens are its sums of the round, and its Overspend: is compared with it.",
+          "description": "The snapshot of spend round.mjs record wrote with the round, by its file name; the round's tokens are its sums of the round. A line Overspend: of an older round is history, read and compared with nothing (rule.spend-reported).",
           "x-ont": "field.review-round.spend-record",
           "type": "string"
         },
         "gatePaths": {
-          "description": "On a round of the review of a statement, the statement's gate paths, Gate-paths: apart by , , which round.mjs record copies from the brief, so that a clean round approves them with the version it read (field.task-statement.gate-paths); the line on a round of the result is an error of the record (D-185).",
+          "description": "On a round of the review of a statement, the statement's gate paths, Gate-paths: apart by , , which round.mjs record copies from the brief, so that the event of derived.approval that approves the version carries them, a round, a record of corrections (ent.statement-correction) or the owner's approval (field.task-statement.gate-paths); the line on a round of the result is an error of the record (D-260).",
           "x-ont": "field.review-round.gate-paths",
           "type": "string"
+        },
+        "approvalRule": {
+          "description": "On a round of the review of a statement, which round.mjs record writes on every such round since D-219, Approval-rule: one-review on the statement of a task and Approval-rule: full-and-narrow on the statement of a goal, by the configuration's goals when it writes the round: the round follows the rules of one review, the one review of a task's statement or the full and the narrow round of a goal's, and says the kind of its statement (derived.statement-kind, derived.approval, derived.statement-next), and its findings carry their kind (field.review-round.findings). A round of the statement without the line was written before and reads as it did: a clean round approves the version it read, of any number or kind, and derived.next-round follows it. The line on a round of the result, or with another value, is an error of the record.",
+          "x-ont": "field.review-round.approval-rule",
+          "enum": [
+            "one-review",
+            "full-and-narrow"
+          ]
         },
         "cause": {
           "description": "On a round briefed after stagnation, the SHA-256 of the file of the analysis of the cause the executor gave round.mjs brief with --cause, copied from the brief by round.mjs record; a round without it, as every round before it, reads as it did.",
           "x-ont": "field.review-round.cause",
+          "type": "string"
+        },
+        "roundChecks": {
+          "description": "The line Round-checks: of a record of a round, once, the IDs of the checks of the record of a round its brief named, apart by , : the reader of rounds reads it, before the writer that writes it is merged, and gives it with the other fields of the round, deciding nothing by it; its meaning is set by the task that writes it, enforcement-verdicts-tests (D-186).",
+          "x-ont": "field.review-round.round-checks",
           "type": "string"
         },
         "runs": {
@@ -590,7 +648,7 @@
     },
     "task-statement": {
       "title": "Task statement",
-      "description": "What a task is to do, written before work on it starts: a file with the owner's sources for it, what to do and what not to do, its condition of done as commands and its budget. Its version is the SHA-256 of the file.",
+      "description": "What a task is to do, written before work on it starts: a file with the owner's sources for it, what to do and what not to do, its condition of done as commands. Its version is the SHA-256 of the file. The lines of a budget an older statement gives, Budget-new-input:, Budget-output: and Budget-reserve:, are history: read whatever they hold, never refused and deciding nothing (rule.spend-reported).",
       "x-ont": "ent.task-statement",
       "type": "object",
       "properties": {
@@ -619,20 +677,25 @@
           "x-ont": "field.task-statement.done-when",
           "type": "string"
         },
-        "budget": {
-          "description": "The task's own limits of new input and output tokens, on the lines Budget-new-input: and Budget-output:, and its reserve, the multiplier of the limits at which it stops, on the line Budget-reserve:, a number of 1 or more written as a whole number or a decimal with a point, such as 1.5, each in place of the project's default; a line given that cannot be read is named by --task.",
-          "x-ont": "field.task-statement.budget",
-          "type": "string"
-        },
         "goal": {
-          "description": "The goal the task is part of, on a line Goal: <goal>: its unit of budget where spend is counted from the logs. The unit of a task is the goal only when its statement names it so; a statement with no line is its own unit, with its own limits, and no error (D-179). The line is read from the statement file given, its line or its absence; with no file given, as in CI and round.mjs record, from the records of the version that applies (derived.task-budget) that copy the statement's lines of the budget, the task's kept brief of that version, or else its latest record of done of it, or else its latest snapshot of spend of it, whose Unit: is the goal where it is not the task, by the record's line or its absence, so that a version with no line is its own unit whatever an older version named; only where no record of that version copies those lines, as for a version whose only record is the owner's approval, from the latest of the task's records of another version that carries a line; with no line there the task is its own unit (D-179). The configuration lists each goal's tasks under goals, its composition: a line that names a goal the configuration does not list, or a goal whose list does not hold the task, is an error of --task, round.mjs and done.mjs, and a record of done or a kept brief whose line is so is an error of the check; a task listed under two goals is an error. The commands of a goal, --task <goal>, the goal's record of done and the brief of its acceptance, count it whole by that composition, its tasks whose statements have no line included.",
+          "description": "The goal the task is part of, on a line Goal: <goal>: the unit whose spend the line of spend sums where spend is counted from the logs (derived.spend-line). The unit of a task is the goal only when its statement names it so; a statement with no line is its own unit, and no error (D-179). The line is read from the statement file given, its line or its absence; with no file given, as in CI and round.mjs record, from the records of the version that applies (derived.spend-line), chosen by the version they name, the task's kept brief of that version, or else its latest record of done of it, or else its latest snapshot of spend of it, whose Unit: is the goal where it is not the task, by the record's line or its absence, so that a version with no line is its own unit whatever an older version named; only where no record of that version is there but the owner's approval, as for a version whose only record is the owner's approval, from the latest of the task's records of another version that carries a line; with no line there the task is its own unit (D-179). The configuration lists each goal's tasks under goals, its composition: a line that names a goal the configuration does not list, or a goal whose list does not hold the task, is an error of --task, round.mjs and done.mjs, and a record of done or a kept brief whose line is so is an error of the check; a task listed under two goals is an error. The commands of a goal, --task <goal>, the goal's record of done and the brief of its acceptance, count it whole by that composition, its tasks whose statements have no line included.",
           "x-ont": "field.task-statement.goal",
           "type": "string"
         },
         "gatePaths": {
-          "description": "The gate paths the task may change, in the syntax of mergeGate.paths, on one or more lines Gate-paths:, apart by commas or spaces. The approval of the version carries them: round.mjs brief of a round of the statement's review and approve.mjs --kind approval copy them into the brief, the round and the record of approval, and the guard, which reads no statement, reads them there (inv.gate-path-in-approval); a version with no line allows no gate path (D-185).",
+          "description": "The gate paths the task may change, in the syntax of mergeGate.paths, on one or more lines Gate-paths:, apart by commas or spaces. The approval of the version carries them: round.mjs brief of a round of the statement's review, round.mjs corrected and approve.mjs --kind approval copy them into the brief, the round, the record of corrections and the record of approval, and the guard, which reads no statement, reads them there (inv.gate-path-in-approval); a version with no line allows no gate path (D-260).",
           "x-ont": "field.task-statement.gate-paths",
           "type": "string"
+        },
+        "paths": {
+          "description": "The paths the task's own work may change, in the syntax of mergeGate.paths, on one or more lines Paths:, apart by commas or spaces. Where the statement has the line, done.mjs refuses a commit of the task that changes a path outside these and the gate paths, other than a record of the process; a statement with no line is refused where it was first approved after taskRecords.pathsFrom reached main (field.task-statement.paths-from), and one first approved before is named on a line NOTE and its commits are not checked (rule.commit-finished-work, D-280).",
+          "x-ont": "field.task-statement.paths",
+          "type": "string"
+        },
+        "pathsFrom": {
+          "description": "The key taskRecords.pathsFrom of the configuration: where the configuration of main sets it, own paths start at the committer time of the commit of main's first-parent history that brought the key in, the merge of the gate of done.mjs; a statement whose first approval is not before it and that names no line Paths: is refused by done.mjs with DONE_NOT_COMMITTED, and one first approved before it keeps its approval. Not where main does not set it (D-280).",
+          "x-ont": "field.task-statement.paths-from",
+          "type": "boolean"
         }
       },
       "required": [
@@ -671,7 +734,7 @@
           "format": "date-time"
         },
         "kind": {
-          "description": "approval, the owner's approval of the version, or gate, his answer to the gate of the round it names, which closes that gate alone, the other gates staying open, and approves no version (derived.approval); publish is the owner's permission to publish (ent.publish-permission), no approval of a version either; a record without the line is an approval (D-185).",
+          "description": "approval, the owner's approval of the version, or gate, his answer to the gate of the round it names, with the outcome merge as is where the option he chose carries it (field.owner-approval.outcome), which closes that gate alone, the other gates staying open, and approves no version (derived.approval); publish is the owner's permission to publish (ent.publish-permission), no approval of a version either; a record without the line is an approval (D-260).",
           "x-ont": "field.owner-approval.kind",
           "enum": [
             "approval",
@@ -689,13 +752,15 @@
           "x-ont": "field.owner-approval.round",
           "type": "string"
         },
-        "budget": {
-          "description": "The limits and the reserve of the version the record names, as approve.mjs copies them from the lines Budget-new-input:, Budget-output: and Budget-reserve: of its statement, as done.mjs does, each a number or none, so that a record of the approval is a record of that version for derived.task-budget; a record written before these lines carries none and reads as before (D-179).",
-          "x-ont": "field.owner-approval.budget",
-          "type": "string"
+        "outcome": {
+          "description": "On an answer to the gate of a round, Outcome: merge as is when the option the owner chose is tagged [accept], its meaning accept in the registry: it ends the step of the review of the result at the round it names, and every finding left of that round, on merging and of acceptance, not filed, goes to a ticket later under issues/ that holds its class word for word, after which the change is merged (derived.next-round); an answer without it closes the gate and gives one more round. approve.mjs writes it only within the owner's answer 1324: for a task the configuration lists under the goal enforcement, while it lists it there, the end of the goal being the end of that list, and at the gate of a round of the review of the result at which the ceiling of rule.rounds-converge is spent, never at a round before it, after a confirmed condition either (D-213); the outcomes --task names offer the option only there; it refuses the option elsewhere, and on --kind approval and --kind publish; a record with the line that is no answer to a gate, or with another value, cannot be read. Of several answers to the gate of one round, the latest by time decides (D-211).",
+          "x-ont": "field.owner-approval.outcome",
+          "enum": [
+            "merge as is"
+          ]
         },
         "gatePaths": {
-          "description": "On an approval, the gate paths of the version it approves, Gate-paths: apart by , , as approve.mjs copies them from the statement's lines (field.task-statement.gate-paths); none where the statement has none (D-185).",
+          "description": "On an approval, the gate paths of the version it approves, Gate-paths: apart by , , as approve.mjs copies them from the statement's lines (field.task-statement.gate-paths); none where the statement has none (D-260).",
           "x-ont": "field.owner-approval.gate-paths",
           "type": "string"
         },
@@ -714,6 +779,58 @@
         "statement"
       ]
     },
+    "statement-correction": {
+      "title": "Statement correction",
+      "description": "The executor's record that the fixes of a round of the review of a statement are made in a version, which it approves (D-219): Record: corrected, one file <time>-<task>-corrected.md in the directory the configuration names under taskRecords, with its seal, written only by round.mjs corrected (action.record-correction), after the one review of a task's statement or the narrow round of a goal's; it is an event of derived.approval, read by every reader of the approval through it, never the owner's approval: it closes no gate.",
+      "x-ont": "ent.statement-correction",
+      "type": "object",
+      "properties": {
+        "task": {
+          "description": "The task, named as in its rounds of review.",
+          "x-ont": "field.statement-correction.task",
+          "type": "string"
+        },
+        "round": {
+          "description": "The file of the round whose fixes it records, a round of the review of the statement of its task; a record that names no such round, or whose version read is not that round's, cannot be read.",
+          "x-ont": "field.statement-correction.round",
+          "type": "string"
+        },
+        "read": {
+          "description": "Read-hash:, the SHA-256 of the version the round read.",
+          "x-ont": "field.statement-correction.read",
+          "type": "string"
+        },
+        "fixed": {
+          "description": "Under Fixed:, one line - class for each class of a fix of the round that holds its approval, word for word: of a task's round every fix, of a goal's narrow round every fix of a class of the full round before it; none when the round has no such fix.",
+          "x-ont": "field.statement-correction.fixed",
+          "type": "string"
+        },
+        "gatePaths": {
+          "description": "The gate paths of the version it approves, Gate-paths: apart by , , from the statement's lines and within those of the round (field.task-statement.gate-paths); none where the statement has none.",
+          "x-ont": "field.statement-correction.gate-paths",
+          "type": "string"
+        },
+        "time": {
+          "description": "When it was written, in UTC to the second.",
+          "x-ont": "field.statement-correction.time",
+          "type": "string",
+          "format": "date-time"
+        },
+        "statement": {
+          "description": "The version it approves, Statement-hash:.",
+          "x-ont": "edge.statement-correction.statement",
+          "type": "string",
+          "x-ont-ref": "ent.task-statement"
+        }
+      },
+      "required": [
+        "task",
+        "round",
+        "read",
+        "time",
+        "statement"
+      ]
+    },
     "publish-permission": {
       "title": "Publish permission",
       "description": "The owner's permission to publish the work of a goal or of a task, in his own words: one file <time>-<scope>-publish.md in the directory the configuration names under taskRecords, Record: approval with Kind: publish; no approval of a version of a statement, and it names none.",
@@ -721,7 +838,7 @@
       "type": "object",
       "properties": {
         "scope": {
-          "description": "A goal of the configuration's goals, whose tasks and pull requests of records alone it covers, or a task, which it covers alone.",
+          "description": "A goal of the configuration's goals, whose tasks and pull requests of records alone it covers; a task, which it covers alone; or a release, release-<major>-<minor>-<patch> of the protocol or product-release-<major>-<minor>-<patch> of a product, which covers only the pull requests of the records of that release, of its records of judged runs, and its publication (rule.release-record-pr, action.publish-release); a permission of a goal or of another version allows no release, and the pull request of records of judged runs needs that of a release still to come, greater than every release of its kind the base holds. The registry's question names the scope whole, or a release of the protocol by its tag v<version>, never as part of a longer name: release-0-2-10, product-release-0-2-1 and v0.2.10 name no release-0-2-1, as a task, a version and a round are named whole for the other kinds.",
           "x-ont": "field.publish-permission.scope",
           "type": "string"
         },
@@ -774,13 +891,13 @@
           "type": "string"
         },
         "commit": {
-          "description": "The commit of the result, in full.",
+          "description": "The commit of the result, in full: the commit of the work, HEAD or, while HEAD is no commit of the work, the one under it that is, a commit whose own changes are records of the process alone, against its one parent or, for a merge, against each parent the branch did not get from main, being none; the brief, the writer of verdicts and the guard name the same commit (D-263).",
           "x-ont": "field.task-result.commit",
           "type": "string"
         },
-        "budget": {
-          "description": "The statement's own limits and reserve, as done.mjs copies them from its lines Budget-new-input:, Budget-output: and Budget-reserve:, each a number or none; a reader given no file of that version reads its limits from them by derived.task-budget, and --task refuses the latest record of done of its statement's file's version whose limits or reserve are not the file's; a record of done of another version is not compared with the file. With them, the statement's goal, Goal:, where it names one, from which a reader given no file reads the scope of the budget, held to the configuration's goals (field.task-statement.goal, D-179). A record made before these lines carries none, and one made before the line of the reserve carries no reserve.",
-          "x-ont": "field.task-result.budget",
+        "goal": {
+          "description": "The statement's goal, Goal:, where it names one, from which a reader given no file reads the scope of the line of spend, held to the configuration's goals (field.task-statement.goal, D-179); a record made before the line names none. The lines Budget-new-input:, Budget-output: and Budget-reserve: an older record carries are history (rule.spend-reported), and done.mjs writes none.",
+          "x-ont": "field.task-result.goal",
           "type": "string"
         },
         "checks": {
@@ -789,8 +906,13 @@
           "type": "string"
         },
         "evidence": {
-          "description": "What the approved statement asks the record of done to name besides the commands of done, such as each row of the catalogue the task changed, one line each under a line Evidence: after the checks, as done.mjs --evidence FILE copies them from the file's lines that are not blank; a reviewer of acceptance reads it there. Where the configuration sets records.latinOnly, its lines hold only English text and paths of the repository, as a record of a gate change does (rule.records-english-in-repo): done.mjs refuses such a file and writes nothing, and the check refuses a record of done whose evidence does not, naming the letter or the path and its line. A record made without it carries none (D-166).",
+          "description": "What the approved statement asks the record of done to name besides the commands of done, such as each row of the catalogue the task changed, one line each under a line Evidence: after the checks, as done.mjs --evidence FILE copies them from the file's lines that are not blank; a reviewer of acceptance reads it there. Where the configuration sets records.latinOnly, its lines hold only English text and paths of the repository, as a record of a gate change does (rule.records-english-in-repo): done.mjs refuses such a file and writes nothing, and the check refuses a record of done whose evidence does not, naming the letter or the path and its line. A record made without it carries none (D-166). Each line names its evidence or a label (docs/parts/agent-workflow.md, Reporting back, D-291): a path of the repository, a file in the tree of the commit of done of any extension or none, nested or at the root, with or without its line, or a test's file alone, the name of a file of that tree, while a path that is no file of that tree is no evidence whatever its shape, an ID of a check of the catalogue, a command with its result after  · , or a label measured, inferred or guessed first; done.mjs refuses a line with none of them, ERROR · EVIDENCE_UNNAMED · …, and writes no record; a record written before reads as it did.",
           "x-ont": "field.task-result.evidence",
+          "type": "string"
+        },
+        "fixTests": {
+          "description": "The block Fix-tests: of a record of done that ends a range of fixes: each test a record of fixes of the range names, by its file and the part of a test's name the record gives (D-187), decided by done.mjs on the commit of done, apart from the commands of done, from one run of the whole file alone with the TAP reporter, its tests as the one reader of the report gives them and by the one function of the report's rule (derived.report-proven): a test that passed with the part in its name, or in the name of a passed test around it; the name of the file alone holds no test; written - file · part · passed; a test not found, skipped, marked todo or failed writes no record. The guard counts a decision by a test only by this block of the record of done that ended the range (D-187, D-202).",
+          "x-ont": "field.task-result.fix-tests",
           "type": "string"
         },
         "time": {
@@ -844,7 +966,7 @@
           "minimum": 0
         },
         "tokensCached": {
-          "description": "The input tokens it read from a cache, which no budget counts.",
+          "description": "The input tokens it read from a cache, which no sum of spend counts.",
           "x-ont": "field.task-spend.tokens-cached",
           "type": "integer",
           "minimum": 0
@@ -869,6 +991,47 @@
         "task"
       ]
     },
+    "reporting-record": {
+      "title": "Reporting record",
+      "description": "A record of Reporting back (docs/parts/agent-workflow.md): the task, its kind, its fields and its time, one file <time>-<task>-<kind>.md in the directory the configuration names under taskRecords, written by task-record.mjs with its seal and never by hand (rule.records-by-tool, D-291).",
+      "x-ont": "ent.reporting-record",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "description": "unattended, the start of a long run of an executor on the task with no one watching; handoff, that run handed back and taken by another executor; pause, the task paused by the word of the owner or of the thread of its goal, with who paused it, By:, and the word, Source:; resume-note, the resume note left on the ticket; resume, the task resumed, with who resumed it, By:. A handoff follows only a long unattended run that waits for its handoff, and a new unattended of another executor only after that handoff: a later run never takes the place of one that waits, a resume note only a pause with no resume after it, a resume only a note after the last pause.",
+          "x-ont": "field.reporting-record.kind",
+          "type": "string"
+        },
+        "executor": {
+          "description": "The sessions of an executor, as ONT_EXECUTOR_SESSIONS lists them: of the run on Executor: of unattended; of the run, From:, and of the executor who takes it, To:, on handoff. A new session of the same executor keeps its earlier sessions in the list.",
+          "x-ont": "field.reporting-record.executor",
+          "type": "string"
+        },
+        "ticket": {
+          "description": "The ticket of the task, on unattended, handoff and resume-note, and on handoff where on it the decision trail is, Trail:, both in words, never a path outside the repository (rule.records-english-in-repo): the trail and the note live on the ticket.",
+          "x-ont": "field.reporting-record.ticket",
+          "type": "string"
+        },
+        "note": {
+          "description": "On resume-note and handoff, the branch, Branch:; on resume-note, what is done and verified, Done:, what is open, Open:, and the first action on resume, First:; the writer refuses a note with no ticket or any of these fields.",
+          "x-ont": "field.reporting-record.note",
+          "type": "string"
+        },
+        "task": {
+          "description": "The task the record is of, named as in its rounds, which names its file too.",
+          "x-ont": "edge.reporting-record.task",
+          "type": "string",
+          "x-ont-ref": "ent.task-statement"
+        }
+      },
+      "required": [
+        "kind",
+        "executor",
+        "ticket",
+        "note",
+        "task"
+      ]
+    },
     "merge-gate": {
       "title": "Merge gate",
       "description": "The server's refusal to merge into main a pull request whose required checks did not pass on its head, or whose branch does not contain main: a ruleset of the repository on GitHub, with the two checks it requires, which no agent can skip as it can skip a hook of its clone.",
@@ -876,7 +1039,7 @@
       "type": "object",
       "properties": {
         "fullCheck": {
-          "description": "The workflow ont-check, run on pull_request with a read-only token: the check of the approach, of the example and of the templates, the guard of decisions against the pull request's base, which fails when that base is not a commit it finds, and every test suite npm test runs but the judged; it runs the pull request's code.",
+          "description": "The workflow ont-check, run on pull_request with a read-only token: the check of the approach, of the example and of the templates, the guard of decisions against the pull request's base, which fails when that base is not a commit it finds, and every test suite npm test runs but the judged; it runs the pull request's code. Each step after the drift check runs whatever the steps before it ended with, and the report of the example is read when the approach's fails, so that no failure hides the diagnostics of another; test:ci runs each file of each suite apart by ont-check --run-suites DIR --base REF, given the base of the pull request, and writes the report of each run. On a pull request whose diff, from the merge base of its base and its head, touches a gate path of mergeGate.paths of the configuration at the base, by isGatePath, the guard's one function for it, as merge-gate.mjs gate-touched answers, failing closed with 2 and no answer on a base or head that is no commit, no common commit or a configuration at the base it cannot read, and judging a path taken out of mergeGate.paths by the base's paths, a step of the same job starts the audit pass, test:audit given the base (field.test-suite.audit-command), before test:ci, so that the two run side by side, and a step after the report waits for its end and fails when it failed or did not end; on any other pull request the pass does not start apart, and the step that waits says so. Given a base that does not leave the suite of the pass out of the report, as on the pull request that brings it, test:audit runs nothing (action.run-apart) and test:ci runs that suite with the covered ones, a failure of it failing the tests, so that whether the pass runs apart is decided in one place, leftOut with the base, and a run of the job runs the pass at most once (D-232). No filter of paths of the workflow decides it, so that the required check never waits for a run that was skipped. After the report, and before the step that waits for the audit pass, it runs --gates of the approach and of the example, as information (action.check-gates, D-250).",
           "x-ont": "field.merge-gate.full-check",
           "type": "string"
         },
@@ -891,18 +1054,38 @@
           "type": "string"
         },
         "ruleFile": {
-          "description": "The file of the repository that the configuration names under mergeGate.rules, holding the ruleset of main as the GitHub API takes it and the permissions of Actions the gate needs, so that the settings on GitHub can be compared with it.",
+          "description": "The file of the repository that the configuration names under mergeGate.rules, holding the ruleset of main as the GitHub API takes it, the tag ruleset (field.merge-gate.tag-ruleset), the environment of the publication workflow (field.merge-gate.release-workflow) and the permissions of Actions the gate needs, so that the settings on GitHub can be compared with it.",
           "x-ont": "field.merge-gate.rule-file",
           "type": "string"
         },
+        "tagRuleset": {
+          "description": "The ruleset of the rule file under tagRuleset: target tag, the tags refs/tags/v*, active, its rules creation, update and deletion, and one actor that bypasses it, the deploy key of the publication workflow, so that no one else, an administrator included, creates, moves or deletes a tag of a release; the tag v0.1 stays as it is.",
+          "x-ont": "field.merge-gate.tag-ruleset",
+          "type": "string"
+        },
+        "releaseWorkflow": {
+          "description": "The workflow ont-release, started on demand on main, in the environment the rule file names under release, whose deployment branch is main alone and whose secret is the deploy key that bypasses the tag ruleset. Its checks, release.mjs --publish --checks-only (action.publish-release), run in a job of their own with no environment and no secret; only its job of the tag, after them and on the commit they checked, reads the key, and runs release.mjs --publish --tag-only --checked <commit>, which runs no test, no check and no npm, so that no code of the repository that the checks run holds the key. A run of another branch gets no key.",
+          "x-ont": "field.merge-gate.release-workflow",
+          "type": "string"
+        },
         "ciWorkflow": {
-          "description": "The workflow file of a project's full check, which its configuration names under ci.workflow from its root; the templates give one.",
+          "description": "The workflow file of a project's full check, which its configuration names under ci.workflow from its root; the templates give one, whose steps after the check of the pin run whatever the steps before them ended with.",
           "x-ont": "field.merge-gate.ci-workflow",
           "type": "string"
         },
         "taskState": {
-          "description": "The key mergeGate.taskState of the configuration: where the configuration at the base of a pull request sets it, the guard holds the merge by the state of the task (rule.merge-by-task-state), reading the composition of the goals, goals, from that base too; the pull request that brings the key is not held by it, and the next one is (D-185).",
+          "description": "The key mergeGate.taskState of the configuration: where the configuration at the base of a pull request sets it, the guard holds the merge by the state of the task (rule.merge-by-task-state), reading the composition of the goals, goals, from that base too; the pull request that brings the key is not held by it, and the next one is (D-260).",
           "x-ont": "field.merge-gate.task-state",
+          "type": "boolean"
+        },
+        "releases": {
+          "description": "Where the configuration at the base of a pull request sets mergeGate.releases, the guard holds a pull request of the records of a release by rule.release-record-pr and one of records of judged runs by rule.judged-records-pr, not as a change of a task; mergeGate.products names the configurations of the products whose records of releases and of judged runs it reads, at the base.",
+          "x-ont": "field.merge-gate.releases",
+          "type": "boolean"
+        },
+        "verdicts": {
+          "description": "The key mergeGate.verdicts of the configuration: where the configuration at the base of a pull request sets it, the guard holds the merge of a change of a task by its verdicts (rule.verdicts-hold-merge); the pull request that brings the key is not held by it, and the next one is (D-187).",
+          "x-ont": "field.merge-gate.verdicts",
           "type": "boolean"
         },
         "driftWorkflow": {
@@ -979,12 +1162,12 @@
     },
     "gate-proof": {
       "title": "Gate proof",
-      "description": "The record of a live probe of a gate on GitHub: one file <time>-<task>-gate-proof.md, named by the task whose gate it probes, in the directory the configuration names under taskRecords, Record: gate-proof.",
+      "description": "The record of a live probe of a gate: on GitHub, of a pull request or of a push, or of a step of the tool that refuses outside a pull request, run on main after the merge of the task whose gate it is; one file <time>-<task>-gate-proof.md, named by the task whose gate it probes, in the directory the configuration names under taskRecords, Record: gate-proof.",
       "x-ont": "ent.gate-proof",
       "type": "object",
       "properties": {
         "kind": {
-          "description": "A refusal is proven by an attack the gate refused; a pass by an ordinary merge through it.",
+          "description": "A refusal is proven by an attack the gate refused; a pass by an ordinary merge through it, or for a step by an ordinary run of that step, for the gate of done.mjs the next record of done of another task on main after the merge of the task.",
           "x-ont": "field.gate-proof.kind",
           "enum": [
             "refusal",
@@ -992,17 +1175,18 @@
           ]
         },
         "probe": {
-          "description": "pr <number> for a pull request, push <ref> for a push.",
+          "description": "pr <number> for a pull request, push <ref> for a push, step <step> for a step of the tool run outside a pull request: step next for --next (D-270), step <command> for a refusal of a step of the tool on a copy of main, such as judge.mjs record, release.mjs <version> or an attack on done.mjs, the command the writer ran in a temporary worktree of main (D-260, D-280), or step done for the pass of the gate of done.mjs, the next record of done of another task on main (D-280).",
           "x-ont": "field.gate-proof.probe",
           "type": "string"
         },
         "result": {
-          "description": "What GitHub did with the attempt; a proof counts only when it agrees with its kind.",
+          "description": "What GitHub or the step did with the attempt; a proof counts only when it agrees with its kind: a refusal refused, a pass of a pull request merged, a pass of a step passed.",
           "x-ont": "field.gate-proof.result",
           "enum": [
             "refused",
             "merged",
-            "pushed"
+            "pushed",
+            "passed"
           ]
         },
         "refusedBy": {
@@ -1011,7 +1195,7 @@
           "type": "string"
         },
         "head": {
-          "description": "For a pull request, the commit of its head, in full.",
+          "description": "For a pull request, the commit of its head, in full; for a step, the commit of main it ran on, in full.",
           "x-ont": "field.gate-proof.head",
           "type": "string"
         },
@@ -1026,7 +1210,7 @@
           "type": "string"
         },
         "check": {
-          "description": "For a pull request, the check that ran on its head and its result, <name> · <result>.",
+          "description": "For a pull request, the check that ran on its head and its result, <name> · <result>; for a step, the command of the step and its result, <command> · <failure or success>.",
           "x-ont": "field.gate-proof.check",
           "type": "string"
         },
@@ -1041,7 +1225,7 @@
           "type": "string"
         },
         "answer": {
-          "description": "For a refusal, GitHub's answer to the attempt to merge or to push.",
+          "description": "For a refusal, GitHub's answer to the attempt to merge or to push, or for a step the line of diagnostics with the code that refused it; a refusal of a step whose answer names no code of a gate is not well formed (D-280).",
           "x-ont": "field.gate-proof.answer",
           "type": "string"
         },
@@ -1055,6 +1239,16 @@
           "x-ont": "field.gate-proof.time",
           "type": "string",
           "format": "date-time"
+        },
+        "within": {
+          "description": "The gate of the task the probe proves, by its name, where the task's codes under mergeGate.codes are given by gate, each with its codes and what its diagnostic names; the writer counts a refusal only by the diagnostic of that gate, its code with what it names, and any other code of the task only of a gate after it in the order the task gives.",
+          "x-ont": "field.gate-proof.within",
+          "type": "string"
+        },
+        "codes": {
+          "description": "For a refusal, the codes of the gate that the output of the refusing check or step held on its lines of diagnostics, as the writer found them, separated by , ; the reader of the goal's end tells two refusals of one check apart by them. A record written before the line has none and is read as before, told apart by its probe or its head (D-298).",
+          "x-ont": "field.gate-proof.codes",
+          "type": "string"
         },
         "gate": {
           "description": "The task whose gate was probed, named as in its rounds, on the line Gate:.",
@@ -1088,7 +1282,7 @@
           "type": "boolean"
         },
         "refusalCode": {
-          "description": "What the guard prints on a line CODE <code>, once for each rule a pull request breaks: GATE_PATH_UNAPPROVED, SEAL_MISSING, SEAL_WRONG, RECORD_CHANGED and RECORD_REMOVED; where field.merge-gate.task-state is set at the base, TASK_UNNAMED, TASK_NOT_DONE, TASK_HEAD_UNREVIEWED, WORK_BEFORE_APPROVAL, MERGE_UNPERMITTED (rule.merge-by-task-state) and GATE_PATH_OUTSIDE_APPROVAL (inv.gate-path-in-approval); and from the comparison of the rules on GitHub, RULES_DRIFT and RULES_UNREAD (inv.rules-match-file); the configuration lists under mergeGate.codes the codes of each task's gate, which a gate proof of a refusal compares with the output of the check.",
+          "description": "What the guard prints on a line CODE <code>, once for each rule a pull request breaks: GATE_PATH_UNAPPROVED, SEAL_MISSING, SEAL_WRONG, RECORD_CHANGED and RECORD_REMOVED; where field.merge-gate.task-state is set at the base, TASK_UNNAMED, TASK_NOT_DONE, TASK_HEAD_UNREVIEWED, WORK_BEFORE_APPROVAL, MERGE_UNPERMITTED (rule.merge-by-task-state) and GATE_PATH_OUTSIDE_APPROVAL (inv.gate-path-in-approval); where the configuration at the base lists it under mergeGate.codes, VERDICT_RUN_UNSHOWN (inv.run-verdict-shows-run); and from the comparison of the rules on GitHub, RULES_DRIFT and RULES_UNREAD (inv.rules-match-file); the configuration lists under mergeGate.codes the codes of each task's gate, which a gate proof of a refusal compares with the output of the check. A task's codes may be given by gate instead, an object of its gates in their order, each with codes and, where its diagnostic names one thing, names, such as the ID of the check of the blind walk; a gate proof names its gate within the task (field.gate-proof.within).",
           "x-ont": "field.process-record.refusal-code",
           "type": "string"
         },
@@ -1112,7 +1306,7 @@
       "type": "object",
       "properties": {
         "lines": {
-          "description": "Task:, Step:, Narrow:, Number:, Statement-hash:, Goal: where the statement names one, from which a reader given no file reads the scope of the budget, held to the configuration's goals (field.task-statement.goal, D-179), Budget-new-input:, Budget-output: and Budget-reserve:, the statement's limits and reserve, each a number or none, the limits of the brief's version, which round.mjs record reads by derived.task-budget for that version, whatever version is approved in force, for a round of the review of a statement that has them, Gate-paths:, its gate paths, which round.mjs record copies into the round (field.review-round.gate-paths, D-185), Commits:, for a round of the result Done:, the record of done it reviews, whose commit Commits: gives, on a round briefed after stagnation Cause:, the SHA-256 of the analysis of the cause given with --cause (field.review-round.cause), and Brief-time:, when the brief was given.",
+          "description": "Task:, Step:, Narrow:, Number:, Statement-hash:, Goal: where the statement names one, from which a reader given no file reads the scope of the line of spend, held to the configuration's goals (field.task-statement.goal, D-179), Gate-paths:, its gate paths, which round.mjs record copies into the round (field.review-round.gate-paths, D-260), Commits:, for a round of the result Done:, the record of done it reviews, whose commit Commits: gives, on a round briefed after stagnation Cause:, the SHA-256 of the analysis of the cause given with --cause (field.review-round.cause), and Brief-time:, when the brief was given, a second later than every record of the process kept that is not dated after the clock, so that no verdict given before the brief reads as given for its round (D-194).",
           "x-ont": "field.round-brief.lines",
           "type": "string"
         },
@@ -1137,7 +1331,7 @@
     },
     "fixes-record": {
       "title": "Fixes record",
-      "description": "The record of the tests that hold the fixes of the findings of one round: Record: fixes, one file <time>-<task>-fixes.md in the directory the configuration names under taskRecords, with its seal.",
+      "description": "The record of the fixes of the findings of one round, in one of two forms, the tests that hold them, or the one issue of verdicts after the narrow round (field.fixes-record.issue) with or without tests, never neither, in the closed grammar its writers emit: an optional line Seal:, the fields Record:, Task:, Round:, Time: and Issue:, each once, then the blocks Tests:, Issue-findings: and Filed:, each once with its lines - …, and no other line, no heading and no notes; Tests: is required unless a valid Issue: is given, Issue-findings: and Filed: are given only with Issue:, and a line of Filed: is limitation or later: Record: fixes, one file <time>-<task>-fixes.md in the directory the configuration names under taskRecords, with its seal.",
       "x-ont": "ent.fixes-record",
       "type": "object",
       "properties": {
@@ -1148,25 +1342,29 @@
           "x-ont-ref": "ent.review-round"
         },
         "tests": {
-          "description": "Under Tests:, one line for each class of a fixable finding of that round, word for word, with the file and the name of its test, - class · file · name; the reader of rounds takes the test of a finding from it when the round's record gives none, so that derived.next-round sees the fix held, and the record of the round is never changed.",
+          "description": "Under Tests:, one line for each class of a fixable finding of that round, word for word, with the file and the name of its test, - class · file · name; the reader of rounds takes the test of a finding from it when the round's record gives none, so that derived.next-round sees the fix held, and the record of the round is never changed. It may be left out only where the record names a valid Issue: (field.fixes-record.issue): a record of fixes holds valid tests, a valid issue or both, never neither, and a valid issue excuses no line under Tests: that is not - class · file · name with a path of the repository (D-186).",
           "x-ont": "field.fixes-record.tests",
+          "type": "string"
+        },
+        "issue": {
+          "description": "The line Issue: of a record of fixes, a commit of seven to forty hexadecimal characters, once: the commit of the one issue of verdicts after the narrow round (rule.one-issue-after-narrow), with, under Issue-findings:, the classes of the rows of the table of findings the reviewer of the issue gave, copied by round.mjs fixes --issue <commit> --findings <reply>, and under Filed: the rare ones filed, each with its file. A record with a valid issue may give no line under Tests: (D-186, D-187).",
+          "x-ont": "field.fixes-record.issue",
           "type": "string"
         }
       },
       "required": [
         "round",
-        "tests",
         "round"
       ]
     },
     "spend-snapshot": {
       "title": "Spend snapshot",
-      "description": "The spend of a unit of budget at the time a writer ran: Record: spend-snapshot, one file <time>-<task>-spend-snapshot.md in the directory the configuration names under taskRecords, which round.mjs record writes with its round.",
+      "description": "The spend of a unit at the time a writer ran: Record: spend-snapshot, one file <time>-<task>-spend-snapshot.md in the directory the configuration names under taskRecords, which round.mjs record writes with its round.",
       "x-ont": "ent.spend-snapshot",
       "type": "object",
       "properties": {
         "unit": {
-          "description": "The unit of budget, Unit:: the goal the statement names on Goal:, or the task; and Unit-start:, when the unit began.",
+          "description": "The unit of spend, Unit:: the goal the statement names on Goal:, or the task; and Unit-start:, when the unit began.",
           "x-ont": "field.spend-snapshot.unit",
           "type": "string"
         },
@@ -1175,9 +1373,9 @@
           "x-ont": "field.spend-snapshot.sums",
           "type": "string"
         },
-        "limits": {
-          "description": "The limits and the reserve the sums were compared with, of the unit and of the task, with the versions of the statements they are of, the goal's approved version and, for the task, the version that applies to the writer, a round's brief's (derived.task-budget): Unit-limit-new:, Unit-limit-out:, Unit-reserve:, Unit-statement-hash:, the same with Task-, each a number or none.",
-          "x-ont": "field.spend-snapshot.limits",
+        "version": {
+          "description": "The version of the task's statement that applies to the writer, a round's brief's (derived.spend-line), on Task-statement-hash:, a SHA-256 or none: a reader with no logs takes only the latest snapshot of that version, never one of another, and from it the line Goal: of that version or its absence (field.task-statement.goal). The limits, reserves and Unit-statement-hash: an older snapshot carries are history (rule.spend-reported).",
+          "x-ont": "field.spend-snapshot.version",
           "type": "string"
         },
         "round": {
@@ -1196,7 +1394,7 @@
       "required": [
         "unit",
         "sums",
-        "limits",
+        "version",
         "round",
         "task"
       ]
@@ -1244,6 +1442,26 @@
           "x-ont": "field.test-suite.cover",
           "type": "string"
         },
+        "judgedCommand": {
+          "description": "npm run --silent test:judged: runs the judged suite of the example with the judge JUDGE names, and fails when JUDGE is not set, when JUDGE_VERDICTS, or for the judged checks of views JUDGE_SCREENS, is not set or is inside the repository, and when a test is skipped or does not pass; it keeps the report of its run, with the commit, the state of the working tree and the screens written, where JUDGE_VERDICTS points. CI does not run it and npm test no longer runs the judged suite; the executor runs it on changes that touch what it judges and before a release (answer 1042 b, D-187).",
+          "x-ont": "field.test-suite.judged-command",
+          "type": "string"
+        },
+        "auditCommand": {
+          "description": "npm run --silent test:audit: runs the suite audit, the pass of the table of the audit rows (check.agent-rules.audit-rows-held), by --run-apart audit (action.run-apart), and fails unless the check it names passed in the report of its run. It runs before a release of the protocol (action.release-protocol), in the full check of a pull request that touches a gate path of its base (field.merge-gate.full-check), and in the final check of the goal enforcement; npm test, test:ci and CI on any other pull request do not run it (answer 1301 a, D-230). Given a base that does not leave the suite audit out, as on the pull request that brings it, test:audit with that base runs nothing and test:ci with it runs the suite as a covered one (D-232): a run of CI runs the pass once.",
+          "x-ont": "field.test-suite.audit-command",
+          "type": "string"
+        },
+        "screens": {
+          "description": "For a judged suite, the state of the screen of each judged check of a view it names, { \"<check>\": \"<state>\" }: the writer of judged records asks for a capture of that view in that state, the screen of the check's own state.",
+          "x-ont": "field.test-suite.screens",
+          "type": "string"
+        },
+        "proofByChecks": {
+          "description": "A suite whose classes are proven only by a passing test tagged with a check of their concept, never by the concept's own tag; the templates' end-to-end suite sets it, so that an action or a view of a project made from them is proven by its check (item 5 of task enforcement-tests-evidence).",
+          "x-ont": "field.test-suite.proof-by-checks",
+          "type": "boolean"
+        },
         "checks": {
           "description": "Checks the suite must implement, such as a key scenario end to end or the checks a judge decides.",
           "x-ont": "edge.test-suite.checks",
@@ -1256,7 +1474,34 @@
       },
       "required": [
         "name",
-        "cover"
+        "cover",
+        "judgedCommand",
+        "auditCommand"
+      ]
+    },
+    "test-report": {
+      "title": "Test report",
+      "description": "The reports of a run of the tests, each in the TAP format of node --test, one for the run of each file of each covered suite alone and one for the run of each file of systemTests, as ont-check --run-suites DIR [--base REF] writes them, DIR/<suite>/<path of the file in its suite>.tap and DIR/systemTests/<path>.tap: each test with its name, the tests around it and its own state, passed, skipped, marked todo or failed; TAP gives a parent's own state, which a JUnit report does not. A test is of the file and the suite whose report holds it, never placed by its title. ont-check --report DIR [--base REF] reads them; where the configuration at the base sets testReport, the rules of the report are in force.",
+      "x-ont": "ent.test-report",
+      "type": "object",
+      "properties": {
+        "exclude": {
+          "description": "The suites, by name, that the report does not cover, such as the judged suite and the suite of the audit pass, run apart: they are neither read in it nor empty. It covers every other suite and, apart from them, the files of systemTests. The checks a suite left out names (edge.test-suite.checks) are run apart: the gate of the report does not need them proven in its report, and the command of their suite does (action.run-apart). Only the configuration makes a check one run apart, never an ID in the code of the tool; with a base (--base), only a check the configuration at the base runs apart too, and, where that configuration sets testReport, only a suite it leaves out too is left out: a suite the base does not leave out, or does not have, is covered by the report, run by --run-suites with that base and its checks proven by its own run, so that a pull request that brings a suite left out cannot take its checks out of the report it is judged by.",
+          "x-ont": "field.test-report.exclude",
+          "type": "string"
+        },
+        "suites": {
+          "description": "The suites whose tests the report holds: every suite of the configuration but those it leaves out.",
+          "x-ont": "edge.test-report.suites",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-ont-ref": "ent.test-suite"
+          }
+        }
+      },
+      "required": [
+        "suites"
       ]
     },
     "ticket": {
@@ -1271,13 +1516,18 @@
           "type": "string"
         },
         "outOfScope": {
-          "description": "What not to build, though it is target too.",
+          "description": "What not to build, though it is target too: a section of every ticket cut from the template, which says \"Nothing\" where nothing is left out.",
           "x-ont": "field.ticket.out-of-scope",
           "type": "string"
         },
         "preAuthorized": {
-          "description": "Permissions the agent would otherwise stop and ask for.",
+          "description": "Permissions the agent would otherwise stop and ask for: a section of every ticket cut from the template, which says \"Nothing\" where the repository default holds.",
           "x-ont": "field.ticket.pre-authorized",
+          "type": "string"
+        },
+        "controlTest": {
+          "description": "The test that shows the slice works before the next one builds on it, on the ticket's one Control test: line: its file, relative to the configuration, and a part of its name, <file> · <part>. It passed only when the run of that file alone, read by the one reader of a report of tests, holds exactly one test with the part in its own name and that test passed: a test not found, skipped, marked todo or failed, or a part that two tests hold, did not pass.",
+          "x-ont": "field.ticket.control-test",
           "type": "string"
         },
         "concepts": {
@@ -1299,7 +1549,7 @@
           }
         },
         "dependsOn": {
-          "description": "Slices that must be done first.",
+          "description": "Slices that must be done first, under a section every ticket cut from the template has, which says \"Nothing open\" where none is: each by the number of its heading, #<n>, or by its file name in the directory of tickets: the name of a ticket loaded, any name the configuration admits, compared after Unicode normalization: the text in backticks is a reference only when the configuration's pattern of the names of tickets admits it, so a command, a flag or a path to code there explains and names none, and a reference is compared only as a whole, so one that is not the whole name of a ticket names none; outside backticks a name is found as that whole name. A section that starts with \"Nothing\" names none; one that names no ticket the configuration knows names a ticket that is not there.",
           "x-ont": "edge.ticket.depends-on",
           "type": "array",
           "items": {
@@ -1310,6 +1560,8 @@
       },
       "required": [
         "whyNow",
+        "outOfScope",
+        "preAuthorized",
         "concepts"
       ]
     },
@@ -1324,6 +1576,11 @@
           "x-ont": "field.agent-rules.files",
           "type": "string"
         },
+        "textChecks": {
+          "description": "The checks of review the configuration names under review.textChecks: --review lists each of them for every change of a file of text, whatever else the change touches, and the gate of verdicts takes only a pass of each, refusing a not run or a not applicable, whatever its reason, as VERDICT_SKIPPED, and a fail, whatever round, ticket or test of a fix decides its class, as VERDICT_FAILED. Only this repository names them, in a section of the catalogue no kind of artifact selects, so a project's --review lists none of them.",
+          "x-ont": "field.agent-rules.text-checks",
+          "type": "string"
+        },
         "sources": {
           "description": "The entries the instructions name as the source of their rules.",
           "x-ont": "edge.agent-rules.sources",
@@ -1336,6 +1593,87 @@
       },
       "required": [
         "files"
+      ]
+    },
+    "audit-key": {
+      "title": "Audit key",
+      "description": "One obligation an audit of the repository read: the ID of a rule, an invariant, a derived concept or an action, or a sentence of the prose named file:line#n, the n-th obligation on that line of the file at the audit's commit, a name the check never compares with the file now. Listed once in the file the configuration names under auditKeys, never derived from the records of stages and gates.",
+      "x-ont": "ent.audit-key",
+      "type": "object",
+      "properties": {
+        "key": {
+          "description": "The ID or the file:line#n of the obligation; an ID the ontology retired since stays a key.",
+          "x-ont": "field.audit-key.key",
+          "type": "string"
+        },
+        "group": {
+          "description": "The table of the audit that read the obligation, G1 to G6.",
+          "x-ont": "field.audit-key.group",
+          "type": "string"
+        },
+        "stage": {
+          "description": "The stage the audit gave the obligation, one of the stages of field.concept.stage.",
+          "x-ont": "field.audit-key.stage",
+          "type": "string"
+        },
+        "decision": {
+          "description": "What the markup of the audit by the rule of need decided: gate, or the kind of a mark, caught by other gates, a rare history in the limitations or not of this project.",
+          "x-ont": "field.audit-key.decision",
+          "type": "string"
+        },
+        "task": {
+          "description": "For the decision gate, the task of the goal that is to write that gate.",
+          "x-ont": "field.audit-key.task",
+          "type": "string"
+        },
+        "obligation": {
+          "description": "For a key that is an ID, the rule, invariant, derived concept or action it names, or its row of the Retired IDs once the ontology retired it.",
+          "x-ont": "edge.audit-key.obligation",
+          "type": "string",
+          "x-ont-ref": "ent.concept"
+        }
+      },
+      "required": [
+        "key",
+        "group",
+        "stage",
+        "decision"
+      ]
+    },
+    "goal-end": {
+      "title": "Goal end",
+      "description": "What the end of a goal of goals is read by, under goalEnd.<goal> of the configuration: whether its tasks are read by their records, and the probes of gates it expects.",
+      "x-ont": "ent.goal-end",
+      "type": "object",
+      "properties": {
+        "taskRecords": {
+          "description": "true when absent: each task of the goal is read by its records; false: the tasks are named as information and not read by their records, so that only the commit and the probes are read, as for the goal enforcement, whose tasks write no record of done until it ends (the owner's answer 1368 a).",
+          "x-ont": "field.goal-end.task-records",
+          "type": "boolean"
+        },
+        "proofs": {
+          "description": "For each task whose gate the goal switches on, the probes it expects, each with its kind, refusal or pass; check, the check or step that refused it or that it passed through; within, the gate within the task where the task's codes are given by gate; code, a code of that gate a refusal names on Codes:; for a record written before that line, probe or head, the field that tells it apart; and about, what it proves. A list written by hand from the statements, never derived from the records it checks.",
+          "x-ont": "field.goal-end.proofs",
+          "type": "string"
+        },
+        "gatesByTests": {
+          "description": "The tasks of the goal whose gates it holds by the tests of their attack and their usual path, which the full check runs on every pull request, with no records of gate proofs expected; --goal names them as information, and a task the goal does not list as a lack; a task is never also under proofs. The goal enforcement lists the tasks of its restart, version 9, while the five tasks before it keep their probes (the owner's answer 1400 b).",
+          "x-ont": "field.goal-end.gates-by-tests",
+          "type": "string"
+        },
+        "gateProofs": {
+          "description": "The records of gate proofs that meet its expected probes, one record for each probe.",
+          "x-ont": "edge.goal-end.gate-proofs",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-ont-ref": "ent.gate-proof"
+          }
+        }
+      },
+      "required": [
+        "proofs",
+        "gateProofs"
       ]
     },
     "contract": {
@@ -1479,6 +1817,37 @@
         "concepts"
       ]
     },
+    "process-page": {
+      "title": "Process page",
+      "description": "A page for people that shows the whole process of a task: each stage with the obligations on it and the gate or mark that holds each, as their records give them; every transition of the next action of a task, of a step and of a round, with its condition, where it leads and what holds its bypass; the records of the process with the actions that write them; the codes of the gates of the tasks; the rules of the server the rule file holds; and the inputs of other tasks the base may not hold yet, such as the rows of prose, where they are present, the page being built without them where they are not. Written by its generator from the ontology, the configuration, the lists of transitions the code takes and those inputs, on demand and by the protocol's hooks where the tree is written; never kept in the repository and never written by hand, so that a change of any of them changes the page.",
+      "x-ont": "ent.process-page",
+      "type": "object",
+      "properties": {
+        "place": {
+          "description": "Where a clone keeps its page of the process: a path in the clone's own Git configuration, ont.processOut, never in ont.config.json, resolved, refused and written as the place of the tree is (field.ontology-tree.place). Without it, no page of the process is refreshed and none is reported stale.",
+          "x-ont": "field.process-page.place",
+          "type": "string"
+        },
+        "builtFrom": {
+          "description": "What the page was written from, in its mark: the footer of the form of the tree's (field.ontology-tree.built-from), with its commit, its configuration and its date.",
+          "x-ont": "field.process-page.built-from",
+          "type": "string"
+        },
+        "obligations": {
+          "description": "The obligations the page shows, each at the stage its record of stages and gates gives, with the gate or mark that holds it, and those without a record apart.",
+          "x-ont": "edge.process-page.obligations",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-ont-ref": "ent.concept"
+          }
+        }
+      },
+      "required": [
+        "builtFrom",
+        "obligations"
+      ]
+    },
     "profile": {
       "title": "Profile",
       "description": "A recipe for a property of the product that its ontology shows: what to configure, what is required and what is recommended.",
@@ -1532,7 +1901,7 @@
     },
     "protocol-release": {
       "title": "Protocol release",
-      "description": "A version of the approach: an entry of releases.md with its version, its date and its verified commit, the commit its checks passed on, and an annotated tag v and the version on the release commit, a child of the verified commit that only adds the entry. The tag v0.1, made before releases were recorded, is the starting point, read as 0.1.0, with no entry.",
+      "description": "A version of the approach: an entry of releases.md with its version, its date and its verified commit, the commit its checks passed on, and an annotated tag v and the version on the release commit, a child of the verified commit that only adds the entry. The entry enters main by a pull request of its own and is pending until the publication workflow tags it (derived.release-pending). The tag v0.1, made before releases were recorded, is the starting point, read as 0.1.0, with no entry.",
       "x-ont": "ent.protocol-release",
       "type": "object",
       "properties": {
@@ -1569,6 +1938,23 @@
         "changes"
       ]
     },
+    "release-run": {
+      "title": "Release run",
+      "description": "The record of a run of the checks of a release of the protocol on its verified commit, which release.mjs <version> writes with its seal after npm test, test:audit and the check passed there, before anything else of the release is decided: Record: release-run, Release: v<version>, Commit: the verified commit in full, a block Checks: with a line - <command> · pass for each, and Time:; one file <time>-release-run.md in the directory of records of the process, which the pull request of the entry carries or its base holds. A refusal of the release for its evidence after the run leaves the record, so that the run it proves is not run again for nothing.",
+      "x-ont": "ent.release-run",
+      "type": "object",
+      "properties": {
+        "release": {
+          "description": "The entry of releases.md whose verified commit the run proves, named on the record's line Release: v<version>; the guard and the publication read the run of an entry by it.",
+          "x-ont": "edge.release-run.release",
+          "type": "string",
+          "x-ont-ref": "ent.protocol-release"
+        }
+      },
+      "required": [
+        "release"
+      ]
+    },
     "product-release": {
       "title": "Product release",
       "description": "A version of a product made with the approach: a file in the directory the configuration names under releases, with its version, its commit, the hash of the pin of the protocol there, the checks run with their results, the version of the tool and the date.",
@@ -1600,6 +1986,16 @@
           "x-ont": "field.product-release.date",
           "type": "string",
           "format": "date"
+        },
+        "evidence": {
+          "description": "The evidence the release was written with (derived.release-evidence), lines - judged <check> · <record> for each judged check of a skipped suite and - runs due · none; required of a record written since the configuration sets releases.evidence.",
+          "x-ont": "field.product-release.evidence",
+          "type": "string"
+        },
+        "seal": {
+          "description": "The seal of the record (field.process-record.seal), its first line, which release.mjs --product writes only after the checks of the release ran and passed on its commit; a record written by hand has none, or a wrong one. The full check does not ask for it (check.product-release.by-hand); the pull request of the record and --verify do, for a record written since the configuration sets releases.evidence (rule.release-run-proven).",
+          "x-ont": "field.product-release.seal",
+          "type": "string"
         },
         "pin": {
           "description": "The pin of the protocol at the commit, by the SHA-256 of the file that releases.pin of the configuration at that commit names, a file at that commit: a directory or anything else at the path is refused, never hashed.",

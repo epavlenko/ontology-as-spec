@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // Spend from the session logs (D-169): counted again from the logs each time it is asked, with no base,
 // mark or cursor kept, only where the configuration sets spend.fromLogs. --task, --rounds, round.mjs and
-// done.mjs ask it first; only --task names an action by the budget.
+// done.mjs ask it first; it is a line of the report, never a stop (rule.spend-reported, D-209).
 //   node tools/ont-check/spend.mjs <task> --statement FILE [--config ont.config.json]
 // The inputs come from the environment and never from the repository: the directories of the logs,
 // ONT_CLAUDE_LOGS and ONT_CODEX_LOGS, each one or more directories separated as PATH separates them; the
-// sessions of the executor of the unit, ONT_EXECUTOR_SESSIONS, IDs separated by commas or white space; and,
-// for a task of a goal, the goal's statement, ONT_GOAL_STATEMENT, whose version must be approved in force.
-// The unit of the budget is the goal the task's line Goal: names, read from the statement given or else from
+// sessions of the executor of the unit, ONT_EXECUTOR_SESSIONS, IDs separated by commas or white space. The
+// statement of a goal is no input (D-209).
+// The unit of spend is the goal the task's line Goal: names, read from the statement given or else from
 // the task's records of the version that applies that copy it, or else the task itself; goals is the composition of a goal, which
 // a line must name the task in, and by which a goal's own commands count it whole (D-179). The unit starts at its first
 // brief of a round, or, for the rounds before the writers, at its first record of a round of the review of
@@ -17,12 +17,12 @@
 // after its start in the executor's sessions and in the sessions whose first message names the unit or one
 // of its tasks; the spend of a task of a goal is only the sessions whose first message names that task; the
 // spend of a round is the reviewer's session from the message that holds its brief up to the next brief.
-// ont: derived.log-spend, field.task-statement.goal, field.spend-snapshot.unit, derived.task-budget, rule.budget-before-next, inv.contributions-apart
+// ont: derived.log-spend, field.task-statement.goal, field.spend-snapshot.unit, derived.spend-line, rule.spend-reported, inv.contributions-apart
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, delimiter, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-export const ENV = { claude: "ONT_CLAUDE_LOGS", codex: "ONT_CODEX_LOGS", executor: "ONT_EXECUTOR_SESSIONS", goal: "ONT_GOAL_STATEMENT" };
+export const ENV = { claude: "ONT_CLAUDE_LOGS", codex: "ONT_CODEX_LOGS", executor: "ONT_EXECUTOR_SESSIONS" };
 const ms = (t) => (t ? Date.parse(t) : NaN);
 
 // The files of logs under the directories, each a .jsonl file, those last changed before since left out:
@@ -231,24 +231,15 @@ export function unitStart(rounds, members, pending = []) {
   return times.length ? times.sort()[0] : null;
 }
 
-// The cap of a limit with its reserve, exact in whole numbers (D-150), and whether a spend reached it.
-export const capOf = (limit, reserve) => {
-  if (limit === null || limit === undefined) return null;
-  const r = reserve ?? 1;
-  const den = 10 ** (String(r).split(".")[1] ?? "").length;
-  return (limit * Math.round(r * den)) / den;
-};
-export const reached = (used, cap, strict = false) => cap !== null && (strict ? used > cap : used >= cap);
-
-// The whole state of spend of a task (D-169): its unit, the start, the sums of the unit and of the task,
-// the limits each was compared with, and whether either is spent; null where the configuration does not
-// set spend.fromLogs; with missing, the inputs the environment does not give. limits are the task's limits
-// and reserve of the version of its statement that applies, as derived.task-budget gives them for that
-// version (D-174); goalLine the task's line Goal:, { line, of }, as goalLineOf of tasks.mjs reads it from the
-// statement given or else from the task's records (D-179); approvedOf(task) the version approved in force.
-export function logSpend({ cfg, task, goalLine = {}, rounds, pending = [], limits, approvedOf, readStatementFile, env = process.env, sessions = null }) {
+// The whole state of spend of a task (derived.log-spend, D-169, D-209): its unit, the start and the sums of
+// the unit and of the task, with no limit; null where the configuration does not set spend.fromLogs; with
+// missing, the inputs the environment does not give. version is the version of the task's statement that
+// applies, which a snapshot carries; goalLine the task's line Goal:, { line, of }, as goalLineOf of
+// tasks.mjs reads it from the statement given or else from the task's records of that version (D-179). The
+// statement of a goal is no input of spend (D-209).
+export function logSpend({ cfg, task, goalLine = {}, rounds, pending = [], version = null, env = process.env, sessions = null }) {
   if (cfg.spend?.fromLogs !== true) return null;
-  // The scope of the budget: the goal the task's line Goal: names, or else the task (D-179).
+  // The unit: the goal the task's line Goal: names, or else the task (D-179).
   const u = goalOf(cfg, task, goalLine);
   if (u.error) return { errors: [u.error], missing: [] };
   const members = [...new Set([...u.members, u.unit])];
@@ -256,23 +247,7 @@ export function logSpend({ cfg, task, goalLine = {}, rounds, pending = [], limit
   if (!dirsOf(env[ENV.claude]).length && !dirsOf(env[ENV.codex]).length) missing.push(`${ENV.claude} or ${ENV.codex}, the directories of the session logs`);
   const executor = (env[ENV.executor] ?? "").split(/[\s,]+/).filter(Boolean);
   if (!executor.length) missing.push(`${ENV.executor}, the sessions of the executor`);
-  // The limits of the goal, from its statement, whose version must be the one approved in force.
-  let unitLimits = null;
-  const errors = [];
-  if (u.goal && !u.isGoal) {
-    const file = env[ENV.goal];
-    if (!file) missing.push(`${ENV.goal}, the statement of the goal ${u.unit}`);
-    else if (!existsSync(file)) errors.push(`${ENV.goal} names ${file}, which is not a file`);
-    else {
-      const gs = readStatementFile(file);
-      const approved = approvedOf(u.unit);
-      if (approved !== gs.hash) errors.push(`the statement of the goal ${u.unit} given by ${ENV.goal} is version ${gs.hash.slice(0, 12)}, and ${approved ? `version ${approved.slice(0, 12)}` : "no version"} is approved in force`);
-      else unitLimits = { newInput: gs.budget.newInput, output: gs.budget.output, reserve: gs.budget.reserve, hash: gs.hash };
-    }
-  }
-  if (missing.length || errors.length) return { unit: u.unit, goal: u.goal, missing, errors };
-  const taskLimits = limits;
-  if (!u.goal || u.isGoal) unitLimits = taskLimits;
+  if (missing.length) return { unit: u.unit, goal: u.goal, missing, errors: [] };
   const start = unitStart(rounds, members, pending);
   const all = sessions ?? readSessions(env, start === null ? null : ms(start));
   const from = start === null ? Infinity : ms(start);
@@ -280,56 +255,19 @@ export function logSpend({ cfg, task, goalLine = {}, rounds, pending = [], limit
   const ofUnit = all.filter((s) => isExecutor(s) || members.some((t) => names(s.first, t)));
   const ofTask = u.goal && !u.isGoal ? all.filter((s) => names(s.first, task)) : ofUnit;
   const used = { unit: sumEvents(ofUnit, from), task: sumEvents(ofTask, from) };
-  const side = (k) => {
-    const l = k === "unit" ? unitLimits : taskLimits;
-    const cap = { newInput: capOf(l.newInput, l.reserve), output: capOf(l.output, l.reserve) };
-    return {
-      limits: l,
-      cap,
-      exhausted: reached(used[k].new, cap.newInput) || reached(used[k].out, cap.output),
-      over: reached(used[k].new, cap.newInput, true) || reached(used[k].out, cap.output, true),
-    };
-  };
-  const unitSide = side("unit");
-  const taskSide = side("task");
-  return {
-    unit: u.unit, goal: u.goal, isGoal: u.isGoal === true, members, start, used, missing: [], errors: [], sessions: all,
-    limits: { unit: unitSide.limits, task: taskSide.limits }, cap: { unit: unitSide.cap, task: taskSide.cap },
-    exhausted: unitSide.exhausted || taskSide.exhausted, over: unitSide.over || taskSide.over,
-    which: [unitSide.exhausted && (u.goal ? `the goal ${u.unit}` : `the task ${task}`), u.goal && !u.isGoal && taskSide.exhausted && `the task ${task}`].filter(Boolean),
-  };
+  return { unit: u.unit, goal: u.goal, isGoal: u.isGoal === true, members, start, used, version, missing: [], errors: [], sessions: all };
 }
 
-// The text of an overspend from a snapshot or a state of spend (field.review-round.overspend, D-169): for
-// the task, and for its goal when the unit is a goal other than the task, past its cap, "new input N of C,
-// output N of C" each with a cap; none within. A goal itself, isGoal, is its own unit: its unit and its task
-// are one sum against one set of limits, so it has the task's part alone, as snapshotSpend reads a snapshot
-// whose Unit: is its Task: (D-179).
-const LABEL = { newInput: ["new", "new input"], output: ["out", "output"] };
-export function overspendOf({ unit, goal, isGoal = false, used, cap }) {
-  const part = (k) => {
-    const c = cap[k];
-    const over = ["newInput", "output"].some((x) => c[x] !== null && used[k][LABEL[x][0]] > c[x]);
-    return over ? ["newInput", "output"].filter((x) => c[x] !== null).map((x) => `${LABEL[x][1]} ${used[k][LABEL[x][0]]} of ${c[x]}`).join(", ") : null;
-  };
-  const t = part("task");
-  const g = goal && !isGoal ? part("unit") : null;
-  return [t, g && `goal ${unit}: ${g}`].filter(Boolean).join("; ") || null;
-}
-
-// The state of spend a snapshot gives, for a reader that has no logs, as CI (D-169).
+// The state of spend a snapshot gives, for a reader that has no logs, as CI (D-169); its limits, of a
+// snapshot written before D-209, are history and decide nothing.
 export function snapshotSpend(s) {
-  const cap = { unit: { newInput: capOf(s.limits.unit.newInput, s.limits.unit.reserve), output: capOf(s.limits.unit.output, s.limits.unit.reserve) }, task: { newInput: capOf(s.limits.task.newInput, s.limits.task.reserve), output: capOf(s.limits.task.output, s.limits.task.reserve) } };
   const used = { unit: s.sums.unit, task: s.sums.task ?? s.sums.unit };
-  const goal = s.unit !== s.task;
-  const ex = (k, strict) => reached(used[k].new, cap[k].newInput, strict) || reached(used[k].out, cap[k].output, strict);
-  return { unit: s.unit, goal, used, cap, limits: s.limits, start: s.start, exhausted: ex("unit") || ex("task"), over: ex("unit", true) || ex("task", true), fromSnapshot: s.file, which: [] };
+  return { unit: s.unit, goal: s.unit !== s.task, used, start: s.start, version: s.version ?? null, fromSnapshot: s.file };
 }
 
 // The lines of a snapshot of spend, without its seal (D-169).
 export function snapshotLines({ task, sp, round = null, roundSum = null, time }) {
   const sums = (name, x) => (x ? [`${name}-new: ${x.new}`, `${name}-cached: ${x.cached}`, `${name}-out: ${x.out}`] : []);
-  const lim = (name, l) => [`${name}-limit-new: ${l?.newInput ?? "none"}`, `${name}-limit-out: ${l?.output ?? "none"}`, `${name}-reserve: ${l?.reserve ?? "none"}`, `${name}-statement-hash: ${l?.hash ?? l?.version ?? "none"}`];
   return [
     "Record: spend-snapshot",
     `Task: ${task}`,
@@ -340,41 +278,24 @@ export function snapshotLines({ task, sp, round = null, roundSum = null, time })
     ...sums("Unit", sp.used.unit),
     ...sums("Task", sp.used.task),
     ...sums("Round", roundSum),
-    ...lim("Unit", sp.limits.unit),
-    ...lim("Task", sp.limits.task),
+    // The version of the statement that applies to its writer (field.spend-snapshot.version, D-209).
+    `Task-statement-hash: ${sp.version ?? "none"}`,
     "",
   ].join("\n");
 }
 
-// The lines --task, --rounds and the writers print of a state of spend.
+// The line of spend --task, --rounds and the writers print of a state of spend (derived.spend-line, D-209):
+// the new input and the output, cached tokens not summed, of the goal and of the task where the task is of
+// a goal; no limit, no mark, never a stop.
+// ont: derived.spend-line
+const sumOf = (x) => `new input ${x.new}, output ${x.out}`;
 export function spendLines(task, sp) {
   if (!sp) return [];
   if (sp.errors?.length) return [`SPEND ${task}: ${sp.errors.join("; ")}`];
   const notRead = sp.missing?.length ? `the session logs are not read: the environment does not give ${sp.missing.join("; ")}` : null;
   if (notRead && !sp.used) return [`SPEND ${task}: ${notRead}`];
-  const side = (k, name) => {
-    const c = sp.cap[k];
-    const l = sp.limits[k];
-    const one = (x, label) => (c[x] === null ? `${label} ${sp.used[k][LABEL[x][0]]}, no limit` : `${label} ${sp.used[k][LABEL[x][0]]} of ${l[x]} × ${l.reserve ?? 1} = ${c[x]}`);
-    return `${name} ${one("newInput", "new input")}, ${one("output", "output")}`;
-  };
   const src = sp.fromSnapshot ? `the snapshot ${sp.fromSnapshot}` : `the session logs since ${sp.start ?? "no round yet"}`;
-  return [`SPEND ${task}: from ${src}: ${sp.goal ? `${side("unit", `goal ${sp.unit}`)}; ${side("task", `task ${task}`)}` : side("task", `task ${task}`)}${sp.over ? "; past the reserve" : sp.exhausted ? "; the reserve is spent" : ""}`, ...(notRead ? [`SPEND ${task}: ${notRead}`] : [])];
-}
-
-// The marks of the budget the spend has passed (derived.budget-report), for the unit and the task.
-export function spendMarks(sp) {
-  if (!sp?.used || !sp.limits) return [];
-  const out = [];
-  for (const k of sp.goal ? ["unit", "task"] : ["task"])
-    for (const [x, label] of [["newInput", "new input"], ["output", "output"]]) {
-      const l = sp.limits[k][x];
-      const u = sp.used[k][LABEL[x][0]];
-      if (l === null || l === undefined) continue;
-      const marks = [u * 2 >= l && "half", u >= l && "limit"].filter(Boolean);
-      if (marks.length) out.push(`${k === "unit" ? `goal ${sp.unit}` : "task"} ${label} ${u} of ${l}: ${marks.join(", ")}`);
-    }
-  return out;
+  return [`SPEND ${task}: from ${src}: ${sp.goal ? `goal ${sp.unit} ${sumOf(sp.used.unit)}; task ${task} ${sumOf(sp.used.task)}` : `task ${task} ${sumOf(sp.used.task)}`}`, ...(notRead ? [`SPEND ${task}: ${notRead}`] : [])];
 }
 
 async function main(argv) {
@@ -389,7 +310,6 @@ async function main(argv) {
   const sp = tasks.spendOf({ cfg, task, statement });
   if (!sp) return console.log(`SPEND ${task}: the configuration does not set spend.fromLogs: spend is read from the records`), 0;
   for (const l of spendLines(task, sp)) console.log(l);
-  for (const m of spendMarks(sp)) console.log(`REPORT ${task}: ${m}`);
   return sp.errors?.length || sp.missing?.length ? 1 : 0;
 }
 

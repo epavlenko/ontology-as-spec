@@ -3,27 +3,19 @@
 // ont: ent.merge-gate, field.merge-gate.full-check, field.merge-gate.guard, field.merge-gate.gate-paths, field.merge-gate.rule-file, rule.ci-from-main, inv.gate-change-approved
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "../lib.mjs";
 import { guard, isGatePath } from "../merge-gate.mjs";
 import { approvedHash, parseTaskRecords, readRoundRecords, readTaskInputs, sha256 } from "../tasks.mjs";
+import { temp, test } from "./temps.mjs";
 
 const TOP = fileURLToPath(new URL("../../../", import.meta.url));
 const TOOLS = join(TOP, "tools/ont-check");
 const ROOT_CFG = JSON.parse(readFileSync(join(TOP, "ont.config.json"), "utf8"));
 const GIT_ENV = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.org", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.org" };
 for (const k of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"]) delete GIT_ENV[k];
-const temps = [];
-after(() => temps.forEach((d) => rmSync(d, { recursive: true, force: true })));
-const temp = (name) => {
-  const d = mkdtempSync(join(tmpdir(), name));
-  temps.push(d);
-  return d;
-};
 const read = (p) => readFileSync(join(TOP, p), "utf8");
 
 // The lines of a workflow, and the commands of its steps.
@@ -32,6 +24,13 @@ const stepRun = (yml, name) => {
   const at = yml.indexOf(`- name: ${name}`);
   assert.ok(at >= 0, `the step ${name}`);
   return yml.slice(at).match(/^\s+run: (.*)$/m)[1];
+};
+// The block of a step, from its name to the next step.
+const stepBlock = (yml, name) => {
+  const at = yml.indexOf(`- name: ${name}`);
+  assert.ok(at >= 0, `the step ${name}`);
+  const next = yml.indexOf("\n      - ", at + 1);
+  return yml.slice(at, next < 0 ? undefined : next);
 };
 const onBlock = (yml) => yml.match(/^on:\n((?: {2}.*\n|\n)*)/m)[1];
 const jobs = (yml) => [...yml.slice(yml.indexOf("\njobs:\n")).matchAll(/^ {2}([a-z][a-z-]*):$/gm)].map((m) => m[1]);
@@ -54,23 +53,52 @@ test("[check.merge-gate.full-check-steps] the full check runs on pull requests w
   assert.ok(commands.includes('npm run --silent guard -- --base "$BASE"'));
   assert.match(FULL, /BASE: \$\{\{ github\.event\.pull_request\.base\.sha \}\}/);
   assert.ok(commands.includes("npm run --silent test:ci"));
-  // Every suite of the three configurations, and the example's system tests, is in test:ci but the judged,
-  // and npm test runs test:ci and the judged.
-  const globs = [...PKG.scripts["test:ci"].matchAll(/'([^']+)'/g)].map((m) => m[1]);
-  const covered = (file) => globs.some((g) => new RegExp(`^${g.replace(/[.]/g, "\\.").replace(/\*/g, "[^/]*")}$`).test(file));
+  // test:ci runs, by the tool's runner, each file of each suite but the judged alone, and each file of
+  // systemTests, for each of the three configurations, into the directory of its reports, and the step after
+  // it reads them for the approach and the example, with the mutations of the example, against the base,
+  // whatever the tests ended with (D-202); each run given the base of the pull request when BASE is set, which the
+  // step of the tests sets, so that a suite the base does not leave out runs too (D-232).
+  assert.match(stepBlock(FULL, "Tests of every suite but the judged"), /^ {10}BASE: \$\{\{ github\.event\.pull_request\.base\.sha \}\}$/m);
+  assert.deepEqual([...PKG.scripts["test:ci"].matchAll(/node tools\/ont-check\/ont-check\.mjs --config (\S+) --run-suites (\S+) \$\{BASE:\+--base "\$BASE"\} \|\| s=1;/g)].map((m) => [m[1], m[2]]), [
+    ["ont.config.json", "test-report/root"],
+    ["example/ont.config.json", "test-report/example"],
+    ["templates/ont.config.json", "test-report/templates"],
+  ]);
+  // After test:report, the step of --gates runs --gates of the approach and of the example given the base of the pull
+  // request, whatever the steps before it ended with, and with no continue-on-error, so that it refuses with the code
+  // of its gate where the base sets gatesRequired and fails on an input it cannot read (D-250, D-298); after it only
+  // the step that waits for the audit pass, which starts before test:ci on a pull request that touches a gate path of
+  // its base (D-231).
+  const GATES = 'node tools/ont-check/ont-check.mjs --config ont.config.json --gates --base "$BASE"; s=$?; node tools/ont-check/ont-check.mjs --config example/ont.config.json --gates --base "$BASE" || s=1; exit $s';
+  const tail = commands.filter((c) => c !== "|");
+  assert.equal(tail.at(-1), GATES);
+  assert.equal(tail.at(-2), "npm run --silent test:report");
+  const gatesStep = "The gate of the records of stages and gates, required where the base sets gatesRequired";
+  assert.match(stepBlock(FULL, gatesStep), /^- name: The gate of the records of stages and gates, required where the base sets gatesRequired\n {8}if: \$\{\{ !cancelled\(\) \}\}\n {8}env:\n {10}BASE: \$\{\{ github\.event\.pull_request\.base\.sha \}\}\n {8}run: /);
+  assert.doesNotMatch(FULL, /continue-on-error/);
+  assert.ok(commands.indexOf("npm run --silent test:ci") < commands.indexOf("npm run --silent test:report"));
+  assert.match(stepBlock(FULL, "The audit pass, started beside the tests"), /merge-gate\.mjs gate-touched --base "\$BASE" --head HEAD[\s\S]*npm run --silent test:audit/);
+  assert.match(FULL.slice(FULL.lastIndexOf("\n      - name: ")), /^\n {6}- name: The audit pass, waited for when it started\n/);
+  const reportStep = stepBlock(FULL, "The tests by the report of their run");
+  assert.match(reportStep, /^ {8}if: \$\{\{ !cancelled\(\) \}\}$/m);
+  assert.match(reportStep, /BASE: \$\{\{ github\.event\.pull_request\.base\.sha \}\}/);
+  assert.match(PKG.scripts["test:report"], /--config ont\.config\.json --report test-report\/root \$\{BASE:\+--base "\$BASE"\}/);
+  assert.match(PKG.scripts["test:report"], /--config example\/ont\.config\.json --run --mutate --report test-report\/example \$\{BASE:\+--base "\$BASE"\}/);
+  // test:report checks the example when the approach's report fails, and npm test reads the report when a
+  // test failed; the steps before the report run whatever the steps before them ended with (D-202).
+  assert.match(PKG.scripts["test:report"], /^s=0; node [^;]*--config ont\.config\.json [^;]* \|\| s=1; node [^;]*--config example\/ont\.config\.json [^;]* \|\| s=1; node [^;]*--config templates\/ont\.config\.json \$\{BASE:\+--base "\$BASE"\} \|\| s=1; exit \$s$/);
+  assert.match(PKG.scripts.test, /\(s=0; npm run --silent test:ci \|\| s=1; npm run --silent test:report \|\| s=1; exit \$s\)/);
+  for (const step of ["Accepted decisions are not edited", "Tests of every suite but the judged"]) assert.match(stepBlock(FULL, step), /^ {8}if: \$\{\{ !cancelled\(\) \}\}$/m, step);
+  // The runner leaves out of every configuration the suites testReport.exclude names, the judged one of the
+  // example among them, and npm test runs test:ci, and test:judged the judged.
   for (const c of ["ont.config.json", "example/ont.config.json", "templates/ont.config.json"]) {
     const j = JSON.parse(read(c));
-    const base = dirname(c) === "." ? "" : `${dirname(c)}/`;
-    for (const s of j.testSuites ?? []) {
-      const sample = `${base}${s.dir}/x${s.name === "judged" ? ".judged.mjs" : ".test.mjs"}`;
-      assert.ok(new RegExp(s.match).test(sample));
-      assert.equal(covered(sample), s.name !== "judged", `${c}: suite ${s.name}`);
-    }
-    for (const f of j.systemTests ?? []) assert.ok(covered(`${base}${f}`), `${c}: ${f}`);
+    for (const t of j.testSuites ?? []) if (t.name === "judged") assert.ok((j.testReport?.exclude ?? []).includes("judged"), c);
   }
-  assert.ok(!globs.some((g) => /judged/.test(g)));
   assert.match(PKG.scripts.test, /npm run --silent test:ci/);
-  assert.match(PKG.scripts.test, /example\/judged\/\*\.judged\.mjs/);
+  // The judged suite runs by its own command, test:judged, which npm test no longer runs (D-187).
+  assert.ok(!/judged/.test(PKG.scripts.test), PKG.scripts.test);
+  assert.match(PKG.scripts["test:judged"], /example\/judged/);
 });
 
 test("[check.merge-gate.base-missing] the step that guards decisions fails on a base that is no commit and passes on a commit", () => {
@@ -428,7 +456,7 @@ test("[check.gate-change.read] a record of a gate change in its form is read, an
     "20261123T110002Z-t-gate-change.md": good.replace(C40, "abc1234"),
     "20261123T110003Z-t-gate-change.md": good.replace("Item: 2\n", ""),
     "20261123T110004Z-t-proof.md": good,
-    "20261123T110005Z-t-gate-change.md": good.replace("Item: 2", "Item: пункт 2"),
+    "20261123T110005Z-t-gate-change.md": good.replace("Item: 2", "Item: \u043f\u0443\u043d\u043a\u0442 2"),
   });
   assert.deepEqual(r.gateChanges, [{ file: "20261123T110000Z-t-gate-change.md", task: "t", statementHash: A, item: "2", paths: [".github/workflows/ont-check.yml", "example/app/library.test.mjs"], commit: C40, time: "2026-11-23T11:00:00Z" }]);
   const m = r.malformed.join("\n");
@@ -436,7 +464,7 @@ test("[check.gate-change.read] a record of a gate change in its form is read, an
   assert.match(m, /110002Z-t-gate-change\.md: commit abc1234 is not a full commit/);
   assert.match(m, /110003Z-t-gate-change\.md: no item of What to do/);
   assert.match(m, /110004Z-t-proof\.md: the file is not named <time>-t-gate-change\.md/);
-  assert.match(m, /110005Z-t-gate-change\.md: line 4: the letter п is not English text/);
+  assert.match(m, /110005Z-t-gate-change\.md: line 4: the letter \u043f is not English text/);
   assert.equal(r.malformed.length, 5);
 });
 
@@ -510,22 +538,22 @@ test("[check.gate-proof.read] a refusal for being behind keeps the base read bef
 });
 
 test("[check.owner-approval.read-as-before] where records are English only, the records of spend, of done and of approval are read as before, and only the records of a gate change and of a gate proof are held to it", () => {
-  const approval = ["Record: approval", "Task: t", `Statement-hash: ${A}`, "By: owner", 'Source: the owner\'s answer to question 1, "Да"', "Time: 2026-11-21T13:52:40Z", ""].join("\n");
-  const spend = ["Record: spend", "Task: t", "Contribution: сессия · s1", "Start: 2026-11-21T10:00:00Z", "End: 2026-11-21T10:30:00Z", "Tokens-new: 10", ""].join("\n");
-  const done = ["Record: done", "Task: t", `Commit: ${C40}`, `Statement-hash: ${A}`, "Time: 2026-11-21T11:00:00Z", "Checks:", "- npm test · pass", "Note: готово", ""].join("\n");
+  const approval = ["Record: approval", "Task: t", `Statement-hash: ${A}`, "By: owner", 'Source: the owner\'s answer to question 1, "\u0414\u0430"', "Time: 2026-11-21T13:52:40Z", ""].join("\n");
+  const spend = ["Record: spend", "Task: t", "Contribution: \u0441\u0435\u0441\u0441\u0438\u044f · s1", "Start: 2026-11-21T10:00:00Z", "End: 2026-11-21T10:30:00Z", "Tokens-new: 10", ""].join("\n");
+  const done = ["Record: done", "Task: t", `Commit: ${C40}`, `Statement-hash: ${A}`, "Time: 2026-11-21T11:00:00Z", "Checks:", "- npm test · pass", "Note: \u0433\u043e\u0442\u043e\u0432\u043e", ""].join("\n");
   const r = records({
     "20261121T135240Z-t-approval.md": approval,
     "20261121T100000Z-t-spend.md": spend,
     "20261121T110000Z-t-done.md": done,
-    "20261123T110000Z-t-gate-change.md": CHANGE({ commit: C40, paths: ["package.json"], item: "пункт 2" }),
-    "20261124T100000Z-enforcement-merge-gate-gate-proof.md": REFUSAL.replace("Refused-by: ont-check", "Refused-by: проверка"),
+    "20261123T110000Z-t-gate-change.md": CHANGE({ commit: C40, paths: ["package.json"], item: "\u043f\u0443\u043d\u043a\u0442 2" }),
+    "20261124T100000Z-enforcement-merge-gate-gate-proof.md": REFUSAL.replace("Refused-by: ont-check", "Refused-by: \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0430"),
   });
   assert.deepEqual(r.approvals.map((x) => x.file), ["20261121T135240Z-t-approval.md"]);
   assert.deepEqual(r.spend.map((x) => x.file), ["20261121T100000Z-t-spend.md"]);
   assert.deepEqual(r.done.map((x) => x.file), ["20261121T110000Z-t-done.md"]);
   assert.equal(r.malformed.length, 2, r.malformed.join("\n"));
-  assert.match(r.malformed.join("\n"), /20261123T110000Z-t-gate-change\.md: line 4: the letter п is not English text/);
-  assert.match(r.malformed.join("\n"), /20261124T100000Z-enforcement-merge-gate-gate-proof\.md: line \d+: the letter п is not English text/);
+  assert.match(r.malformed.join("\n"), /20261123T110000Z-t-gate-change\.md: line 4: the letter \u043f is not English text/);
+  assert.match(r.malformed.join("\n"), /20261124T100000Z-enforcement-merge-gate-gate-proof\.md: line \d+: the letter \u043f is not English text/);
   // The configuration names no start of a rule for the earlier kinds, and the loader reads no such key.
   assert.equal(ROOT_CFG.taskRecords.latinAfter, undefined);
   assert.equal(loadConfig(join(TOP, "ont.config.json")).taskRecords.latinAfter, undefined);
@@ -562,7 +590,11 @@ test("[check.tool-copy.template-workflow] the templates' workflow runs as the ap
   assert.ok(commands.includes('node "$ONT_TOOL/ont-check.mjs" --config "$ONT_CONFIG"'));
   const guardStep = stepRun(TEMPLATE, "Accepted decisions are not edited");
   assert.equal(guardStep, 'node "$ONT_TOOL/guard-decisions.mjs" --config "$ONT_CONFIG" --base "$BASE"');
-  assert.equal(commands.at(-1), "$ONT_TEST");
+  // The project's tests, then the report of their run, whatever they ended with (D-202).
+  assert.equal(commands.at(-2), "$ONT_TEST");
+  assert.equal(commands.at(-1), 'node "$ONT_TOOL/ont-check.mjs" --config "$ONT_CONFIG" --report "$ONT_REPORT" --base "$BASE"');
+  for (const step of ["Drift check of the project", "Accepted decisions are not edited", "The project's tests", "The tests by the report of their run"]) assert.match(stepBlock(TEMPLATE, step), /^ {8}if: \$\{\{ !cancelled\(\) \}\}$/m, step);
+  assert.match(TEMPLATE, /^ {2}ONT_REPORT: ""$/m);
   // The guard of the templates fails on a base that is not found, as the approach's does.
   const missing = spawnSync("sh", ["-c", guardStep], { cwd: TOP, encoding: "utf8", env: { ...GIT_ENV, ONT_TOOL: "tools/ont-check", ONT_CONFIG: "templates/ont.config.json", BASE: "0123456789abcdef0123456789abcdef01234567" } });
   assert.notEqual(missing.status, 0, missing.stdout);
@@ -789,12 +821,18 @@ test("[check.merge-gate.switch-on-steps] switch-on prints the steps that switch 
     "3. Open the preflight pull request of the task's records alone and wait for both checks.",
     "4. Create the ruleset active from the rule file.",
     "5. Read the ruleset back and compare it with the rule file.",
-    "6. Make the three refusal probes.",
-    "7. Record a gate proof of each probe.",
-    "8. Close the probes' pull requests and delete their branches.",
+    "6. Create the environment release of the publication workflow, with main alone as its deployment branch.",
+    "7. Create the deploy key of the publication workflow and keep its private key only as the secret of the environment.",
+    "8. Create the tag ruleset release tags active from the rule file.",
+    "9. Read the tag ruleset back with its bypass actors and compare it with the rule file.",
+    "10. Make the probe of a push of a tag.",
+    "11. Make the three refusal probes.",
+    "12. Record a gate proof of each probe.",
+    "13. Close the probes' pull requests and delete their branches.",
   ]);
   for (const x of steps) assert.match(x.text, /^ {3}\$ .*gh api /m, `${x.title} has its gh api call`);
-  const [policy, readback, preflight, create, ruleset, probes, proofs, close] = steps.map((x) => x.text);
+  // The steps of the tag ruleset and the publication workflow, 6 to 10, are those of check.merge-gate.switch-on-tags.
+  const [policy, readback, preflight, create, ruleset, , , , , , probes, proofs, close] = steps.map((x) => x.text);
   // The event policy, before the preflight: its body is the rule file's, sent to the policies of Actions.
   const body = policy.match(/^ {3}\$ echo '(.*)' \| gh api -X POST repos\/owner\/repo\/actions\/policies --input -$/m);
   assert.ok(body, policy);
@@ -855,12 +893,13 @@ test("[check.merge-gate.commands-run] the commands of merge-gate.mjs the rules, 
   for (const file of ["AGENTS.md", "docs/lifecycle.md"]) for (const m of read(file).matchAll(/`([^`]*merge-gate\.mjs (?:guard|records-only|ruleset|switch-on|rules)[^`]*)`/g)) commands.push([file, m[1]]);
   for (const m of readme.matchAll(/^(node tools\/ont-check\/merge-gate\.mjs [^#\n]*)/gm)) commands.push(["tools/ont-check/README.md", m[1]]);
   // rules reads GitHub through gh api: here a command that answers as GitHub does when its rules are the
-  // rule file's (D-185).
+  // rule file's (D-260).
   const rules = JSON.parse(read(".github/merge-gate.json"));
-  const stub = join(mkdtempSync(join(tmpdir(), "gh-rules-")), "gh.mjs");
+  const stub = join(temp("gh-rules-"), "gh.mjs");
   const answers = {
-    rulesets: [{ id: 1, name: rules.ruleset.name }],
+    rulesets: [{ id: 1, name: rules.ruleset.name }, { id: 2, name: rules.tagRuleset.name }],
     "rulesets/1": rules.ruleset,
+    "rulesets/2": rules.tagRuleset,
     "actions/permissions": rules.actions.permissions,
     "actions/permissions/workflow": rules.actions.workflow,
     "actions/policies": { policies: rules.actions.policies.map((x, i) => ({ id: 5 + i, name: x.name })) },

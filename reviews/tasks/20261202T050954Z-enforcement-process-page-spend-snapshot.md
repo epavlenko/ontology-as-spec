@@ -1,0 +1,24 @@
+Seal: v1 c81b96a847d81bdf9029bcf85cc4582b2765bf804b570b27bdd162314ca1c9c7
+Record: spend-snapshot
+Task: enforcement-process-page
+Unit: enforcement
+Round: 20261202T050954Z-enforcement-process-page-statement-5.md
+Time: 2026-12-02T05:09:54Z
+Unit-start: 2026-11-22T20:03:29Z
+Unit-new: 232381479
+Unit-cached: 5672664543
+Unit-out: 14435178
+Task-new: 22239139
+Task-cached: 374541638
+Task-out: 895266
+Round-new: 62160
+Round-cached: 1301260
+Round-out: 6148
+Unit-limit-new: 1000000000
+Unit-limit-out: 100000000
+Unit-reserve: 1.5
+Unit-statement-hash: ce4d1017535d57bda8deb9faf83e8c4ec793ef3172eb86b045a2a719c102ac11
+Task-limit-new: 1000000000
+Task-limit-out: 100000000
+Task-reserve: 1.5
+Task-statement-hash: b2b29a4527cfa70be31b9075bdbfcbe6d791d4042c68b52015d0dedee097d0f5

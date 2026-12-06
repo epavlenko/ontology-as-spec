@@ -1,0 +1,24 @@
+Seal: v1 54a5fe5cc832dc63b4ff714f5da2442baf164a7ac5b70f205412a50c3925e12c
+Record: spend-snapshot
+Task: enforcement-rules-approval
+Unit: enforcement
+Round: 20261202T165742Z-enforcement-rules-approval-statement-2.md
+Time: 2026-12-02T16:57:42Z
+Unit-start: 2026-11-22T20:03:29Z
+Unit-new: 249516235
+Unit-cached: 6131620212
+Unit-out: 15980892
+Task-new: 167061
+Task-cached: 1706752
+Task-out: 12603
+Round-new: 87820
+Round-cached: 3246414
+Round-out: 9088
+Unit-limit-new: 1000000000
+Unit-limit-out: 100000000
+Unit-reserve: 1.5
+Unit-statement-hash: 643630d7517a15a48580cc69cba83da53f95ee4bc70eb82ad10d38724f0066ff
+Task-limit-new: 1000000000
+Task-limit-out: 100000000
+Task-reserve: 1.5
+Task-statement-hash: 8766c07c9537d482eaf50627cfacec493c559a3e93941bd6eab98a0211f469a9
