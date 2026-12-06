@@ -22,7 +22,10 @@
     "check.task-statement.task-next-frame",
     "check.task-statement.task-next-branches",
     "check.task-statement.task-next-conditions",
-    "check.task-statement.task-next-priority"
+    "check.task-statement.task-next-priority",
+    "check.task-statement.task-next-later-branches",
+    "check.task-statement.task-next-later-conditions",
+    "check.task-statement.task-next-later-priority"
   ],
   "headings": {
     "implementation": "## Implementation status",

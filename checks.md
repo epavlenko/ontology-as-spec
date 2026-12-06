@@ -279,10 +279,13 @@ What must hold for the approach, whatever implements it. The automatic checks ar
 | `check.task-statement.done-of-version` | `derived.task-next`, `rule.acceptance-against-approved`, `rule.work-under-approval`, `action.record-done` | version A of a statement accepted after its record of done, then a clean round of the review of version B, and, apart, B's one review with a fix and its record of corrections, before any round of the result of B; then a record of done of B; and a record of done of A made before its approval was withdrawn and given again, with an acceptance after | the executor asks what the task needs next with the file of B and without a file, what each step needs next, and records done for B | the task is not done: each names the same action, work under B, and done is recorded for B; after that record of done, each names the first full round of the review of the result with the next free number, and without the file the file is asked for, never done; before B's approval A's acceptance ends the task; the old record of done is not reused and its acceptance is refused | auto |
 | `check.task-statement.late-record-blocks` | `derived.task-next`, `inv.acceptance-after-done`, `action.record-done` | version B approved by the owner after version A, a record of done of B and a clean acceptance of it; then, in turn, each after B's approval, a round of the result of A with a clean verdict of acceptance, one with a finding, and a record of done of A | the executor asks what the task needs next and what each step needs next, the check runs, and done is asked for | each time the one next action, in `--task` and `--rounds`, is to correct the records, naming the late record, the check fails naming it, no verdict of acceptance is compared with B's record of done, and done.mjs refuses with the same action | auto |
 | `check.task-statement.gate-across-versions` | `derived.next-round`, `derived.task-next`, `ent.owner-approval` | a round of the result of version A with a finding `not fixable`; then a clean round of the review of the statement that approves version B, a record of done of B and a clean acceptance of it; then a record of the owner's approval of B and a clean acceptance after it; and the one review of a task's statement with a question, then the one review of its next version, clean | the executor asks what the task needs next and what each step needs next, and done is asked for | the question to the owner stands after the reviewer's clean round and the clean acceptance of B, in `--task`, `--rounds` and done.mjs; after the owner's approval the clean acceptance ends the task; the question of the first review stands after the clean review of the next version, and no work is allowed | auto |
-| `check.task-statement.task-next-frame` | `derived.task-next`, `ent.task-state`, `edge.task-state.statement`, `field.task-state.records-unreadable`, `field.task-state.rules-drift`, `field.task-state.rules-pending`, `field.task-state.paused`, `field.task-state.resume-note`, `field.task-state.handoff`, `field.task-state.done-commands`, `field.task-state.open-gates`, `field.task-state.versioned`, `field.task-state.statement-reviewed`, `field.task-state.under-review`, `field.task-state.needs-file`, `field.task-state.file-version`, `field.task-state.approved-version`, `field.task-state.window-version`, `field.task-state.result-rounds`, `field.task-state.done-records`, `field.task-state.step-next`, `field.task-state.for-work` | a task state whose records cannot be read, and one whose records can | the oracle reads `derived.task-next` of each | the first is the branch unreadable record, with its outcome, correct the records, and its kind, correct; the second is none of the branches the form holds yet | auto |
+| `check.task-statement.task-next-frame` | `derived.task-next`, `ent.task-state`, `edge.task-state.statement`, `field.task-state.records-unreadable`, `field.task-state.rules-drift`, `field.task-state.rules-pending`, `field.task-state.paused`, `field.task-state.resume-note`, `field.task-state.handoff`, `field.task-state.done-commands`, `field.task-state.open-gates`, `field.task-state.versioned`, `field.task-state.statement-reviewed`, `field.task-state.under-review`, `field.task-state.needs-file`, `field.task-state.file-version`, `field.task-state.approved-version`, `field.task-state.window-version`, `field.task-state.result-rounds`, `field.task-state.done-records`, `field.task-state.step-next`, `field.task-state.step-says`, `field.task-state.for-work` | a task state whose records cannot be read, and one whose records can | the oracle reads `derived.task-next` of each | the first is the branch unreadable record, with its outcome, correct the records, and its kind, correct; the second, with no other fact given and so no version approved in force, is the step's outcome no approval, of the kind review, the text the whole rule gives it | auto |
 | `check.task-statement.task-next-branches` | `derived.task-next`, `ent.task-state`, `field.task-state.records-unreadable`, `field.task-state.rules-drift`, `field.task-state.rules-pending`, `field.task-state.for-work`, `field.task-state.step-next`, `field.task-state.result-rounds`, `field.task-state.window-version`, `field.task-state.needs-file`, `field.task-state.file-version`, `field.task-state.paused`, `field.task-state.resume-note`, `field.task-state.handoff`, `field.task-state.done-commands`, `field.task-state.approved-version` | a task state for each outcome of branches 1 to 7 of the next action: records that cannot be read, rules drift, a ruleset to switch on, done, paused with no resume note and paused with its note, a handoff waiting, and an approved file with no command of done; then a task paused no longer with its resume note left | the oracle reads `derived.task-next` of each | each gives its branch, its outcome and its kind, paused the note to write and then the resume to wait for; the task paused no longer is not the branch paused | auto |
 | `check.task-statement.task-next-conditions` | `derived.task-next`, `ent.task-state`, `field.task-state.for-work`, `field.task-state.step-next`, `field.task-state.result-rounds`, `field.task-state.window-version`, `field.task-state.needs-file`, `field.task-state.file-version`, `field.task-state.approved-version`, `field.task-state.done-commands` | a task state for each part of the conditions of done and of no command of done failing alone while the rest holds: done asked for work, with a next of the step other than clean, with no round of the result, and with a file compared that is not the window's version; no command of done with no file given, with a file that is not the approved version, and with a file that has a command of done; and a task with no window, rounds of the result, a next of the step clean and not asked for work | the oracle reads `derived.task-next` of each | none of the failing cases gives the text of its branch; the task with no window is done, merge | auto |
 | `check.task-statement.task-next-priority` | `derived.task-next`, `ent.task-state`, `field.task-state.records-unreadable`, `field.task-state.rules-drift`, `field.task-state.rules-pending`, `field.task-state.step-next`, `field.task-state.result-rounds`, `field.task-state.paused`, `field.task-state.resume-note`, `field.task-state.handoff`, `field.task-state.file-version`, `field.task-state.approved-version`, `field.task-state.done-commands`, `field.task-state.open-gates` | for each pair of neighbouring branches from 1 to 7, a task state where both conditions hold; and a task with an approved file with no command of done and an open gate | the oracle reads `derived.task-next` of each | each gives the earlier branch of its pair, and the last no command of done | auto |
+| `check.task-statement.task-next-later-branches` | `derived.task-next`, `ent.task-state`, `field.task-state.open-gates`, `field.task-state.versioned`, `field.task-state.statement-reviewed`, `field.task-state.under-review`, `field.task-state.needs-file`, `field.task-state.file-version`, `field.task-state.approved-version`, `field.task-state.window-version`, `field.task-state.result-rounds`, `field.task-state.done-records`, `field.task-state.step-next`, `field.task-state.step-says` | a task state for each outcome of branches 8 to 13 of the next action: an open gate; no review of a task read by versions; under review; no file given where it is compared; a file whose version is not the approved one; the step with no approval, by a next of the step empty and by `no-approval`; the question of the step in a window with no round of the result; the first round of the result in a window with a record of done; work then done in a window with none, and with no window where the next is `first round` with no text; the next of the review of the result of the kind work and of the kind question; and an outcome of the step with no text. Then the passage from work to the result: a window with no record of done and no round of the result, the same with one record of done, and the same with one round of the result | the oracle reads `derived.task-next` of each | each gives its branch, its outcome and its kind, the kind of the step review with no approval, question where its next is a question and work otherwise; the outcome with no text gives empty, as the code gives nothing; the passage gives work then done, then the first round of the result, then the next of the review of the result | auto |
+| `check.task-statement.task-next-later-conditions` | `derived.task-next`, `ent.task-state`, `field.task-state.versioned`, `field.task-state.statement-reviewed`, `field.task-state.under-review`, `field.task-state.needs-file`, `field.task-state.file-version`, `field.task-state.approved-version`, `field.task-state.done-commands`, `field.task-state.window-version`, `field.task-state.result-rounds`, `field.task-state.done-records`, `field.task-state.step-next`, `field.task-state.step-says` | a task state for each part of the conditions of branches 9 to 13 that read more than one field failing alone while the rest holds: no review not read by versions; under review not read by versions; no version not read by versions, with the file not compared, and with a file given; changed not read by versions, with no file, with no event of approval, and with the file the approved version; the question of the step with no window and with a round of the result; the first round of the result with no window and with a round of the result | the oracle reads `derived.task-next` of each | none of them gives the text of the branch or outcome whose part fails | auto |
+| `check.task-statement.task-next-later-priority` | `derived.task-next`, `ent.task-state`, `field.task-state.open-gates`, `field.task-state.versioned`, `field.task-state.statement-reviewed`, `field.task-state.under-review`, `field.task-state.needs-file`, `field.task-state.file-version`, `field.task-state.approved-version`, `field.task-state.done-commands`, `field.task-state.step-next`, `field.task-state.step-says`, `field.task-state.result-rounds`, `field.task-state.for-work` | for each pair of neighbouring branches 7 and 8, 8 and 9, 10 and 11, and 12 and 13 a task state where both conditions hold; for the neighbours that cannot hold together, 9 and 10 and 11 and 12, the pairs 9 and 11 and 11 and 13; and a task both done and with a step that gives a text | the oracle reads `derived.task-next` of each | each gives the earlier branch of its pair, and the last done, merge | auto |
 
 <details><summary>Traces</summary>
 
@@ -293,7 +296,7 @@ check.task-statement.task-next-frame
     task-state t2 records-unreadable=false
   then
     assert derived.task-next(the task-state "t1") = "unreadable record · correct the records · correct"
-    assert derived.task-next(the task-state "t2") = null
+    assert derived.task-next(the task-state "t2") = "step · no approval · review"
 
 check.task-statement.task-next-branches
   given
@@ -355,11 +358,97 @@ check.task-statement.task-next-priority
     assert derived.task-next(the task-state "p56") = "paused · wait for the resume · question"
     assert derived.task-next(the task-state "p67") = "handoff · record the handoff · correct"
     assert derived.task-next(the task-state "p7g") = "no command of done · question · question"
+
+check.task-statement.task-next-later-branches
+  given
+    task-state g8 open-gates=1
+    task-state g9 versioned=true statement-reviewed=false
+    task-state g10 versioned=true statement-reviewed=true under-review=true
+    task-state g11 versioned=true statement-reviewed=true needs-file=true
+    task-state g12 versioned=true statement-reviewed=true file-version=v2 approved-version=v1 done-commands=true
+    task-state s1 step-next=null
+    task-state s1b step-next=no-approval step-says=true
+    task-state s2 window-version=w1 result-rounds=0 step-next=question step-says=true
+    task-state s3 window-version=w1 result-rounds=0 done-records=1 step-next="first round" step-says=true
+    task-state s4 window-version=w1 result-rounds=0 done-records=0 step-next="first round" step-says=true
+    task-state s5 step-next="first round" step-says=false
+    task-state s6 window-version=w1 result-rounds=1 step-next=narrow step-says=true
+    task-state s7 window-version=w1 result-rounds=1 step-next=question step-says=true
+    task-state s8 window-version=w1 result-rounds=1 step-next=narrow step-says=false
+    task-state q1 window-version=w1 result-rounds=0 done-records=0 step-next="first round" step-says=true
+    task-state q2 window-version=w1 result-rounds=0 done-records=1 step-next="first round" step-says=true
+    task-state q3 window-version=w1 result-rounds=1 done-records=1 step-next="first round" step-says=true
+  then
+    assert derived.task-next(the task-state "g8") = "open gate · question · question"
+    assert derived.task-next(the task-state "g9") = "no review · review of the statement · review"
+    assert derived.task-next(the task-state "g10") = "under review · next of the review of the statement · review"
+    assert derived.task-next(the task-state "g11") = "no version · give the file · correct"
+    assert derived.task-next(the task-state "g12") = "changed · review of the new version · review"
+    assert derived.task-next(the task-state "s1") = "step · no approval · review"
+    assert derived.task-next(the task-state "s1b") = "step · no approval · review"
+    assert derived.task-next(the task-state "s2") = "step · question · question"
+    assert derived.task-next(the task-state "s3") = "step · first round of the result · work"
+    assert derived.task-next(the task-state "s4") = "step · work, then done · work"
+    assert derived.task-next(the task-state "s5") = "step · work, then done · work"
+    assert derived.task-next(the task-state "s6") = "step · next of the review of the result · work"
+    assert derived.task-next(the task-state "s7") = "step · next of the review of the result · question"
+    assert derived.task-next(the task-state "s8") = null
+    assert derived.task-next(the task-state "q1") = "step · work, then done · work"
+    assert derived.task-next(the task-state "q2") = "step · first round of the result · work"
+    assert derived.task-next(the task-state "q3") = "step · next of the review of the result · work"
+
+check.task-statement.task-next-later-conditions
+  given
+    task-state c9 versioned=false statement-reviewed=false
+    task-state c10 versioned=false statement-reviewed=true under-review=true
+    task-state c11a versioned=false needs-file=true
+    task-state c11b versioned=true statement-reviewed=true needs-file=false
+    task-state c11c versioned=true statement-reviewed=true needs-file=true file-version=v1 approved-version=v1 done-commands=true
+    task-state c12a versioned=false statement-reviewed=true file-version=v2 approved-version=v1 done-commands=true
+    task-state c12b versioned=true statement-reviewed=true approved-version=v1
+    task-state c12c versioned=true statement-reviewed=false file-version=v2 approved-version=v1 done-commands=true
+    task-state c12d versioned=true statement-reviewed=true file-version=v1 approved-version=v1 done-commands=true
+    task-state c13a result-rounds=0 step-next=question step-says=true
+    task-state c13b window-version=w1 result-rounds=1 step-next=question step-says=true
+    task-state c13c result-rounds=0 done-records=1 step-next="first round" step-says=true
+    task-state c13d window-version=w1 result-rounds=1 done-records=1 step-next="first round" step-says=true
+  then
+    assert derived.task-next(the task-state "c9") != "no review · review of the statement · review"
+    assert derived.task-next(the task-state "c10") != "under review · next of the review of the statement · review"
+    assert derived.task-next(the task-state "c11a") != "no version · give the file · correct"
+    assert derived.task-next(the task-state "c11b") != "no version · give the file · correct"
+    assert derived.task-next(the task-state "c11c") != "no version · give the file · correct"
+    assert derived.task-next(the task-state "c12a") != "changed · review of the new version · review"
+    assert derived.task-next(the task-state "c12b") != "changed · review of the new version · review"
+    assert derived.task-next(the task-state "c12c") != "changed · review of the new version · review"
+    assert derived.task-next(the task-state "c12d") != "changed · review of the new version · review"
+    assert derived.task-next(the task-state "c13a") != "step · question · question"
+    assert derived.task-next(the task-state "c13b") != "step · question · question"
+    assert derived.task-next(the task-state "c13c") != "step · first round of the result · work"
+    assert derived.task-next(the task-state "c13d") != "step · first round of the result · work"
+
+check.task-statement.task-next-later-priority
+  given
+    task-state p78 file-version=v1 approved-version=v1 done-commands=false open-gates=1
+    task-state p89 open-gates=1 versioned=true statement-reviewed=false
+    task-state p911 versioned=true statement-reviewed=false needs-file=true
+    task-state p1011 versioned=true statement-reviewed=true under-review=true needs-file=true
+    task-state p1113 versioned=true statement-reviewed=true needs-file=true step-next="first round" step-says=true
+    task-state p1213 versioned=true statement-reviewed=true file-version=v2 approved-version=v1 done-commands=true step-next=question step-says=true
+    task-state p413 step-next=clean result-rounds=1 for-work=false step-says=true
+  then
+    assert derived.task-next(the task-state "p78") = "no command of done · question · question"
+    assert derived.task-next(the task-state "p89") = "open gate · question · question"
+    assert derived.task-next(the task-state "p911") = "no review · review of the statement · review"
+    assert derived.task-next(the task-state "p1011") = "under review · next of the review of the statement · review"
+    assert derived.task-next(the task-state "p1113") = "no version · give the file · correct"
+    assert derived.task-next(the task-state "p1213") = "changed · review of the new version · review"
+    assert derived.task-next(the task-state "p413") = "done · merge · done"
 ```
 
 </details>
 
-- `check.task-statement.task-next-frame` holds the facts of `ent.task-state` that `derived.task-next` reads, each a field of the task state, which the tool computes from the records (D-299); its trace runs on the oracle, by `--run`, and the branches of the row come into its form and their traces into this block one task after another.
+- `check.task-statement.task-next-frame` holds the facts of `ent.task-state` that `derived.task-next` reads, each a field of the task state, which the tool computes from the records (D-299); its trace runs on the oracle, by `--run`; the form holds every branch of the row, and the traces of this block hold each outcome, the conditions that read more than one field and the priority of neighbouring branches.
 
 ## Owner approval
 
