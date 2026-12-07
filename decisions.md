@@ -2928,10 +2928,25 @@ The approach applied to itself: decisions about how the approach is described an
 - Rejected (the executor's choices): a separate pilot folder with its own configuration (nothing in the tool would read the form, and the code's copy could never be dropped); the whole ontology of the approach under the oracle (hundreds of rows of judgement with no form, which the language cannot state); the scope as an object under `oracle` (the example and the templates read `oracle` as a flag, and a key beside it changes none of them); the branches as separate derived values with no expression of a choice (the order of the first that holds would sit in the code, outside the form); facts as lists searched by the form (the language has no membership in a list).
 - Concepts: `derived.task-next`, `ent.task-state`, `concept.oracle`, `inv.form-per-row`, `inv.trace-per-check`, `ent.formal-form`, `derived.config-narrowing`
 
+### D-300 · The tool takes `derived.task-next` from its behavior block, carried in `approach.json`, and the code's copy of the rule goes
+
+- Date: 2026-12-06 · Status: tentative
+- Why tentative: the executor's choices in task pilot-task-next-code, the fourth task of goal pilot-task-next, under its approved statement, version 1, items 1 to 8; the thread of the goal accepts or changes them at the review of the result.
+- Source: the owner's message of 2026-12-06, 10:37, "Let's do a pilot" (translated from Russian); his answer 1418 a of 2026-12-06, which confirmed the condition of the goal: no second copy of the rule in `tools/ont-check`, the branch, the outcome and the kind taken from the behavior block, the test of equality with the old code green.
+- Course: adds to D-299, whose frame it completes; supersedes no entry.
+  - The rule travels with the tool: `gen-approach.mjs` writes into `approach.json`, under `taskNext`, the text of the form of `derived.task-next` and the fields of `ent.task-state` with their types, read from the approach's `ontology.md` as the glossary is read, and the check that `approach.json` is current covers them. A project's ontology has no such block, so `tasks.mjs` reads the rule from `approach.json`, never from a project's `ontology.md`.
+  - `taskNext` computes the facts of the task (`taskFacts`), each as its field in `ontology.md` says it is taken, checks each against the type of its field, and evaluates the form on them with the oracle's parser and evaluator, through a small export of `oracle.mjs` that reads one form from its text and evaluates it with no records (`readOneForm`, `evalForm`); the language of expressions is unchanged. The form gives the branch, the outcome and the kind; the code gives only the say of that branch and outcome and the code of paused and handoff, and returns what it returned before. `TASK_BRANCHES`, `TASK_KINDS`, the function of the kind and the conditions of the branches are removed; `TASK_TRANSITIONS` stays, and a pair the form gives that it does not list is refused.
+  - The test of equality (`check.task-statement.task-next-equal-old`): the code of commit ad4f18fd, read by `git archive`, is the oracle of the change. The histories are the arguments of every call of `taskNext` the tests of `derived.task-next` make while they run, collected through the variable `ONT_TASK_NEXT_TRACE`, which makes `taskNext` append its arguments to a file and is read by nothing else, and the calls of every task of `reviews/` as `--rounds`, `--task` and `done.mjs` make them; old and new give the same branch, outcome and kind on each.
+  - `check.task-statement.task-next-documented` reads the order of the branches from the `when` lines of the form, not from a list of the code.
+- Why: the condition of the goal is one rule held in one place, the form, which the oracle runs on traces and the tool runs on every task; a second copy in the code could drift from it unseen.
+- Rejected (the executor's choices): reading the block from the project's `ontology.md` (a project's ontology has no such block); the rows of `ent.task-state` built into an `Oracle` with a schema (the form reads one record given as its argument, and no record of a collection); the histories rebuilt by hand from the fixtures of the tests (a history left out would go uncompared).
+- Concepts: `derived.task-next`, `ent.task-state`, `concept.oracle`, `concept.approach-ids`
+
 ## Open questions
 
 ## History
 
+- 2026-12-06: D-300: the tool takes `derived.task-next` from its behavior block, carried in `approach.json`, and the code's copy of the rule goes (tentative).
 - 2026-12-06: D-299: an executable `derived.task-next`, its rule in a behavior block of the approach's ontology run by the oracle under a limited scope, its facts in the code, and the expression of the first that holds (tentative).
 - 2026-12-04: D-298: `--gates` is required where the base sets `gatesRequired`, and `--goal` reads the end of a goal from the records and the configuration of one commit (tentative).
 - 2026-12-04: D-297: the page of the whole process from the lists of transitions the code takes, and the hooks that keep it and the tree on main after every usual path that moves main (tentative).

@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, write
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { nextRound, parseRounds } from "../review-rounds.mjs";
-import { TASK_BRANCHES, acceptanceProblems, approvedHash, fixesRange, gitEnv, overlaps, parseTaskRecords, readRoundRecords, readStatement, readTaskInputs, resolveRecords, sha256, stepNext, taskIds, taskNext, taskSpend, taskState } from "../tasks.mjs";
+import { acceptanceProblems, approvedHash, fixesRange, gitEnv, overlaps, parseTaskRecords, readRoundRecords, readStatement, readTaskInputs, resolveRecords, sha256, stepNext, taskBranches, taskIds, taskNext, taskSpend, taskState } from "../tasks.mjs";
 import { loadConfig } from "../lib.mjs";
 import { shared, temp, test } from "./temps.mjs";
 // A record of a judged run, which names a commit of this repository's history: copies of the example leave it
@@ -581,7 +581,10 @@ test("[check.task-statement.gates-from] the records of task releases-and-task re
   assert.equal(at(null).branch, "open gate");
 });
 
-test("[check.task-statement.task-next-documented] the ontology and the guide list the branches of a task's next action by the names and in the order the code takes them", () => {
+test("[check.task-statement.task-next-documented] the ontology and the guide list the branches of a task's next action by the names and in the order of the when lines of its behavior block", () => {
+  // The order of the branches is that of the form approach.json carries, generated from ontology.md (D-299).
+  const TASK_BRANCHES = taskBranches();
+  assert.equal(TASK_BRANCHES.length, 13);
   const ontology = readFileSync(fileURLToPath(new URL("../../../ontology.md", import.meta.url)), "utf8").split("\n").find((l) => /^\|\s*\|\s*`derived\.task-next`/.test(l));
   const guide = readFileSync(fileURLToPath(new URL("../../../docs/parts/agent-rules.md", import.meta.url)), "utf8").split("\n").find((l) => l.startsWith("`ont-check --task <task> --statement <file>` prints the state"));
   for (const [name, text] of [["ontology.md", ontology], ["agent-rules.md", guide]]) {
@@ -589,7 +592,7 @@ test("[check.task-statement.task-next-documented] the ontology and the guide lis
     const at = TASK_BRANCHES.map((b, i) => text.indexOf(`(${i + 1}) ${b}:`));
     assert.ok(at.every((x) => x >= 0), `${name}: ${TASK_BRANCHES.filter((b, i) => at[i] < 0).join(", ")} missing`);
     assert.deepEqual([...at].sort((a, b) => a - b), at, `${name}: out of order`);
-    assert.equal(text.indexOf(`(${TASK_BRANCHES.length + 1})`), -1, `${name}: a branch the code does not take`);
+    assert.equal(text.indexOf(`(${TASK_BRANCHES.length + 1})`), -1, `${name}: a branch the form does not give`);
   }
 });
 

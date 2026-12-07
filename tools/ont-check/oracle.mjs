@@ -11,6 +11,23 @@ const FORM_CLASSES = ["derived", "concept", "rule", "inv", "hook", "action"];
 const REQUIRED = ["derived", "rule", "inv", "hook", "action"];
 const cls = (id) => id.split(".")[0];
 
+// One form of a derived value given as its text alone, read as readForms reads a block, with no rows of an
+// ontology but its own ID, and evaluated on its arguments with no records: how taskNext calls the rule
+// derived.task-next that approach.json carries (D-299). The language of expressions is the oracle's, unchanged.
+// ont: derived.task-next, ent.task-state
+export function readOneForm(text) {
+  const id = text.match(/^([a-z]+\.[a-z0-9-]+)/)?.[1] ?? "";
+  const read = readForms(`## Form\n\n<details>\n\n\`\`\`behavior\n${text}\n\`\`\`\n\n</details>\n`, [{ heading: "Form", id }]);
+  if (read.problems.length || !read.forms.get(id)?.e) throw new FormError("parse", `the form ${id || text.slice(0, 40)}: ${read.problems.join("; ") || "no derived form"}`);
+  return read.forms.get(id);
+}
+export const evalForm = (form, args) => {
+  const none = (id) => {
+    throw new FormError("name", `the form ${form.id} reads ${id}, which no record gives here`);
+  };
+  return evaluate(form.e, { state: {}, byId: new Map(), today: null, now: null, actor: null, ruleValue: none, call: none }, Object.fromEntries(form.params.map((p, i) => [p.name, args[i] ?? null])));
+};
+
 // Fenced blocks of a language, with the heading of their section, their line, whether a <details>
 // folds them, and their lines.
 export function blocks(md, lang) {

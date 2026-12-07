@@ -604,10 +604,11 @@ test("[check.review-round.accept-merge-gate] the real sequence of task enforceme
   // reviewers of its rounds gave verdicts to the checks the tool listed then, and a check of review the
   // approach gained later (task enforcement-gates-catalog added check.concept.id-changed-retired, D-251) has
   // no verdict in that history. The code of the guard is this tree's; only approach.json, its data, is the
-  // sequence's.
+  // sequence's, but for the rule derived.task-next, which this tree's code takes from its own approach.json (D-300).
   const then = temp("ont-rest-tool-");
   cpSync(TOOLS, then, { recursive: true, filter: (src) => !/[\\/]test([\\/]|$)|[\\/]node_modules([\\/]|$)/.test(src.slice(TOOLS.length)) });
-  writeFileSync(join(then, "approach.json"), git("show", `${REST}:tools/ont-check/approach.json`) + "\n");
+  const seq = JSON.parse(git("show", `${REST}:tools/ont-check/approach.json`));
+  writeFileSync(join(then, "approach.json"), `${JSON.stringify({ ...seq, taskNext: JSON.parse(readFileSync(join(TOOLS, "approach.json"), "utf8")).taskNext }, null, 2)}\n`);
   const guard = (head, tools = then) => {
     const r = spawnSync(process.execPath, [join(tools, "merge-gate.mjs"), "guard", "--base", mb, "--head", head, "--config", join(dir, "ont.config.json")], { encoding: "utf8", env: GIT_ENV, cwd: dir });
     return { out: r.stdout, codes: [...r.stdout.matchAll(/^CODE (\S+)$/gm)].map((m) => m[1]) };
