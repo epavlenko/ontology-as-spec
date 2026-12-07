@@ -801,9 +801,14 @@
           "minimum": 0
         },
         "stepNext": {
-          "description": "What derived.next-round gives next for the review of the result, read from the start of the window: its next, as clean, question, no-approval or first round; empty where it is not asked (stepNext).",
+          "description": "What derived.next-round gives next, as clean, question, no-approval or first round, for the step the code asks: the review of the result, read from the start of the window, or, for a task not read by versions with rounds of the review of the statement alone, the review of the statement; empty where a task read by versions has no version approved in force (stepNext, the code's result null).",
           "x-ont": "field.task-state.step-next",
           "type": "string"
+        },
+        "stepSays": {
+          "description": "derived.next-round gives a text for that next: the say of the step's result is not empty; false where the step is not asked (stepNext).",
+          "x-ont": "field.task-state.step-says",
+          "type": "boolean"
         },
         "forWork": {
           "description": "The caller asks for new work on the result, as done.mjs does, so the branch done does not stand for it (forWork).",
@@ -832,6 +837,7 @@
         "needsFile",
         "resultRounds",
         "doneRecords",
+        "stepSays",
         "forWork",
         "statement"
       ]
