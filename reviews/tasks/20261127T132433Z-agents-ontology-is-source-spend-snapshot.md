@@ -1,0 +1,24 @@
+Seal: v1 4f76cb60acc464a1330127abb99d725e384c36691ff3531f299b2f93aaea960e
+Record: spend-snapshot
+Task: agents-ontology-is-source
+Unit: agents-ontology-is-source
+Round: 20261127T132433Z-agents-ontology-is-source-result-1.md
+Time: 2026-11-27T13:24:33Z
+Unit-start: 2026-11-27T13:02:43Z
+Unit-new: 149431
+Unit-cached: 5789510
+Unit-out: 15751
+Task-new: 149431
+Task-cached: 5789510
+Task-out: 15751
+Round-new: 65473
+Round-cached: 1275158
+Round-out: 5421
+Unit-limit-new: 800000
+Unit-limit-out: 100000
+Unit-reserve: 1.5
+Unit-statement-hash: f553abf9e44b30bbfdeb6a4920b7cd2b068a21e2ce8275731e311e05561bb786
+Task-limit-new: 800000
+Task-limit-out: 100000
+Task-reserve: 1.5
+Task-statement-hash: f553abf9e44b30bbfdeb6a4920b7cd2b068a21e2ce8275731e311e05561bb786
