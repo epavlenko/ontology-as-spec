@@ -227,12 +227,15 @@ export function cycles(forms) {
   return found;
 }
 
-// The structural checks: a form for every row of a required class, every name defined.
-export function checkForms({ forms, problems }, rows) {
+// The structural checks: a form for every row of a required class, every name defined. With a limited scope
+// (D-299), a set of IDs, only the rows of the scope need a form, and a form of a row outside it is named.
+export function checkForms({ forms, problems }, rows, scope = null) {
   const schema = schemaOf(rows);
   const missing = [];
+  const outside = [];
   // ont: inv.form-per-row
-  for (const r of rows) if (REQUIRED.includes(cls(r.id)) && !forms.has(r.id)) missing.push(`${r.id} (${r.heading})`);
+  for (const r of rows) if (REQUIRED.includes(cls(r.id)) && !forms.has(r.id) && (!scope || scope.has(r.id))) missing.push(`${r.id} (${r.heading})`);
+  if (scope) for (const f of forms.values()) if (!scope.has(f.id)) outside.push(`${f.id} (${f.heading})`);
   const badNames = [];
   // ont: inv.form-names-defined
   const scopeOf = (f, extra = {}) => {
@@ -337,7 +340,7 @@ export function checkForms({ forms, problems }, rows) {
   for (const f of forms.values()) nestedAlways(f, f.body, true);
   // ont: inv.forms-end
   for (const c of cycles(forms)) badNames.push(`${c[0]}: depends on itself through ${c.join(" → ")}`);
-  return { missing, badNames: [...new Set(badNames)], problems };
+  return { missing, outside, badNames: [...new Set(badNames)], problems };
 }
 
 // ---------- the interpreter ----------
@@ -715,13 +718,17 @@ export const viewSectionsOf = (rows) => {
   for (const r of rows) by.set(sectionKey(r.heading), [...(by.get(sectionKey(r.heading)) ?? []), r.id]);
   return new Set([...by].filter(([, ids]) => ids.every((x) => x.startsWith("view."))).map(([k]) => k));
 };
-export function checkTraces(read, checks, md, rows) {
+// With a limited scope (D-299), a set of IDs, only the checks of the scope need a trace or a Not traced line, and a
+// trace or a Not traced line of a check outside it is named.
+export function checkTraces(read, allChecks, md, rows, scope = null) {
   const skipped = notTraced(md);
-  const ids = new Set(checks.map((c) => c.id));
+  const ids = new Set(allChecks.map((c) => c.id));
+  const checks = scope ? allChecks.filter((c) => scope.has(c.id)) : allChecks;
   const views = viewSectionsOf(rows);
   const notAllowed = checks.filter((c) => skipped.has(c.id) && !mayGoUntraced(c, views)).map((c) => c.id);
   const untraced = checks.filter((c) => !read.traces.has(c.id) && !skipped.has(c.id)).map((c) => c.id);
   const unknown = [...read.traces.keys(), ...skipped.keys()].filter((x) => !ids.has(x));
+  const outside = scope ? [...read.traces.keys(), ...skipped.keys()].filter((x) => ids.has(x) && !scope.has(x)) : [];
   const both = [...skipped.keys()].filter((x) => read.traces.has(x));
-  return { untraced, unknown, both, notAllowed, skipped, problems: read.problems };
+  return { untraced, unknown, both, notAllowed, outside, skipped, problems: read.problems };
 }

@@ -16,6 +16,11 @@
     "edge"
   ],
   "ontology": "ontology.md",
+  "oracle": true,
+  "oracleScope": [
+    "derived.task-next",
+    "check.task-statement.task-next-frame"
+  ],
   "headings": {
     "implementation": "## Implementation status",
     "retired": "## Retired IDs",
@@ -427,6 +432,13 @@
       "enforcement-gates-done-commit",
       "enforcement-process-page",
       "enforcement-goal-check"
+    ],
+    "pilot-task-next": [
+      "pilot-task-next-decision",
+      "pilot-task-next-branches-a",
+      "pilot-task-next-branches-b",
+      "pilot-task-next-code",
+      "pilot-task-next-report"
     ]
   },
   "goalEnd": {
