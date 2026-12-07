@@ -8,7 +8,7 @@
 // ont: derived.task-next
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadConfig } from "../lib.mjs";
@@ -35,6 +35,14 @@ const outcomeOf = (fn, args) => {
   }
 };
 
+// The histories the run of the tests of derived.task-next wrote to its trace, only when that run ended with 0: a
+// run that failed, was killed or never started may have written a part of them, and a part compared proves nothing.
+const capturedHistories = (run, trace) => {
+  if (run.error || run.signal || run.status !== 0) throw new Error(`the run of the tests of derived.task-next did not end with 0 (status ${run.status}, signal ${run.signal}${run.error ? `, ${run.error.message}` : ""}):\n${String(run.stdout ?? "").slice(-2000)}${String(run.stderr ?? "").slice(-1000)}`);
+  if (!existsSync(trace)) throw new Error(`the tests of derived.task-next made no call of taskNext:\n${String(run.stdout ?? "").slice(-2000)}`);
+  return readFileSync(trace, "utf8").split("\n").filter(Boolean).map((l) => ({ from: "tests", args: JSON.parse(l, revive) }));
+};
+
 test("[check.task-statement.task-next-equal-old] taskNext, by the behavior block of derived.task-next, gives the branch, the outcome and the kind the code of ad4f18fd gave, on every history of the tests of derived.task-next and on the records of reviews/", async (t) => {
   const tmp = temp("ont-task-next-old-");
   // GIVEN the tree tools/ont-check of commit ad4f18fd, read from the repository; the test fails where it cannot be.
@@ -49,8 +57,7 @@ test("[check.task-statement.task-next-equal-old] taskNext, by the behavior block
   // GIVEN the histories the tests of derived.task-next make, collected while they run.
   const trace = join(tmp, "trace.jsonl");
   const run = spawnSync(process.execPath, ["--test", ...FILES.map((f) => join(HERE, f))], { cwd: ROOT, env: { ...cleanEnv(), ONT_TASK_NEXT_TRACE: trace }, encoding: "utf8", maxBuffer: 1 << 28 });
-  assert.ok(existsSync(trace), `the tests of derived.task-next made no call of taskNext:\n${run.stdout.slice(-2000)}`);
-  const histories = readFileSync(trace, "utf8").split("\n").filter(Boolean).map((l) => ({ from: "tests", args: JSON.parse(l, revive) }));
+  const histories = capturedHistories(run, trace);
 
   // GIVEN, for every task the records of reviews/ name, its calls as --rounds, --task and done.mjs make them.
   const cfg = loadConfig(join(ROOT, "ont.config.json"));
@@ -74,4 +81,15 @@ test("[check.task-statement.task-next-equal-old] taskNext, by the behavior block
   assert.ok(histories.length > 0, "no history compared");
   assert.ok(tasks.length > 0, "no task of reviews/ compared");
   assert.deepEqual(differ.slice(0, 20), [], `${differ.length} histories differ`);
+});
+
+test("[check.task-statement.task-next-equal-old] the histories of the tests count only from a run of them that ended with 0: a failed, killed or unstarted run, or one with no trace, fails the test rather than compare a part of them", () => {
+  const tmp = temp("ont-task-next-capture-");
+  const trace = join(tmp, "trace.jsonl");
+  writeFileSync(trace, `${JSON.stringify({ task: "t" })}\n`);
+  const ok = { status: 0, signal: null, error: undefined, stdout: "", stderr: "" };
+  assert.deepEqual(capturedHistories(ok, trace).map((h) => h.args.task), ["t"]);
+  for (const run of [{ ...ok, status: 1 }, { ...ok, status: null, signal: "SIGTERM" }, { ...ok, status: null, error: new Error("spawn ENOBUFS") }])
+    assert.throws(() => capturedHistories(run, trace), /did not end with 0/, JSON.stringify(run));
+  assert.throws(() => capturedHistories(ok, join(tmp, "none.jsonl")), /made no call of taskNext/);
 });
