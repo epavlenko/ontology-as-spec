@@ -101,6 +101,7 @@ test("[check.tool-copy.options-documented] a configuration with every key of the
       mockup: ["m.html"],
       notYetShown: ["view"],
       oracle: true,
+      oracleScope: ["derived.a"],
       adapter: "app/adapter.mjs",
       systemTests: ["traces/traces.test.mjs"],
       headings: { implementation: null, retired: "## R", otherWords: "## O", divergences: "### D", history: "## H", gates: "## G" },

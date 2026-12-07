@@ -256,3 +256,64 @@ test("the oracle logs every step with its actor and day, refused or not", () => 
     ["2026-10-02", "system", "day", "", ""],
   ]);
 });
+
+// The oracle's limited scope (D-299): the example with its configuration limited to one derived value and one check,
+// every other behavior block emptied and every other trace, Not traced line and test of a trace on the code taken out,
+// so that only the scope's form and trace stand; then each way out of the scope broken in turn.
+const OVERDUE_TRACE = 'check.loan.overdue-after-due\n  given\n    loan l1 item=dune-1 member=ana due-date=2026-10-22\n  when\n    2026-10-23 day\n  then\n    assert derived.overdue(the loan "l1")\n';
+const scoped = (also, ...args) =>
+  run((p) => {
+    p("ont.config.json", '"oracle": true,', '"oracle": true,\n  "oracleScope": ["derived.overdue", "check.loan.overdue-after-due"],');
+    const onto = readFileSync(join(EXAMPLE, "ontology.md"), "utf8");
+    for (const m of onto.matchAll(/```behavior\n([\s\S]*?)```/g)) p("ontology.md", m[0], m[1].includes("derived.overdue(loan) =") ? "```behavior\nderived.overdue(loan) = loan.returned-on = null and today > loan.due-date\n```" : "```behavior\n```");
+    const cat = readFileSync(join(EXAMPLE, "checks.md"), "utf8");
+    for (const m of cat.matchAll(/```traces\n([\s\S]*?)```/g)) p("checks.md", m[0], m[1].includes("check.loan.overdue-after-due") ? "```traces\n" + OVERDUE_TRACE + "```" : m[1].startsWith("sample") ? m[0] : "```traces\n```");
+    for (const m of cat.matchAll(/^- Not traced: .*\n/gm)) p("checks.md", m[0], "");
+    // The tests that run traces on the code run only the scope's trace.
+    const onCode = readFileSync(join(EXAMPLE, "traces/traces.test.mjs"), "utf8");
+    for (const m of onCode.matchAll(/^checkTest\("\[(check\.[a-z0-9.-]+)\].*\n/gm)) if (m[1] !== "check.loan.overdue-after-due") p("traces/traces.test.mjs", m[0], "");
+    also?.(p);
+  }, ...args);
+
+test("[check.trace.limited-scope] with oracleScope, only the scope's rows need a form and its checks a trace; a form, a trace or a Not traced line outside it, the scope's row or check left bare, and an ID that names nothing are named", () => {
+  const ok = scoped(null, "--run");
+  assert.equal(ok.code, 0, ok.out);
+  assert.doesNotMatch(ok.out, /rows without a formal form|checks with no trace|outside oracleScope|IDs of oracleScope/, ok.out);
+  assert.match(ok.out, /RUN check\.loan\.overdue-after-due · ok/);
+  assert.match(ok.out, /RUN 1 passed · 0 failed · 0 not traced/);
+  const bare = scoped((p) => {
+    p("ontology.md", "```behavior\nderived.overdue(loan) = loan.returned-on = null and today > loan.due-date\n```", "```behavior\n```");
+    p("checks.md", "```traces\n" + OVERDUE_TRACE + "```", "```traces\n```");
+  });
+  assert.equal(bare.code, 1, bare.out);
+  assert.match(bare.out, /ERROR · rows without a formal form \(1\):\n {2}derived\.overdue \(Loan\)\n/);
+  assert.match(bare.out, /ERROR · checks with no trace and no Not traced line \(1\):\n {2}check\.loan\.overdue-after-due\n/);
+  const outside = scoped((p) => {
+    p("ontology.md", "```behavior\nderived.overdue(loan) = loan.returned-on = null and today > loan.due-date\n```", "```behavior\nderived.overdue(loan) = loan.returned-on = null and today > loan.due-date\nrule.loan-period = 21 days\n```");
+    p("checks.md", "```traces\n" + OVERDUE_TRACE + "```", "```traces\n" + OVERDUE_TRACE + "check.loan.due-in-21-days\n  then\n    assert true\n```");
+    p("checks.md", "## Hold\n", "- Not traced: `check.loan.return-closes-loan` — out of the scope.\n\n## Hold\n");
+    p("ont.config.json", '"check.loan.overdue-after-due"]', '"check.loan.overdue-after-due", "derived.no-such-value"]');
+  });
+  assert.equal(outside.code, 1, outside.out);
+  assert.match(outside.out, /ERROR · formal forms of rows outside oracleScope \(1\):\n {2}rule\.loan-period \(Loan\)\n/);
+  assert.match(outside.out, /ERROR · traces or Not traced lines of checks outside oracleScope \(2\):\n {2}check\.loan\.due-in-21-days\n {2}check\.loan\.return-closes-loan\n/);
+  assert.match(outside.out, /ERROR · IDs of oracleScope that are no row and no check of the ontology \(1\):\n {2}derived\.no-such-value\n/);
+  // Without the key the scope is the whole ontology: the example's rows still need their forms.
+  const full = run((p) => p("ontology.md", "rule.loan-period = 21 days\n", ""));
+  assert.equal(full.code, 1, full.out);
+  assert.match(full.out, /ERROR · rows without a formal form \(1\):\n {2}rule\.loan-period \(Loan\)\n/);
+});
+
+test("[check.formal-form.first-that-holds] when … then … else gives the value of the first condition that holds, in their order, else the last, and its names are checked", () => {
+  const tree = parse('when x.a then "one" when x.b then "two" else null');
+  const at = (a, b) => evaluate(tree, { state: {}, byId: new Map() }, { x: { a, b } });
+  assert.equal(at(true, true), "one");
+  assert.equal(at(false, true), "two");
+  assert.equal(at(false, false), null);
+  assert.equal(at(null, "yes"), null, "only true holds");
+  const loanRows = parseGlossary(readFileSync(join(EXAMPLE, "ontology.md"), "utf8")).rows;
+  const s = schemaOf(loanRows);
+  assert.deepEqual(names(parse('when loan.renewals > 1 then loan.due-date else loan.due'), { schema: s, scope: { loan: "loan" }, forms: new Map() }).bad, ["loan.due"]);
+  assert.deepEqual(names(parse("loan.when = loan.then"), { schema: { ...s, entities: { ...s.entities, loan: { ...s.entities.loan, fields: { ...s.entities.loan.fields, when: {}, then: {} } } } }, scope: { loan: "loan" }, forms: new Map() }).bad, [], "a field named by a word of the language is read after a dot");
+  assert.throws(() => parse('when x.a then "one"'), /expected else/);
+});
