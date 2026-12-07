@@ -354,8 +354,10 @@ derived.task-next(task-state) =
   when task-state.versioned and task-state.under-review then "under review · next of the review of the statement · review"
   when task-state.versioned and task-state.needs-file and task-state.file-version = null then "no version · give the file · correct"
   when task-state.versioned and task-state.file-version != null and task-state.statement-reviewed and task-state.approved-version != task-state.file-version then "changed · review of the new version · review"
-  when task-state.step-next = null or task-state.step-next = "no-approval" then "step · no approval · review"
-  when task-state.window-version != null and not task-state.result-rounds > 0 and task-state.step-next = "question" then "step · question · question"
+  when task-state.step-next = null or (task-state.step-next = "no-approval" and task-state.step-says) then "step · no approval · review"
+  when task-state.step-next = "no-approval" then null
+  when task-state.window-version != null and not task-state.result-rounds > 0 and task-state.step-next = "question" and task-state.step-says then "step · question · question"
+  when task-state.window-version != null and not task-state.result-rounds > 0 and task-state.step-next = "question" then null
   when task-state.window-version != null and not task-state.result-rounds > 0 and task-state.done-records > 0 then "step · first round of the result · work"
   when task-state.window-version != null and not task-state.result-rounds > 0 then "step · work, then done · work"
   when task-state.step-next = "first round" and not task-state.step-says then "step · work, then done · work"
