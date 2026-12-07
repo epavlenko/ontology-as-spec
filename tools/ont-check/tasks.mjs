@@ -1460,8 +1460,9 @@ export const taskNextRule = () => {
   if (!rule) throw new Error("approach.json next to the tool carries no rule derived.task-next: copy it with the tool");
   return (taskNextRead = { ...rule, form: readOneForm(rule.form) });
 };
-// The names of the branches of derived.task-next, in the order of the when lines of its form, each once.
-export const taskBranches = (form = taskNextRule().form.e) => [...new Set(form.arms.map((a) => a.v.v.split(" · ")[0]))];
+// The names of the branches of derived.task-next, in the order of the when lines of its form, each once; a line
+// that gives null names no branch of its own.
+export const taskBranches = (form = taskNextRule().form.e) => [...new Set(form.arms.filter((a) => typeof a.v.v === "string").map((a) => a.v.v.split(" · ")[0]))];
 // The transitions of derived.task-next (concept.transition, inv.transitions-listed): each pair of a branch and an
 // outcome it gives, with what in the records selects it, where it leads, and what holds its bypass: the codes of
 // the gates that refuse it (holds.codes), with the rulesets of the rule file that hold it (holds.rules), or a mark
