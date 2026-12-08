@@ -1584,6 +1584,7 @@ IDs that had to change. The decision log keeps using them; everywhere else the c
 | `rule.round-ceilings` | `rule.rounds-converge` | D-152 |
 | `field.task-statement.ceilings` | `rule.rounds-converge` | D-152 |
 | `field.review-round.ceiling` | `rule.rounds-converge` | D-152 |
+| `check.task-statement.task-next-equal-old` | — | D-301 |
 | `check.review-round.ceilings-set` | — | D-152 |
 | `check.owner-approval.english` | — | D-162 |
 | `check.owner-approval.english-after-start` | — | D-162 |

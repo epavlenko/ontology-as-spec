@@ -2942,10 +2942,20 @@ The approach applied to itself: decisions about how the approach is described an
 - Rejected (the executor's choices): reading the block from the project's `ontology.md` (a project's ontology has no such block); the rows of `ent.task-state` built into an `Oracle` with a schema (the form reads one record given as its argument, and no record of a collection); the histories rebuilt by hand from the fixtures of the tests (a history left out would go uncompared).
 - Concepts: `derived.task-next`, `ent.task-state`, `concept.oracle`, `concept.approach-ids`
 
+### D-301 · The test of equality of `derived.task-next` with the old code is removed
+
+- Date: 2026-12-08 · Status: accepted
+- Source: the owner's answer to registry question 1468, 2026-12-08, "1468 - a": delete the tests of equality with the old code (translated from Russian), after his question of the same day, "why is this comparison in the protocol?".
+- Course: adds to D-300, whose item on the test of equality (`check.task-statement.task-next-equal-old`) no longer holds; edits no entry.
+- Decision: `tools/ont-check/test/task-next-equality.test.mjs` and its check row are removed, and the ID of the row is retired with no replacement. The test was the acceptance criterion of the pilot `pilot-task-next`: it proved once that the form of `derived.task-next` gives what the code of ad4f18fd gave. The variable `ONT_TASK_NEXT_TRACE` of `taskNext` stays.
+- Why: the old code no longer changes, so each run gave the same answer, while it ran in CI on every pull request and would fail on an intended change of the rule.
+- Concepts: `derived.task-next`
+
 ## Open questions
 
 ## History
 
+- 2026-12-08: D-301: the test of equality of `derived.task-next` with the old code is removed (accepted, the owner's answer 1468 a).
 - 2026-12-06: D-300: the tool takes `derived.task-next` from its behavior block, carried in `approach.json`, and the code's copy of the rule goes (tentative).
 - 2026-12-06: D-299: an executable `derived.task-next`, its rule in a behavior block of the approach's ontology run by the oracle under a limited scope, its facts in the code, and the expression of the first that holds (tentative).
 - 2026-12-04: D-298: `--gates` is required where the base sets `gatesRequired`, and `--goal` reads the end of a goal from the records and the configuration of one commit (tentative).
