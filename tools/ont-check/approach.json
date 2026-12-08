@@ -667,6 +667,7 @@
     "check.task-statement.limits-one-function": null,
     "check.task-statement.overspend-computed": null,
     "check.task-statement.reserve-of-statement": null,
+    "check.task-statement.task-next-equal-old": null,
     "derived.budget-report": "derived.spend-line",
     "derived.task-budget": "derived.spend-line",
     "field.map-row.does-not-do": null,
