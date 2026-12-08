@@ -26,6 +26,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import {
+  shardOf,
   DEFAULT_REQUIRE,
   agentPathProblems,
   backtickIds,
@@ -133,7 +134,8 @@ const fail = (message, code = null) => {
 // systemTests, with the built-in reporters of node --test, the spec one for people and the TAP one into
 // DIR/<suite>/<path of the file in its suite>.tap, or DIR/systemTests/<path of the file in the
 // configuration>.tap, so that a test is of the file and the suite whose report holds it; the runs go side
-// by side, as many as the machine has cores. Exits 1 when a run failed, and runs no check.
+// by side, as many as the machine has cores. Exits 1 when a run failed, and runs no check. --shard I/N runs only the files
+// of shard I of N (shardOf, D-302), as the jobs of the shards of the full check run them.
 //   node tools/ont-check/ont-check.mjs --config ont.config.json --run-suites test-report/root --base REF
 // ont: action.run-suites
 if (process.argv.includes("--run-suites")) {
@@ -150,12 +152,22 @@ if (process.argv.includes("--run-suites")) {
     }),
     ...(cfg.systemTests.length ? (mkdirSync(join(dir, "systemTests"), { recursive: true }), cfg.systemTests.map((f) => ({ file: f, tap: join(dir, "systemTests", `${slash(relative(cfg.base, f))}.tap`) }))) : []),
   ];
+  // --shard I/N (D-302): only the files of shard I of N, the files going to the shards by size, the largest
+  // first, each to the shard with the fewest bytes so far, ties to the lower shard.
+  const sh = process.argv.indexOf("--shard");
+  let mine = runs;
+  if (sh >= 0) {
+    const m = String(process.argv[sh + 1] ?? "").match(/^(\d+)\/(\d+)$/);
+    const [i, n] = m ? [Number(m[1]), Number(m[2])] : [0, 0];
+    if (!m || n < 1 || i < 1 || i > n) fail(`--shard needs I/N with 1 <= I <= N, such as 1/4: ${process.argv[sh + 1] ?? "(none)"}`, 2);
+    mine = shardOf(runs.map((r) => ({ ...r, size: statSync(r.file).size })), i, n);
+  }
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
   let failed = 0;
   let next = 0;
   const one = () => {
-    const r = runs[next++];
+    const r = mine[next++];
     if (!r) return Promise.resolve();
     mkdirSync(dirname(r.tap), { recursive: true });
     return new Promise((done) => {
@@ -171,7 +183,7 @@ if (process.argv.includes("--run-suites")) {
     }).then(one);
   };
   await Promise.all(Array.from({ length: Math.max(1, availableParallelism() - 1) }, one));
-  console.log(`RUN_SUITES ${runs.length} files · ${failed} failed · reports in ${relative(process.cwd(), dir) || "."}`);
+  console.log(`RUN_SUITES ${mine.length} files${sh >= 0 ? ` of ${runs.length}, shard ${process.argv[sh + 1]}` : ""} · ${failed} failed · reports in ${relative(process.cwd(), dir) || "."}`);
   process.exit(failed ? 1 : 0);
 }
 // --run-apart <suite> (action.run-apart, D-231): runs each file of a suite the report leaves out alone, one after

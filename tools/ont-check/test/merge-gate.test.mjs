@@ -37,13 +37,22 @@ const jobs = (yml) => [...yml.slice(yml.indexOf("\njobs:\n")).matchAll(/^ {2}([a
 const permissions = (yml) => yml.match(/^permissions:\n((?: {2}.*\n)*)/m)[1].trim().split("\n").map((l) => l.trim());
 
 const FULL = read(".github/workflows/ont-check.yml");
+// The block of one job of a workflow, from its key to the next job (D-302).
+const jobBlock = (yml, name) => {
+  const at = yml.indexOf(`\n  ${name}:\n`);
+  assert.ok(at >= 0, `the job ${name}`);
+  const next = yml.slice(at + 1).search(/\n {2}[a-z][a-z-]*:\n/);
+  return yml.slice(at + 1, next < 0 ? undefined : at + 1 + next + 1);
+};
+const JOB = jobBlock(FULL, "ont-check");
 const GUARD = read(".github/workflows/ont-gate-guard.yml");
 const TEMPLATE = read("templates/.github/workflows/ont-check.yml");
 const PKG = JSON.parse(read("package.json"));
 
 test("[check.merge-gate.full-check-steps] the full check runs on pull requests with a read-only token, every check and every suite but the judged", () => {
   assert.deepEqual(onBlock(FULL).trim().split("\n").map((l) => l.trim()), ["pull_request:"]);
-  assert.deepEqual(jobs(FULL), ["ont-check"]);
+  // The required job ont-check, and the jobs of the shards of the tests and of the audit pass it waits for (D-302).
+  assert.deepEqual(jobs(FULL), ["ont-check", "ont-check-shard", "ont-check-audit"]);
   assert.match(FULL, /^ {4}name: ont-check$/m);
   assert.deepEqual(permissions(FULL), ["contents: read"]);
   assert.doesNotMatch(FULL, /write|secrets\./);
@@ -52,14 +61,14 @@ test("[check.merge-gate.full-check-steps] the full check runs on pull requests w
   assert.match(PKG.scripts.check, /--config ont\.config\.json .*--config example\/ont\.config\.json .*--config templates\/ont\.config\.json/);
   assert.ok(commands.includes('npm run --silent guard -- --base "$BASE"'));
   assert.match(FULL, /BASE: \$\{\{ github\.event\.pull_request\.base\.sha \}\}/);
-  assert.ok(commands.includes("npm run --silent test:ci"));
+  assert.match(stepBlock(JOB, "Tests of every suite but the judged"), /^ {12}npm run --silent test:ci$/m);
   // test:ci runs, by the tool's runner, each file of each suite but the judged alone, and each file of
   // systemTests, for each of the three configurations, into the directory of its reports, and the step after
   // it reads them for the approach and the example, with the mutations of the example, against the base,
   // whatever the tests ended with (D-202); each run given the base of the pull request when BASE is set, which the
   // step of the tests sets, so that a suite the base does not leave out runs too (D-232).
   assert.match(stepBlock(FULL, "Tests of every suite but the judged"), /^ {10}BASE: \$\{\{ github\.event\.pull_request\.base\.sha \}\}$/m);
-  assert.deepEqual([...PKG.scripts["test:ci"].matchAll(/node tools\/ont-check\/ont-check\.mjs --config (\S+) --run-suites (\S+) \$\{BASE:\+--base "\$BASE"\} \|\| s=1;/g)].map((m) => [m[1], m[2]]), [
+  assert.deepEqual([...PKG.scripts["test:ci"].matchAll(/node tools\/ont-check\/ont-check\.mjs --config (\S+) --run-suites (\S+) \$\{BASE:\+--base "\$BASE"\} \$\{SHARD:\+--shard "\$SHARD"\} \|\| s=1;/g)].map((m) => [m[1], m[2]]), [
     ["ont.config.json", "test-report/root"],
     ["example/ont.config.json", "test-report/example"],
     ["templates/ont.config.json", "test-report/templates"],
@@ -76,9 +85,9 @@ test("[check.merge-gate.full-check-steps] the full check runs on pull requests w
   const gatesStep = "The gate of the records of stages and gates, required where the base sets gatesRequired";
   assert.match(stepBlock(FULL, gatesStep), /^- name: The gate of the records of stages and gates, required where the base sets gatesRequired\n {8}if: \$\{\{ !cancelled\(\) \}\}\n {8}env:\n {10}BASE: \$\{\{ github\.event\.pull_request\.base\.sha \}\}\n {8}run: /);
   assert.doesNotMatch(FULL, /continue-on-error/);
-  assert.ok(commands.indexOf("npm run --silent test:ci") < commands.indexOf("npm run --silent test:report"));
+  assert.ok(JOB.indexOf("- name: Tests of every suite but the judged") < JOB.indexOf("npm run --silent test:report"));
   assert.match(stepBlock(FULL, "The audit pass, started beside the tests"), /merge-gate\.mjs gate-touched --base "\$BASE" --head HEAD[\s\S]*npm run --silent test:audit/);
-  assert.match(FULL.slice(FULL.lastIndexOf("\n      - name: ")), /^\n {6}- name: The audit pass, waited for when it started\n/);
+  assert.match(JOB.slice(JOB.lastIndexOf("\n      - name: ")), /^\n {6}- name: The audit pass, waited for when it started\n/);
   const reportStep = stepBlock(FULL, "The tests by the report of their run");
   assert.match(reportStep, /^ {8}if: \$\{\{ !cancelled\(\) \}\}$/m);
   assert.match(reportStep, /BASE: \$\{\{ github\.event\.pull_request\.base\.sha \}\}/);
@@ -300,7 +309,7 @@ test("[check.merge-gate.rule-file] the ruleset requires a pull request merged by
   assert.deepEqual(rule("pull_request").parameters.allowed_merge_methods, ["merge"]);
   const checks = rule("required_status_checks").parameters;
   assert.equal(checks.strict_required_status_checks_policy, true);
-  assert.deepEqual(checks.required_status_checks.map((c) => c.context).sort(), [...jobs(FULL), ...jobs(GUARD)].sort());
+  assert.deepEqual(checks.required_status_checks.map((c) => c.context).sort(), ["ont-check", ...jobs(GUARD)].sort());
   for (const c of checks.required_status_checks) assert.equal(c.integration_id, 15368, "the GitHub Actions app");
   assert.deepEqual(actions.permissions, { enabled: true, allowed_actions: "all" });
   assert.equal(actions.workflow.default_workflow_permissions, "read");
