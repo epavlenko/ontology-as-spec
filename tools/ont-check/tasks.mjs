@@ -8,11 +8,11 @@ import { appendFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmS
 import { tmpdir } from "node:os";
 import { basename, join, relative } from "node:path";
 import { commitResolves, gitEnv, listFiles, read, readOwnData, unresolvedCommits } from "./lib.mjs";
-import { evalForm, ofType, readOneForm } from "./oracle.mjs";
+import { evalForm, ofType, readFormSet, readOneForm } from "./oracle.mjs";
 import { CAUSE_CHECK, outsideRecord } from "./manual-runs.mjs";
 import { pendingBriefs } from "./briefs.mjs";
 import { logSpend, snapshotSpend, spendLines } from "./spend.mjs";
-import { LATER_DIR, SHA256, TASK_NAME, acceptTasksOf, checkTransition, blockAt, blockLines, blockedSay, byTime, dueWhy, endsStep, gateSay, isClean, isLegacy, nextRound, notFixableIn, ofChange, outcomesOf, stepCount, parseContribution, parseRounds, realTime } from "./review-rounds.mjs";
+import { GOAL_REVIEW, ONE_REVIEW, LATER_DIR, SHA256, TASK_NAME, acceptTasksOf, checkTransition, blockAt, blockLines, blockedSay, byTime, dueWhy, endsStep, gateSay, isClean, isLegacy, nextRound, notFixableIn, ofChange, outcomesOf, stepCount, parseContribution, parseRounds, realTime } from "./review-rounds.mjs";
 
 export const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
@@ -918,61 +918,95 @@ export function ceilingRounds({ rounds, task, ends = [], held = () => true }) {
   return every.filter((r) => from === null || r.time > from);
 }
 
+// The rule derived.approval (D-219, D-260) is its forms in the ontology, which approach.json carries with the tool, as
+// it does derived.task-next (D-301): the code below only reads the records of a task into the collections the forms
+// read, review-rounds, round-findings and approval-events, in their order, and evaluates the forms on them; it holds
+// no condition of the rule. Read once, at the first call.
+// ont: derived.approval, derived.last-approval-event, derived.event-hash, derived.full-before, derived.finding-holds, derived.round-approves, ent.approval-event, ent.round-finding, ent.statement-correction, edge.statement-correction.statement
+let approvalRead = null;
+export const approvalForms = () => {
+  if (approvalRead) return approvalRead;
+  const text = readOwnData("approach.json");
+  const rule = text === null ? null : JSON.parse(text).approval;
+  if (!rule) throw new Error("approach.json next to the tool carries no rule derived.approval: copy it with the tool");
+  return (approvalRead = readFormSet(rule.forms));
+};
+const callApproval = (id, args, state) => {
+  const forms = approvalForms();
+  return evalForm(forms.get(id), args, { state, forms });
+};
+// ONT_APPROVAL_TRACE: a file to which each call of the functions of derived.approval appends its name and the records
+// it reads, one JSON line, for the test of equality with the code before the rule became its forms; nothing else reads it.
+const traceApproval = (fn, task, rounds, approvals, extra = {}) => {
+  if (!process.env.ONT_APPROVAL_TRACE) return;
+  const line = JSON.stringify({ fn, task, rounds: rounds.filter((r) => r.task === task), approvals: approvals.filter((a) => a.task === task), ...extra }, TRACE_SETS);
+  appendFileSync(process.env.ONT_APPROVAL_TRACE, `${line}\n`);
+};
+// The reader of records (D-301): the rounds of the review of a task's statement, the round asked about among them, with
+// their findings, and the events of approval of the task in their order; each record keeps the code's object it reads.
+const ruleOf = (r) => (!r?.oneReview ? null : r.goalStatement ? GOAL_REVIEW : ONE_REVIEW);
+function approvalState(rounds, task, approvals = [], also = null) {
+  const st = ofTask(rounds, task, "statement-review");
+  if (also && !st.includes(also)) st.push(also);
+  const ids = new Map(st.map((r, i) => [r, `review-round:${i}`]));
+  const reviewRounds = st.map((r) => ({ id: ids.get(r), task: r.task ?? null, step: r.step ?? null, narrow: Boolean(r.narrow), number: r.number ?? null, time: r.time ?? null, "approval-rule": r.step === "statement-review" ? ruleOf(r) : null, statement: r.statementHash || null, of: r }));
+  const findings = st.flatMap((r) => [...r.findings, ...(r.acceptance?.findings ?? [])].map((x) => ({ round: ids.get(r), class: x.cls ?? null, "of-change": Boolean(x.ofChange), filed: Boolean(x.filed), suggestion: Boolean(x.suggestion), fixable: Boolean(x.fixable), of: x })));
+  const events = [
+    ...ofTask(rounds, task, "statement-review").map((r) => ({ kind: "round", time: r.time, hash: r.statementHash || null, round: ids.get(r), of: { round: r, file: r.file, gatePaths: r.gatePaths ?? null } })),
+    ...ownerApprovals(approvals, task).map((a) => ({ kind: "approval", time: a.time, hash: a.statementHash || null, round: null, of: { approval: a, file: a.file, gatePaths: a.gatePaths ?? null } })),
+    ...corrections(approvals, task).map((a) => ({ kind: "corrected", time: a.time, hash: a.statementHash || null, round: null, of: { correction: a, file: a.file, gatePaths: a.gatePaths ?? null } })),
+  ]
+    .map((e, i) => ({ ...e, i }))
+    .sort((a, b) => a.time.localeCompare(b.time) || (a.kind === b.kind ? a.i - b.i : a.kind === "round" ? -1 : b.kind === "round" ? 1 : a.i - b.i))
+    .map(({ i, ...e }, seq) => ({ ...e, id: `approval-event:${seq}`, task, time: e.time ?? null, seq }));
+  return { state: { "review-rounds": reviewRounds, "round-findings": findings.map((f, i) => ({ id: `round-finding:${i}`, ...f })), "approval-events": events }, ids };
+}
+// What each event is in the code: its kind, time, the version it approves by derived.event-hash, its record, its gate paths.
+const eventOf = (e, state) => ({ kind: e.kind, time: e.time, hash: callApproval("derived.event-hash", [e], state), ...e.of });
+
 // The rule of one review (D-219): a round of the review of a statement written since, with Approval-rule:
 // one-review; a round without it reads as it did.
 // ont: derived.approval, derived.statement-kind, field.review-round.approval-rule
 export const oneReview = (r) => Boolean(r?.oneReview) && r.step === "statement-review";
-// The full round of a goal's statement a narrow round follows: the last full round of its task before it.
-export const fullBefore = (rounds, r) => ofTask(rounds, r.task, "statement-review").filter((x) => !x.narrow && x.time < r.time).at(-1) ?? null;
-// The findings of the change that hold the approval of a round of the rule of one review (derived.approval,
-// D-219, D-220): on a task's statement and on a goal's full round every one; on a goal's narrow round, which
-// checks only that the findings of the full round went in, those of a class of a finding of the full round
-// before it, a fix or a question of a new class holding nothing and opening no gate.
+// The full round of a goal's statement a narrow round follows (derived.full-before).
+export function fullBefore(rounds, r) {
+  traceApproval("fullBefore", r.task, rounds, [], { r });
+  const { state, ids } = approvalState(rounds, r.task, [], r);
+  return callApproval("derived.full-before", [state["review-rounds"].find((x) => x.id === ids.get(r))], state)?.of ?? null;
+}
+// The findings of the change that hold the approval of a round (derived.finding-holds, D-219, D-220).
 export function holdingFindings(rounds, r) {
-  if (!oneReview(r) || !r.goalStatement || !r.narrow) return ofChange(r);
-  const full = new Set(ofChange(fullBefore(rounds, r) ?? { findings: [] }).map((x) => x.cls));
-  return ofChange(r).filter((x) => full.has(x.cls));
+  traceApproval("holdingFindings", r.task, rounds, [], { r });
+  const { state, ids } = approvalState(rounds, r.task, [], r);
+  return state["round-findings"].filter((f) => f.round === ids.get(r) && callApproval("derived.finding-holds", [f], state)).map((f) => f.of);
 }
 export const holdingFixes = (rounds, r) => [...new Set(holdingFindings(rounds, r).filter((x) => x.fixable).map((x) => x.cls))];
 export const questionsOf = (rounds, r) => holdingFindings(rounds, r).filter((x) => !x.fixable);
-// Whether a round of the review of a statement approves the version it read (derived.approval, D-219): a
-// round written before the rule of one review when it is clean, as before; on a task's statement its one
-// review with no finding of the change but suggestions; on a goal's statement never its full round, and its
-// narrow round after a full one with no question and no fix of a class of the full round's findings.
+// Whether a round of the review of a statement approves the version it read (derived.round-approves, D-219).
 export function roundApproves(rounds, r) {
-  if (!oneReview(r) || !r.goalStatement) return isClean(r);
-  if (!r.narrow || !fullBefore(rounds, r)) return false;
-  return !holdingFindings(rounds, r).length;
+  traceApproval("roundApproves", r.task, rounds, [], { r });
+  const { state, ids } = approvalState(rounds, r.task, [], r);
+  return callApproval("derived.round-approves", [state["review-rounds"].find((x) => x.id === ids.get(r))], state) === true;
 }
 
-// The events that give or withdraw an approval of a task's statement, by time: each round of the review
-// of the statement, each record of the owner's approval, never his answer to a gate (D-121, D-260), and
-// each record of corrections (D-219). At the same second a round comes before an approval or a record of
-// corrections, which answers it. Each event carries the gate paths its version allows, its line
-// Gate-paths:, or null where it has none (D-260).
-// ont: ent.statement-correction, edge.statement-correction.statement
-export const approvalEvents = (rounds, task, approvals = []) =>
-  [
-    ...ofTask(rounds, task, "statement-review").map((r) => ({ kind: "round", time: r.time, hash: roundApproves(rounds, r) ? r.statementHash : null, round: r, file: r.file, gatePaths: r.gatePaths ?? null })),
-    ...ownerApprovals(approvals, task).map((a) => ({ kind: "approval", time: a.time, hash: a.statementHash, approval: a, file: a.file, gatePaths: a.gatePaths ?? null })),
-    ...corrections(approvals, task).map((a) => ({ kind: "corrected", time: a.time, hash: a.statementHash, correction: a, file: a.file, gatePaths: a.gatePaths ?? null })),
-  ]
-    .map((e, i) => ({ ...e, i }))
-    .sort((a, b) => a.time.localeCompare(b.time) || (a.kind === b.kind ? a.i - b.i : a.kind === "round" ? -1 : b.kind === "round" ? 1 : a.i - b.i));
+// The events that give or withdraw an approval of a task's statement, in their order, each with the version it
+// approves by derived.event-hash and the gate paths its version allows, its line Gate-paths:, or null (D-121, D-260).
+export function approvalEvents(rounds, task, approvals = []) {
+  traceApproval("approvalEvents", task, rounds, approvals);
+  const { state } = approvalState(rounds, task, approvals);
+  return state["approval-events"].map((e) => eventOf(e, state));
+}
 
-// The hash of the version under an approval in force (derived.approval, D-121): the last by time of a
-// round of the review of the statement and a record of the owner's approval decides: a clean round that
-// names the version it read, or the owner's approval of a version, approves that version; a round with
-// findings approves none. With a time, the approval in force then: the last such event before it (D-117).
+// The hash of the version under the approval in force (derived.approval, D-121), at a time or now (D-117).
 export function approvedHash(rounds, task, before = null, approvals = []) {
   return approvalInForce(rounds, task, before, approvals)?.hash ?? null;
 }
 // The event of the approval in force, with the gate paths it allows (D-260), or null.
 export function approvalInForce(rounds, task, before = null, approvals = []) {
-  const last = approvalEvents(rounds, task, approvals)
-    .filter((e) => before === null || e.time < before)
-    .at(-1);
-  return last?.hash ? last : null;
+  traceApproval("approvalInForce", task, rounds, approvals, { before });
+  const { state } = approvalState(rounds, task, approvals);
+  const e = callApproval("derived.approval", [task, before], state);
+  return e ? eventOf(e, state) : null;
 }
 
 // The task view (D-152): the one place every reader of a task takes its records of the result from, the

@@ -18,6 +18,12 @@
   "ontology": "ontology.md",
   "oracle": true,
   "oracleScope": [
+    "derived.approval",
+    "derived.last-approval-event",
+    "derived.event-hash",
+    "derived.full-before",
+    "derived.finding-holds",
+    "derived.round-approves",
     "derived.task-next",
     "check.task-statement.task-next-frame",
     "check.task-statement.task-next-branches",

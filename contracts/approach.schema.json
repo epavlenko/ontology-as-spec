@@ -842,6 +842,103 @@
         "statement"
       ]
     },
+    "approval-event": {
+      "title": "Approval event",
+      "description": "One event of derived.approval of a task's statement, as the tool's reader of records gives it from a round of the review of the statement, a record of the owner's approval that is no answer to a gate, or a record of corrections (D-301).",
+      "x-ont": "ent.approval-event",
+      "type": "object",
+      "properties": {
+        "task": {
+          "description": "The task whose statement the event concerns.",
+          "x-ont": "field.approval-event.task",
+          "type": "string"
+        },
+        "kind": {
+          "description": "A round of the review of the statement, a record of the owner's approval, or a record of corrections.",
+          "x-ont": "field.approval-event.kind",
+          "enum": [
+            "round",
+            "approval",
+            "corrected"
+          ]
+        },
+        "time": {
+          "description": "The time of its record.",
+          "x-ont": "field.approval-event.time",
+          "type": "string",
+          "format": "date-time"
+        },
+        "seq": {
+          "description": "Its place among the events of the task: by time, and at one time a round before an approval or a record of corrections, else in the order the records were read.",
+          "x-ont": "field.approval-event.seq",
+          "type": "integer",
+          "minimum": 0
+        },
+        "hash": {
+          "description": "The hash of the version the event names: the version a round read, or the version an approval or a record of corrections names.",
+          "x-ont": "field.approval-event.hash",
+          "type": "string"
+        },
+        "round": {
+          "description": "The round of an event of the kind round.",
+          "x-ont": "edge.approval-event.round",
+          "type": "string",
+          "x-ont-ref": "ent.review-round"
+        }
+      },
+      "required": [
+        "task",
+        "kind",
+        "seq"
+      ]
+    },
+    "round-finding": {
+      "title": "Round finding",
+      "description": "One finding of a round of review, of its verdict on merging or of its verdict of acceptance, as the tool's reader of records gives it (D-301).",
+      "x-ont": "ent.round-finding",
+      "type": "object",
+      "properties": {
+        "class": {
+          "description": "The class of the finding.",
+          "x-ont": "field.round-finding.class",
+          "type": "string"
+        },
+        "ofChange": {
+          "description": "The finding is about the change, not about something else.",
+          "x-ont": "field.round-finding.of-change",
+          "type": "boolean"
+        },
+        "filed": {
+          "description": "The finding is filed for later (rule.findings-filed).",
+          "x-ont": "field.round-finding.filed",
+          "type": "boolean"
+        },
+        "suggestion": {
+          "description": "The finding is a suggestion of the review of a statement (D-219).",
+          "x-ont": "field.round-finding.suggestion",
+          "type": "boolean"
+        },
+        "fixable": {
+          "description": "The finding can be fixed by the executor, as against a question.",
+          "x-ont": "field.round-finding.fixable",
+          "type": "boolean"
+        },
+        "round": {
+          "description": "The round that gave it.",
+          "x-ont": "edge.round-finding.round",
+          "type": "string",
+          "x-ont-ref": "ent.review-round"
+        }
+      },
+      "required": [
+        "class",
+        "ofChange",
+        "filed",
+        "suggestion",
+        "fixable",
+        "round"
+      ]
+    },
     "owner-approval": {
       "title": "Owner approval",
       "description": "The owner's approval of one version of a task's statement, given in his own words, as when a finding of its review goes to him: one file in the directory the configuration names under taskRecords, Record: approval.",

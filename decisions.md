@@ -2942,10 +2942,36 @@ The approach applied to itself: decisions about how the approach is described an
 - Rejected (the executor's choices): reading the block from the project's `ontology.md` (a project's ontology has no such block); the rows of `ent.task-state` built into an `Oracle` with a schema (the form reads one record given as its argument, and no record of a collection); the histories rebuilt by hand from the fixtures of the tests (a history left out would go uncompared).
 - Concepts: `derived.task-next`, `ent.task-state`, `concept.oracle`, `concept.approach-ids`
 
+### D-301 · `derived.approval` is computed by its forms over collections of the records of a task, and the code's copy of the rule goes
+
+- Date: 2026-12-08 · Status: tentative
+- Why tentative: the executor's choices in the probe `probe-approval-forms`, under its statement, version 2, items 1 to 5; the owner decides on it with the measure of the probe.
+- Source: the owner's answer to registry question 1458, 2026-12-08: "B", the probe of `derived.approval` as a form over collections of records, by the lighter path, then a decision on the rest of the core by its measure (translated from Russian).
+- Course: adds to D-299 and D-300, whose frame it extends from one form on facts to forms that read records; supersedes no entry.
+  - The ontology gives the collections the forms read: the rounds of the review of a task's statement (`ent.review-round`), their findings (`ent.round-finding`) and the events of approval of the task (`ent.approval-event`), each event with its place in their order (`field.approval-event.seq`). The rule is the form of `derived.approval` and the derived values it calls, `derived.last-approval-event`, `derived.event-hash`, `derived.full-before`, `derived.finding-holds` and `derived.round-approves`, in the behavior block of the section of the task statement; the meaning of the row of `derived.approval` is unchanged.
+  - `gen-approach.mjs` writes these forms into `approach.json`, under `approval`, as it writes `derived.task-next` under `taskNext`; the oracle's `evalForm` takes a state of collections and the forms a form may call, and `readFormSet` reads several forms from their text. The language of expressions is unchanged.
+  - The tool's reader of records turns the rounds and the owner's records of a task into the collections, in the order of the events the code had (by time, a round before an approval or a record of corrections at one time, else in the order read); `approvalEvents`, `approvalInForce`, `approvedHash`, `roundApproves`, `holdingFindings` and `fullBefore` keep their names and arguments and give the forms' answers, so their callers change nothing.
+  - The test of equality (`check.task-statement.approval-equal-old`): the code of commit 5bfa7037, read by `git archive`, is the oracle of the change, on every call of these functions on the records of `reviews/` and on the calls the tests of `derived.approval` make, collected through `ONT_APPROVAL_TRACE`.
+- Why: the owner asked whether there is more code because only one rule was moved to a form and its facts stayed in code; a form that reads the records itself tests that, by a measure, on the smallest rule of the core.
+- Rejected (the executor's choices): an extension of the language with a binding of a name (`let`), since `first … by` and calls of other forms write the rule; the order of the events computed by a form, since a form cannot sort and the order is the reader's, as the order of the code was.
+- Concepts: `derived.approval`, `ent.approval-event`, `ent.round-finding`, `concept.oracle`, `concept.approach-ids`
+
+### D-302 · The probe `probe-approval-forms` works under one review of its statement, without the records of the process
+
+- Date: 2026-12-08 · Status: tentative
+- Why tentative: the owner's answer reached the executor through the thread of the reviewer; the owner confirms it with his answer on the merge of the probe.
+- Source: the owner's answer to registry question 1458, 2026-12-08: "B", whose option names the lighter path, a review by another provider and CI (translated from Russian).
+- Layer: process
+- Overrides: `rule.work-under-approval`, `rule.acceptance-against-approved`, `rule.records-by-tool`
+- Decision: for the task `probe-approval-forms` alone, work starts after one review of its statement by an agent of another provider, and its result is accepted by one review of the result by such an agent and CI green on the head, with no records of the process in `reviews/`: no rounds, verdicts, gate records or record of done. The merge into main still goes through the merge gate and the owner's answer at his gate.
+- Why: the probe is a measure of two to four hours of work; the full protocol cost the pilot more time than its work did.
+- Concepts: `rule.work-under-approval`, `rule.acceptance-against-approved`, `rule.records-by-tool`
+
 ## Open questions
 
 ## History
 
+- 2026-12-08: D-301: `derived.approval` computed by its forms over collections of the records of a task (tentative). D-302: the probe `probe-approval-forms` under one review of its statement, without the records of the process (tentative).
 - 2026-12-06: D-300: the tool takes `derived.task-next` from its behavior block, carried in `approach.json`, and the code's copy of the rule goes (tentative).
 - 2026-12-06: D-299: an executable `derived.task-next`, its rule in a behavior block of the approach's ontology run by the oracle under a limited scope, its facts in the code, and the expression of the first that holds (tentative).
 - 2026-12-04: D-298: `--gates` is required where the base sets `gatesRequired`, and `--goal` reads the end of a goal from the records and the configuration of one commit (tentative).
