@@ -1132,7 +1132,7 @@ test("[check.task-result.done-refreshes-gate-records] done writes the records of
   const fresh = gates().filter((f) => !before.includes(f));
   assert.deepEqual(fresh.map((f) => f.replace(/^\d{8}T\d{6}Z-/, "")), ["t-gate-change-1.md"]);
   assert.match(readFileSync(join(p.dir, "reviews/tasks", fresh[0]), "utf8"), new RegExp(`^Commit: ${fix}$`, "m"));
-  assert.match(r.out, new RegExp(`^GATE t: reviews/tasks/${fresh[0]}, written again on ${fix.slice(0, 7)} \\(D-303\\)$`, "m"));
+  assert.match(r.out, new RegExp(`^GATE t: reviews/tasks/${fresh[0]}, written again on ${fix.slice(0, 7)} \\(D-304\\)$`, "m"));
   p.commit("records again");
   const g = guard({ cfg: p.config(), base: p.git("rev-parse", "main"), head: p.git("rev-parse", "HEAD") });
   assert.deepEqual(g.refused, []);

@@ -2970,10 +2970,22 @@ The approach applied to itself: decisions about how the approach is described an
 - Why: a fix of a gate path after a round asked for a run of `--refresh` before every record of done, a manual step the pilot repeated twelve times on three tasks; the record still names the item of the approved version and the commit, so nothing it proves changes.
 - Concepts: `action.record-done`, `inv.gate-change-approved`
 
+### D-304 · `done.mjs` writes the records of gate changes again on the commit whose done it records
+
+- Date: 2026-12-08 · Status: accepted
+- Supersedes: D-303
+- Source: the owner's answer to registry question 1475, 2026-12-08, "1475 - a", measure (4): "done.mjs itself writes the records of gate changes" (translated from Russian).
+- Course: replaces D-303 whole, which listed no rejected alternatives; adds to D-165, D-170 and D-280.
+- Decision: when the branch has records of gate changes of the task whose latest of an item names a commit other than the one whose done is recorded, `done.mjs`, after its gates and its commands pass and before its record of done, writes those records again on that commit with the same items, as `gate-record.mjs change --refresh` does, and names them on its output. With no such record it writes none, so that the first record of each item still comes from `gate-record.mjs change --clause N --paths`, which names the item the approval allows.
+- Why: a fix of a gate path after a round asked for a run of `--refresh` before every record of done, a manual step the pilot repeated twelve times on three tasks; the record still names the item of the approved version and the commit, so nothing it proves changes.
+- Rejected (the executor's choices): a refresh as a step of the guard of the merge (the guard reads records and writes none); the first record of an item written by `done.mjs` too (the item the approval allows would be chosen by the tool, not named by the executor); a record of done that names the gate paths itself, with no record of gate changes (every reader of `inv.gate-change-approved` would change for one step).
+- Concepts: `action.record-done`, `inv.gate-change-approved`
+
 ## Open questions
 
 ## History
 
+- 2026-12-08: D-304: `done.mjs` writes the records of gate changes again on the commit whose done it records; supersedes D-303, which listed no rejected alternatives (accepted, the owner's answer 1475 a).
 - 2026-12-08: D-303: `done.mjs` writes the records of gate changes again on the commit whose done it records (accepted, the owner's answer 1475 a).
 - 2026-12-08: D-302: the tests of the full check run in parallel jobs of shards, and the audit pass in a job of its own (accepted, the owner's answer 1475 a).
 - 2026-12-08: D-301: the test of equality of `derived.task-next` with the old code is removed (accepted, the owner's answer 1468 a).

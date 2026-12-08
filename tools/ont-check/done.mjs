@@ -223,7 +223,7 @@ if (range?.from && !range.done) {
   }
   if (not.length) refuse(`the tests of the fixes of ${range.narrow.file} did not all run and pass on ${commit.slice(0, 7)}: ${not.join("; ")}`);
 }
-// The records of gate changes written again on the commit of done (action.record-done, D-303): where the branch,
+// The records of gate changes written again on the commit of done (action.record-done, D-304): where the branch,
 // from the merge base with main, has records of gate changes of the task and the latest of an item names another
 // commit, gate-record.mjs change --refresh writes them again on that commit, the same items, before the record of
 // done; with no such record none is written, so that the first record of an item still names it by --clause.
@@ -241,7 +241,7 @@ if (range?.from && !range.done) {
     const r = spawnSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), "gate-record.mjs"), "change", task, "--refresh", "--statement", file, "--base", mb || main, "--config", cfg.file], { cwd: process.cwd(), encoding: "utf8", env: gitEnv() });
     const out = `${r.stdout}${r.stderr}`;
     if (r.status !== 0) refuse(`the records of gate changes were not written again: ${out.trim().split("\n").at(-1)}`);
-    for (const l of out.split("\n").filter((x) => x.startsWith("RECORDED "))) notes.push(`GATE ${task}: ${l.slice(9)}, written again on ${commit.slice(0, 7)} (D-303)`);
+    for (const l of out.split("\n").filter((x) => x.startsWith("RECORDED "))) notes.push(`GATE ${task}: ${l.slice(9)}, written again on ${commit.slice(0, 7)} (D-304)`);
     for (const l of out.split("\n").filter((x) => x.startsWith("UNCOVERED "))) notes.push(l);
   }
 }
