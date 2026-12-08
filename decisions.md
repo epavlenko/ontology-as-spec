@@ -2970,10 +2970,22 @@ The approach applied to itself: decisions about how the approach is described an
 - Why: a fix of a gate path after a round asked for a run of `--refresh` before every record of done, a manual step the pilot repeated twelve times on three tasks; the record still names the item of the approved version and the commit, so nothing it proves changes.
 - Concepts: `action.record-done`, `inv.gate-change-approved`
 
+### D-304 · The tests of the full check run in parallel jobs of shards, and the audit pass in a job of its own
+
+- Date: 2026-12-08 · Status: accepted
+- Supersedes: D-302
+- Source: the owner's answer to registry question 1475, 2026-12-08, "1475 - a": all five measures to shorten the steps of a task without removing any check, among them (3), "the job of CI ont-check is split into parallel jobs by suites of tests" (translated from Russian); his "yes" includes the merge of these changes after a clean round.
+- Course: replaces D-302 whole, whose course named D-202, which D-231 superseded before it; adds to D-231 and D-232, whose full check it splits into jobs.
+- Decision: `ont-check --run-suites DIR --shard I/N` runs only the files of shard I of N: the files it would run, those of `systemTests` among them, go to N shards by size, the largest first, each to the shard with the fewest bytes so far, ties to the lower shard, so that each file falls in exactly one shard. `test:ci` passes `--shard "$SHARD"` when `SHARD` is set, and the runner drops `SHARD` from the environment of the files it runs, so that a test that runs `test:ci` in a copy runs all of the copy. The workflow `ont-check` gets jobs of shards, which run `test:ci` with `SHARD`, and a job of the audit pass, which runs it when the pull request touches a gate path of its base, as the step did; each passes on its output, its code and, for a shard, its reports, as an artifact. The job `ont-check`, the required check, keeps its name and its steps and waits for them: its step of the tests prints the output of every shard, takes their reports and fails when one failed, and its step of the audit pass takes the job's output and code. Where it finds no result of every shard, or none of the audit job, it runs the tests, or starts the pass, itself, as before, so that a lost artifact makes the check slower and never weaker.
+- Why: on main the job took 62 minutes, 53 of them the tests run side by side on one runner, with the audit pass beside them on a pull request that touches a gate path; on several runners the same files run in a fraction of that time, and every test still runs on every pull request.
+- Rejected: a filter of paths for the jobs (the required check would wait for a run that was skipped, D-231); a list of the times of the files kept in the repository to balance the shards (it goes stale with every new test); new names for the required check (the rules on GitHub would change, which only the owner does).
+- Concepts: `action.run-suites`, `field.merge-gate.full-check`, `field.test-suite.audit-command`
+
 ## Open questions
 
 ## History
 
+- 2026-12-08: D-304: the tests of the full check run in parallel jobs of shards, and the audit pass in a job of its own; supersedes D-302, whose course named a superseded entry (accepted, the owner's answer 1475 a).
 - 2026-12-08: D-303: `done.mjs` writes the records of gate changes again on the commit whose done it records (accepted, the owner's answer 1475 a).
 - 2026-12-08: D-302: the tests of the full check run in parallel jobs of shards, and the audit pass in a job of its own (accepted, the owner's answer 1475 a).
 - 2026-12-08: D-301: the test of equality of `derived.task-next` with the old code is removed (accepted, the owner's answer 1468 a).

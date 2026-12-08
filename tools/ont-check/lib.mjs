@@ -1824,7 +1824,7 @@ export function overridesInForce(cfg, rule, approach = loadApproach()) {
     .map((e) => e.id);
 }
 
-// The shard I of N of the runs of --run-suites (action.run-suites, D-302): the runs go to N shards by size, the
+// The shard I of N of the runs of --run-suites (action.run-suites, D-304): the runs go to N shards by size, the
 // largest first, each to the shard with the fewest bytes so far, ties of size by file and of load to the lower
 // shard, so that each run falls in exactly one shard; the runs of shard I keep their order.
 // ont: action.run-suites

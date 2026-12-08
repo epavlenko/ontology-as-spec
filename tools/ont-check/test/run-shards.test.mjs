@@ -1,10 +1,10 @@
-// The shards of the run of the suites, and the jobs of the full check that run them (D-302): --run-suites with
+// The shards of the run of the suites, and the jobs of the full check that run them (D-304): --run-suites with
 // --shard I/N runs each file in exactly one shard, and the job ont-check takes the results of the jobs of the shards
 // and of the audit pass, or runs the tests and starts the pass itself where a result is missing.
 // ont: action.run-suites, field.merge-gate.full-check
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { shardOf } from "../lib.mjs";
@@ -56,6 +56,15 @@ test("[check.test-report.run-shards] the shards of --run-suites run each file on
   r = run(["--run-suites", none, "--shard", "1000/1000"]);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /^RUN_SUITES 0 files of \d+, shard 1000\/1000 · 0 failed/m);
+  // The shard is the run's, never its tests': a test file run with SHARD set in the runner's environment, as the
+  // jobs of the shards set it, does not see it, so that a test that runs test:ci in a copy runs all of the copy.
+  const root = temp("ont-shards-copy-");
+  cpSync(join(TOP, "example"), join(root, "example"), { recursive: true });
+  cpSync(join(TOP, "tools/ont-check"), join(root, "tools/ont-check"), { recursive: true, filter: (src) => !src.includes(join("tools", "ont-check", "test")) });
+  writeFileSync(join(root, "example/app/shard-env.test.mjs"), 'import assert from "node:assert/strict";\nimport { test } from "node:test";\ntest("no shard in the environment of a test", () => assert.equal(process.env.SHARD, undefined));\n');
+  const leak = spawnSync(process.execPath, [join(root, "tools/ont-check/ont-check.mjs"), "--config", join(root, "example/ont.config.json"), "--run-suites", join(temp("ont-shards-"), "r"), "--shard", "1/1"], { cwd: root, encoding: "utf8", env: { ...process.env, NODE_TEST_CONTEXT: "", SHARD: "1/1" } });
+  assert.equal(leak.status, 0, leak.stdout + leak.stderr);
+  assert.match(leak.stdout, /no shard in the environment of a test/);
   for (const bad of ["0/2", "3/2", "x", "1/0"]) {
     r = run(["--run-suites", join(temp("ont-shards-"), "r"), "--shard", bad]);
     assert.equal(r.status, 2, `${bad}: ${r.stdout}${r.stderr}`);

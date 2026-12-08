@@ -23,7 +23,7 @@
 # The job ont-check, the required check, waits for them whatever they ended with; its step of the tests prints the
 # output of every shard, takes their reports and fails when one failed, and its step of the audit pass takes that
 # job's output and code. Where a result is missing, it runs the tests or starts the pass itself, as before, so that
-# a lost artifact makes the check slower and never weaker (D-302).
+# a lost artifact makes the check slower and never weaker (D-304).
 # ont: field.merge-gate.full-check, action.run-suites, ent.merge-gate, ent.test-report, inv.no-new-survivor, field.test-suite.audit-command, action.check-gates, rule.gates-required
 name: ont-check
 

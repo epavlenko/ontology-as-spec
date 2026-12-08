@@ -37,7 +37,7 @@ const jobs = (yml) => [...yml.slice(yml.indexOf("\njobs:\n")).matchAll(/^ {2}([a
 const permissions = (yml) => yml.match(/^permissions:\n((?: {2}.*\n)*)/m)[1].trim().split("\n").map((l) => l.trim());
 
 const FULL = read(".github/workflows/ont-check.yml");
-// The block of one job of a workflow, from its key to the next job (D-302).
+// The block of one job of a workflow, from its key to the next job (D-304).
 const jobBlock = (yml, name) => {
   const at = yml.indexOf(`\n  ${name}:\n`);
   assert.ok(at >= 0, `the job ${name}`);
@@ -51,7 +51,7 @@ const PKG = JSON.parse(read("package.json"));
 
 test("[check.merge-gate.full-check-steps] the full check runs on pull requests with a read-only token, every check and every suite but the judged", () => {
   assert.deepEqual(onBlock(FULL).trim().split("\n").map((l) => l.trim()), ["pull_request:"]);
-  // The required job ont-check, and the jobs of the shards of the tests and of the audit pass it waits for (D-302).
+  // The required job ont-check, and the jobs of the shards of the tests and of the audit pass it waits for (D-304).
   assert.deepEqual(jobs(FULL), ["ont-check", "ont-check-shard", "ont-check-audit"]);
   assert.match(FULL, /^ {4}name: ont-check$/m);
   assert.deepEqual(permissions(FULL), ["contents: read"]);

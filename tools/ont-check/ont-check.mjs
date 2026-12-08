@@ -135,7 +135,7 @@ const fail = (message, code = null) => {
 // DIR/<suite>/<path of the file in its suite>.tap, or DIR/systemTests/<path of the file in the
 // configuration>.tap, so that a test is of the file and the suite whose report holds it; the runs go side
 // by side, as many as the machine has cores. Exits 1 when a run failed, and runs no check. --shard I/N runs only the files
-// of shard I of N (shardOf, D-302), as the jobs of the shards of the full check run them.
+// of shard I of N (shardOf, D-304), as the jobs of the shards of the full check run them.
 //   node tools/ont-check/ont-check.mjs --config ont.config.json --run-suites test-report/root --base REF
 // ont: action.run-suites
 if (process.argv.includes("--run-suites")) {
@@ -152,7 +152,7 @@ if (process.argv.includes("--run-suites")) {
     }),
     ...(cfg.systemTests.length ? (mkdirSync(join(dir, "systemTests"), { recursive: true }), cfg.systemTests.map((f) => ({ file: f, tap: join(dir, "systemTests", `${slash(relative(cfg.base, f))}.tap`) }))) : []),
   ];
-  // --shard I/N (D-302): only the files of shard I of N, the files going to the shards by size, the largest
+  // --shard I/N (D-304): only the files of shard I of N, the files going to the shards by size, the largest
   // first, each to the shard with the fewest bytes so far, ties to the lower shard.
   const sh = process.argv.indexOf("--shard");
   let mine = runs;
@@ -164,6 +164,8 @@ if (process.argv.includes("--run-suites")) {
   }
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
+  // The shard is this run's, never the tests': a test that runs test:ci in a copy runs all of the copy (D-304).
+  delete env.SHARD;
   let failed = 0;
   let next = 0;
   const one = () => {
