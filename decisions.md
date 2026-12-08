@@ -2951,10 +2951,43 @@ The approach applied to itself: decisions about how the approach is described an
 - Why: the old code no longer changes, so each run gave the same answer, while it ran in CI on every pull request and would fail on an intended change of the rule.
 - Concepts: `derived.task-next`
 
+### D-302 · The tests of the full check run in parallel jobs of shards, and the audit pass in a job of its own
+
+- Date: 2026-12-08 · Status: accepted
+- Source: the owner's answer to registry question 1475, 2026-12-08, "1475 - a": all five measures to shorten the steps of a task without removing any check, among them (3), "the job of CI ont-check is split into parallel jobs by suites of tests" (translated from Russian); his "yes" includes the merge of these changes after a clean round.
+- Course: adds to D-231 and D-232, whose full check it splits into jobs; edits no entry.
+- Decision: `ont-check --run-suites DIR --shard I/N` runs only the files of shard I of N: the files it would run, those of `systemTests` among them, go to N shards by size, the largest first, each to the shard with the fewest bytes so far, ties to the lower shard, so that each file falls in exactly one shard. `test:ci` passes `--shard "$SHARD"` when `SHARD` is set, and the runner drops `SHARD` from the environment of the files it runs, so that a test that runs `test:ci` in a copy runs all of the copy. The workflow `ont-check` gets jobs of shards, which run `test:ci` with `SHARD`, and a job of the audit pass, which runs it when the pull request touches a gate path of its base, as the step did; each passes on its output, its code and, for a shard, its reports, as an artifact. The job `ont-check`, the required check, keeps its name and its steps and waits for them: its step of the tests prints the output of every shard, takes their reports and fails when one failed, and its step of the audit pass takes the job's output and code. Where it finds no result of every shard, or none of the audit job, it runs the tests, or starts the pass, itself, as before, so that a lost artifact makes the check slower and never weaker.
+- Why: on main the job took 62 minutes, 53 of them the tests run side by side on one runner, with the audit pass beside them on a pull request that touches a gate path; on several runners the same files run in a fraction of that time, and every test still runs on every pull request.
+- Rejected: a filter of paths for the jobs (the required check would wait for a run that was skipped, D-231); a list of the times of the files kept in the repository to balance the shards (it goes stale with every new test); new names for the required check (the rules on GitHub would change, which only the owner does).
+- Concepts: `action.run-suites`, `field.merge-gate.full-check`, `field.test-suite.audit-command`
+
+### D-303 · `done.mjs` writes the records of gate changes again on the commit whose done it records
+
+- Date: 2026-12-08 · Status: accepted
+- Source: the owner's answer to registry question 1475, 2026-12-08, "1475 - a", measure (4): "done.mjs itself writes the records of gate changes" (translated from Russian).
+- Course: adds to D-165, D-170 and D-280; edits no entry.
+- Decision: when the branch has records of gate changes of the task whose latest of an item names a commit other than the one whose done is recorded, `done.mjs`, after its gates and its commands pass and before its record of done, writes those records again on that commit with the same items, as `gate-record.mjs change --refresh` does, and names them on its output. With no such record it writes none, so that the first record of each item still comes from `gate-record.mjs change --clause N --paths`, which names the item the approval allows.
+- Why: a fix of a gate path after a round asked for a run of `--refresh` before every record of done, a manual step the pilot repeated twelve times on three tasks; the record still names the item of the approved version and the commit, so nothing it proves changes.
+- Concepts: `action.record-done`, `inv.gate-change-approved`
+
+### D-304 · `done.mjs` writes the records of gate changes again on the commit whose done it records
+
+- Date: 2026-12-08 · Status: accepted
+- Supersedes: D-303
+- Source: the owner's answer to registry question 1475, 2026-12-08, "1475 - a", measure (4): "done.mjs itself writes the records of gate changes" (translated from Russian).
+- Course: replaces D-303 whole, which listed no rejected alternatives; adds to D-165, D-170 and D-280.
+- Decision: when the branch has records of gate changes of the task whose latest of an item names a commit other than the one whose done is recorded, `done.mjs`, after its gates and its commands pass and before its record of done, writes those records again on that commit with the same items, as `gate-record.mjs change --refresh` does, and names them on its output. With no such record it writes none, so that the first record of each item still comes from `gate-record.mjs change --clause N --paths`, which names the item the approval allows.
+- Why: a fix of a gate path after a round asked for a run of `--refresh` before every record of done, a manual step the pilot repeated twelve times on three tasks; the record still names the item of the approved version and the commit, so nothing it proves changes.
+- Rejected (the executor's choices): a refresh as a step of the guard of the merge (the guard reads records and writes none); the first record of an item written by `done.mjs` too (the item the approval allows would be chosen by the tool, not named by the executor); a record of done that names the gate paths itself, with no record of gate changes (every reader of `inv.gate-change-approved` would change for one step).
+- Concepts: `action.record-done`, `inv.gate-change-approved`
+
 ## Open questions
 
 ## History
 
+- 2026-12-08: D-304: `done.mjs` writes the records of gate changes again on the commit whose done it records; supersedes D-303, which listed no rejected alternatives (accepted, the owner's answer 1475 a).
+- 2026-12-08: D-303: `done.mjs` writes the records of gate changes again on the commit whose done it records (accepted, the owner's answer 1475 a).
+- 2026-12-08: D-302: the tests of the full check run in parallel jobs of shards, and the audit pass in a job of its own (accepted, the owner's answer 1475 a).
 - 2026-12-08: D-301: the test of equality of `derived.task-next` with the old code is removed (accepted, the owner's answer 1468 a).
 - 2026-12-06: D-300: the tool takes `derived.task-next` from its behavior block, carried in `approach.json`, and the code's copy of the rule goes (tentative).
 - 2026-12-06: D-299: an executable `derived.task-next`, its rule in a behavior block of the approach's ontology run by the oracle under a limited scope, its facts in the code, and the expression of the first that holds (tentative).

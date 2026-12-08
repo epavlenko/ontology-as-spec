@@ -1114,6 +1114,45 @@ test("[check.gate-change.writer] one sealed record per item covers the gate path
   assert.deepEqual(inputsOf(p).records.malformed, []);
 });
 
+test("[check.task-result.done-refreshes-gate-records] done writes the records of gate changes again on its commit where they name an older one, and none where they are current or absent", () => {
+  const { p, st } = approved();
+  p.git("checkout", "-q", "-b", "work");
+  p.put("tools/ont-check/extra.mjs", "// item 1\n");
+  p.commit("a gate path");
+  assert.equal(p.tool("gate-record.mjs", ["change", "t", "--statement", st.file, "--base", "main", "--clause", "1", "--paths", "tools/ont-check/extra.mjs"]).code, 0);
+  p.commit("records");
+  // A fix of the gate path after the records: done writes the record of item 1 again on the fix, before its own.
+  p.put("tools/ont-check/extra.mjs", "// item 1, fixed\n");
+  p.commit("a fix");
+  const fix = p.git("rev-parse", "HEAD");
+  const gates = () => readdirSync(join(p.dir, "reviews/tasks")).filter((f) => f.includes("gate-change")).sort();
+  const before = gates();
+  let r = p.tool("done.mjs", ["t", "--statement", st.file]);
+  assert.equal(r.code, 0, r.out);
+  const fresh = gates().filter((f) => !before.includes(f));
+  assert.deepEqual(fresh.map((f) => f.replace(/^\d{8}T\d{6}Z-/, "")), ["t-gate-change-1.md"]);
+  assert.match(readFileSync(join(p.dir, "reviews/tasks", fresh[0]), "utf8"), new RegExp(`^Commit: ${fix}$`, "m"));
+  assert.match(r.out, new RegExp(`^GATE t: reviews/tasks/${fresh[0]}, written again on ${fix.slice(0, 7)} \\(D-304\\)$`, "m"));
+  p.commit("records again");
+  const g = guard({ cfg: p.config(), base: p.git("rev-parse", "main"), head: p.git("rev-parse", "HEAD") });
+  assert.deepEqual(g.refused, []);
+  assert.deepEqual(inputsOf(p).records.malformed, []);
+  // The records name the commit of done already: none is written.
+  const now = gates();
+  r = p.tool("done.mjs", ["t", "--statement", st.file, "--commit", fix]);
+  assert.equal(r.code, 0, r.out);
+  assert.deepEqual(gates(), now);
+  assert.doesNotMatch(r.out, /^GATE /m);
+  // A branch with no record of a gate change: none is written.
+  const other = approved();
+  other.p.git("checkout", "-q", "-b", "work");
+  other.p.put("help/page.md", "a page\n");
+  other.p.commit("a page");
+  r = other.p.tool("done.mjs", ["t", "--statement", other.st.file]);
+  assert.equal(r.code, 0, r.out);
+  assert.deepEqual(readdirSync(join(other.p.dir, "reviews/tasks")).filter((f) => f.includes("gate-change")), []);
+});
+
 // A command of gh api that answers from files: the pull request, its check runs, its workflow runs and
 // the log of a job.
 function ghStub(answers) {

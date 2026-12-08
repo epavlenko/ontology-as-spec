@@ -18,7 +18,13 @@
 # base of the pull request, refuses with AUDIT_KEY_OPEN a key of the audit with no record, with two, or waiting for its
 # task, where the configuration at the base sets gatesRequired; before that it names them as information, and it fails
 # on an input it cannot read (D-250, D-298).
-# ont: field.merge-gate.full-check, ent.merge-gate, ent.test-report, inv.no-new-survivor, field.test-suite.audit-command, action.check-gates, rule.gates-required
+# The tests run in jobs of shards, side by side, each test:ci with SHARD set to its shard of their number, and the
+# audit pass in a job of its own; each passes on its output, its code and, for a shard, its reports, as an artifact.
+# The job ont-check, the required check, waits for them whatever they ended with; its step of the tests prints the
+# output of every shard, takes their reports and fails when one failed, and its step of the audit pass takes that
+# job's output and code. Where a result is missing, it runs the tests or starts the pass itself, as before, so that
+# a lost artifact makes the check slower and never weaker (D-302).
+# ont: field.merge-gate.full-check, action.run-suites, ent.merge-gate, ent.test-report, inv.no-new-survivor, field.test-suite.audit-command, action.check-gates, rule.gates-required
 name: ont-check
 
 on:
@@ -30,6 +36,8 @@ permissions:
 jobs:
   ont-check:
     name: ont-check
+    needs: [ont-check-shard, ont-check-audit]
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -39,6 +47,11 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
+      - uses: actions/download-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          pattern: ont-check-*
+          path: ${{ runner.temp }}/jobs
       - name: Drift check on the approach, the example and the templates
         run: npm run check
       - name: Accepted decisions are not edited
@@ -51,8 +64,16 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           AUDIT: ${{ runner.temp }}/audit
+          JOB: ${{ runner.temp }}/jobs/ont-check-audit
         run: |
           mkdir -p "$AUDIT"
+          if grep -qs '^GATE_PATHS_UNTOUCHED' "$JOB/touched" || { grep -qs '^GATE_PATHS_TOUCHED' "$JOB/touched" && [ -f "$JOB/exit" ]; }; then
+            cp "$JOB/touched" "$AUDIT/touched"
+            if [ -f "$JOB/exit" ]; then cp "$JOB/out" "$AUDIT/out"; cp "$JOB/exit" "$AUDIT/exit"; fi
+            cat "$AUDIT/touched"
+            echo "the audit pass ran in its own job"
+            exit 0
+          fi
           node tools/ont-check/merge-gate.mjs gate-touched --base "$BASE" --head HEAD > "$AUDIT/touched.tmp"
           mv "$AUDIT/touched.tmp" "$AUDIT/touched"
           cat "$AUDIT/touched"
@@ -64,7 +85,26 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
-        run: npm run --silent test:ci
+          JOBS: ${{ runner.temp }}/jobs
+          SHARDS: 4
+        run: |
+          got=0
+          for i in $(seq 1 "$SHARDS"); do if [ -f "$JOBS/ont-check-shard-$i/exit" ]; then got=$((got + 1)); fi; done
+          if [ "$got" != "$SHARDS" ]; then
+            echo "results of $got of $SHARDS shards: the tests run here"
+            npm run --silent test:ci
+            exit
+          fi
+          rm -rf test-report
+          mkdir -p test-report
+          s=0
+          for i in $(seq 1 "$SHARDS"); do
+            echo "# shard $i of $SHARDS"
+            cat "$JOBS/ont-check-shard-$i/log"
+            if [ -d "$JOBS/ont-check-shard-$i/test-report" ]; then cp -R "$JOBS/ont-check-shard-$i/test-report/." test-report/; fi
+            if [ "$(cat "$JOBS/ont-check-shard-$i/exit")" != 0 ]; then s=1; fi
+          done
+          exit $s
       - name: The tests by the report of their run, and the survivors of the mutations, against the base
         if: ${{ !cancelled() }}
         env:
@@ -86,3 +126,69 @@ jobs:
           while [ ! -f "$AUDIT/exit" ]; do sleep 2; done
           cat "$AUDIT/out"
           exit "$(cat "$AUDIT/exit")"
+
+  ont-check-shard:
+    name: ont-check shard ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Tests of one shard of every suite but the judged
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          SHARD: ${{ matrix.shard }}/4
+          OUT: ${{ runner.temp }}/shard
+        run: |
+          mkdir -p "$OUT"
+          s=0
+          npm run --silent test:ci > "$OUT/log" 2>&1 || s=$?
+          cat "$OUT/log"
+          if [ -d test-report ]; then cp -R test-report "$OUT/test-report"; fi
+          echo "$s" > "$OUT/exit"
+          exit "$s"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: ont-check-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/shard
+
+  ont-check-audit:
+    name: ont-check audit pass
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: The audit pass, when the pull request touches a gate path of its base
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          AUDIT: ${{ runner.temp }}/audit
+        run: |
+          mkdir -p "$AUDIT"
+          node tools/ont-check/merge-gate.mjs gate-touched --base "$BASE" --head HEAD > "$AUDIT/touched.tmp"
+          mv "$AUDIT/touched.tmp" "$AUDIT/touched"
+          cat "$AUDIT/touched"
+          if grep -q '^GATE_PATHS_TOUCHED' "$AUDIT/touched"; then
+            s=0
+            npm run --silent test:audit -- --base "$BASE" > "$AUDIT/out" 2>&1 || s=$?
+            cat "$AUDIT/out"
+            echo "$s" > "$AUDIT/exit"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: ont-check-audit
+          path: ${{ runner.temp }}/audit

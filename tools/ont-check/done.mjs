@@ -21,7 +21,8 @@
 // ont: rule.records-by-tool, field.process-record.seal, action.record-done, ent.task-result, field.task-result.evidence, inv.acceptance-after-done, rule.work-under-approval, rule.fixes-held-by-tests
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import { fixTestState, loadConfig, overridesInForce, reportTests } from "./lib.mjs";
 import { isGatePath, isRecordPath, mainRef, recordDirs, workCommit } from "./merge-gate.mjs";
 import { outsideRecord } from "./manual-runs.mjs";
@@ -221,6 +222,28 @@ if (range?.from && !range.done) {
     else fixTests.push(`- ${t.file} · ${t.test} · passed`);
   }
   if (not.length) refuse(`the tests of the fixes of ${range.narrow.file} did not all run and pass on ${commit.slice(0, 7)}: ${not.join("; ")}`);
+}
+// The records of gate changes written again on the commit of done (action.record-done, D-304): where the branch,
+// from the merge base with main, has records of gate changes of the task and the latest of an item names another
+// commit, gate-record.mjs change --refresh writes them again on that commit, the same items, before the record of
+// done; with no such record none is written, so that the first record of an item still names it by --clause.
+// ont: action.record-done, inv.gate-change-approved
+{
+  const recordsRel = relative(top, cfg.taskRecords.dir).split("\\").join("/");
+  const mb = main ? git("merge-base", main, commit).stdout.trim() : "";
+  const ofBranch = (records.gateChanges ?? []).filter((g) => g.task === task && (!mb || git("cat-file", "-e", `${mb}:${recordsRel}/${g.file}`).status !== 0));
+  const latest = new Map();
+  for (const g of [...ofBranch].sort((a, b) => a.time.localeCompare(b.time) || a.file.localeCompare(b.file))) latest.set(g.item, g);
+  const stale = [...latest.values()].filter((g) => !String(g.commit ?? "").startsWith(commit) && !commit.startsWith(String(g.commit ?? "-")));
+  if (stale.length) {
+    const head = git("rev-parse", "--verify", "HEAD").stdout.trim();
+    if (head !== commit) refuse(`the records of gate changes of items ${stale.map((g) => g.item).join(", ")} name another commit, and done is recorded on ${commit.slice(0, 7)}, not HEAD ${head.slice(0, 7)}: run done.mjs on the last commit of the work`);
+    const r = spawnSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), "gate-record.mjs"), "change", task, "--refresh", "--statement", file, "--base", mb || main, "--config", cfg.file], { cwd: process.cwd(), encoding: "utf8", env: gitEnv() });
+    const out = `${r.stdout}${r.stderr}`;
+    if (r.status !== 0) refuse(`the records of gate changes were not written again: ${out.trim().split("\n").at(-1)}`);
+    for (const l of out.split("\n").filter((x) => x.startsWith("RECORDED "))) notes.push(`GATE ${task}: ${l.slice(9)}, written again on ${commit.slice(0, 7)} (D-304)`);
+    for (const l of out.split("\n").filter((x) => x.startsWith("UNCOVERED "))) notes.push(l);
+  }
 }
 // After the approval in force and every round of the task, never in the same second (D-167).
 const time = timeAfter(...approvals.filter((a) => a.task === task).map((a) => a.time), ...rounds.filter((r) => r.task === task).map((r) => r.time));

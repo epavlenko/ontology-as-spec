@@ -402,7 +402,10 @@ test("[check.test-report.missing] the matrix of the report given: no directory, 
 // block. Steps that use an action are not run here.
 function runWorkflow(yml, { cwd, env = {}, base }) {
   const runnerTemp = temp("ont-evidence-runner-");
-  const steps = yml.slice(yml.indexOf("\n    steps:\n") + 12).split(/\n(?= {6}- )/);
+  // The steps of the first job, the required one; the jobs after it, whose results it takes, are not run here (D-302).
+  const first = yml.slice(yml.indexOf("\n    steps:\n") + 12);
+  const end = first.search(/\n {2}[a-z][a-z-]*:\n/);
+  const steps = first.slice(0, end < 0 ? undefined : end).split(/\n(?= {6}- )/);
   let failed = false;
   const outcomes = [];
   let out = "";
