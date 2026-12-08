@@ -266,7 +266,12 @@ test("[check.test-report.apart-checks] given the base, a suite the base does not
 // request and the temporary directory of the runner, each run a bash script with -e and pipefail, as GitHub
 // Actions runs it.
 const FULL = read(".github/workflows/ont-check.yml");
-const steps = () => FULL.slice(FULL.indexOf("\n    steps:\n") + 12).split(/\n(?= {6}- )/);
+// The steps of the job ont-check, the first; the jobs after it are the shards and the audit pass it waits for (D-302).
+const steps = () => {
+  const first = FULL.slice(FULL.indexOf("\n    steps:\n") + 12);
+  const end = first.search(/\n {2}[a-z][a-z-]*:\n/);
+  return first.slice(0, end < 0 ? undefined : end).split(/\n(?= {6}- )/);
+};
 const stepNamed = (name) => {
   const b = steps().find((s) => s.match(/- name: (.*)/)?.[1] === name);
   assert.ok(b, `the step ${name} is in the workflow`);

@@ -1823,3 +1823,18 @@ export function overridesInForce(cfg, rule, approach = loadApproach()) {
     })
     .map((e) => e.id);
 }
+
+// The shard I of N of the runs of --run-suites (action.run-suites, D-302): the runs go to N shards by size, the
+// largest first, each to the shard with the fewest bytes so far, ties of size by file and of load to the lower
+// shard, so that each run falls in exactly one shard; the runs of shard I keep their order.
+// ont: action.run-suites
+export function shardOf(runs, i, n) {
+  const load = Array(n).fill(0);
+  const to = new Map();
+  for (const r of [...runs].sort((a, b) => b.size - a.size || (a.file < b.file ? -1 : a.file > b.file ? 1 : 0))) {
+    const k = load.indexOf(Math.min(...load));
+    load[k] += r.size;
+    to.set(r, k);
+  }
+  return runs.filter((r) => to.get(r) === i - 1);
+}
