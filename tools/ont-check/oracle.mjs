@@ -21,11 +21,34 @@ export function readOneForm(text) {
   if (read.problems.length || !read.forms.get(id)?.e) throw new FormError("parse", `the form ${id || text.slice(0, 40)}: ${read.problems.join("; ") || "no derived form"}`);
   return read.forms.get(id);
 }
-export const evalForm = (form, args) => {
+// Several forms given as their text, each a derived value that may call the others, read as readOneForm reads one
+// (D-305): how the tool reads the forms of derived.approval that approach.json carries.
+// ont: derived.approval
+export function readFormSet(text) {
+  const ids = [...text.matchAll(/^([a-z]+\.[a-z0-9-]+)\(/gm)].map((m) => m[1]);
+  const read = readForms(`## Form\n\n<details>\n\n\`\`\`behavior\n${text}\n\`\`\`\n\n</details>\n`, ids.map((id) => ({ heading: "Form", id })));
+  const missing = ids.filter((id) => !read.forms.get(id)?.e);
+  if (read.problems.length || !ids.length || missing.length) throw new FormError("parse", `the forms ${ids.join(", ") || text.slice(0, 40)}: ${read.problems.join("; ") || `no derived form ${missing.join(", ")}`}`);
+  return read.forms;
+}
+// One form evaluated on its arguments. With no state, as taskNext calls derived.task-next, it reads no records and
+// calls no other form; with a state, the collections of records it reads, and the forms it may call (D-305).
+export const evalForm = (form, args, { state = {}, forms = new Map() } = {}) => {
   const none = (id) => {
     throw new FormError("name", `the form ${form.id} reads ${id}, which no record gives here`);
   };
-  return evaluate(form.e, { state: {}, byId: new Map(), today: null, now: null, actor: null, ruleValue: none, call: none }, Object.fromEntries(form.params.map((p, i) => [p.name, args[i] ?? null])));
+  const byId = new Map();
+  for (const list of Object.values(state)) for (const o of list) byId.set(o.id, o);
+  const bind = (f, a) => Object.fromEntries(f.params.map((p, i) => [p.name, a[i] ?? null]));
+  const ctx = {
+    state, byId, today: null, now: null, actor: null, ruleValue: none,
+    call: (id, a) => {
+      const f = forms.get(id);
+      if (!f?.e) return none(id);
+      return evaluate(f.e, ctx, bind(f, a));
+    },
+  };
+  return evaluate(form.e, ctx, bind(form, args));
 };
 
 // Fenced blocks of a language, with the heading of their section, their line, whether a <details>
