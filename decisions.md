@@ -2981,10 +2981,21 @@ The approach applied to itself: decisions about how the approach is described an
 - Rejected (the executor's choices): a refresh as a step of the guard of the merge (the guard reads records and writes none); the first record of an item written by `done.mjs` too (the item the approval allows would be chosen by the tool, not named by the executor); a record of done that names the gate paths itself, with no record of gate changes (every reader of `inv.gate-change-approved` would change for one step).
 - Concepts: `action.record-done`, `inv.gate-change-approved`
 
+### D-305 · The approval and its version window are computed by executable forms
+
+- Date: 2026-12-10 · Status: accepted
+- Source: the owner's direction recorded with registry question 1529, 2026-12-10: "Merge both pilot rules." (translated from Russian).
+- Course: adds to D-299 and D-300; changes no existing decision.
+- Decision: compute the approval in force and the uninterrupted window of its last approved version from their forms in the ontology. The tool supplies the task's ordered approval events, statement rounds and findings, reads the forms from `approach.json`, and maps their results to existing callers. Use the existing form language and keep the ordering and version semantics of the records.
+- Why: the two pilots showed equivalent results on protocol records and edge cases, and the window uses the same prepared data and evaluator as approval.
+- Rejected (the executor's choices): keeping a second live implementation of either decision in JavaScript, which can drift from the forms; extending the expression language, which neither rule needs.
+- Concepts: `derived.approval`, `derived.window-last-approved`, `derived.window-break`, `derived.window-start`, `ent.approval-event`, `ent.round-finding`, `concept.oracle`, `concept.approach-ids`
+
 ## Open questions
 
 ## History
 
+- 2026-12-10: D-305: approval and its version window use executable forms on the same ordered records (accepted).
 - 2026-12-08: D-304: `done.mjs` writes the records of gate changes again on the commit whose done it records; supersedes D-303, which listed no rejected alternatives (accepted, the owner's answer 1475 a).
 - 2026-12-08: D-303: `done.mjs` writes the records of gate changes again on the commit whose done it records (accepted, the owner's answer 1475 a).
 - 2026-12-08: D-302: the tests of the full check run in parallel jobs of shards, and the audit pass in a job of its own (accepted, the owner's answer 1475 a).
