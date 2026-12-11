@@ -35,6 +35,7 @@ import { ACCEPT_GOAL, TASK_NAME, ceilingOf } from "./review-rounds.mjs";
 import { RELEASE_SCOPE } from "./releases.mjs";
 import { writeSealed } from "./seal.mjs";
 import { countedRounds, gatePathsLine, readStatement, readTaskInputs } from "./tasks.mjs";
+import { sourcesWrong } from "./sources.mjs";
 
 export const REGISTRY_ENV = "ONT_REGISTRY_CMD";
 const MEANS = { approval: ["approve"], gate: ["approve", "answer", "accept"], publish: ["publish"] };
@@ -77,6 +78,8 @@ function main(argv) {
   const file = value("--statement");
   if (!file || !existsSync(file)) return refuse("give the statement with --statement FILE");
   const statement = readStatement(file);
+  // The line Requirement-sources: refused by the forms of the register, as a wrong line Goal: is (D-309).
+  if (cfg.sources) statement.wrong.push(...sourcesWrong(cfg, statement, { rounds: readTaskInputs(cfg).rounds }));
   if (statement.wrong.length) return refuse(`the statement's ${statement.wrong.join("; ")}`);
   const n = value("--question");
   if (!/^\d+$/.test(n ?? "")) return refuse("give the number of the question with --question N");

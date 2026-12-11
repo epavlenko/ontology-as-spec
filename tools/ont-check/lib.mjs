@@ -542,7 +542,18 @@ export function loadConfig(configPath, text) {
     // The register of sources (D-306, D-308): its one file, relative to the configuration, and the time from which a
     // version of a task's statement names its sources (D-307); null where the configuration names no register.
     // ont: field.source-register.file, field.source-register.from
-    sources: raw.sources?.file ? { file: at(raw.sources.file), from: raw.sources.from ?? null } : null,
+    sources: raw.sources?.file
+      ? {
+          file: at(raw.sources.file),
+          // from: the UTC time from which a version of a statement first reviewed names its sources (D-307, D-309).
+          from: (() => {
+            const t = raw.sources.from ?? null;
+            if (t !== null && !(typeof t === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(t) && !Number.isNaN(Date.parse(t))))
+              throw new Error(`sources.from ${JSON.stringify(t)} is not a UTC time to the second, such as 2026-12-11T09:00:00Z (D-309)`);
+            return t;
+          })(),
+        }
+      : null,
     // Documentation: sets of hand-written pages anchored to concepts, and generated reference pages.
     docSets: (raw.docSets ?? []).map((d) => ({
       name: d.name ?? "",

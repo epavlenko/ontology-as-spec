@@ -29,6 +29,7 @@ import { outsideRecord } from "./manual-runs.mjs";
 import { TASK_NAME, evidenceNamed, filesAtCommit } from "./review-rounds.mjs";
 import { sealed, timeAfter } from "./seal.mjs";
 import { keyStart } from "./releases.mjs";
+import { sourcesWrong } from "./sources.mjs";
 import { REPORTING_CODES, approvalEvents, approvedHash, fixesRange, gitEnv, readStatement, readTaskInputs, reportingFrom, runAtCommit, spendOf, taskNext } from "./tasks.mjs";
 
 // The code of the gate of rule.commit-finished-work (D-280).
@@ -57,6 +58,8 @@ const statement = readStatement(file);
 // Every record is read as the check reads it, by readTaskInputs, the commits records name resolved too.
 const inputs = readTaskInputs(cfg);
 const { rounds, malformed, records } = inputs;
+// The line Requirement-sources: refused by the forms of the register, as a wrong line Goal: is (D-309).
+if (cfg.sources) statement.wrong.push(...sourcesWrong(cfg, statement, { rounds }));
 // The owner's approvals count as the check counts them (D-121).
 const { approvals } = records;
 // The spend first, from the session logs where the configuration counts it so (D-169): without the inputs
