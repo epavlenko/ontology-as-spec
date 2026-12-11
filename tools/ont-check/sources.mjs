@@ -6,13 +6,16 @@
 // ont: ent.source-register, edge.source-register.sources, inv.source-register-readable, ent.source, field.source.number, field.source.title, field.source.copy, field.source.hash, field.source.received, field.source.from, field.source.written-by, edge.source.recognized-by
 // ont: ent.source-statement, field.source-statement.number, field.source-statement.quote, field.source-statement.place, field.source-statement.outcome, field.source-statement.target, field.source-statement.reason, edge.source-statement.source
 // ont: ent.source-state, field.source-state.entry, field.source-state.copy, field.source-state.statements, field.source-state.mark, field.source-state.reader-wrote, field.source-state.mark-current, edge.source-state.source, edge.source-state.named-by
+// ont: ent.source-mark, field.source-mark.reader, field.source-mark.time, field.source-mark.section-hash, edge.source-mark.source, field.task-statement.requirement-sources, field.source-register.from, derived.source-processed, derived.sources-refusal
+// ont: ent.sources-line, field.sources-line.required, field.sources-line.line, field.sources-line.reason-given, field.sources-line.unknown, edge.sources-line.statement
 // ont: ent.source-statement-state, field.source-statement-state.outcome, field.source-statement-state.target-kind, field.source-statement-state.target, field.source-statement-state.reason-given, field.source-statement-state.quote, edge.source-statement-state.source, edge.source-statement-state.statement
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join, relative, resolve } from "node:path";
-import { decisionEntries, withinBoundary } from "./lib.mjs";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { decisionEntries, listFiles, loadApproach, parseChecks, parseGlossary, parseRetired, withinBoundary } from "./lib.mjs";
 import { evalForm, readFormSet } from "./oracle.mjs";
+import { sealState } from "./seal.mjs";
 
 // The lines of a source's section (D-307, D-308): each required once, but Recognized by:, at most once.
 export const SOURCE_LINES = ["Copy", "SHA-256", "Received", "From", "Written by", "Recognized by"];
@@ -62,6 +65,7 @@ export function parseRegister(text) {
     const h = l.match(HEADING);
     if (h) {
       table = null;
+      if (current) current.end = i;
       const m = h[1].match(SOURCE_HEADING);
       if (!m) {
         out(i, `the heading "${h[1]}" of level two names no source, S-<n> and its title`);
@@ -113,6 +117,14 @@ export function parseRegister(text) {
     if (!f) continue;
     if (current.fields[f[1]]) out(i, `the line ${f[1]}: of ${current.id} is given twice`);
     else current.fields[f[1]] = { value: bare(f[2]), line: i + 1 };
+  }
+  if (current) current.end = lines.length;
+  // The section of each source, the lines from its heading to the next heading of level two outside a fence, or to
+  // the end, the blank lines at its end left out (D-309).
+  for (const s of sources) {
+    const own = lines.slice(s.line - 1, s.end);
+    while (own.length && !own.at(-1).trim()) own.pop();
+    s.section = own.join("\n");
   }
   for (const s of sources)
     for (const k of REQUIRED_LINES) if (!s.fields[k]?.value) malformed.push({ line: s.line, why: `the source ${s.id} has no line ${k}:` });
@@ -176,10 +188,74 @@ export function projectContext(cfg, { rows, retired, checks, tickets }) {
   };
 }
 
+// The processed marks (ent.source-mark, D-309): one file each in the directory source-marks/ beside the register,
+// its seal on its first line and then its lines Record:, Source:, Reader:, Time: and Section-SHA-256:.
+export const MARKS_DIR = "source-marks";
+export const marksDir = (cfg) => join(dirname(cfg.sources.file), MARKS_DIR);
+// The SHA-256 of a source's section as parseRegister gives it, its lines joined by line feeds (D-309).
+export const sectionHash = (source) => createHash("sha256").update(source.section ?? "", "utf8").digest("hex");
+// The marks of a directory, each with whether its seal holds; a file that names no source is not a mark.
+export function readMarks(dir) {
+  let names;
+  try {
+    names = readdirSync(dir).filter((n) => n.endsWith(".md"));
+  } catch {
+    return [];
+  }
+  return names
+    .map((file) => {
+      const text = readFileSync(join(dir, file), "utf8");
+      const field = (k) => text.match(new RegExp(`^${k}:[ \\t]*(.*?)\\s*$`, "m"))?.[1] ?? null;
+      return { file, source: field("Source"), reader: field("Reader"), time: field("Time") ?? "", sectionHash: field("Section-SHA-256"), sealed: sealState(text).state === "valid" };
+    })
+    .filter((m) => m.source);
+}
+// The last mark of a source: the latest by its line Time:, a later file name deciding a tie (D-309).
+export const lastMark = (marks, id) =>
+  marks
+    .filter((m) => m.source === id)
+    .sort((a, b) => (a.time === b.time ? a.file.localeCompare(b.file) : a.time < b.time ? -1 : 1))
+    .at(-1) ?? null;
+// Whether a reader is one of those a source's line Written by: names, apart by commas, in any case of their letters.
+export const readerWrote = (reader, source) => {
+  const r = (reader ?? "").trim().toLowerCase();
+  return Boolean(r) && (source.fields["Written by"]?.value ?? "").split(",").some((w) => w.trim().toLowerCase() === r);
+};
+
+// The line Requirement-sources: of a statement's text (field.task-statement.requirement-sources, D-309): absent, or
+// empty; none, with a reason when a dash and text follow it; or the IDs it names, apart by commas or spaces.
+export function readSourcesLine(text) {
+  const v = text
+    .split("\n")
+    .map((l) => l.match(/^Requirement-sources:\s*(.*?)\s*$/))
+    .filter(Boolean)
+    .map((m) => m[1])
+    .join(" ")
+    .trim();
+  if (!v) return { line: "absent", ids: [], reasonGiven: false };
+  const none = v.match(/^none\b\s*(.*)$/);
+  if (none) return { line: "none", ids: [], reasonGiven: /^[—–-]\s*\S/.test(none[1]) };
+  return { line: "sources", ids: v.split(/[\s,]+/).filter(Boolean), reasonGiven: false };
+}
+
+// The facts of the line of the statement given (ent.sources-line, D-309): required where the configuration names a
+// register and the version was first reviewed at or after sources.from, or has no round of review yet, or every
+// version where there is no such time.
+export function sourcesLineFacts(cfg, statement, { rounds = [], register }) {
+  const read = readSourcesLine(statement.text ?? "");
+  const first = rounds.filter((r) => r.step === "statement-review" && r.statementHash === statement.hash && r.time).map((r) => r.time).sort()[0] ?? null;
+  const from = cfg.sources?.from ?? null;
+  const required = Boolean(cfg.sources) && (!from || first === null || first >= from);
+  const known = new Set(register.sources.map((s) => s.id));
+  const unknownIds = read.ids.filter((x) => !known.has(x));
+  return { id: "sources-line:given", required, line: read.line, "reason-given": read.reasonGiven, unknown: unknownIds.length, statement: statement.file ?? null, ids: read.ids, unknownIds };
+}
+
 // The facts of the register (ent.source-state, ent.source-statement-state), from what the caller knows of the
 // project: the IDs of the ontology and the retired ones, the checks of the catalogue, the tickets, the state of an
-// entry of the decision log, and a reader of a copy that gives its bytes or null where it cannot be read here.
-export function registerFacts(register, ctx) {
+// entry of the decision log, and a reader of a copy that gives its bytes or null where it cannot be read here;
+// with the processed marks, and the facts of the line of a statement, which names its sources (D-309).
+export function registerFacts(register, ctx, { marks = [], line = null } = {}) {
   const { rows, retired, checks, ticket, ticketName, entry, readCopy } = ctx;
   const statementIds = new Set(register.sources.flatMap((s) => s.statements.map((x) => x.id)));
   const found = (kind, t) => {
@@ -200,7 +276,19 @@ export function registerFacts(register, ctx) {
     const recognized = s.fields["Recognized by"]?.value.match(/\bD-\d+\b/)?.[0] ?? null;
     const state = recognized === null ? "missing" : entry(recognized);
     const id = `source-state:${s.id}`;
-    sourceStates.push({ id, entry: state === "tentative" ? "live" : state, copy, statements: s.statements.length, mark: "none", "reader-wrote": false, "mark-current": false, source: s.id, "named-by": null, of: s });
+    const m = lastMark(marks, s.id);
+    sourceStates.push({
+      id,
+      entry: state === "tentative" ? "live" : state,
+      copy,
+      statements: s.statements.length,
+      mark: m === null ? "none" : m.sealed ? "sealed" : "unsealed",
+      "reader-wrote": m !== null && readerWrote(m.reader, s),
+      "mark-current": m !== null && m.sectionHash === sectionHash(s),
+      source: s.id,
+      "named-by": line && line.ids.includes(s.id) ? line.id : null,
+      of: s,
+    });
     for (const x of s.statements) {
       const kind = targetKind(x.target, { ticketName });
       statementStates.push({
@@ -256,7 +344,7 @@ export function checkRegister(cfg, ctx, { forms, rel }) {
   const malformed = register.malformed.map((m) => `${file}:${m.line} · ${MALFORMED} · ${m.why}`);
   if (!forms) return { unreadable: null, malformed, errors: [], notes: [], noForms: true };
   const sound = { sources: register.sources.filter((s) => SOURCE_LINES.filter((k) => k !== "Recognized by").every((k) => s.fields[k]?.value)) };
-  const facts = registerFacts(sound, ctx);
+  const facts = registerFacts(sound, ctx, { marks: readMarks(marksDir(cfg)) });
   const { errors, notes } = registerReport(facts, forms);
   return {
     unreadable: null,
@@ -265,4 +353,77 @@ export function checkRegister(cfg, ctx, { forms, rel }) {
     notes: notes.map((e) => `${file}:${e.line} · ${e.id} · ${e.code}`),
     facts,
   };
+}
+
+// What the facts need to know of a project, read from its configuration alone, for a tool that has not read the
+// ontology, the catalogue and the tickets already: approve.mjs, done.mjs and the writer of the mark (D-309).
+export function contextOf(cfg) {
+  const md = readFileSync(cfg.ontology, "utf8");
+  const rows = new Set(Object.keys(parseGlossary(md).ONT));
+  const retired = parseRetired(md, cfg.headings.retired);
+  const checks = new Set(cfg.checks ? parseChecks(readFileSync(cfg.checks.file, "utf8")).map((c) => c.id) : []);
+  const tickets = cfg.tickets ? listFiles(cfg.tickets.dir, cfg.tickets.match).map((file) => ({ file, number: readFileSync(file, "utf8").match(/^# #(\d+)\b/m)?.[1] ?? null })) : [];
+  return projectContext(cfg, { rows, retired, checks, tickets });
+}
+
+// The register of a configuration read for its facts: the sources in form, or why it cannot be read.
+export function readRegister(cfg) {
+  let text;
+  try {
+    text = readFileSync(cfg.sources.file, "utf8");
+  } catch (e) {
+    return { why: `the register of sources cannot be read (${UNREADABLE})` };
+  }
+  const register = parseRegister(text);
+  return { register: { sources: register.sources.filter((s) => REQUIRED_LINES.every((k) => s.fields[k]?.value)) }, malformed: register.malformed };
+}
+
+// The refusal of the forms, derived.sources-refusal, of a line on the facts, with what it names: the IDs that are
+// no source for SOURCES_UNKNOWN, and for a code of the sources the line names, each source a line naming it alone is
+// refused for by the same code; null where it does not refuse.
+function refusalOf(set, facts, line) {
+  const call = (l, state) => evalForm(set.get("derived.sources-refusal"), [l], { state, forms: set });
+  const code = call(line, facts);
+  if (!code) return null;
+  if (code === "SOURCES_UNKNOWN") return { code, names: line.unknownIds };
+  const named = facts["source-states"].filter((s) => s["named-by"] === line.id);
+  const alone = named.filter((s) => {
+    const one = { ...line, id: "sources-line:alone", ids: [s.source], unknown: 0, unknownIds: [] };
+    const states = facts["source-states"].map((x) => ({ ...x, "named-by": x === s ? one.id : null }));
+    return call(one, { ...facts, "source-states": states }) === code;
+  });
+  return { code, names: alone.map((s) => s.source) };
+}
+
+// The refusal of the version of a statement given by its line Requirement-sources: (derived.sources-refusal, D-309),
+// as errors of the statement's lines, which --task reports and approve.mjs and done.mjs refuse, as they refuse a wrong
+// line Goal:; none where the configuration names no register.
+export function sourcesWrong(cfg, statement, { rounds = [], ctx = null, approach = loadApproach() } = {}) {
+  if (!cfg.sources || !statement) return [];
+  const forms = approach?.sources?.forms ?? null;
+  if (!forms) return ["Requirement-sources: approach.json next to the tool carries no forms of the register of sources: copy it with the tool"];
+  const got = readRegister(cfg);
+  if (got.why) return [`Requirement-sources: ${got.why}`];
+  const line = sourcesLineFacts(cfg, statement, { rounds, register: got.register });
+  if (!line.required) return [];
+  const facts = registerFacts(got.register, ctx ?? contextOf(cfg), { marks: readMarks(marksDir(cfg)), line });
+  const r = refusalOf(readFormSet(forms), facts, line);
+  return r ? [`Requirement-sources: ${r.code}${r.names.length ? ` · ${r.names.join(", ")}` : ""}`] : [];
+}
+
+// The refusal of the writer of the mark (action.mark-source, D-309): the refusal of a required line naming the source
+// alone, on the facts of the source with the mark the writer would write, sealed, current and by the reader given.
+export function markRefusal(cfg, id, reader, { ctx = null, approach = loadApproach() } = {}) {
+  const forms = approach?.sources?.forms ?? null;
+  if (!forms) return { why: "approach.json next to the tool carries no forms of the register of sources: copy it with the tool" };
+  const got = readRegister(cfg);
+  if (got.why) return { why: got.why };
+  if (got.malformed.length) return { why: `the register of sources is out of form (${MALFORMED}): ${got.malformed.map((m) => `line ${m.line}: ${m.why}`).join("; ")}` };
+  const source = got.register.sources.find((s) => s.id === id);
+  if (!source) return { why: `${id} is no source of the register` };
+  const line = { id: "sources-line:given", required: true, line: "sources", "reason-given": false, unknown: 0, statement: null, ids: [id], unknownIds: [] };
+  const mark = { file: "~", source: id, reader, time: "~", sectionHash: sectionHash(source), sealed: true };
+  const facts = registerFacts(got.register, ctx ?? contextOf(cfg), { marks: [mark], line });
+  const r = refusalOf(readFormSet(forms), facts, line);
+  return { source, refusal: r?.code ?? null };
 }

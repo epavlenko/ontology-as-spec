@@ -1954,7 +1954,7 @@
     },
     "source-mark": {
       "title": "Processed mark",
-      "description": "The record that a second reader compared a source's statements with its copy and found none missing or wrong: written by the tool's writer with its seal, never by hand (rule.records-by-tool), by a reader who wrote none of them (D-306).",
+      "description": "The record that a second reader compared a source's statements with its copy and found none missing or wrong: written by the tool's writer with its seal, never by hand (rule.records-by-tool), by a reader who wrote none of them (D-306); one file in the directory source-marks/ beside the register, its lines Source:, Reader:, Time: and Section-SHA-256: under the seal, the last of a source by its time the one that counts (D-309).",
       "x-ont": "ent.source-mark",
       "type": "object",
       "properties": {
