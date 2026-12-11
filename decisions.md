@@ -2991,10 +2991,21 @@ The approach applied to itself: decisions about how the approach is described an
 - Rejected (the executor's choices): keeping a second live implementation of either decision in JavaScript, which can drift from the forms; extending the expression language, which neither rule needs.
 - Concepts: `derived.approval`, `derived.window-last-approved`, `derived.window-break`, `derived.window-start`, `ent.approval-event`, `ent.round-finding`, `concept.oracle`, `concept.approach-ids`
 
+### D-306 · A project with records of rounds or tasks names its CI and merge gate, and one command installs them
+
+- Date: 2026-12-11 · Status: accepted
+- Source: the owner's answer to registry question 1540, 2026-12-11: "1540 a, but CI and the gates for now only in [one adopting project]. About the other projects we will decide separately when to install." (translated from Russian; the brackets replace the name of a private project); and his answer to question 1546, 2026-12-11: "1546 a", which approved the goal adoption-gates and the merge of its pull requests into public main after a clean round of review of the result and a green CI.
+- Course: adds to D-296, D-163, D-262 and D-299; changes no existing decision.
+- Decision: the check refuses a project whose configuration turns on records of review rounds or of tasks and names no CI workflow, or turns no merge gate on, each with its own code; a project without such records keeps the information line. The rule is the form of `derived.adoption-problem` in the approach's ontology, run by the oracle, over the facts of `ent.adoption-state` that the code computes (`inv.ci-workflow-present`). The approach gives one command, `adopt.mjs` (`action.install-checks`), that puts the templates' workflows, rule file, configuration keys and hooks into a project, keeps what the project gives, changes nothing on a second run and nothing at all when a workflow or a hook of the project differs from the template's. The templates get the pre-commit hook and the `prepare` script (`rule.template-pre-commit`), so that the template of agent rules, which says the check and the guard run on commit and in CI, holds for a project made from them. The marks of the audit that say the approach gives an adopter no CI, and the one that calls an adopter's CI not of this project, are revised to name the new check and the command once the check holds the gate.
+- Why: the templates gave CI and the gates since D-296, but nothing required or installed them: the check said only "info", and an adopting project with records of rounds and tasks ran for weeks with no CI, no hooks and no merge gate, and changed code without the review the records presume.
+- Rejected (the executor's choices): a rule in the agent rules alone, which a reader skips; requiring CI of every adopter, which the owner's answer did not ask; changing an adopter's own workflow or hook in place, which could break a working project.
+- Concepts: `inv.ci-workflow-present`, `derived.adoption-problem`, `ent.adoption-state`, `edge.adoption-state.tool-copy`, `action.install-checks`, `rule.template-pre-commit`, `field.merge-gate.ci-workflow`
+
 ## Open questions
 
 ## History
 
+- 2026-12-11: D-306: a project with records of rounds or tasks names its CI and merge gate, and one command installs them (accepted, the owner's answers 1540 a and 1546 a).
 - 2026-12-10: D-305: approval and its version window use executable forms on the same ordered records (accepted).
 - 2026-12-08: D-304: `done.mjs` writes the records of gate changes again on the commit whose done it records; supersedes D-303, which listed no rejected alternatives (accepted, the owner's answer 1475 a).
 - 2026-12-08: D-303: `done.mjs` writes the records of gate changes again on the commit whose done it records (accepted, the owner's answer 1475 a).
