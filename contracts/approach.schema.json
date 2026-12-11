@@ -692,6 +692,11 @@
           "x-ont": "field.task-statement.paths",
           "type": "string"
         },
+        "requirementSources": {
+          "description": "The line Requirement-sources:: the IDs of the sources of the register whose statements the task takes requirements from, apart by commas, or none — <reason>; required where the configuration names a register, and read by derived.sources-refusal (D-306, D-307).",
+          "x-ont": "field.task-statement.requirement-sources",
+          "type": "string"
+        },
         "pathsFrom": {
           "description": "The key taskRecords.pathsFrom of the configuration: where the configuration of main sets it, own paths start at the committer time of the commit of main's first-parent history that brought the key in, the merge of the gate of done.mjs; a statement whose first approval is not before it and that names no line Paths: is refused by done.mjs with DONE_NOT_COMMITTED, and one first approved before it keeps its approval. Not where main does not set it (D-280).",
           "x-ont": "field.task-statement.paths-from",
@@ -1796,6 +1801,379 @@
         "outOfScope",
         "preAuthorized",
         "concepts"
+      ]
+    },
+    "source-register": {
+      "title": "Source register",
+      "description": "The one file of a project that lists every source of its requirements and every statement each source makes, with what became of it: the stakeholders' needs, kept apart from the decision log, which holds only the recognition of a source and the rejections (D-306).",
+      "x-ont": "ent.source-register",
+      "type": "object",
+      "properties": {
+        "file": {
+          "description": "The path of the register, relative to the configuration, under its key sources.file; a project whose configuration has no such key has no register, and nothing of this section applies to it.",
+          "x-ont": "field.source-register.file",
+          "type": "string"
+        },
+        "from": {
+          "description": "The configuration's sources.from: a version of a task's statement first reviewed at or after this time names its requirement sources, one reviewed before it is not refused for lacking them, and with no time every version names them (D-307).",
+          "x-ont": "field.source-register.from",
+          "type": "string",
+          "format": "date-time"
+        },
+        "sources": {
+          "description": "The sources it lists, each once.",
+          "x-ont": "edge.source-register.sources",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-ont-ref": "ent.source"
+          }
+        }
+      },
+      "required": [
+        "file"
+      ]
+    },
+    "source": {
+      "title": "Source",
+      "description": "A document, a thread of messages or the notes of an interview, from someone other than the owner, whose words carry requirements of the product: one section of the register (D-306).",
+      "x-ont": "ent.source",
+      "type": "object",
+      "properties": {
+        "number": {
+          "description": "S- and a number, on the heading of its section, unique in the register and never reused (D-307).",
+          "x-ont": "field.source.number",
+          "type": "string"
+        },
+        "title": {
+          "description": "What the source is, in a few words, on the heading after its ID.",
+          "x-ont": "field.source.title",
+          "type": "string"
+        },
+        "copy": {
+          "description": "The path of its verbatim copy, on the line Copy:: in the repository, or outside it for a business document, kept in the owner's private notes, where only a reader who has them can open it.",
+          "x-ont": "field.source.copy",
+          "type": "string"
+        },
+        "hash": {
+          "description": "The SHA-256 of the copy when its statements were written, on the line SHA-256:, so that a changed copy shows.",
+          "x-ont": "field.source.hash",
+          "type": "string"
+        },
+        "received": {
+          "description": "When it was received, on the line Received:.",
+          "x-ont": "field.source.received",
+          "type": "string",
+          "format": "date"
+        },
+        "from": {
+          "description": "The role of the one it came from, such as a partner or a customer, on the line From:.",
+          "x-ont": "field.source.from",
+          "type": "string"
+        },
+        "writtenBy": {
+          "description": "Who wrote its statements into the register, one or more apart by commas, on the line Written by:; the reader of its processed mark is none of them.",
+          "x-ont": "field.source.written-by",
+          "type": "string"
+        },
+        "recognizedBy": {
+          "description": "The entry of the decision log that recognized it as a source of requirements, on the line Recognized by:; one entry may recognize several.",
+          "x-ont": "edge.source.recognized-by",
+          "type": "string",
+          "x-ont-ref": "ent.decision"
+        }
+      },
+      "required": [
+        "number",
+        "title",
+        "copy",
+        "hash",
+        "received",
+        "from",
+        "writtenBy",
+        "recognizedBy"
+      ]
+    },
+    "source-statement": {
+      "title": "Source statement",
+      "description": "One originating statement of a source, a need, a constraint or a condition of acceptance in its words: a row of the table of its section, with a verbatim quote and its outcome (D-306).",
+      "x-ont": "ent.source-statement",
+      "type": "object",
+      "properties": {
+        "number": {
+          "description": "The source's ID, a dot and a number, S-3.2, unique and never reused (D-307).",
+          "x-ont": "field.source-statement.number",
+          "type": "string"
+        },
+        "quote": {
+          "description": "The source's words, verbatim, as they stand in its copy.",
+          "x-ont": "field.source-statement.quote",
+          "type": "string"
+        },
+        "place": {
+          "description": "Where in the source it stands: a page and a section, a message and its date.",
+          "x-ont": "field.source-statement.place",
+          "type": "string"
+        },
+        "outcome": {
+          "description": "What became of it: taken into the ontology or the catalogue; deferred to a ticket; rejected by a decision the owner made; not a requirement; a duplicate of another statement; open while a question waits for the owner.",
+          "x-ont": "field.source-statement.outcome",
+          "enum": [
+            "taken",
+            "deferred",
+            "rejected",
+            "not-a-requirement",
+            "duplicate",
+            "open"
+          ]
+        },
+        "target": {
+          "description": "What the outcome names: for taken the ID of a row of the ontology or of a check; for deferred a ticket, as a ticket's Depends on names one; for rejected an entry of the decision log, D-<n>, which the owner accepted; for duplicate the ID of the statement it repeats; for open the question, a tentative entry of the decision log (rule.question-as-tentative) or question <n>, a question in a registry outside the repository; nothing for not a requirement.",
+          "x-ont": "field.source-statement.target",
+          "type": "string"
+        },
+        "reason": {
+          "description": "Why it is not a requirement, or why it repeats the statement it names; required for those two outcomes.",
+          "x-ont": "field.source-statement.reason",
+          "type": "string"
+        },
+        "source": {
+          "description": "The source it comes from.",
+          "x-ont": "edge.source-statement.source",
+          "type": "string",
+          "x-ont-ref": "ent.source"
+        }
+      },
+      "required": [
+        "number",
+        "quote",
+        "place",
+        "outcome",
+        "source"
+      ]
+    },
+    "source-mark": {
+      "title": "Processed mark",
+      "description": "The record that a second reader compared a source's statements with its copy and found none missing or wrong: written by the tool's writer with its seal, never by hand (rule.records-by-tool), by a reader who wrote none of them (D-306).",
+      "x-ont": "ent.source-mark",
+      "type": "object",
+      "properties": {
+        "reader": {
+          "description": "Who compared the statements with the source.",
+          "x-ont": "field.source-mark.reader",
+          "type": "string"
+        },
+        "time": {
+          "description": "When the mark was written.",
+          "x-ont": "field.source-mark.time",
+          "type": "string",
+          "format": "date-time"
+        },
+        "sectionHash": {
+          "description": "The SHA-256 of the source's section of the register as the reader read it; an edit of the section after it makes the mark stale (D-307).",
+          "x-ont": "field.source-mark.section-hash",
+          "type": "string"
+        },
+        "source": {
+          "description": "The source it marks.",
+          "x-ont": "edge.source-mark.source",
+          "type": "string",
+          "x-ont-ref": "ent.source"
+        }
+      },
+      "required": [
+        "reader",
+        "time",
+        "sectionHash",
+        "source"
+      ]
+    },
+    "source-state": {
+      "title": "Source state",
+      "description": "The facts of one source that the forms of the register read, computed by the tool from the register, the decision log, its copy where it can be read, its processed marks and the task statement given, and given to the forms as one record each; the facts stay in the code, and the rules that read them are the forms (D-299, D-307).",
+      "x-ont": "ent.source-state",
+      "type": "object",
+      "properties": {
+        "entry": {
+          "description": "Whether its line Recognized by: names an entry of the decision log, accepted or tentative, that no later entry supersedes: missing where it has no line or the entry does not exist.",
+          "x-ont": "field.source-state.entry",
+          "enum": [
+            "missing",
+            "live",
+            "superseded"
+          ]
+        },
+        "copy": {
+          "description": "Whether its copy can be read here, and whether the copy's SHA-256 is the one the register gives.",
+          "x-ont": "field.source-state.copy",
+          "enum": [
+            "match",
+            "differs",
+            "unreadable"
+          ]
+        },
+        "statements": {
+          "description": "How many statements it has.",
+          "x-ont": "field.source-state.statements",
+          "type": "integer",
+          "minimum": 0
+        },
+        "mark": {
+          "description": "Its last processed mark: none, one whose seal holds, or one whose seal does not, as a mark written by hand.",
+          "x-ont": "field.source-state.mark",
+          "enum": [
+            "none",
+            "sealed",
+            "unsealed"
+          ]
+        },
+        "readerWrote": {
+          "description": "The reader of that mark is one of those its line Written by: names.",
+          "x-ont": "field.source-state.reader-wrote",
+          "type": "boolean"
+        },
+        "markCurrent": {
+          "description": "That mark read its section of the register as the section is now.",
+          "x-ont": "field.source-state.mark-current",
+          "type": "boolean"
+        },
+        "source": {
+          "description": "The source whose facts these are.",
+          "x-ont": "edge.source-state.source",
+          "type": "string",
+          "x-ont-ref": "ent.source"
+        },
+        "namedBy": {
+          "description": "The line Requirement-sources: of the task statement given, where that line names this source; empty where it does not, or no statement is given.",
+          "x-ont": "edge.source-state.named-by",
+          "type": "string",
+          "x-ont-ref": "ent.sources-line"
+        }
+      },
+      "required": [
+        "entry",
+        "copy",
+        "statements",
+        "mark",
+        "readerWrote",
+        "markCurrent",
+        "source"
+      ]
+    },
+    "source-statement-state": {
+      "title": "Source statement state",
+      "description": "The facts of one statement of a source that derived.statement-problem reads, computed by the tool from the register, the ontology, the catalogue, the tickets, the decision log and the copy where it can be read (D-307).",
+      "x-ont": "ent.source-statement-state",
+      "type": "object",
+      "properties": {
+        "outcome": {
+          "description": "The outcome as its row writes it: empty where the row gives none, and any word, one of the six or not.",
+          "x-ont": "field.source-statement-state.outcome",
+          "type": "string"
+        },
+        "targetKind": {
+          "description": "What its target names by its form: the ID of a row of the ontology, of a check, a ticket, an entry D-<n>, a statement S-<n>.<m>, a question question <n>, or anything else; empty where it has no target.",
+          "x-ont": "field.source-statement-state.target-kind",
+          "enum": [
+            "row",
+            "check",
+            "ticket",
+            "entry",
+            "statement",
+            "question",
+            "other"
+          ]
+        },
+        "target": {
+          "description": "What the tool found at its target: nothing; a row, check, ticket, statement or accepted entry in force; a retired ID; a superseded entry; a tentative entry; or a question outside the repository, which it cannot look up; empty where it has no target.",
+          "x-ont": "field.source-statement-state.target",
+          "enum": [
+            "missing",
+            "live",
+            "retired",
+            "superseded",
+            "tentative",
+            "outside"
+          ]
+        },
+        "reasonGiven": {
+          "description": "Its reason is not empty.",
+          "x-ont": "field.source-statement-state.reason-given",
+          "type": "boolean"
+        },
+        "quote": {
+          "description": "Whether its quote stands in the copy, word for word once runs of white space are made one, does not, or the copy cannot be read here.",
+          "x-ont": "field.source-statement-state.quote",
+          "enum": [
+            "found",
+            "absent",
+            "unreadable"
+          ]
+        },
+        "source": {
+          "description": "The facts of its source.",
+          "x-ont": "edge.source-statement-state.source",
+          "type": "string",
+          "x-ont-ref": "ent.source-state"
+        },
+        "statement": {
+          "description": "The statement whose facts these are.",
+          "x-ont": "edge.source-statement-state.statement",
+          "type": "string",
+          "x-ont-ref": "ent.source-statement"
+        }
+      },
+      "required": [
+        "reasonGiven",
+        "quote",
+        "source",
+        "statement"
+      ]
+    },
+    "sources-line": {
+      "title": "Sources line",
+      "description": "The facts of the line Requirement-sources: of the task statement given that derived.sources-refusal reads, computed by the tool from the statement, its records of review, the register and the configuration (D-307).",
+      "x-ont": "ent.sources-line",
+      "type": "object",
+      "properties": {
+        "required": {
+          "description": "The configuration names a register, and the version given was not first reviewed before its sources.from.",
+          "x-ont": "field.sources-line.required",
+          "type": "boolean"
+        },
+        "line": {
+          "description": "The statement has no such line or an empty one; a line naming sources by ID, apart by commas; or a line none with what follows it.",
+          "x-ont": "field.sources-line.line",
+          "enum": [
+            "absent",
+            "sources",
+            "none"
+          ]
+        },
+        "reasonGiven": {
+          "description": "A line none gives a reason after a dash.",
+          "x-ont": "field.sources-line.reason-given",
+          "type": "boolean"
+        },
+        "unknown": {
+          "description": "How many IDs the line names that are no source of the register.",
+          "x-ont": "field.sources-line.unknown",
+          "type": "integer",
+          "minimum": 0
+        },
+        "statement": {
+          "description": "The statement whose line it is.",
+          "x-ont": "edge.sources-line.statement",
+          "type": "string",
+          "x-ont-ref": "ent.task-statement"
+        }
+      },
+      "required": [
+        "required",
+        "line",
+        "reasonGiven",
+        "unknown",
+        "statement"
       ]
     },
     "agent-rules": {

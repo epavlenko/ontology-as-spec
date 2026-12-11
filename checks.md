@@ -720,6 +720,191 @@ check.task-statement.task-next-later-priority
 | `check.ticket.slice-cut-bounded` | `action.cut-slice` | an agent cuts a slice of the gap into a ticket | a reviewer reads the ticket | it names the IDs it takes on its `IDs:` line, what is out of scope, what it depends on and what the agent may do without asking | review |
 | `check.ticket.sections-kept` | `action.cut-slice`, `field.ticket.out-of-scope`, `field.ticket.pre-authorized`, `edge.ticket.depends-on` | the executor cuts a ticket from `--next` with its `IDs:` and `Checks:` lines and without the sections Out of scope, Depends on and Pre-authorized, in a project made from the templates and at the root | the full check runs, against the base of the pull request, against HEAD before a commit, and with no history | it fails naming the ticket and the sections it lacks with the line of the code of its gate, `TICKET_UNBOUNDED`; a ticket cut from the template, and a ticket the change does not touch, pass | auto |
 
+## Source register
+
+| Check | Concepts | GIVEN | WHEN | THEN | Proof |
+| --- | --- | --- | --- | --- | --- |
+| `check.source-register.outcomes` | `derived.statement-problem`, `ent.source-statement-state`, `field.source-statement-state.outcome`, `field.source-statement-state.target-kind`, `field.source-statement-state.target`, `field.source-statement-state.reason-given`, `field.source-statement-state.quote`, `edge.source-statement-state.statement`, `field.source-statement.outcome`, `field.source-statement.target`, `field.source-statement.reason` | a statement of each of the six outcomes with what it needs and its quote in the copy: taken naming a row of the ontology and taken naming a check, deferred naming a ticket, rejected naming an accepted entry, not a requirement with a reason, duplicate naming a statement with a reason, open naming a tentative entry and open naming a question outside; and a statement taken whose copy cannot be read here | the oracle reads the problem of each | none of them has a problem | auto |
+| `check.source-register.outcome-errors` | `derived.statement-problem`, `field.source-statement-state.outcome`, `field.source-statement-state.target-kind`, `field.source-statement-state.reason-given` | a statement with no outcome, one with an outcome that is none of the six, not a requirement with no reason; each outcome that needs a target with none; and each of them with a target of a kind it does not take: taken a ticket, deferred a row, rejected a question, duplicate a row, open a ticket | the oracle reads the problem of each | each gives its code: no outcome, unknown outcome, no reason, no target five times, and the wrong target five times | auto |
+| `check.source-register.target-errors` | `derived.statement-problem`, `field.source-statement-state.target`, `field.source-statement-state.reason-given`, `field.source-statement-state.quote` | taken naming a row that does not exist and deferred naming a ticket that does not; taken naming a retired ID and rejected naming a superseded entry; rejected by a tentative entry; open by an accepted entry; a duplicate with no reason; and a statement otherwise right whose quote is not in its readable copy | the oracle reads the problem of each | each gives its code: the dead target twice, the retired target twice, the rejection undecided, the question closed, no reason, and the quote not in the copy | auto |
+| `check.source-register.source-errors` | `derived.source-problem`, `derived.source-note`, `ent.source-state`, `field.source-state.entry`, `field.source-state.copy`, `edge.source-state.source`, `edge.source.recognized-by`, `field.source.copy`, `field.source.hash` | a source no entry recognizes, one whose recognizing entry is superseded, one whose readable copy's hash differs from the register's, one recognized with its copy matching, and one recognized whose copy cannot be read here | the oracle reads the problem and the note of each | the first three give not recognized, recognition superseded and copy changed; the matching one neither a problem nor a note; the one that cannot be read no problem and the note that its copy cannot be read here | auto |
+| `check.source-register.processed` | `derived.source-processed`, `ent.source-mark`, `field.source-mark.reader`, `field.source-mark.time`, `field.source-mark.section-hash`, `edge.source-mark.source`, `field.source-state.statements`, `field.source-state.mark`, `field.source-state.reader-wrote`, `field.source-state.mark-current`, `edge.source-statement-state.source`, `field.source.written-by` | a recognized source whose two statements have no problem, with a sealed and current mark by a reader who wrote none of them, its copy matching, and the same with its copy not readable here; then the first failing one part alone: no statements, no mark, a mark whose seal does not hold, a mark by a writer of its statements, a stale mark, no recognizing entry, and a statement with a problem | the oracle reads whether each is processed | the first two are processed, none of the others is | auto |
+| `check.source-register.sources-line` | `derived.sources-refusal`, `ent.sources-line`, `field.sources-line.required`, `field.sources-line.line`, `field.sources-line.reason-given`, `field.sources-line.unknown`, `edge.sources-line.statement`, `field.task-statement.requirement-sources`, `field.source-register.file`, `field.source-register.from` | a task statement whose line is not required and that has none; then, the line required: no line, the line `none` with no reason, `none` with a reason, a line naming an ID that is no source of the register, and a line naming a processed source while another source of the register, which it does not name, is not processed | the oracle reads the refusal of each | no refusal where the line is not required; the line missing; none without a reason; no refusal for none with a reason; the unknown ID; and no refusal for the line that names only the processed source | auto |
+| `check.source-register.named-sources` | `derived.sources-refusal`, `derived.source-processed`, `edge.source-state.named-by` | a required line naming one source each: a source with no statements, one whose mark's seal does not hold, one whose mark is by a writer of its statements, one whose mark is stale, one no entry recognizes; and a line naming a processed source and a source whose statement has a problem | the oracle reads the refusal of each | the source empty, the mark unsealed, the reader who wrote, and not processed three times | auto |
+| `check.source-register.register-first` | `rule.source-before-ontology`, `ent.source-register`, `edge.source-register.sources`, `ent.source`, `field.source.number`, `field.source.title`, `field.source.received`, `field.source.from`, `ent.source-statement`, `field.source-statement.number`, `field.source-statement.quote`, `field.source-statement.place`, `edge.source-statement.source` | a change that adds a row of the ontology, a check or a ticket from the words of a source outside, such as a partner's document or messages | a reviewer reads the change with the register | the register holds each statement the change takes, its quote verbatim with its place, and its outcome names the row, check or ticket added; a row written from a source's words the register does not hold fails the check | review |
+
+<details><summary>Traces</summary>
+
+```traces
+check.source-register.outcomes
+  given
+    source-statement-state o1 outcome=taken target-kind=row target=live quote=found
+    source-statement-state o2 outcome=taken target-kind=check target=live quote=found
+    source-statement-state o3 outcome=deferred target-kind=ticket target=live quote=found
+    source-statement-state o4 outcome=rejected target-kind=entry target=live quote=found
+    source-statement-state o5 outcome=not-a-requirement reason-given=true quote=found
+    source-statement-state o6 outcome=duplicate target-kind=statement target=live reason-given=true quote=found
+    source-statement-state o7 outcome=open target-kind=entry target=tentative quote=found
+    source-statement-state o8 outcome=open target-kind=question target=outside quote=found
+    source-statement-state o9 outcome=taken target-kind=row target=live quote=unreadable
+  then
+    assert derived.statement-problem(the source-statement-state "o1") = null
+    assert derived.statement-problem(the source-statement-state "o2") = null
+    assert derived.statement-problem(the source-statement-state "o3") = null
+    assert derived.statement-problem(the source-statement-state "o4") = null
+    assert derived.statement-problem(the source-statement-state "o5") = null
+    assert derived.statement-problem(the source-statement-state "o6") = null
+    assert derived.statement-problem(the source-statement-state "o7") = null
+    assert derived.statement-problem(the source-statement-state "o8") = null
+    assert derived.statement-problem(the source-statement-state "o9") = null
+
+check.source-register.outcome-errors
+  given
+    source-statement-state e1 quote=found
+    source-statement-state e2 outcome=accepted target-kind=row target=live quote=found
+    source-statement-state e3 outcome=not-a-requirement reason-given=false quote=found
+    source-statement-state n1 outcome=taken quote=found
+    source-statement-state n2 outcome=deferred quote=found
+    source-statement-state n3 outcome=rejected quote=found
+    source-statement-state n4 outcome=duplicate reason-given=true quote=found
+    source-statement-state n5 outcome=open quote=found
+    source-statement-state w1 outcome=taken target-kind=ticket target=live quote=found
+    source-statement-state w2 outcome=deferred target-kind=row target=live quote=found
+    source-statement-state w3 outcome=rejected target-kind=question target=outside quote=found
+    source-statement-state w4 outcome=duplicate target-kind=row target=live reason-given=true quote=found
+    source-statement-state w5 outcome=open target-kind=ticket target=live quote=found
+  then
+    assert derived.statement-problem(the source-statement-state "e1") = "SOURCE_NO_OUTCOME"
+    assert derived.statement-problem(the source-statement-state "e2") = "SOURCE_UNKNOWN_OUTCOME"
+    assert derived.statement-problem(the source-statement-state "e3") = "SOURCE_NO_REASON"
+    assert derived.statement-problem(the source-statement-state "n1") = "SOURCE_NO_TARGET"
+    assert derived.statement-problem(the source-statement-state "n2") = "SOURCE_NO_TARGET"
+    assert derived.statement-problem(the source-statement-state "n3") = "SOURCE_NO_TARGET"
+    assert derived.statement-problem(the source-statement-state "n4") = "SOURCE_NO_TARGET"
+    assert derived.statement-problem(the source-statement-state "n5") = "SOURCE_NO_TARGET"
+    assert derived.statement-problem(the source-statement-state "w1") = "SOURCE_WRONG_TARGET"
+    assert derived.statement-problem(the source-statement-state "w2") = "SOURCE_WRONG_TARGET"
+    assert derived.statement-problem(the source-statement-state "w3") = "SOURCE_WRONG_TARGET"
+    assert derived.statement-problem(the source-statement-state "w4") = "SOURCE_WRONG_TARGET"
+    assert derived.statement-problem(the source-statement-state "w5") = "SOURCE_WRONG_TARGET"
+
+check.source-register.target-errors
+  given
+    source-statement-state d1 outcome=taken target-kind=row target=missing quote=found
+    source-statement-state d2 outcome=deferred target-kind=ticket target=missing quote=found
+    source-statement-state r1 outcome=taken target-kind=row target=retired quote=found
+    source-statement-state r2 outcome=rejected target-kind=entry target=superseded quote=found
+    source-statement-state u1 outcome=rejected target-kind=entry target=tentative quote=found
+    source-statement-state c1 outcome=open target-kind=entry target=live quote=found
+    source-statement-state p1 outcome=duplicate target-kind=statement target=live reason-given=false quote=found
+    source-statement-state q1 outcome=taken target-kind=row target=live quote=absent
+  then
+    assert derived.statement-problem(the source-statement-state "d1") = "SOURCE_DEAD_TARGET"
+    assert derived.statement-problem(the source-statement-state "d2") = "SOURCE_DEAD_TARGET"
+    assert derived.statement-problem(the source-statement-state "r1") = "SOURCE_RETIRED_TARGET"
+    assert derived.statement-problem(the source-statement-state "r2") = "SOURCE_RETIRED_TARGET"
+    assert derived.statement-problem(the source-statement-state "u1") = "SOURCE_REJECTION_UNDECIDED"
+    assert derived.statement-problem(the source-statement-state "c1") = "SOURCE_QUESTION_CLOSED"
+    assert derived.statement-problem(the source-statement-state "p1") = "SOURCE_NO_REASON"
+    assert derived.statement-problem(the source-statement-state "q1") = "SOURCE_QUOTE_NOT_IN_COPY"
+
+check.source-register.source-errors
+  given
+    source-state s1 entry=missing copy=match
+    source-state s2 entry=superseded copy=match
+    source-state s3 entry=live copy=differs
+    source-state s4 entry=live copy=match
+    source-state s5 entry=live copy=unreadable
+  then
+    assert derived.source-problem(the source-state "s1") = "SOURCE_NOT_RECOGNIZED"
+    assert derived.source-problem(the source-state "s2") = "SOURCE_RECOGNITION_SUPERSEDED"
+    assert derived.source-problem(the source-state "s3") = "SOURCE_COPY_CHANGED"
+    assert derived.source-problem(the source-state "s4") = null
+    assert derived.source-note(the source-state "s4") = null
+    assert derived.source-problem(the source-state "s5") = null
+    assert derived.source-note(the source-state "s5") = "SOURCE_COPY_UNREADABLE"
+
+check.source-register.processed
+  given
+    source-state p1 entry=live copy=match statements=2 mark=sealed reader-wrote=false mark-current=true
+    source-statement-state p1a source=p1 outcome=taken target-kind=row target=live quote=found
+    source-statement-state p1b source=p1 outcome=not-a-requirement reason-given=true quote=found
+    source-state p2 entry=live copy=unreadable statements=1 mark=sealed reader-wrote=false mark-current=true
+    source-statement-state p2a source=p2 outcome=deferred target-kind=ticket target=live quote=unreadable
+    source-state f1 entry=live copy=match statements=0 mark=sealed reader-wrote=false mark-current=true
+    source-state f2 entry=live copy=match statements=2 mark=none reader-wrote=false mark-current=false
+    source-state f3 entry=live copy=match statements=2 mark=unsealed reader-wrote=false mark-current=true
+    source-state f4 entry=live copy=match statements=2 mark=sealed reader-wrote=true mark-current=true
+    source-state f5 entry=live copy=match statements=2 mark=sealed reader-wrote=false mark-current=false
+    source-state f6 entry=missing copy=match statements=2 mark=sealed reader-wrote=false mark-current=true
+    source-state f7 entry=live copy=match statements=2 mark=sealed reader-wrote=false mark-current=true
+    source-statement-state f7a source=f7 outcome=taken target-kind=row target=live quote=found
+    source-statement-state f7b source=f7 outcome=taken quote=found
+  then
+    assert derived.source-processed(the source-state "p1") = true
+    assert derived.source-processed(the source-state "p2") = true
+    assert derived.source-processed(the source-state "f1") = false
+    assert derived.source-processed(the source-state "f2") = false
+    assert derived.source-processed(the source-state "f3") = false
+    assert derived.source-processed(the source-state "f4") = false
+    assert derived.source-processed(the source-state "f5") = false
+    assert derived.source-processed(the source-state "f6") = false
+    assert derived.source-processed(the source-state "f7") = false
+
+check.source-register.sources-line
+  given
+    sources-line l0 required=false line=absent unknown=0
+    sources-line l1 required=true line=absent unknown=0
+    sources-line l2 required=true line=none reason-given=false unknown=0
+    sources-line l3 required=true line=none reason-given=true unknown=0
+    sources-line l4 required=true line=sources unknown=1
+    sources-line l5 required=true line=sources unknown=0
+    source-state a5 named-by=l5 entry=live copy=match statements=1 mark=sealed reader-wrote=false mark-current=true
+    source-statement-state a5a source=a5 outcome=taken target-kind=row target=live quote=found
+    source-state b5 entry=live copy=match statements=1 mark=none reader-wrote=false mark-current=false
+    source-statement-state b5a source=b5 outcome=taken target-kind=row target=live quote=found
+  then
+    assert derived.sources-refusal(the sources-line "l0") = null
+    assert derived.sources-refusal(the sources-line "l1") = "SOURCES_LINE_MISSING"
+    assert derived.sources-refusal(the sources-line "l2") = "SOURCES_NONE_WITHOUT_REASON"
+    assert derived.sources-refusal(the sources-line "l3") = null
+    assert derived.sources-refusal(the sources-line "l4") = "SOURCES_UNKNOWN"
+    assert derived.sources-refusal(the sources-line "l5") = null
+
+check.source-register.named-sources
+  given
+    sources-line m1 required=true line=sources unknown=0
+    source-state m1s named-by=m1 entry=live copy=match statements=0 mark=sealed reader-wrote=false mark-current=true
+    sources-line m2 required=true line=sources unknown=0
+    source-state m2s named-by=m2 entry=live copy=match statements=1 mark=unsealed reader-wrote=false mark-current=true
+    source-statement-state m2a source=m2s outcome=taken target-kind=row target=live quote=found
+    sources-line m3 required=true line=sources unknown=0
+    source-state m3s named-by=m3 entry=live copy=match statements=1 mark=sealed reader-wrote=true mark-current=true
+    source-statement-state m3a source=m3s outcome=taken target-kind=row target=live quote=found
+    sources-line m4 required=true line=sources unknown=0
+    source-state m4s named-by=m4 entry=live copy=match statements=1 mark=sealed reader-wrote=false mark-current=false
+    source-statement-state m4a source=m4s outcome=taken target-kind=row target=live quote=found
+    sources-line m5 required=true line=sources unknown=0
+    source-state m5s named-by=m5 entry=missing copy=match statements=1 mark=sealed reader-wrote=false mark-current=true
+    source-statement-state m5a source=m5s outcome=taken target-kind=row target=live quote=found
+    sources-line m6 required=true line=sources unknown=0
+    source-state m6s named-by=m6 entry=live copy=match statements=1 mark=sealed reader-wrote=false mark-current=true
+    source-statement-state m6a source=m6s outcome=taken target-kind=row target=live quote=found
+    source-state m6t named-by=m6 entry=live copy=match statements=1 mark=sealed reader-wrote=false mark-current=true
+    source-statement-state m6b source=m6t outcome=rejected target-kind=entry target=tentative quote=found
+  then
+    assert derived.sources-refusal(the sources-line "m1") = "SOURCES_EMPTY"
+    assert derived.sources-refusal(the sources-line "m2") = "SOURCES_MARK_UNSEALED"
+    assert derived.sources-refusal(the sources-line "m3") = "SOURCES_READER_WROTE"
+    assert derived.sources-refusal(the sources-line "m4") = "SOURCES_UNPROCESSED"
+    assert derived.sources-refusal(the sources-line "m5") = "SOURCES_UNPROCESSED"
+    assert derived.sources-refusal(the sources-line "m6") = "SOURCES_UNPROCESSED"
+```
+
+</details>
+
+- The checks of this section with traces hold the forms of its derived values on the oracle, by `--run` (D-299, D-306): each outcome on its usual path, each code of an error, the note of a copy that cannot be read, each part of a processed source failing alone and each refusal of a statement; the tests of the tool's facts and of its reports and refusals come with the tasks that compute them.
+
 ## Agent rules
 
 | Check                                            | Concepts                                                       | GIVEN                                                                                                                           | WHEN                                                              | THEN                                                                                                                                                                                                                                                                                                             | Proof  |
