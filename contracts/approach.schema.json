@@ -1851,7 +1851,7 @@
           "type": "string"
         },
         "copy": {
-          "description": "The path of its verbatim copy, on the line Copy:: in the repository, or outside it for a business document, kept in the owner's private notes, where only a reader who has them can open it.",
+          "description": "The path of its verbatim copy, on the line Copy:, relative to the directory of the configuration, absolute, or from the home directory as ~/: in the repository, or outside it for a business document, kept in the owner's private notes, where only a reader who has them can open it (D-308).",
           "x-ont": "field.source.copy",
           "type": "string"
         },

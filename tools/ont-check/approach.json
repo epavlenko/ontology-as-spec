@@ -574,6 +574,7 @@
     "inv.run-verdict-shows-run",
     "inv.section-declared",
     "inv.section-keys-match",
+    "inv.source-register-readable",
     "inv.sourced-since-first",
     "inv.suite-covers-classes",
     "inv.suite-implements-checks",
