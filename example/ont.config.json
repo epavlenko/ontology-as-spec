@@ -97,7 +97,8 @@
     "dir": "issues"
   },
   "sources": {
-    "file": "sources.md"
+    "file": "sources.md",
+    "from": "2026-12-11T00:00:00Z"
   },
   "oracle": true,
   "adapter": "app/adapter.mjs",

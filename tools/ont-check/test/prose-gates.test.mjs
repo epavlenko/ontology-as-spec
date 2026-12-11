@@ -40,7 +40,7 @@ const KEYS = [
   { key: "AGENTS.md:19#3", text: "No personal data, no names of partners or contractors", place: "AGENTS.md:19", checks: [PERSONAL, HELD] },
   { key: "AGENTS.md:30#1", text: "A claim about another tool or practice links to its primary source; quotes are verbatim", place: "AGENTS.md:30", checks: [PRIMARY, HELD] },
   { key: "CONTRIBUTING.md:23#1", text: "Write in English, and take examples from the fictional lending library in `example/`, or use generic placeholders.", place: "CONTRIBUTING.md:23", checks: [ENGLISH, ENGLISH_REVIEW] },
-  { key: "skills/ontology-as-spec/SKILL.md:105#2", text: "do not weaken the configuration to make it pass", place: "skills/ontology-as-spec/SKILL.md:105", checks: [NARROWED] },
+  { key: "skills/ontology-as-spec/SKILL.md:105#2", text: "do not weaken the configuration to make it pass", place: "skills/ontology-as-spec/SKILL.md:106", checks: [NARROWED] },
   { key: "docs/parts/agent-rules.md:157#1", text: "When paths move, update the table in the same change", place: "docs/parts/agent-rules.md:197", checks: [PATHS] },
 ];
 const lineOf = (text, n) => text.split("\n")[n - 1] ?? "";

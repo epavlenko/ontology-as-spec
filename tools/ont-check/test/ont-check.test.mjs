@@ -842,6 +842,8 @@ test("[check.decision.waiting-listed] lists a tentative entry as waiting for the
   assert.match(r.out, /info · tentative entries, waiting for the owner's answer \(6\):\n {2}D-05 · A reserved item waits three days\n {2}D-09 · /);
   const accepted = run((p) => {
     for (let i = 0; i < 6; i++) p("decisions.md", "Status: tentative", "Status: accepted");
+    // Accepting D-05 answers the question statement S-1.7 of the register waits on: the statement takes its outcome.
+    p("sources.md", "| open | D-05 |", "| rejected | D-05 |");
   });
   assert.equal(accepted.code, 0, accepted.out);
   assert.doesNotMatch(accepted.out, /waiting for the owner's answer/);
