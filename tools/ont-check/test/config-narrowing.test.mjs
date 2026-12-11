@@ -417,6 +417,7 @@ const LOADER_TYPES = {
   "testReport.exclude": "grow", "mutate.survivors": "none",
   "checks.file": "value", "checks.require": "obligation", "checks.axes": ["list", [{ name: "a", values: ["x"] }, { name: "b", values: ["y"] }]], "checks.cannotOccur": "value",
   tickets: ["on", { dir: "t" }], "tickets.dir": "value", "tickets.match": "value",
+  sources: ["on", { file: "s.md" }], "sources.file": "value", "sources.from": ["value", "2026-12-11T00:00:00Z", "2026-12-12T00:00:00Z"],
   docSets: ["list", [{ name: "a", dir: "a" }, { name: "b", dir: "b" }]], references: ["list", [{ out: "a.md", classes: ["ent"] }, { out: "b.md", classes: ["ent"] }]],
   external: ["list", [{ ontology: "a.md", checks: "ac.md" }, { ontology: "b.md", checks: "bc.md" }]],
 };
