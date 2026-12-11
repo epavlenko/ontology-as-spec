@@ -88,6 +88,7 @@ import { parseAnchors, renderReference, stampOf, undeclaredSections } from "./do
 import { CAUSE_CHECK, renderReview, reviewChange } from "./review.mjs";
 import { currentRun, latestRecordTime, parseRunTexts, parseRuns, recordVerdicts, runShownWhy, runStamp, runsDue, WAYS } from "./manual-runs.mjs";
 import { LATER_DIR, LIMITATIONS_FILE, renderRounds } from "./review-rounds.mjs";
+import { checkRegister, projectContext } from "./sources.mjs";
 import { FINDINGS_CHECK, acceptanceProblems, goalProofLacks, goalTaskLack, failedCause, fixesRange, gitEnv, heldByFixes, openWindow, overlaps, parseTaskRecords, approvedHash, readStatement, readTaskInputs, reportingFrom, taskNext, taskView, resolveRecords, rulesInput, spendOf, roundWindow, taskIds, taskState, unjudgedFindings } from "./tasks.mjs";
 import { goalLineProblem } from "./spend.mjs";
 import { compareRules, configAt, githubRepo, localRecordNotes, mainRef, recordDirs, rulesInForce, workCommit } from "./merge-gate.mjs";
@@ -261,6 +262,11 @@ const HELD_BY = [
   [/^rows without a formal form$/, ["check.formal-form.missing"]],
   [/^names in formal forms that are not defined$/, ["check.formal-form.unknown-name", "check.formal-form.cycle"]],
   [/^traces that do not hold on the oracle$/, ["check.trace.fails"]],
+  // The errors of the register of sources, each with its check (D-308).
+  [/^the register of sources cannot be read/, ["check.source-register.unreadable"]],
+  [/^sections, lines and rows of the register of sources out of form/, ["check.source-register.malformed"]],
+  [/^approach\.json next to the tool carries no forms of the register of sources/, ["check.source-register.forms-carried"]],
+  [/^statements and sources of the register of sources with a problem/, ["check.source-register.reported-every-run"]],
   [/^obligations the configuration at the base .* gives, and this one no longer does/, ["check.check.required-kept"]],
   [/^judged checks named by a suite the report covers/, ["check.check.judged-named-apart"]],
   // The errors of the generated files, of retired and unreferenced IDs, of untested and untraced checks, of
@@ -1041,6 +1047,22 @@ if (cfg.tickets) {
   report("checks in tickets but not in the catalogue", unknownChecks);
   report("ticket checks that name none of the ticket's IDs", unrelated);
   unknown("IDs in tickets but not in the glossary", "tickets", ticketIds);
+}
+
+// The register of sources (D-306, D-307, D-308), read on every run of a configuration that names one, whatever the
+// task: a file that cannot be read, a section, line or row out of form, and each statement and source whose problem
+// its forms give are errors; a copy that cannot be read here is information, and the check passes it. The problems
+// and notes come from the forms approach.json carries; the code gives them facts alone.
+// ont: inv.source-register-readable, field.source-register.file, derived.statement-problem, derived.source-problem, derived.source-note
+if (cfg.sources) {
+  const ctx = projectContext(cfg, { rows: glossary, retired, checks: new Set(checkById.keys()), tickets });
+  const got = checkRegister(cfg, ctx, { forms: approach?.sources?.forms ?? null, rel: (f) => relative(cfg.base, f) });
+  // Each item names its file, its line, its ID and its code, so one report of each kind carries every code.
+  if (got.unreadable) report("the register of sources cannot be read (inv.source-register-readable)", [got.unreadable]);
+  report("sections, lines and rows of the register of sources out of form (inv.source-register-readable)", got.malformed);
+  if (got.noForms) report("approach.json next to the tool carries no forms of the register of sources: copy it with the tool", [relative(cfg.base, cfg.sources.file)]);
+  report("statements and sources of the register of sources with a problem (derived.statement-problem, derived.source-problem)", got.errors);
+  report("sources whose copy cannot be read here, their quotes and hash not compared (derived.source-note)", got.notes, false);
 }
 
 // Documentation: hand-written pages carry anchors naming the concepts and checks they explain. Each
