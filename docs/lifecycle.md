@@ -196,5 +196,6 @@ Start small. The approach pays off before every part is in place.
 7. **Mockup.** When there is a mockup, the first implementation of the interface, label it and add the map.
 8. **Documentation.** When there are pages for people, anchor their sections and list them as a doc set; generate the reference pages.
 9. **Oracle.** When the rules have settled, set `"oracle": true`, write the formal forms under the tables and a trace for each check, and run `--run`; then compare the code with the oracle ([part 10](parts/oracle.md)).
+10. **Sources.** When someone other than the owner asks for something, a partner's document, a customer's messages, the notes of an interview, start the register of sources, one file, `sources.md`, named by `sources.file` in the configuration: each source once with its verbatim copy, each of its statements with its outcome, before any row is written from it, and a second reader's processed mark before a task takes requirements from it ([Sources of requirements](parts/decision-log.md#sources-of-requirements)).
 
 The [templates](../templates/README.md) have a starting file for each step.

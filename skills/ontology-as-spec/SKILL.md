@@ -89,6 +89,7 @@ Copy `templates/decisions.md`. Record the last five decisions someone would othe
 - **What the owner has not explicitly approved is tentative**, including a value you picked when asked to tune something. A question you ask with a recommendation is written as a tentative entry; the owner's answer accepts it.
 - **Every entry names its source**: the call with the time of the passage, the message with its date, the owner's answer. When sources disagree, the owner's latest word wins.
 - **What is put off** gets an entry with a `- Return when:` line.
+- **What someone other than the owner asks for**, a partner's document, a customer's messages, the notes of an interview, is no decision: copy `templates/sources.md` to `sources.md` and name it with `"sources": {"file": "sources.md"}` in `ont.config.json`. Each source gets a section with the path and SHA-256 of its verbatim copy and the entry that recognized it, and each of its statements a row with its quote and its outcome, before any row of the ontology is written from it (`rule.source-before-ontology`); a second reader records the processed mark with `node tools/ont-check/source-mark.mjs S-<n> --reader <name>`, and a task's statement names its sources on `Requirement-sources:`.
 
 <!-- ont: concept.oracle@88e2a7 -->
 ## 4. Configure and run the check

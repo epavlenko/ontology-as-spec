@@ -2141,6 +2141,7 @@ The stage of each key of the list of the audit's keys, `tools/ont-check/test/aud
 
 ## Revision history
 
+- 2026-12-11: task source-register-adoption: no definition changes; the templates and the example carry the register of sources, `rule.source-before-ontology` is a row of the agents' section of the templates, and the register is a step of adoption (D-310).
 - 2026-12-11: task source-register-statement: `action.mark-source`, the writer of the processed mark, which refuses as `derived.sources-refusal` would refuse a statement naming the source alone once the mark were written; `ent.source-mark` says where the mark is kept and its lines (D-309).
 - 2026-12-11: task source-register-check: `inv.source-register-readable`, the form of the register the tool reads it by and the codes of a register it cannot read (D-308); `field.source.copy` says what its path is relative to.
 - 2026-12-11: task source-register-meaning: the register of sources (D-306, D-307): `ent.source-register`, `ent.source`, `ent.source-statement` and `ent.source-mark`, with `rule.source-before-ontology`; the facts the tool will compute, `ent.source-state`, `ent.source-statement-state` and `ent.sources-line`; the derived values `derived.statement-problem`, `derived.source-problem`, `derived.source-note`, `derived.source-processed` and `derived.sources-refusal`, their forms in the section's behavior block in the oracle's scope; and `field.task-statement.requirement-sources`.

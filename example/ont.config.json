@@ -96,6 +96,9 @@
   "tickets": {
     "dir": "issues"
   },
+  "sources": {
+    "file": "sources.md"
+  },
   "oracle": true,
   "adapter": "app/adapter.mjs",
   "systemTests": ["traces/traces.test.mjs", "app/oracle.test.mjs"],
