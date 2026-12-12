@@ -34,7 +34,19 @@
     "check.task-statement.task-next-priority",
     "check.task-statement.task-next-later-branches",
     "check.task-statement.task-next-later-conditions",
-    "check.task-statement.task-next-later-priority"
+    "check.task-statement.task-next-later-priority",
+    "derived.statement-problem",
+    "derived.source-problem",
+    "derived.source-note",
+    "derived.source-processed",
+    "derived.sources-refusal",
+    "check.source-register.outcomes",
+    "check.source-register.outcome-errors",
+    "check.source-register.target-errors",
+    "check.source-register.source-errors",
+    "check.source-register.processed",
+    "check.source-register.sources-line",
+    "check.source-register.named-sources"
   ],
   "headings": {
     "implementation": "## Implementation status",
@@ -454,6 +466,12 @@
       "pilot-task-next-branches-b",
       "pilot-task-next-code",
       "pilot-task-next-report"
+    ],
+    "source-register": [
+      "source-register-meaning",
+      "source-register-check",
+      "source-register-statement",
+      "source-register-adoption"
     ]
   },
   "goalEnd": {
