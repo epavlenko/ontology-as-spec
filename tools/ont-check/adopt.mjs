@@ -1,0 +1,153 @@
+#!/usr/bin/env node
+// The install command of the approach's checks in a project (action.install-checks, D-310), run from a clone of the
+// approach:
+//   node path/to/ontology-as-spec/tools/ont-check/adopt.mjs --dir <project> [--tool tools/ontology-as-spec] [--config ont.config.json] [--test "npm test"] [--ref REF]
+// It copies the tool into the project by pin.mjs update (action.update-copy); puts the workflows of the full check and
+// of the guard and the rule file of the templates, with the project's environment in the workflows, the directory of
+// its copy, its configuration, its pin and its test command; adds each key of the template configuration the
+// project's lacks, among ci, mergeGate, verdicts, narrowing, reviewRounds, taskRecords and records, keeping every key
+// and value the project gives; and prints the steps of merge-gate.mjs switch-on, changing nothing on GitHub. A second
+// run changes nothing. When a workflow of the project or its rule file differs from what it would write, it stops
+// before its first write, names each, and changes nothing (all or nothing). The hooks of the templates are not
+// installed here yet (task adoption-gates-hooks).
+// ont: action.install-checks, action.update-copy, field.merge-gate.ci-workflow, field.merge-gate.guard, field.merge-gate.rule-file, rule.gate-switched-on
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { githubRepo, switchOnSteps } from "./merge-gate.mjs";
+import { gitEnv } from "./lib.mjs";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const TEMPLATES = join(HERE, "..", "..", "templates");
+// The keys of the template configuration the command adds where the project's configuration lacks them (D-310).
+export const ADDED_KEYS = ["ci", "mergeGate", "verdicts", "narrowing", "reviewRounds", "taskRecords", "records"];
+export const WORKFLOWS = [".github/workflows/ont-check.yml", ".github/workflows/ont-gate-guard.yml"];
+export const RULE_FILE = ".github/merge-gate.json";
+const TEMPLATE_TOOL = "tools/ontology-as-spec";
+
+const slash = (p) => p.split("\\").join("/");
+const json = (x) => `${JSON.stringify(x, null, 2)}\n`;
+
+// A workflow of the templates with the project's values of env written in: each line of the top-level env whose
+// key the values give, as the templates ask a project to write them.
+export function withEnv(text, values) {
+  const lines = text.split("\n");
+  const start = lines.indexOf("env:");
+  if (start < 0) throw new Error("the template workflow has no top-level env");
+  for (let i = start + 1; i < lines.length && /^\s+\S/.test(lines[i]); i++) {
+    const m = lines[i].match(/^(\s+)([A-Z_]+):/);
+    if (m && Object.hasOwn(values, m[2])) lines[i] = `${m[1]}${m[2]}: ${values[m[2]]}`;
+  }
+  return lines.join("\n");
+}
+
+// The configuration with the keys of the template it lacks, their paths made right for where the project keeps its
+// configuration and its copy of the tool: the paths of files from the configuration's directory, the gate paths from
+// the project's root. A key the project gives is kept as it is.
+export function withKeys(cfg, template, { configRel, tool }) {
+  const configDir = dirname(configRel);
+  const fromConfig = (p) => slash(relative(configDir, p)) || ".";
+  const out = { ...cfg };
+  const added = [];
+  for (const key of ADDED_KEYS) {
+    if (Object.hasOwn(cfg, key) || !Object.hasOwn(template, key)) continue;
+    let v = structuredClone(template[key]);
+    if (key === "ci") v = { ...v, workflow: fromConfig(WORKFLOWS[0]) };
+    if (key === "mergeGate") v = { ...v, rules: fromConfig(RULE_FILE), paths: v.paths.map((p) => (p === `${TEMPLATE_TOOL}/` ? `${slash(tool)}/` : p === "ont.config.json" ? slash(configRel) : p)) };
+    out[key] = v;
+    added.push(key);
+  }
+  return { cfg: out, added };
+}
+
+// What the command would write, and what stops it: each file of the project that differs from it.
+export function plan({ dir, tool, config, test }) {
+  const configRel = slash(config);
+  const env = { ONT_TOOL: slash(tool), ONT_CONFIG: configRel, ONT_PIN: `${slash(tool)}/upstream.json`, ONT_TEST: test };
+  const writes = [];
+  const conflicts = [];
+  const file = (rel, text) => {
+    const at = join(dir, rel);
+    if (!existsSync(at)) return writes.push({ rel, text });
+    if (!statSync(at).isFile()) return conflicts.push(`${rel} is not a file`);
+    if (readFileSync(at, "utf8") !== text) conflicts.push(`${rel} differs from the template's with the project's values`);
+  };
+  for (const w of WORKFLOWS) {
+    const text = readFileSync(join(TEMPLATES, w), "utf8");
+    file(w, w.endsWith("ont-check.yml") ? withEnv(text, env) : withEnv(text, { ONT_TOOL: env.ONT_TOOL, ONT_CONFIG: env.ONT_CONFIG }));
+  }
+  file(RULE_FILE, readFileSync(join(TEMPLATES, RULE_FILE), "utf8"));
+  const cfgAt = join(dir, configRel);
+  let cfg = {};
+  if (existsSync(cfgAt)) {
+    try {
+      cfg = JSON.parse(readFileSync(cfgAt, "utf8"));
+    } catch (e) {
+      conflicts.push(`${configRel} cannot be read as JSON: ${e.message}`);
+    }
+  }
+  const template = JSON.parse(readFileSync(join(TEMPLATES, "ont.config.json"), "utf8"));
+  const { cfg: next, added } = withKeys(cfg, template, { configRel, tool });
+  if (added.length) writes.push({ rel: configRel, text: json(next), added });
+  return { writes, conflicts, env };
+}
+
+function main(argv) {
+  const value = (flag) => {
+    const i = argv.indexOf(flag);
+    return i >= 0 ? argv[i + 1] : undefined;
+  };
+  const dirArg = value("--dir");
+  if (!dirArg) {
+    console.log("ERROR · give the project's directory with --dir <project>");
+    return 1;
+  }
+  const dir = resolve(dirArg);
+  const tool = value("--tool") ?? TEMPLATE_TOOL;
+  const config = value("--config") ?? "ont.config.json";
+  const test = value("--test") ?? "npm test";
+  for (const [flag, p] of [["--tool", tool], ["--config", config]])
+    if (isAbsolute(p) || slash(p).split("/").includes("..")) {
+      console.log(`ERROR · ${flag} is a path inside the project, from its root: ${p}`);
+      return 1;
+    }
+  if (!existsSync(dir) || !statSync(dir).isDirectory()) {
+    console.log(`ERROR · the project's directory ${dirArg} does not exist`);
+    return 1;
+  }
+  const p = plan({ dir, tool, config, test });
+  // All or nothing: nothing is written while a file of the project differs from what the command would write.
+  if (p.conflicts.length) {
+    console.log("ERROR · INSTALL_STOPPED · files of the project differ from the templates' with its values; nothing was changed (action.install-checks):");
+    for (const c of p.conflicts) console.log(`  ${c}`);
+    console.log("Bring each in line with the template by hand, or keep it and install the rest by hand.");
+    return 1;
+  }
+  const pinArgs = [join(HERE, "pin.mjs"), "update", "--dir", tool, ...(value("--ref") ? ["--ref", value("--ref")] : [])];
+  const pin = spawnSync(process.execPath, pinArgs, { cwd: dir, encoding: "utf8", env: gitEnv() });
+  if (pin.status !== 0) {
+    console.log(`ERROR · pin.mjs update failed; the workflows, the rule file and the configuration were not written:\n${pin.stdout}${pin.stderr}`);
+    return 1;
+  }
+  process.stdout.write(pin.stdout);
+  for (const w of p.writes) {
+    mkdirSync(dirname(join(dir, w.rel)), { recursive: true });
+    writeFileSync(join(dir, w.rel), w.text);
+    console.log(w.added ? `${w.rel}: added ${w.added.join(", ")}` : `${w.rel}: written`);
+  }
+  if (!p.writes.length) console.log("The workflows, the rule file and the configuration are already the templates': nothing to write.");
+  const rules = JSON.parse(readFileSync(join(dir, RULE_FILE), "utf8"));
+  const steps = switchOnSteps(rules, { repo: githubRepo(dir) ?? "<owner>/<repo>", file: RULE_FILE });
+  const lines = ["", `After the merge of the pull request of this install, switch the gate on: these steps, in this order, from ${RULE_FILE} (rule.gate-switched-on); nothing was changed on GitHub.`];
+  steps.forEach((st, i) => {
+    lines.push("", `${i + 1}. ${st.title}.`);
+    for (const l of st.say) lines.push(`   ${l}`);
+    for (const r of st.run) lines.push(`   $ ${r}`);
+  });
+  console.log(lines.join("\n"));
+  console.log(`INSTALLED ${p.writes.length ? p.writes.map((w) => w.rel).join(", ") : "nothing new"}`);
+  return 0;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = main(process.argv.slice(2));
