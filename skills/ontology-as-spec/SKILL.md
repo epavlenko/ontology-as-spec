@@ -94,13 +94,7 @@ Copy `templates/decisions.md`. Record the last five decisions someone would othe
 <!-- ont: concept.oracle@88e2a7 -->
 ## 4. Configure and run the check
 
-Copy `templates/ont.config.json` next to the ontology and remove the keys for parts the project does not have yet: `glossaryOut`, `contracts`, `mockup`, `map`, `checks`, `tickets`, `notYetShown`, `docSets`, `references`, and the template's `agents-section.md` under `agentInstructions` (point it at the project's own `AGENTS.md` or `CLAUDE.md` instead). Then install the checks with one command, run from a clone of the approach, giving `--tool`, `--config` and `--test` where the project's differ from the templates':
-
-```bash
-node <clone>/tools/ont-check/adopt.mjs --dir <project> --tool tools/ont-check --config ont.config.json --test "npm test"
-```
-
-It copies the tool with `pin.mjs update`, puts the files of `templates/.github`, the workflows of the full check and of the guard and the rule file of main, with the project's values, puts the pre-commit hook of the templates with its `prepare` script and sets `core.hooksPath`, adds each key of the template configuration the project's lacks and keeps every value it gives, and prints the steps of `merge-gate.mjs switch-on`, which switch the rules of main on, taken with the owner's permission. A second run changes nothing. Where a workflow, the rule file, the `prepare` script, `core.hooksPath` or the pre-commit hook of the project differs from the template's, it stops before its first write, names each, and changes nothing: bring the file to the template's, putting what the project needs into its own values, such as its test command, and run it again. A project that keeps records of review rounds or of tasks fails its check without a CI workflow, `CI_WORKFLOW_REQUIRED`, or a merge gate, `MERGE_GATE_REQUIRED`. Then run both scripts, and put them in the project's test command too:
+Copy `templates/ont.config.json` next to the ontology and remove the keys for parts the project does not have yet: `glossaryOut`, `contracts`, `mockup`, `map`, `checks`, `tickets`, `notYetShown`, `docSets`, `references`, and the template's `agents-section.md` under `agentInstructions` (point it at the project's own `AGENTS.md` or `CLAUDE.md` instead). Then run both scripts, put them in the project's test command, and install the checks into CI and the hooks with the command after them:
 
 ```bash
 node tools/ont-check/ont-check.mjs --config ont.config.json          # ONT_OK, or each problem and exit code 1
@@ -110,6 +104,14 @@ node tools/ont-check/guard-decisions.mjs --config ont.config.json    # GUARD_OK,
 When the ontology has formal forms, set `"oracle": true`: the check then refuses a form it cannot run and a check with neither a trace nor a reason, and `ont-check.mjs --run` runs every trace on the oracle (`docs/parts/oracle.md`).
 
 Fix every line the check prints; do not weaken the configuration to make it pass (`rule.narrowing-by-entry`). Add the section from `templates/agents-section.md` to the project's agent instructions: it tells every later agent what else to update after each kind of change.
+
+Install the checks into CI and the hooks with one command, run from a clone of the approach, giving `--tool`, `--config` and `--test` where the project's differ from the templates':
+
+```bash
+node <clone>/tools/ont-check/adopt.mjs --dir <project> --tool tools/ont-check --config ont.config.json --test "npm test"
+```
+
+It copies the tool with `pin.mjs update`, puts the files of `templates/.github`, the workflows of the full check and of the guard and the rule file of main, with the project's values, puts the pre-commit hook of the templates with its `prepare` script and sets `core.hooksPath`, adds each key of the template configuration the project's lacks and keeps every value it gives, and prints the steps of `merge-gate.mjs switch-on`, which switch the rules of main on, taken with the owner's permission. A second run changes nothing. Where a workflow, the rule file, the `prepare` script, `core.hooksPath` or the pre-commit hook of the project differs from the template's, it stops before its first write, names each, and changes nothing: bring the file to the template's, putting what the project needs into its own values, such as its test command, and run it again. A project that keeps records of review rounds or of tasks fails its check without a CI workflow, `CI_WORKFLOW_REQUIRED`, or a merge gate, `MERGE_GATE_REQUIRED`.
 
 <!-- ont: ent.check@d0dcbc, ent.test@af89b6, ent.trace@eb1f36 -->
 ## 5. Write the checks and tag the tests
