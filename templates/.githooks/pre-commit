@@ -1,0 +1,38 @@
+#!/bin/sh
+# The pre-commit hook of the templates (rule.template-pre-commit, D-310): an early signal, not a gate. It runs the
+# project's check and the guard of its decisions on the content of the commit, its index, whatever paths it changes,
+# and refuses the commit when either fails. --no-verify and a clone without hooks skip it; only the checks in CI hold
+# a merge. The script prepare of package.json sets core.hooksPath to .githooks on npm install; adopt.mjs sets it too.
+# adopt.mjs writes the project's directory of the copy of the tool and its configuration into the two lines below.
+# ont: rule.template-pre-commit, rule.early-pre-commit
+ONT_TOOL=tools/ontology-as-spec
+ONT_CONFIG=ont.config.json
+# The check and the guard both run in one temporary worktree that holds the files of the index and nothing of the
+# working tree, so that what is checked is what the commit holds. Git gives a hook GIT_INDEX_FILE and, in a linked
+# worktree, GIT_DIR: the tree of the index is written with them, and every command on the temporary worktree runs
+# without them, so that none of them touches the index being committed.
+TREE=$(git write-tree) || exit 1
+run() {
+  node "$ONT_TOOL/ont-check.mjs" --config "$ONT_CONFIG" && node "$ONT_TOOL/guard-decisions.mjs" --config "$ONT_CONFIG" "$@"
+}
+if git rev-parse --verify --quiet HEAD >/dev/null; then
+  TMP=$(mktemp -d "${TMPDIR:-/tmp}/ont-pre-commit-XXXXXX") || exit 1
+  STATUS=0
+  (
+    unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_OBJECT_DIRECTORY
+    git worktree add --quiet --detach --no-checkout "$TMP/tree" HEAD >/dev/null 2>&1 || exit 97
+    cd "$TMP/tree" && git read-tree --reset -u "$TREE" && run --staged
+  ) || STATUS=$?
+  (
+    unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_OBJECT_DIRECTORY
+    git worktree remove --force "$TMP/tree" >/dev/null 2>&1
+    rm -rf "$TMP"
+  )
+  if [ "$STATUS" = 97 ]; then
+    echo "pre-commit: no temporary worktree could be made for the check of the index" >&2
+    exit 1
+  fi
+  [ "$STATUS" = 0 ] || exit 1
+else
+  run --staged || exit 1
+fi

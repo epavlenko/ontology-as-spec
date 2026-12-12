@@ -136,3 +136,85 @@ test("[check.tool-copy.install-checks] a project made from the templates without
   assert.equal(check.status, 0, check.stdout);
   assert.match(check.stdout, /ONT_OK/);  toolCommands(dir, r.out, "tools/ontology-as-spec", "ont.config.json", { run: true });
 });
+
+// The hooks the command puts (rule.template-pre-commit): the pre-commit hook of the templates, executable, with the
+// project's copy and configuration in its variables; the script prepare of the templates; core.hooksPath.
+const PREPARE = JSON.parse(readFileSync(join(TOP, "templates/package.json"), "utf8")).scripts.prepare;
+const git = (dir, ...a) => spawnSync("git", ["-C", dir, ...a], { encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.org", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.org" } });
+const hooked = (dir, tool, config) => {
+  const hook = read(dir, ".githooks/pre-commit");
+  assert.match(hook, new RegExp(`^ONT_TOOL=${tool}$`, "m"));
+  assert.match(hook, new RegExp(`^ONT_CONFIG=${config.replace(/\./g, "\\.")}$`, "m"));
+  assert.equal(hook.replace(/^ONT_(TOOL|CONFIG)=.*$/gm, ""), read(TOP, "templates/.githooks/pre-commit").replace(/^ONT_(TOOL|CONFIG)=.*$/gm, ""), "the hook is the template's but for its two values");
+  assert.ok(statSync(join(dir, ".githooks/pre-commit")).mode & 0o100, "the hook is executable");
+  assert.equal(json(dir, "package.json").scripts.prepare, PREPARE);
+  assert.equal(git(dir, "config", "--get", "core.hooksPath").stdout.trim(), ".githooks");
+};
+const fromTemplates = () => {
+  const dir = project();
+  cpSync(join(TOP, "templates"), dir, { recursive: true, filter: (src) => !src.startsWith(join(TOP, "templates/.github")) && !src.startsWith(join(TOP, "templates/.githooks")) });
+  return dir;
+};
+
+test("[check.tool-copy.install-hooks] an empty project and a project made from the templates get the hook, the script prepare and core.hooksPath, and a second run changes nothing", () => {
+  const empty = project();
+  assert.equal(adopt(empty, "--tool", "tools/ont-check", "--config", "spec/ont.config.json").code, 0);
+  hooked(empty, "tools/ont-check", "spec/ont.config.json");
+  assert.deepEqual(json(empty, "package.json"), { scripts: { prepare: PREPARE } }, "a project with no package.json gets one that holds only prepare");
+  const own = project();
+  writeFileSync(join(own, "package.json"), `${JSON.stringify({ name: "own", scripts: { test: "node --test" } }, null, 2)}\n`);
+  assert.equal(adopt(own).code, 0);
+  hooked(own, "tools/ontology-as-spec", "ont.config.json");
+  assert.deepEqual(json(own, "package.json"), { name: "own", scripts: { test: "node --test", prepare: PREPARE } }, "every key the project gives is kept");
+  const made = fromTemplates();
+  const r = adopt(made);
+  assert.equal(r.code, 0, r.out);
+  hooked(made, "tools/ontology-as-spec", "ont.config.json");
+  for (const dir of [empty, own, made]) {
+    const args = dir === empty ? ["--tool", "tools/ont-check", "--config", "spec/ont.config.json"] : [];
+    const before = files(dir);
+    const again = adopt(dir, ...args);
+    assert.equal(again.code, 0, again.out);
+    assert.match(again.out, /INSTALLED nothing new/);
+    assert.deepEqual(files(dir), before, "a second run changes nothing");
+    assert.equal(git(dir, "config", "--get", "core.hooksPath").stdout.trim(), ".githooks");
+  }
+});
+
+test("[check.tool-copy.install-hooks] a script prepare, a core.hooksPath or a pre-commit hook of the project that differs from the template's stops the command before its first write, each named, and nothing changes", () => {
+  const cases = [
+    ["prepare", (dir) => writeFileSync(join(dir, "package.json"), '{ "scripts": { "prepare": "husky" } }\n'), /package\.json: its script prepare differs/],
+    ["core.hooksPath", (dir) => git(dir, "config", "core.hooksPath", ".husky"), /core\.hooksPath is \.husky, not \.githooks/],
+    ["pre-commit", (dir) => {
+      mkdirSync(join(dir, ".githooks"), { recursive: true });
+      writeFileSync(join(dir, ".githooks/pre-commit"), "#!/bin/sh\nexit 0\n");
+    }, /\.githooks\/pre-commit differs from the template's/],
+  ];
+  for (const [what, make, named] of cases) {
+    const dir = project();
+    make(dir);
+    const before = files(dir);
+    const hp = git(dir, "config", "--get", "core.hooksPath").stdout;
+    const r = adopt(dir);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /ERROR · INSTALL_STOPPED · /);
+    assert.match(r.out, named, what);
+    assert.deepEqual(files(dir), before, `${what}: nothing changes`);
+    assert.equal(git(dir, "config", "--get", "core.hooksPath").stdout, hp, `${what}: core.hooksPath unchanged`);
+  }
+});
+
+test("[check.tool-copy.install-hooks] in a project made from the templates and installed, the hook makes a commit that passes the check and refuses one whose content breaks it", () => {
+  const dir = fromTemplates();
+  assert.equal(adopt(dir).code, 0);
+  assert.equal(git(dir, "add", "-A").status, 0);
+  const first = git(dir, "commit", "-q", "-m", "the project");
+  assert.equal(first.status, 0, `${first.stdout}${first.stderr}`);
+  const head = git(dir, "rev-parse", "HEAD").stdout;
+  writeFileSync(join(dir, "ontology.md"), `${read(dir, "ontology.md")}\nSee \`rule.no-such-rule\`.\n`);
+  assert.equal(git(dir, "add", "ontology.md").status, 0);
+  const broken = git(dir, "commit", "-q", "-m", "a broken ontology");
+  assert.notEqual(broken.status, 0, "the hook refuses the commit");
+  assert.match(`${broken.stdout}${broken.stderr}`, /rule\.no-such-rule/);
+  assert.equal(git(dir, "rev-parse", "HEAD").stdout, head, "nothing is committed");
+});
