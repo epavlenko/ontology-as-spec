@@ -3069,10 +3069,22 @@ The approach applied to itself: decisions about how the approach is described an
 - Rejected (the executor's choices): a source in the template, which every project would have to delete; the key `sources.file` in the templates' configuration from the start, which would make every statement of a project with no source outside carry `Requirement-sources: none — …`; a step of adoption between the decision log and the check, which would renumber the steps other texts name.
 - Concepts: `rule.source-before-ontology`, `field.source-register.file`, `action.mark-source`
 
+### D-312 · The marks of the audit on an adopter's CI name the check that refuses a project without it
+
+- Date: 2026-12-12 · Status: tentative
+- Why tentative: the executor's choice of the kind of mark in task adoption-gates-check, the second task of goal adoption-gates, under its approved statement, version 1, item 5; the revision itself is what the owner's answer to registry question 1540 asked, "the marks of the audit revised by a new entry" (option a, which his answer "1540 a" of 2026-12-11 took), and D-310 decided it.
+- Course: adds to D-310 and D-250.
+  - The key `skills/ontology-as-spec/SKILL.md:96#2`, the step that puts the check in an adopter's CI, was marked not of this project, since its CI was the project's choice; it is now caught by other gates: a project with records of rounds or of tasks that names no CI workflow or turns no merge gate on fails its own check, `check.merge-gate.ci-workflow-reported`, on every run, its hook and its CI among them.
+  - The marks of `inv.approach-ids-current`, `inv.product-release-intact` and `inv.deployment-of-release` stay caught by other gates, and their reason no longer says that the approach gives an adopter no CI: the templates give it, and the check refuses a project with records without it.
+- Why: since D-310 an adopter's CI is no longer only its own choice once it keeps records, and a mark that says otherwise misleads a reader of the audit.
+- Rejected (the executor's choices): turning the key into a gate of its own with a test of its prose, since the step's breach is the very configuration the check now refuses, which a gate of its own would test again.
+- Concepts: `inv.ci-workflow-present`, `field.merge-gate.ci-workflow`, `ent.audit-key`
+
 ## Open questions
 
 ## History
 
+- 2026-12-12: D-312: the marks of the audit on an adopter's CI name the check that refuses a project without it (tentative).
 - 2026-12-11: D-311: the register of sources in the templates, the example and the steps of adoption (tentative).
 - 2026-12-11: D-310: a project with records of rounds or tasks names its CI and merge gate, and one command installs them (accepted, the owner's answers 1540 a and 1546 a).
 - 2026-12-11: D-309: the processed mark, its writer, and the line of a statement the tool refuses by (tentative).

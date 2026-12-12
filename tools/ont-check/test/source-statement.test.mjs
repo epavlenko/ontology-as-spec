@@ -72,6 +72,7 @@ function project({ sources, config = {} }) {
   put("brief.txt", BRIEF);
   put("issues/0001-reminders.md", TICKET);
   put("sources.md", sources);
+  put("ci.yml", "on: pull_request\n");
   for (const dir of ["reviews/rounds", "reviews/tasks"]) mkdirSync(join(d, dir), { recursive: true });
   put(
     "ont.config.json",
@@ -85,6 +86,9 @@ function project({ sources, config = {} }) {
       sources: { file: "sources.md" },
       reviewRounds: { dir: "reviews/rounds" },
       taskRecords: { dir: "reviews/tasks" },
+      // A project with records of rounds and tasks names its CI workflow and turns its merge gate on (D-310).
+      ci: { workflow: "ci.yml" },
+      mergeGate: { paths: [] },
       ...config,
     }),
   );

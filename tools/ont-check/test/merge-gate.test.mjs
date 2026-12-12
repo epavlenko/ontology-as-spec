@@ -428,25 +428,39 @@ test("[check.merge-gate.hook-installed] installing the dependencies sets the clo
   assert.equal(spawnSync("git", ["-C", repo, "config", "core.hooksPath"], { encoding: "utf8", env: GIT_ENV }).stdout.trim(), ".githooks");
 });
 
-test("[check.merge-gate.ci-workflow-reported] a configuration without a CI workflow is reported, one that names a missing file fails", () => {
+test("[check.merge-gate.ci-workflow-reported] a project with records of rounds or tasks and no CI workflow or merge gate fails with its code, one without records is reported, a missing file fails", () => {
   const dir = temp("ci-");
   cpSync(join(TOP, "templates"), join(dir, "t"), { recursive: true });
   const cfgPath = join(dir, "t", "ont.config.json");
   const cfg = JSON.parse(readFileSync(cfgPath, "utf8"));
-  const check = () => spawnSync("node", [join(TOOLS, "ont-check.mjs"), "--config", cfgPath], { cwd: dir, encoding: "utf8" });
-  const named = check();
-  assert.equal(named.status, 0, named.stdout);
-  assert.doesNotMatch(named.stdout, /no CI workflow is named/);
-  delete cfg.ci;
-  writeFileSync(cfgPath, JSON.stringify(cfg));
-  const none = check();
+  assert.ok(cfg.reviewRounds && cfg.taskRecords && cfg.ci?.workflow && cfg.mergeGate, "the templates keep records, name their workflow and turn the gate on");
+  const check = (c) => {
+    writeFileSync(cfgPath, JSON.stringify(c));
+    return spawnSync("node", [join(TOOLS, "ont-check.mjs"), "--config", cfgPath], { cwd: dir, encoding: "utf8" });
+  };
+  const refused = (r, code) => {
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stdout, new RegExp(`ERROR · ${code} · `));
+    assert.doesNotMatch(r.stdout, /ONT_OK/);
+  };
+  const usual = check(cfg);
+  assert.equal(usual.status, 0, usual.stdout);
+  assert.doesNotMatch(usual.stdout, /no CI workflow is named|CI_WORKFLOW_|MERGE_GATE_REQUIRED/);
+  const { ci, mergeGate, reviewRounds, taskRecords, ...bare } = cfg;
+  // The attack: each way a project with records lacks what holds them, records of rounds and of tasks apart.
+  refused(check({ ...bare, reviewRounds, taskRecords, mergeGate }), "CI_WORKFLOW_REQUIRED");
+  refused(check({ ...bare, reviewRounds, mergeGate }), "CI_WORKFLOW_REQUIRED");
+  refused(check({ ...bare, taskRecords, mergeGate }), "CI_WORKFLOW_REQUIRED");
+  refused(check({ ...bare, reviewRounds, taskRecords, ci }), "MERGE_GATE_REQUIRED");
+  refused(check({ ...bare, taskRecords, ci }), "MERGE_GATE_REQUIRED");
+  refused(check({ ...bare, reviewRounds, taskRecords }), "CI_WORKFLOW_REQUIRED");
+  const gone = check({ ...cfg, ci: { workflow: ".github/workflows/gone.yml" } });
+  refused(gone, "CI_WORKFLOW_NOT_FILE");
+  assert.match(gone.stdout, /the CI workflow .*gone\.yml that ci\.workflow names is not a file/);
+  // A project without records may run the check only where someone runs it, and is told so.
+  const none = check(bare);
   assert.equal(none.status, 0, none.stdout);
   assert.match(none.stdout, /info · no CI workflow is named \(ci\.workflow\)/);
-  writeFileSync(cfgPath, JSON.stringify({ ...cfg, ci: { workflow: ".github/workflows/gone.yml" } }));
-  const missing = check();
-  assert.notEqual(missing.status, 0);
-  assert.match(missing.stdout, /ERROR · the CI workflow .*gone\.yml that ci\.workflow names is not a file/);
-  assert.doesNotMatch(missing.stdout, /ONT_OK/);
 });
 
 // Records of the directory of task records, read as the check reads them.

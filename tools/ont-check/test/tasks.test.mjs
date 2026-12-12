@@ -168,7 +168,9 @@ function checkWith(sc, extra = {}, args = []) {
   cpSync(EXAMPLE, cfgDir, { recursive: true, filter: (src) => !src.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(src) });
   const cfgPath = join(cfgDir, "ont.config.json");
   const cfg = JSON.parse(readFileSync(cfgPath, "utf8"));
-  writeFileSync(cfgPath, JSON.stringify({ ...cfg, reviewRounds: { dir: join(sc.dir, "rounds") }, taskRecords: { dir: join(sc.dir, "tasks") }, ...extra }));
+  // A project with records of rounds and tasks names its CI workflow and turns its merge gate on (D-310).
+  writeFileSync(join(cfgDir, "ci.yml"), "on: pull_request\n");
+  writeFileSync(cfgPath, JSON.stringify({ ...cfg, ci: { workflow: "ci.yml" }, mergeGate: { paths: [] }, reviewRounds: { dir: join(sc.dir, "rounds") }, taskRecords: { dir: join(sc.dir, "tasks") }, ...extra }));
   const r = spawnSync("node", [join(TOOLS, "ont-check.mjs"), "--config", cfgPath, ...args], { encoding: "utf8" });
   rmSync(cfgDir, { recursive: true, force: true });
   return r;
@@ -1048,7 +1050,8 @@ test("[check.task-result.missing-commit-information] in a real git clone, old re
   cpSync(EXAMPLE, join(src, "example"), { recursive: true, filter: (p) => !p.startsWith(join(EXAMPLE, "releases")) && !judgedRecord(p) });
   const cfgPath = join(src, "example", "ont.config.json");
   const cfg = JSON.parse(readFileSync(cfgPath, "utf8"));
-  writeFileSync(cfgPath, JSON.stringify({ ...cfg, reviewRounds: { dir: "../reviews/rounds" }, taskRecords: { dir: "../reviews/tasks" } }));
+  writeFileSync(join(src, "example", "ci.yml"), "on: pull_request\n");
+  writeFileSync(cfgPath, JSON.stringify({ ...cfg, ci: { workflow: "ci.yml" }, mergeGate: { paths: [] }, reviewRounds: { dir: "../reviews/rounds" }, taskRecords: { dir: "../reviews/tasks" } }));
   at(src, "add", "-A");
   at(src, "commit", "-q", "-m", "base");
   const base = at(src, "rev-parse", "HEAD").stdout.trim();

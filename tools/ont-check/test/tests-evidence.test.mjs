@@ -65,6 +65,11 @@ function copy(kind) {
     fn(c);
     put(cfgPath, `${JSON.stringify(c, null, 2)}\n`);
   };
+  // Records of tasks in the configuration, with the CI workflow and the merge gate that a project keeping them names (D-310).
+  const taskRecords = (records = "records") => {
+    put(join(dirname(cfgPath), "ci.yml"), "on: pull_request\n");
+    config((c) => Object.assign(c, { taskRecords: { dir: records }, ci: c.ci ?? { workflow: "ci.yml" }, mergeGate: c.mergeGate ?? { paths: [] } }));
+  };
   const git = (...a) => {
     const r = spawnSync("git", ["-C", dir, ...a], { encoding: "utf8", env: GIT_ENV });
     assert.equal(r.status, 0, `git ${a.join(" ")}: ${r.stderr}`);
@@ -90,7 +95,7 @@ function copy(kind) {
   };
   git("init", "-q", "-b", "main");
   commit("base");
-  return { dir, put, read, edit, config, git, commit, check, report };
+  return { dir, put, read, edit, config, taskRecords, git, commit, check, report };
 }
 // The lines of one report of the check: its label line and the items under it.
 const block = (out, label) => {
@@ -140,7 +145,7 @@ test("[check.test-report.unproven] the example's report proves its checks; a tag
 // another file proves the check but never the test of a fix named in its own file.
 test("[check.test-report.unproven] the matrix of the proof of a test: each state of the tagged test, a parent that fails after it passed, and a namesake in a second file of its suite or outside every suite, through the report gate, the class of the suite and the test of a fix", () => {
   const p = copy("example");
-  p.config((c) => (c.taskRecords = { dir: "records" }));
+  p.taskRecords();
   // The base holds no record of fixes: the pull request's record names the test of a fix.
   const before = p.commit("the matrix starts");
   p.put("example/records/20261101T100000Z-t-fixes.md", ["Record: fixes", "Task: t", "Round: 20261101T090000Z-t-result-1.md", "Time: 2026-11-01T10:00:00Z", "Tests:", `- a gap · example/app/matrix.test.mjs · ${PART}`, ""].join("\n"));
@@ -299,7 +304,7 @@ test("[check.test-report.unproven] the report is read as node --test writes it, 
 // that part; a record the base holds is not read.
 test("[check.test-report.unproven] the test a record of fixes names counts only by the report, by a part of its name: outside every suite, held only in a comment, absent from its file or skipped it is TEST_UNPROVEN, in a covered suite and passing it is proven", () => {
   const p = copy("example");
-  p.config((c) => (c.taskRecords = { dir: "records" }));
+  p.taskRecords();
   const before = p.commit("the records of tasks");
   const fixes = (...tests) =>
     p.put("example/records/20261101T100000Z-t-fixes.md", ["Record: fixes", "Task: t", "Round: 20261101T090000Z-t-result-1.md", "Time: 2026-11-01T10:00:00Z", "Tests:", ...tests.map(([file, name]) => `- a gap · ${file} · ${name}`), ""].join("\n"));
@@ -1604,7 +1609,7 @@ test("[check.task-result.fix-tests] a part held by a skipped top-level test and 
   assert.match(record, /^Fix-tests:\n- app\/fix\.test\.mjs · shared part of the slip · passed$/m);
   // The report gate on the same file in the example's unit suite.
   const p = copy("example");
-  p.config((c) => (c.taskRecords = { dir: "records" }));
+  p.taskRecords();
   const before = p.commit("the records of tasks");
   p.put("example/app/shared.test.mjs", `import { test } from "node:test";\n${SHARED}`);
   p.put("example/records/20261101T100000Z-t-fixes.md", ["Record: fixes", "Task: t", "Round: 20261101T090000Z-t-result-1.md", "Time: 2026-11-01T10:00:00Z", "Tests:", `- a gap · example/app/shared.test.mjs · ${PART_SHARED}`, ""].join("\n"));
@@ -1624,7 +1629,7 @@ test("[check.task-result.fix-tests] a part only the name of a file with no test 
   assert.notEqual(d.code, 0, d.out);
   assert.match(d.out, /app\/the-slip-holds\.test\.mjs · the-slip-holds: not found in a run of its file/);
   const p = copy("example");
-  p.config((c) => (c.taskRecords = { dir: "records" }));
+  p.taskRecords();
   const before = p.commit("the records of tasks");
   p.put(`example/${NAMED}`, "// the-slip-holds is all this file holds.\n");
   p.put("example/records/20261101T100000Z-t-fixes.md", ["Record: fixes", "Task: t", "Round: 20261101T090000Z-t-result-1.md", "Time: 2026-11-01T10:00:00Z", "Tests:", `- a gap · example/${NAMED} · the-slip-holds`, ""].join("\n"));
@@ -1657,7 +1662,7 @@ test("[check.task-result.fix-tests] the same report through the report gate and 
   const d = tool("done.mjs", ["t", "--statement", st]);
   const byDone = new Set([...d.out.matchAll(/app\/matrix\.test\.mjs · (matrix part [a-z-]+ [a-z-]+): (?:not found|failed|skipped|marked todo)/g)].map((m) => m[1]));
   const p = copy("example");
-  p.config((c) => (c.taskRecords = { dir: "records" }));
+  p.taskRecords();
   const before = p.commit("the records of tasks");
   p.put("example/app/matrix.test.mjs", MATRIX_FILE.text);
   p.put("example/records/20261101T100000Z-t-fixes.md", ["Record: fixes", "Task: t", "Round: 20261101T090000Z-t-result-1.md", "Time: 2026-11-01T10:00:00Z", "Tests:", ...MATRIX_FILE.parts.map((x) => `- a gap · example/app/matrix.test.mjs · ${x}`), ""].join("\n"));

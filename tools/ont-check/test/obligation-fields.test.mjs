@@ -261,7 +261,7 @@ test("[check.audit-key.gates-listed] the root: each of the 284 keys has one reco
   assert.equal(ids.length, 215);
   assert.deepEqual(Object.fromEntries(["G1", "G2", "G3", "G4", "G5", "G6"].map((g) => [g, [...list.values()].filter((k) => k.group === g).length])), { G1: 46, G2: 51, G3: 48, G4: 36, G5: 34, G6: 69 });
   const count = (d) => [...list.values()].filter((k) => k.decision === d).length;
-  assert.deepEqual([count("caught by other gates"), count("gate"), count("a rare history in the limitations"), count("not of this project")], [192, 40, 25, 27]);
+  assert.deepEqual([count("caught by other gates"), count("gate"), count("a rare history in the limitations"), count("not of this project")], [193, 40, 25, 26]);
   const records = parseObligationRecords(readFileSync(cfg.ontology, "utf8"), cfg.headings.gates);
   const byKey = new Map();
   for (const r of records) byKey.set(r.key, [...(byKey.get(r.key) ?? []), r]);
