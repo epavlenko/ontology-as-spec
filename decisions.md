@@ -3047,7 +3047,7 @@ The approach applied to itself: decisions about how the approach is described an
 - Rejected (the executor's choices): a form of its own for the writer's refusal, a second copy of the rule of a processed source; the marks in the directory of the records of tasks, which a project with a register and no records of tasks does not have; a mark current by the hash of the whole register, which every new source would make stale.
 - Concepts: `action.mark-source`, `ent.source-mark`, `field.source-mark.reader`, `field.source-mark.time`, `field.source-mark.section-hash`, `field.task-statement.requirement-sources`, `field.source-register.from`, `derived.sources-refusal`
 
-### D-310 · The register of sources in the templates, the example and the steps of adoption
+### D-311 · The register of sources in the templates, the example and the steps of adoption
 
 - Date: 2026-12-11 · Status: tentative
 - Why tentative: the executor's choices in task source-register-adoption, the fourth task of goal source-register, under its approved statement, version 1, items 1 to 3; the thread of the goal accepts or changes them at the review of the result.
@@ -3063,7 +3063,7 @@ The approach applied to itself: decisions about how the approach is described an
 
 ## History
 
-- 2026-12-11: D-310: the register of sources in the templates, the example and the steps of adoption (tentative).
+- 2026-12-11: D-311: the register of sources in the templates, the example and the steps of adoption (tentative).
 - 2026-12-11: D-309: the processed mark, its writer, and the line of a statement the tool refuses by (tentative).
 - 2026-12-11: D-308: how the tool reads the register of sources and reports what its forms give (tentative).
 - 2026-12-11: D-307: the formats of the register of sources and the facts its forms read (tentative).
