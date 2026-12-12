@@ -102,7 +102,7 @@ import { entriesHeldByEvidence, parseProductRecords, parseReleasesFile, productR
 import { emptyTests, mutate, registry } from "./code-traces.mjs";
 import { fileURLToPath } from "node:url";
 import { pathToFileURL } from "node:url";
-import { checkForms, checkTraces, readForms, readTraces, runTrace } from "./oracle.mjs";
+import { checkForms, checkTraces, evalForm, readForms, readOneForm, readTraces, runTrace } from "./oracle.mjs";
 
 const groupBy = (xs, key) =>
   xs.reduce((m, x) => m.set(key(x), [...(m.get(key(x)) ?? []), x]), new Map());
@@ -2292,11 +2292,30 @@ if (cfg.protocolReleases) {
   report("pending releases of the protocol whose tag held while a check of run is due at HEAD: the publication tags them once it is cleared (rule.release-needs-evidence)", held2, false);
 }
 // The pin is the one the configuration names under releases, or upstream.json in the copy's directory.
-// The workflow of the project's full check in CI (D-158): a configuration that names none is reported,
-// since the check then runs only where someone runs it; one that names a file that is not there fails.
-// ont: inv.ci-workflow-present, field.merge-gate.ci-workflow
-if (!cfg.ci?.workflow) console.log("info · no CI workflow is named (ci.workflow): the check runs only where someone runs it; the templates give one");
-else if (!existsSync(cfg.ci.workflow) || !statSync(cfg.ci.workflow).isFile()) fail(`the CI workflow ${relative(process.cwd(), cfg.ci.workflow)} that ci.workflow names is not a file`);
+// The workflow of the project's full check in CI and its merge gate (D-158, D-310): the code computes the facts of
+// ent.adoption-state from the configuration and the file it names, and the form of derived.adoption-problem, which
+// approach.json carries, says what follows: a named workflow that is no file, and a project with records of rounds or
+// of tasks that names no workflow or turns no gate on, fail with their code; any other project that names no workflow
+// is reported, since the check then runs only where someone runs it.
+// ont: inv.ci-workflow-present, field.merge-gate.ci-workflow, derived.adoption-problem, ent.adoption-state, edge.adoption-state.tool-copy
+// ont: field.adoption-state.rounds-on, field.adoption-state.tasks-on, field.adoption-state.workflow-named, field.adoption-state.workflow-file, field.adoption-state.gate-on
+{
+  const workflow = cfg.ci?.workflow ?? null;
+  const facts = {
+    "rounds-on": Boolean(cfg.reviewRounds),
+    "tasks-on": Boolean(cfg.taskRecords),
+    "workflow-named": Boolean(workflow),
+    "workflow-file": Boolean(workflow) && existsSync(workflow) && statSync(workflow).isFile(),
+    "gate-on": Boolean(cfg.mergeGate),
+  };
+  const form = approach?.adoption?.form ?? null;
+  const code = form ? evalForm(readOneForm(form), [facts]) : null;
+  if (!form) fail("ADOPTION_FORM_MISSING · approach.json next to the tool carries no form of the problem of an adoption (derived.adoption-problem): copy it with the tool");
+  else if (code === "CI_WORKFLOW_NOT_FILE") fail(`CI_WORKFLOW_NOT_FILE · the CI workflow ${relative(process.cwd(), workflow)} that ci.workflow names is not a file`);
+  else if (code === "CI_WORKFLOW_REQUIRED") fail("CI_WORKFLOW_REQUIRED · the configuration keeps records of review rounds or of tasks (reviewRounds, taskRecords) and names no CI workflow (ci.workflow): without CI those records hold nothing; the templates give one (inv.ci-workflow-present)");
+  else if (code === "MERGE_GATE_REQUIRED") fail("MERGE_GATE_REQUIRED · the configuration keeps records of review rounds or of tasks (reviewRounds, taskRecords) and turns no merge gate on (mergeGate): without it those records hold no merge; the templates give one (inv.ci-workflow-present)");
+  else if (code === "CI_WORKFLOW_UNNAMED") console.log("info · no CI workflow is named (ci.workflow): the check runs only where someone runs it; the templates give one");
+}
 // The copy's own upstream.json is the checker's own data, read by readOwnData; a pin the configuration names
 // is a file of the tree, read through the boundary (D-191).
 // A pin that cannot be read or parsed, a directory among them, is no pin, as before.

@@ -1857,5 +1857,15 @@
         "statement": "ref ent.task-statement"
       }
     }
+  },
+  "adoption": {
+    "form": "derived.adoption-problem(adoption-state) =\n  when adoption-state.workflow-named and not adoption-state.workflow-file then \"CI_WORKFLOW_NOT_FILE\"\n  when (adoption-state.rounds-on or adoption-state.tasks-on) and not adoption-state.workflow-named then \"CI_WORKFLOW_REQUIRED\"\n  when (adoption-state.rounds-on or adoption-state.tasks-on) and not adoption-state.gate-on then \"MERGE_GATE_REQUIRED\"\n  when not adoption-state.workflow-named then \"CI_WORKFLOW_UNNAMED\"\n  else null",
+    "fields": {
+      "rounds-on": "boolean",
+      "tasks-on": "boolean",
+      "workflow-named": "boolean",
+      "workflow-file": "boolean",
+      "gate-on": "boolean"
+    }
   }
 }
