@@ -1752,6 +1752,7 @@ Where each concept is realised. Tool files enforce or generate; pages of `docs/`
 | `rule.copy-verified-in-ci` | `templates/.github/workflows/ont-check.yml`, `docs/lifecycle.md` |  |
 | `rule.adoption-checked` | `tools/ont-check/test/adoption.test.mjs`, `templates/README.md` |  |
 | `action.update-copy` | `tools/ont-check/pin.mjs`, `docs/lifecycle.md` |  |
+| `action.install-checks` | `tools/ont-check/adopt.mjs` | the copy, the workflows, the rule file, the keys of the configuration and the steps of `switch-on`; the hook and the `prepare` script wait for task adoption-gates-hooks |
 
 ### Protocol release
 
@@ -2174,6 +2175,7 @@ The stage of each key of the list of the audit's keys, `tools/ont-check/test/aud
 ## Revision history
 
 - 2026-12-11: task source-register-adoption: no definition changes; the templates and the example carry the register of sources, `rule.source-before-ontology` is a row of the agents' section of the templates, and the register is a step of adoption (D-311).
+- 2026-12-12: task adoption-gates-install: `tools/ont-check/adopt.mjs` installs the copy of the tool, the workflows and the rule file of the templates with a project's values, and the keys of the template configuration it lacks, all or nothing, and prints the steps of `switch-on` (`action.install-checks`, D-310); the hooks follow in task adoption-gates-hooks, whose part of the catalogue is `check.tool-copy.install-hooks`, cut from `check.tool-copy.install-checks`.
 - 2026-12-12: task adoption-gates-check: the check computes the facts of `ent.adoption-state` and evaluates the form of `derived.adoption-problem`, which `approach.json` carries, so a project with records of rounds or tasks and no CI workflow or merge gate fails with its code (`inv.ci-workflow-present`); the marks of the audit on an adopter's CI name that check (D-312).
 - 2026-12-11: task adoption-gates-meaning: a project with records of rounds or tasks must name its CI workflow and turn its merge gate on (`inv.ci-workflow-present`, by the form of `derived.adoption-problem` over `ent.adoption-state`); the install command `action.install-checks` and the pre-commit hook of the templates `rule.template-pre-commit` are added; D-310; the marks of the audit are revised by task adoption-gates-check, which brings the gate they name.
 - 2026-12-11: task source-register-statement: `action.mark-source`, the writer of the processed mark, which refuses as `derived.sources-refusal` would refuse a statement naming the source alone once the mark were written; `ent.source-mark` says where the mark is kept and its lines (D-309).
