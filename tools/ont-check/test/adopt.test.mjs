@@ -4,7 +4,7 @@
 // ont: action.install-checks
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -143,8 +143,8 @@ const PREPARE = JSON.parse(readFileSync(join(TOP, "templates/package.json"), "ut
 const git = (dir, ...a) => spawnSync("git", ["-C", dir, ...a], { encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.org", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.org" } });
 const hooked = (dir, tool, config) => {
   const hook = read(dir, ".githooks/pre-commit");
-  assert.match(hook, new RegExp(`^ONT_TOOL=${tool}$`, "m"));
-  assert.match(hook, new RegExp(`^ONT_CONFIG=${config.replace(/\./g, "\\.")}$`, "m"));
+  assert.match(hook, new RegExp(`^ONT_TOOL='${tool}'$`, "m"));
+  assert.match(hook, new RegExp(`^ONT_CONFIG='${config.replace(/\./g, "\\.")}'$`, "m"));
   assert.equal(hook.replace(/^ONT_(TOOL|CONFIG)=.*$/gm, ""), read(TOP, "templates/.githooks/pre-commit").replace(/^ONT_(TOOL|CONFIG)=.*$/gm, ""), "the hook is the template's but for its two values");
   assert.ok(statSync(join(dir, ".githooks/pre-commit")).mode & 0o100, "the hook is executable");
   assert.equal(json(dir, "package.json").scripts.prepare, PREPARE);
@@ -217,4 +217,45 @@ test("[check.tool-copy.install-hooks] in a project made from the templates and i
   assert.notEqual(broken.status, 0, "the hook refuses the commit");
   assert.match(`${broken.stdout}${broken.stderr}`, /rule\.no-such-rule/);
   assert.equal(git(dir, "rev-parse", "HEAD").stdout, head, "nothing is committed");
+});
+
+// What the hook checks is the content of the commit, its index, on every commit, the first of the project among them:
+// a staged change that breaks the check is refused while the working copy no longer holds it.
+test("[check.tool-copy.install-hooks] the hook checks the index of the commit, not the working copy, on the first commit of the project and on a later one", () => {
+  const broken = (dir) => `${read(dir, "ontology.md")}\nSee \`rule.no-such-rule\`.\n`;
+  for (const first of [true, false]) {
+    const dir = fromTemplates();
+    assert.equal(adopt(dir).code, 0);
+    if (!first) {
+      assert.equal(git(dir, "add", "-A").status, 0);
+      assert.equal(git(dir, "commit", "-q", "-m", "the project").status, 0);
+    }
+    const good = read(dir, "ontology.md");
+    writeFileSync(join(dir, "ontology.md"), broken(dir));
+    assert.equal(git(dir, "add", "-A").status, 0);
+    writeFileSync(join(dir, "ontology.md"), good);
+    const head = git(dir, "rev-parse", "--verify", "--quiet", "HEAD").stdout;
+    const r = git(dir, "commit", "-q", "-m", "a staged change that breaks the check");
+    assert.notEqual(r.status, 0, `${first ? "the first commit" : "a later commit"}: the hook refuses what the index holds`);
+    assert.match(`${r.stdout}${r.stderr}`, /rule\.no-such-rule/);
+    assert.equal(git(dir, "rev-parse", "--verify", "--quiet", "HEAD").stdout, head, "nothing is committed");
+  }
+});
+
+// The install leaves the hook as Git runs it: executable, whether it writes the hook or finds it already the
+// template's, and with the values of the project as they are, whatever characters its paths hold.
+test("[check.tool-copy.install-hooks] a hook the install finds already the template's is made executable, and a path with a space reaches the hook as it is", () => {
+  const dir = fromTemplates();
+  assert.equal(adopt(dir).code, 0);
+  chmodSync(join(dir, ".githooks/pre-commit"), 0o644);
+  const again = adopt(dir);
+  assert.equal(again.code, 0, again.out);
+  assert.ok(statSync(join(dir, ".githooks/pre-commit")).mode & 0o100, "a matching hook that lost its mode is made executable");
+  const spaced = project();
+  const r = adopt(spaced, "--config", "spec dir/ont.config.json");
+  assert.equal(r.code, 0, r.out);
+  const lines = read(spaced, ".githooks/pre-commit").split("\n").filter((l) => /^ONT_(TOOL|CONFIG)=/.test(l)).join("\n");
+  const hook = spawnSync("sh", ["-c", `${lines}\nprintf '%s' "$ONT_CONFIG"`], { encoding: "utf8" });
+  assert.equal(hook.status, 0, hook.stderr);
+  assert.equal(hook.stdout, "spec dir/ont.config.json", "the hook's variable holds the path as it is");
 });

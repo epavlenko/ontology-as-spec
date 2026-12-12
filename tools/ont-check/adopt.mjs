@@ -47,13 +47,15 @@ export function withEnv(text, values) {
   return lines.join("\n");
 }
 
-// The pre-commit hook of the templates with the project's values written into the variables at its top.
+// The pre-commit hook of the templates with the project's values written into the variables at its top, each as a
+// shell literal, so that a path holds its spaces and its characters as they are.
+const shellLiteral = (v) => `'${String(v).split("'").join("'\\''")}'`;
 export function withVars(text, values) {
   return text
     .split("\n")
     .map((l) => {
       const m = l.match(/^([A-Z_]+)=/);
-      return m && Object.hasOwn(values, m[1]) ? `${m[1]}=${values[m[1]]}` : l;
+      return m && Object.hasOwn(values, m[1]) ? `${m[1]}=${shellLiteral(values[m[1]])}` : l;
     })
     .join("\n");
 }
@@ -109,9 +111,13 @@ export function plan({ dir, tool, config, test }) {
     file(w, w.endsWith("ont-check.yml") ? withEnv(text, env) : withEnv(text, { ONT_TOOL: env.ONT_TOOL, ONT_CONFIG: env.ONT_CONFIG }));
   }
   file(RULE_FILE, readFileSync(join(TEMPLATES, RULE_FILE), "utf8"));
+  // The hook is left as Git runs it, executable: written so, or made so where the project's is the template's but
+  // lost its mode.
   const before = writes.length;
   file(HOOK, withVars(readFileSync(join(TEMPLATES, HOOK), "utf8"), { ONT_TOOL: env.ONT_TOOL, ONT_CONFIG: configRel }));
   if (writes.length > before) writes.at(-1).mode = 0o755;
+  else if (existsSync(join(dir, HOOK)) && statSync(join(dir, HOOK)).isFile() && !(statSync(join(dir, HOOK)).mode & 0o100) && !conflicts.some((c) => c.startsWith(HOOK)))
+    writes.push({ rel: HOOK, modeOnly: 0o755 });
   const prepare = JSON.parse(readFileSync(join(TEMPLATES, "package.json"), "utf8")).scripts.prepare;
   const pkgAt = join(dir, "package.json");
   if (!existsSync(pkgAt)) writes.push({ rel: "package.json", text: json({ scripts: { prepare } }), note: "written with the script prepare" });
@@ -181,6 +187,11 @@ function main(argv) {
   }
   process.stdout.write(pin.stdout);
   for (const w of p.writes) {
+    if (w.modeOnly) {
+      chmodSync(join(dir, w.rel), w.modeOnly);
+      console.log(`${w.rel}: made executable`);
+      continue;
+    }
     mkdirSync(dirname(join(dir, w.rel)), { recursive: true });
     writeFileSync(join(dir, w.rel), w.text);
     if (w.mode) chmodSync(join(dir, w.rel), w.mode);
