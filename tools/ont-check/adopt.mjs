@@ -61,6 +61,13 @@ export function withKeys(cfg, template, { configRel, tool }) {
   return { cfg: out, added };
 }
 
+// The steps of switch-on as the project runs them: each command of the tool in them names the project's copy and its
+// configuration, since the steps are written for the approach's own directory of the tool and its root configuration.
+export function forProject(steps, { tool, config }) {
+  const fix = (text) => text.replace(/node tools\/ont-check\/merge-gate\.mjs( [^|`\n\\]*?)?(\s*)(?=\||`|\\|$)/gm, (_, args = "", space) => `node ${slash(tool)}/merge-gate.mjs${args} --config ${slash(config)}${space}`);
+  return steps.map((st) => ({ ...st, say: st.say.map(fix), run: st.run.map(fix) }));
+}
+
 // What the command would write, and what stops it: each file of the project that differs from it.
 export function plan({ dir, tool, config, test }) {
   const configRel = slash(config);
@@ -138,7 +145,7 @@ function main(argv) {
   }
   if (!p.writes.length) console.log("The workflows, the rule file and the configuration are already the templates': nothing to write.");
   const rules = JSON.parse(readFileSync(join(dir, RULE_FILE), "utf8"));
-  const steps = switchOnSteps(rules, { repo: githubRepo(dir) ?? "<owner>/<repo>", file: RULE_FILE });
+  const steps = forProject(switchOnSteps(rules, { repo: githubRepo(dir) ?? "<owner>/<repo>", file: RULE_FILE }), { tool, config });
   const lines = ["", `After the merge of the pull request of this install, switch the gate on: these steps, in this order, from ${RULE_FILE} (rule.gate-switched-on); nothing was changed on GitHub.`];
   steps.forEach((st, i) => {
     lines.push("", `${i + 1}. ${st.title}.`);

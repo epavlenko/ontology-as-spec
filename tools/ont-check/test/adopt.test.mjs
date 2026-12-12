@@ -44,6 +44,23 @@ const files = (dir) => {
 const pinVerify = (dir, tool) => spawnSync(process.execPath, [join(dir, tool, "pin.mjs"), "verify", "--dir", tool], { cwd: dir, encoding: "utf8" });
 const TEMPLATE = JSON.parse(readFileSync(join(TOP, "templates/ont.config.json"), "utf8"));
 const KEYS = ["ci", "mergeGate", "verdicts", "narrowing", "reviewRounds", "taskRecords", "records"];
+// Every command of the tool in the printed steps of switch-on: it names the project's copy, which holds the script,
+// and the project's configuration; with run, the read-only one, ruleset, runs in the project, whose configuration is
+// whole.
+const toolCommands = (dir, out, tool, config, { run = false } = {}) => {
+  const cmds = [...out.matchAll(/node (\S+\/merge-gate\.mjs)([^|`\n\\]*)/g)].map((m) => ({ script: m[1], args: m[2].trim() }));
+  assert.ok(cmds.length > 0, "the steps name commands of the tool");
+  for (const c of cmds) {
+    assert.equal(c.script, `${tool}/merge-gate.mjs`, `a command of the steps names the project's copy: node ${c.script} ${c.args}`);
+    assert.ok(existsSync(join(dir, c.script)), c.script);
+    assert.match(c.args, new RegExp(`--config ${config.replace(/\./g, "\\.")}(\\s|$)`), `a command of the steps names the project's configuration: ${c.args}`);
+  }
+  if (!run) return;
+  const ruleset = cmds.find((c) => /^ruleset --config/.test(c.args));
+  const r = spawnSync(process.execPath, [join(dir, ruleset.script), ...ruleset.args.split(/\s+/)], { cwd: dir, encoding: "utf8" });
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
+  assert.equal(JSON.parse(r.stdout).name, "main");
+};
 
 test("[check.tool-copy.install-checks] an empty project gets the copy, the workflows and the rule file with its values, the keys of the template configuration, and the steps of switch-on, nothing changed on GitHub", () => {
   const dir = project();
@@ -62,6 +79,7 @@ test("[check.tool-copy.install-checks] an empty project gets the copy, the workf
   assert.match(r.out, /switch the gate on: these steps, in this order, from \.github\/merge-gate\.json/);
   assert.match(r.out, /nothing was changed on GitHub/);
   assert.match(r.out, /\$ gh api /);
+  toolCommands(dir, r.out, "tools/ontology-as-spec", "ont.config.json");
 });
 
 test("[check.tool-copy.install-checks] a project with its own configuration and its own directory of the copy keeps every key it gives, gets the rest with its paths, and a second run changes nothing", () => {
@@ -83,6 +101,7 @@ test("[check.tool-copy.install-checks] a project with its own configuration and 
   assert.match(full, /^ {2}ONT_PIN: tools\/ont-check\/upstream\.json$/m);
   assert.match(full, /^ {2}ONT_TEST: npm run check$/m);
   assert.match(read(dir, ".github/workflows/ont-gate-guard.yml"), /^ {2}ONT_TOOL: tools\/ont-check\n {2}ONT_CONFIG: spec\/ont\.config\.json$/m);
+  toolCommands(dir, r.out, "tools/ont-check", "spec/ont.config.json");
   const before = files(dir);
   const again = adopt(dir, "--tool", "tools/ont-check", "--config", "spec/ont.config.json", "--test", "npm run check");
   assert.equal(again.code, 0, again.out);
@@ -119,5 +138,5 @@ test("[check.tool-copy.install-checks] a project made from the templates without
   assert.equal(r.code, 0, r.out);
   const check = spawnSync(process.execPath, [join(dir, "tools/ontology-as-spec/ont-check.mjs"), "--config", "ont.config.json"], { cwd: dir, encoding: "utf8" });
   assert.equal(check.status, 0, check.stdout);
-  assert.match(check.stdout, /ONT_OK/);
+  assert.match(check.stdout, /ONT_OK/);  toolCommands(dir, r.out, "tools/ontology-as-spec", "ont.config.json", { run: true });
 });
