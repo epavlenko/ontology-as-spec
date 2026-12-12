@@ -3032,10 +3032,26 @@ The approach applied to itself: decisions about how the approach is described an
 - Rejected (the executor's choices): a register in YAML or JSON, which a reader of the source cannot read beside its words; comparing a quote character by character, which fails on every rewrapped copy; reading a row out of form as a statement with no outcome, which would hide the misspelled ID behind another code; passing a register the tool has no forms for, which would make an old copy of the tool pass every register.
 - Concepts: `inv.source-register-readable`, `field.source-register.file`, `field.source.copy`, `ent.source-state`, `ent.source-statement-state`, `derived.statement-problem`, `derived.source-problem`, `derived.source-note`
 
+### D-309 · The processed mark, its writer, and the line of a statement the tool refuses by
+
+- Date: 2026-12-11 · Status: tentative
+- Why tentative: the executor's choices in task source-register-statement, the third task of goal source-register, under its approved statement, version 1, items 1 to 4; the thread of the goal accepts or changes them at the review of the result.
+- Course: adds to D-306, D-307 and D-308.
+  - The writer is `node tools/ont-check/source-mark.mjs <S-n> --reader <name> [--config <file>]`. It reads the register as the check does and computes the facts of the source with the mark it would write: sealed, current, and by a reader its line `Written by:` names or not. It refuses with the refusal `derived.sources-refusal` gives a required line naming that source alone on those facts, `SOURCES_EMPTY`, `SOURCES_READER_WROTE` or `SOURCES_UNPROCESSED`, and then writes nothing; it refuses too a register it cannot read or that is out of form, a source the register does not hold, and a copy of the tool whose `approach.json` carries no forms of the register.
+  - The mark is one file in the directory `source-marks/` beside the register, named by its time and the source, `<time>-S-<n>-mark.md`, its first line the seal of the records of the process (D-167) and then the lines `Record: source-mark`, `Source:`, `Reader:`, `Time:` and `Section-SHA-256:`. The section of a source is the lines of the register from its heading to the line before the next heading of level two outside a fence, or to the end, with the blank lines at its end left out; its SHA-256 is that of those lines joined by line feeds.
+  - The last mark of a source is the one with the latest `Time:`, a later file name deciding a tie; a mark with no seal, or one that does not hold, is unsealed, the mark of a hand. Its reader wrote the statements when it equals one of the names on `Written by:`, apart by commas, in any case of their letters and with the spaces around them left out. It is current when its `Section-SHA-256:` is the hash of the section as it is now.
+  - The line is `Requirement-sources:` among the lines of a statement the tool reads; its IDs stand apart by commas or spaces; `none` followed by a dash, `—`, `–` or `-`, and text gives a reason, and `none` alone gives none; an empty line is no line. Each ID that is no source of the register counts as unknown.
+  - The line is required where the configuration names a register and the version given was first reviewed at or after `sources.from`, by the time of the first record of a round of the review of a statement that names its hash, or has no such round yet; with no `sources.from` every version needs it. `sources.from` is a UTC time to the second, as `reviewRounds.gatesFrom` is.
+  - `--task --statement`, `approve.mjs` and `done.mjs` read the refusal from the forms on these facts, as the line `Goal:` is read: an error of the statement's lines, `Requirement-sources: <code>`, with the IDs it names that are no source for `SOURCES_UNKNOWN`, or, for a code of the sources it names, each such source a line naming it alone is refused for by the same code.
+- Why: a refusal of the writer that is the refusal of a statement naming the source keeps one rule, in the forms, for both; a record beside the register goes with the register when a project moves it; and a mark read by the hash of its section, not of the file, stays current while other sources are added.
+- Rejected (the executor's choices): a form of its own for the writer's refusal, a second copy of the rule of a processed source; the marks in the directory of the records of tasks, which a project with a register and no records of tasks does not have; a mark current by the hash of the whole register, which every new source would make stale.
+- Concepts: `action.mark-source`, `ent.source-mark`, `field.source-mark.reader`, `field.source-mark.time`, `field.source-mark.section-hash`, `field.task-statement.requirement-sources`, `field.source-register.from`, `derived.sources-refusal`
+
 ## Open questions
 
 ## History
 
+- 2026-12-11: D-309: the processed mark, its writer, and the line of a statement the tool refuses by (tentative).
 - 2026-12-11: D-308: how the tool reads the register of sources and reports what its forms give (tentative).
 - 2026-12-11: D-307: the formats of the register of sources and the facts its forms read (tentative).
 - 2026-12-11: D-306: requirements from a source outside go through one register of sources, its behavior in executable forms (accepted, the owner's answers 1542 a and 1544 a).

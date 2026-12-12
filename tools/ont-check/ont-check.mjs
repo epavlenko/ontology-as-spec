@@ -88,7 +88,7 @@ import { parseAnchors, renderReference, stampOf, undeclaredSections } from "./do
 import { CAUSE_CHECK, renderReview, reviewChange } from "./review.mjs";
 import { currentRun, latestRecordTime, parseRunTexts, parseRuns, recordVerdicts, runShownWhy, runStamp, runsDue, WAYS } from "./manual-runs.mjs";
 import { LATER_DIR, LIMITATIONS_FILE, renderRounds } from "./review-rounds.mjs";
-import { checkRegister, projectContext } from "./sources.mjs";
+import { checkRegister, projectContext, sourcesWrong } from "./sources.mjs";
 import { FINDINGS_CHECK, acceptanceProblems, goalProofLacks, goalTaskLack, failedCause, fixesRange, gitEnv, heldByFixes, openWindow, overlaps, parseTaskRecords, approvedHash, readStatement, readTaskInputs, reportingFrom, taskNext, taskView, resolveRecords, rulesInput, spendOf, roundWindow, taskIds, taskState, unjudgedFindings } from "./tasks.mjs";
 import { goalLineProblem } from "./spend.mjs";
 import { compareRules, configAt, githubRepo, localRecordNotes, mainRef, recordDirs, rulesInForce, workCommit } from "./merge-gate.mjs";
@@ -2204,6 +2204,9 @@ if (cfg.reviewRounds) {
       fail("--task needs a task, and --statement an existing file", 2);
     }
     const statement = file ? readStatement(file) : null;
+    // The line Requirement-sources: refused by the forms of the register, an error of the statement's lines (D-309).
+    // ont: field.task-statement.requirement-sources, derived.sources-refusal
+    if (statement && cfg.sources) statement.wrong.push(...sourcesWrong(cfg, statement, { rounds, ctx: projectContext(cfg, { rows: glossary, retired, checks: new Set(checkById.keys()), tickets }), approach }));
     // The spend from the session logs first, where the configuration counts it so (D-169).
     const spendNow = spendOf({ cfg, task, statement, inputs: { rounds, records } });
     // The rules of main on GitHub compared with the rule file, every field, with the executor's gh, before

@@ -11,6 +11,7 @@
     "action.critique-change",
     "action.cut-slice",
     "action.derive-blind",
+    "action.mark-source",
     "action.publish-release",
     "action.record-approval",
     "action.record-correction",
