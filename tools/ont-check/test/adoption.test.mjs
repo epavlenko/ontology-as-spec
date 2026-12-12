@@ -34,13 +34,14 @@ const writeFile = (text) => {
   return f;
 };
 
-// A clone of the approach to copy the tool from: the tool without its tests, the LICENSE and the log, committed, so
-// that the copy is the tool this run tests.
+// A clone of the approach to install from: the tool without its tests, the templates, the LICENSE and the log,
+// committed, so that the copy is the tool this run tests and the install command reads the templates of this run.
 let cloneOnce = null;
 function approachClone() {
   return (cloneOnce ??= shared(() => {
     const dir = temp("ont-approach-");
     cpSync(join(TOP, "tools/ont-check"), join(dir, "tools/ont-check"), { recursive: true, filter: (src) => !src.startsWith(join(TOP, "tools/ont-check/test")) });
+    cpSync(join(TOP, "templates"), join(dir, "templates"), { recursive: true });
     cpSync(join(TOP, "LICENSE"), join(dir, "LICENSE"));
     cpSync(join(TOP, "decisions.md"), join(dir, "decisions.md"));
     for (const a of [["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "the approach"]]) assert.equal(spawnSync("git", ["-C", dir, ...a], { env: GIT_ENV }).status, 0);
@@ -84,7 +85,9 @@ function helpers(dir) {
   };
   const commit = (msg = "step") => {
     git("add", "-A");
-    const r = spawnSync("git", ["-C", dir, "commit", "-q", "--allow-empty", "-m", msg], { encoding: "utf8", env: GIT_ENV });
+    // The commits are the steps of a task, some broken on purpose: they skip the pre-commit hook the install put,
+    // which adopt.test.mjs tests (check.tool-copy.install-hooks).
+    const r = spawnSync("git", ["-C", dir, "commit", "-q", "--no-verify", "--allow-empty", "-m", msg], { encoding: "utf8", env: GIT_ENV });
     assert.equal(r.status, 0, r.stderr);
     return git("rev-parse", "HEAD");
   };
@@ -116,10 +119,11 @@ function helpers(dir) {
   return { dir, put, read, edit, git, commit, tool, list, verdicts, cfgEdit };
 }
 
-// The project the templates make, once for each way it starts: the templates copied to the root of a repository, the tool copied by
-// pin.mjs update into the directory the workflows name, and the values the project writes into its copy of the
-// workflow of the full check, its test command, the tool's runner of the suites, and the directory of reports it
-// writes; the owner's permission to publish its goal on main, and the task's branch. The way it starts is applied
+// The project the templates make, once for each way it starts: the files of the templates copied to the root of a
+// repository, and the install command, adopt.mjs of the clone of the approach, putting the copy of the tool by
+// pin.mjs update into the directory the workflows name, the workflows with the project's test command, the tool's
+// runner of the suites, the rule file, the hook, the script prepare and core.hooksPath (action.install-checks); the
+// directory of reports the project writes, which it adds to its copy of the workflow of the full check; the owner's permission to publish its goal on main, and the task's branch. The way it starts is applied
 // before main is made, so that the base of its first change already holds it: "full", the templates as they are;
 // "readme", configured as the README tells a new project to start; "bare", as the README says and with no
 // invariant or rule in its ontology, its decision log and its catalogue, and no checks in its configuration.
@@ -128,12 +132,14 @@ function made(start = "full") {
   if (!projects[start])
     shared(() => {
       const dir = temp("ont-project-");
-      cpSync(join(TOP, "templates"), dir, { recursive: true });
+      const installed = [".github", ".githooks", "package.json"].map((f) => join(TOP, "templates", f));
+      cpSync(join(TOP, "templates"), dir, { recursive: true, filter: (src) => !installed.some((f) => src === f || src.startsWith(`${f}/`)) });
       const clone = approachClone();
-      const pin = spawnSync(process.execPath, [join(clone, "tools/ont-check/pin.mjs"), "update", "--dir", TOOL], { cwd: dir, encoding: "utf8", env: GIT_ENV });
-      assert.equal(pin.status, 0, pin.stdout + pin.stderr);
       const p = helpers(dir);
-      p.edit(".github/workflows/ont-check.yml", "  ONT_TEST: npm test\n", `  ONT_TEST: node ${TOOL}/ont-check.mjs --config ont.config.json --run-suites test-report\n`);
+      p.git("init", "-q", "-b", "main");
+      const install = spawnSync(process.execPath, [join(clone, "tools/ont-check/adopt.mjs"), "--dir", dir, "--test", `node ${TOOL}/ont-check.mjs --config ont.config.json --run-suites test-report`], { encoding: "utf8", env: GIT_ENV });
+      assert.equal(install.status, 0, install.stdout + install.stderr);
+      assert.equal(p.git("config", "--get", "core.hooksPath"), ".githooks", "the install sets the hooks");
       p.edit(".github/workflows/ont-check.yml", '  ONT_REPORT: ""\n', "  ONT_REPORT: test-report\n");
       p.put(".gitignore", "test-report/\n");
       // The template of a ticket is a shape, not a ticket of the project: it is cut from the shape when its work
@@ -144,7 +150,6 @@ function made(start = "full") {
       // The project's goal and its tasks, which the owner's permission to publish names.
       p.cfgEdit((cfg) => (cfg.goals = { g: ["t", "u"] }));
       for (const d of ["reviews/rounds", "reviews/tasks", "reviews/runs"]) p.put(`${d}/.keep`, "");
-      p.git("init", "-q", "-b", "main");
       p.commit("a project made from the templates");
       const r = p.tool("approve.mjs", ["--kind", "publish", "--scope", "g", "--question", "50", "--english", ENGLISH], { ONT_REGISTRY_CMD: registry({ 50: answered("Publish the work of g?", "publish") }) });
       assert.equal(r.code, 0, r.out);

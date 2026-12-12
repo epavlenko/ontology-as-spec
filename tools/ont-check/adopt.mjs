@@ -7,11 +7,14 @@
 // its copy, its configuration, its pin and its test command; adds each key of the template configuration the
 // project's lacks, among ci, mergeGate, verdicts, narrowing, reviewRounds, taskRecords and records, keeping every key
 // and value the project gives; and prints the steps of merge-gate.mjs switch-on, changing nothing on GitHub. A second
-// run changes nothing. When a workflow of the project or its rule file differs from what it would write, it stops
-// before its first write, names each, and changes nothing (all or nothing). The hooks of the templates are not
-// installed here yet (task adoption-gates-hooks).
-// ont: action.install-checks, action.update-copy, field.merge-gate.ci-workflow, field.merge-gate.guard, field.merge-gate.rule-file, rule.gate-switched-on
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+// run changes nothing. It also puts the pre-commit hook of the templates with the project's copy and configuration,
+// adds the script prepare of the templates to the project's package.json (writing one that holds only it where the
+// project has none), and sets core.hooksPath to .githooks where the project is a Git repository
+// (rule.template-pre-commit). When a workflow of the project, its rule file, its pre-commit hook or its prepare
+// differs from what it would write, or its core.hooksPath names another directory, it stops before its first write,
+// names each, and changes nothing (all or nothing).
+// ont: action.install-checks, rule.template-pre-commit, action.update-copy, field.merge-gate.ci-workflow, field.merge-gate.guard, field.merge-gate.rule-file, rule.gate-switched-on
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,6 +27,8 @@ const TEMPLATES = join(HERE, "..", "..", "templates");
 export const ADDED_KEYS = ["ci", "mergeGate", "verdicts", "narrowing", "reviewRounds", "taskRecords", "records"];
 export const WORKFLOWS = [".github/workflows/ont-check.yml", ".github/workflows/ont-gate-guard.yml"];
 export const RULE_FILE = ".github/merge-gate.json";
+export const HOOK = ".githooks/pre-commit";
+export const HOOKS_PATH = ".githooks";
 const TEMPLATE_TOOL = "tools/ontology-as-spec";
 
 const slash = (p) => p.split("\\").join("/");
@@ -40,6 +45,27 @@ export function withEnv(text, values) {
     if (m && Object.hasOwn(values, m[2])) lines[i] = `${m[1]}${m[2]}: ${values[m[2]]}`;
   }
   return lines.join("\n");
+}
+
+// The pre-commit hook of the templates with the project's values written into the variables at its top, each as a
+// shell literal, so that a path holds its spaces and its characters as they are.
+const shellLiteral = (v) => `'${String(v).split("'").join("'\\''")}'`;
+export function withVars(text, values) {
+  return text
+    .split("\n")
+    .map((l) => {
+      const m = l.match(/^([A-Z_]+)=/);
+      return m && Object.hasOwn(values, m[1]) ? `${m[1]}=${shellLiteral(values[m[1]])}` : l;
+    })
+    .join("\n");
+}
+
+// core.hooksPath of the project: null where it is no Git repository, "" where the setting is not given.
+function hooksPath(dir) {
+  const top = spawnSync("git", ["-C", dir, "rev-parse", "--git-dir"], { encoding: "utf8", env: gitEnv() });
+  if (top.status !== 0) return null;
+  const r = spawnSync("git", ["-C", dir, "config", "--get", "core.hooksPath"], { encoding: "utf8", env: gitEnv() });
+  return r.status === 0 ? r.stdout.trim() : "";
 }
 
 // The configuration with the keys of the template it lacks, their paths made right for where the project keeps its
@@ -85,6 +111,28 @@ export function plan({ dir, tool, config, test }) {
     file(w, w.endsWith("ont-check.yml") ? withEnv(text, env) : withEnv(text, { ONT_TOOL: env.ONT_TOOL, ONT_CONFIG: env.ONT_CONFIG }));
   }
   file(RULE_FILE, readFileSync(join(TEMPLATES, RULE_FILE), "utf8"));
+  // The hook is left as Git runs it, executable: written so, or made so where the project's is the template's but
+  // lost its mode.
+  const before = writes.length;
+  file(HOOK, withVars(readFileSync(join(TEMPLATES, HOOK), "utf8"), { ONT_TOOL: env.ONT_TOOL, ONT_CONFIG: configRel }));
+  if (writes.length > before) writes.at(-1).mode = 0o755;
+  else if (existsSync(join(dir, HOOK)) && statSync(join(dir, HOOK)).isFile() && !(statSync(join(dir, HOOK)).mode & 0o100) && !conflicts.some((c) => c.startsWith(HOOK)))
+    writes.push({ rel: HOOK, modeOnly: 0o755 });
+  const prepare = JSON.parse(readFileSync(join(TEMPLATES, "package.json"), "utf8")).scripts.prepare;
+  const pkgAt = join(dir, "package.json");
+  if (!existsSync(pkgAt)) writes.push({ rel: "package.json", text: json({ scripts: { prepare } }), note: "written with the script prepare" });
+  else {
+    try {
+      const pkg = JSON.parse(readFileSync(pkgAt, "utf8"));
+      const given = pkg.scripts?.prepare;
+      if (given === undefined) writes.push({ rel: "package.json", text: json({ ...pkg, scripts: { ...(pkg.scripts ?? {}), prepare } }), note: "added the script prepare" });
+      else if (given !== prepare) conflicts.push(`package.json: its script prepare differs from the template's: ${given}`);
+    } catch (e) {
+      conflicts.push(`package.json cannot be read as JSON: ${e.message}`);
+    }
+  }
+  const hp = hooksPath(dir);
+  if (hp && hp !== HOOKS_PATH) conflicts.push(`core.hooksPath is ${hp}, not ${HOOKS_PATH}`);
   const cfgAt = join(dir, configRel);
   let cfg = {};
   if (existsSync(cfgAt)) {
@@ -97,7 +145,7 @@ export function plan({ dir, tool, config, test }) {
   const template = JSON.parse(readFileSync(join(TEMPLATES, "ont.config.json"), "utf8"));
   const { cfg: next, added } = withKeys(cfg, template, { configRel, tool });
   if (added.length) writes.push({ rel: configRel, text: json(next), added });
-  return { writes, conflicts, env };
+  return { writes, conflicts, env, setHooksPath: hp === "", repository: hp !== null };
 }
 
 function main(argv) {
@@ -126,7 +174,7 @@ function main(argv) {
   const p = plan({ dir, tool, config, test });
   // All or nothing: nothing is written while a file of the project differs from what the command would write.
   if (p.conflicts.length) {
-    console.log("ERROR · INSTALL_STOPPED · files of the project differ from the templates' with its values; nothing was changed (action.install-checks):");
+    console.log("ERROR · INSTALL_STOPPED · files or settings of the project differ from the templates' with its values; nothing was changed (action.install-checks):");
     for (const c of p.conflicts) console.log(`  ${c}`);
     console.log("Bring each in line with the template by hand, or keep it and install the rest by hand.");
     return 1;
@@ -139,11 +187,26 @@ function main(argv) {
   }
   process.stdout.write(pin.stdout);
   for (const w of p.writes) {
+    if (w.modeOnly) {
+      chmodSync(join(dir, w.rel), w.modeOnly);
+      console.log(`${w.rel}: made executable`);
+      continue;
+    }
     mkdirSync(dirname(join(dir, w.rel)), { recursive: true });
     writeFileSync(join(dir, w.rel), w.text);
-    console.log(w.added ? `${w.rel}: added ${w.added.join(", ")}` : `${w.rel}: written`);
+    if (w.mode) chmodSync(join(dir, w.rel), w.mode);
+    console.log(w.added ? `${w.rel}: added ${w.added.join(", ")}` : `${w.rel}: ${w.note ?? "written"}`);
   }
-  if (!p.writes.length) console.log("The workflows, the rule file and the configuration are already the templates': nothing to write.");
+  if (p.setHooksPath) {
+    const r = spawnSync("git", ["-C", dir, "config", "core.hooksPath", HOOKS_PATH], { encoding: "utf8", env: gitEnv() });
+    if (r.status !== 0) {
+      console.log(`ERROR · git config core.hooksPath ${HOOKS_PATH} failed: ${r.stderr}`);
+      return 1;
+    }
+    console.log(`core.hooksPath: set to ${HOOKS_PATH}`);
+  }
+  if (!p.repository) console.log(`core.hooksPath: the project is no Git repository; the script prepare sets it to ${HOOKS_PATH} on npm install in its clone.`);
+  if (!p.writes.length && !p.setHooksPath) console.log("The workflows, the rule file, the configuration and the hooks are already the templates': nothing to write.");
   const rules = JSON.parse(readFileSync(join(dir, RULE_FILE), "utf8"));
   const steps = forProject(switchOnSteps(rules, { repo: githubRepo(dir) ?? "<owner>/<repo>", file: RULE_FILE }), { tool, config });
   const lines = ["", `After the merge of the pull request of this install, switch the gate on: these steps, in this order, from ${RULE_FILE} (rule.gate-switched-on); nothing was changed on GitHub.`];
@@ -153,7 +216,8 @@ function main(argv) {
     for (const r of st.run) lines.push(`   $ ${r}`);
   });
   console.log(lines.join("\n"));
-  console.log(`INSTALLED ${p.writes.length ? p.writes.map((w) => w.rel).join(", ") : "nothing new"}`);
+  const done = [...p.writes.map((w) => w.rel), ...(p.setHooksPath ? ["core.hooksPath"] : [])];
+  console.log(`INSTALLED ${done.length ? done.join(", ") : "nothing new"}`);
   return 0;
 }
 
