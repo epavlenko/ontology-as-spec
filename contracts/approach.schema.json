@@ -1350,6 +1350,53 @@
         "changes"
       ]
     },
+    "adoption-state": {
+      "title": "Facts of an adoption",
+      "description": "The facts of one project's configuration that derived.adoption-problem reads, computed by the check from the configuration and the files it names, and given to the rule's form as one record: the facts stay in the code, and the rule that reads them is the form (D-299, D-308).",
+      "x-ont": "ent.adoption-state",
+      "type": "object",
+      "properties": {
+        "roundsOn": {
+          "description": "The configuration turns on the records of review rounds, reviewRounds.",
+          "x-ont": "field.adoption-state.rounds-on",
+          "type": "boolean"
+        },
+        "tasksOn": {
+          "description": "The configuration turns on the records of tasks, taskRecords.",
+          "x-ont": "field.adoption-state.tasks-on",
+          "type": "boolean"
+        },
+        "workflowNamed": {
+          "description": "The configuration names a CI workflow, ci.workflow (field.merge-gate.ci-workflow).",
+          "x-ont": "field.adoption-state.workflow-named",
+          "type": "boolean"
+        },
+        "workflowFile": {
+          "description": "The workflow the configuration names is a file, from the project's root; false where none is named.",
+          "x-ont": "field.adoption-state.workflow-file",
+          "type": "boolean"
+        },
+        "gateOn": {
+          "description": "The configuration turns on the merge gate, mergeGate.",
+          "x-ont": "field.adoption-state.gate-on",
+          "type": "boolean"
+        },
+        "toolCopy": {
+          "description": "The copy of the tool whose check computes the facts, from the project's configuration.",
+          "x-ont": "edge.adoption-state.tool-copy",
+          "type": "string",
+          "x-ont-ref": "ent.tool-copy"
+        }
+      },
+      "required": [
+        "roundsOn",
+        "tasksOn",
+        "workflowNamed",
+        "workflowFile",
+        "gateOn",
+        "toolCopy"
+      ]
+    },
     "gate-change": {
       "title": "Gate change",
       "description": "The record, in a pull request, that a change of gate paths is the work of a task under an approved version of its statement: one file <time>-<task>-gate-change.md in the directory the configuration names under taskRecords, Record: gate-change.",
