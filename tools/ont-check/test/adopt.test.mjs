@@ -2,22 +2,18 @@
 // empty project, on a project with its own configuration and its own directory of the copy, twice, and on a project
 // whose workflow differs from the template's.
 // ont: action.install-checks
-import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { temp, test } from "./temps.mjs";
 
 const TOOLS = join(dirname(fileURLToPath(import.meta.url)), "..");
 const TOP = join(TOOLS, "..", "..");
-const dirs = [];
-after(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })));
 const project = () => {
-  const d = mkdtempSync(join(tmpdir(), "ont-adopt-"));
-  dirs.push(d);
+  const d = temp("ont-adopt-");
   assert.equal(spawnSync("git", ["-C", d, "init", "-q", "-b", "main"]).status, 0);
   return d;
 };
