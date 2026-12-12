@@ -27,16 +27,15 @@ const SOURCE_HEADING = /^(S-(\d+))(?:\s*(?:·|—|:)\s*|\s+-\s+|\s+)(\S.*)$/;
 const LINE = new RegExp(`^(?:[-*][ \\t]+)?(${SOURCE_LINES.map((l) => l.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&")).join("|")}):[ \\t]*(.*?)\\s*$`);
 const STATEMENT_ID = /^S-(\d+)\.(\d+)$/;
 
-// A cell: a bar written \| is a bar, and a whole cell in backticks loses them (D-308).
+// A cell: a bar written \| is a bar, and a whole cell in backticks loses them and the white space inside them (D-308).
+const bare = (v) => (/^`[^`]*`$/.test(v) ? v.slice(1, -1).trim() : v);
 const cellsOf = (line) => {
   const body = line.trim().replace(/^\|/, "").replace(/\|$/, "");
   return body
     .replace(/\\\|/g, "\u0000")
     .split("|")
-    .map((c) => c.replace(/\u0000/g, "|").trim())
-    .map((c) => (/^`[^`]*`$/.test(c) ? c.slice(1, -1) : c));
+    .map((c) => bare(c.replace(/\u0000/g, "|").trim()));
 };
-const bare = (v) => (/^`[^`]*`$/.test(v) ? v.slice(1, -1) : v);
 // A quote without the quotation marks that open and close it (D-308).
 const unquoted = (q) => (/^"[\s\S]*"$/.test(q) || /^“[\s\S]*”$/.test(q) ? q.slice(1, -1).trim() : q);
 // Runs of white space made one space, so that a quote wrapped differently in its copy is found (D-308).
@@ -101,11 +100,13 @@ export function parseRegister(text) {
         out(i, `the statement ${id} is given twice`);
         continue;
       }
-      if (!quote || !place) {
-        out(i, `the statement ${id} has no ${!quote ? "quote" : "place"}`);
+      // A quote is empty when nothing stays of it once its quotation marks and white space are taken off.
+      const said = unquoted(quote);
+      if (!words(said) || !place) {
+        out(i, `the statement ${id} has no ${!words(said) ? "quote" : "place"}`);
         continue;
       }
-      current.statements.push({ id, line: i + 1, quote: unquoted(quote), place, outcome, target, reason });
+      current.statements.push({ id, line: i + 1, quote: said, place, outcome, target, reason });
       continue;
     }
     if (table) table = null;
@@ -189,7 +190,8 @@ export function registerFacts(register, ctx) {
     if (kind === "entry") return entry(t);
     if (kind === "statement") return statementIds.has(t) ? "live" : "missing";
     if (kind === "question") return "outside";
-    return null;
+    // A target of no kind the tool can look up is nothing it found (field.source-statement-state.target).
+    return "missing";
   };
   const sourceStates = [];
   const statementStates = [];

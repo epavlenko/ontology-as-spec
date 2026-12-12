@@ -215,6 +215,27 @@ test("[check.source-register.malformed] each section, line and row out of form i
   for (const [line, why] of want) assert.ok(r.out.split("\n").some((l) => l.includes(`sources.md:${line} · SOURCE_REGISTER_MALFORMED · `) && l.includes(why)), `${line} ${why}\n${r.out}`);
 });
 
+test("[check.source-register.malformed] a quote, a place or a line of a source left empty once its backticks, quotation marks and white space are taken off is out of form", () => {
+  const blank = ["``", "` `", "`  `"];
+  const quoteBlank = [...blank, '""', '" "', "“”", "“ ”", '`""`', '`" "`', "`“ ”`"];
+  const row = (quote, place) => ["S-1.1", quote, place, "taken", "`rule.due-in-two-weeks`", ""];
+  for (const q of quoteBlank) {
+    const r = parseRegister(register(section("S-1", "Empty quote", { rows: [row(q, "first line")] })));
+    assert.ok(r.malformed.some((m) => m.why === "the statement S-1.1 has no quote"), `quote ${q}: ${JSON.stringify(r.malformed)}`);
+    assert.deepEqual(r.sources[0].statements, [], `quote ${q} is read as a statement`);
+  }
+  for (const p of blank) {
+    const r = parseRegister(register(section("S-1", "Empty place", { rows: [row("The partner asked", p)] })));
+    assert.ok(r.malformed.some((m) => m.why === "the statement S-1.1 has no place"), `place ${p}: ${JSON.stringify(r.malformed)}`);
+  }
+  for (const v of blank)
+    for (const line of ["Copy", "SHA-256", "Received", "From", "Written by"]) {
+      const lines = [`Copy: brief.txt`, `SHA-256: ${sha(BRIEF)}`, "Received: 2026-12-01", "From: partner", "Written by: writer-a", "Recognized by: D-02"].map((l) => (l.startsWith(`${line}:`) ? `${line}: ${v}` : l));
+      const r = parseRegister(register(section("S-1", "Empty line", { lines })));
+      assert.ok(r.malformed.some((m) => m.why === `the source S-1 has no line ${line}:`), `${line} ${v}: ${JSON.stringify(r.malformed)}`);
+    }
+});
+
 test("[check.source-register.facts] the reader computes each field of the facts of a source and of a statement as their definitions give it", () => {
   const rows = [
     ["S-1.1", "loans last two weeks", "second line", "taken", "`rule.due-in-two-weeks`", ""],
@@ -259,7 +280,7 @@ test("[check.source-register.facts] the reader computes each field of the facts 
   assert.deepEqual(pick(of("S-1.8")), st("rejected", "entry", "superseded", false, "found"));
   assert.deepEqual(pick(of("S-1.9")), st("duplicate", "statement", "live", true, "found"));
   assert.deepEqual(pick(of("S-1.10")), st("open", "question", "outside", false, "found"));
-  assert.deepEqual(pick(of("S-1.11")), st("taken", "other", null, false, "found"));
+  assert.deepEqual(pick(of("S-1.11")), st("taken", "other", "missing", false, "found"));
   assert.deepEqual(pick(of("S-1.12")), st("taken", "row", "missing", false, "found"));
   assert.deepEqual(pick(of("S-1.13")), st(null, null, null, false, "found"));
   assert.deepEqual(pick(of("S-2.1")), st("rejected", "entry", "live", false, "found", "source-state:S-2"));
