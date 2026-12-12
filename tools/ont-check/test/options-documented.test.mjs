@@ -139,6 +139,7 @@ test("[check.tool-copy.options-documented] a configuration with every key of the
       mutate: { survivors: ["inv.x · a → b"] },
       checks: { file: "checks.md", require: ["rule"], axes: ["outcome", { name: "time", values: ["now"], each: ["rule"] }], cannotOccur: "^- No:" },
       tickets: { dir: "issues", match: "\\.md$" },
+      sources: { file: "sources.md", from: "2026-12-11T00:00:00Z" },
       docSets: [{ name: "help", dir: "help", match: "\\.md$", cover: [], checks: [], scope: "all" }, { name: "pages", files: ["README.md"] }],
       references: [{ out: "r.md", title: "R", intro: "i", classes: ["ent"], implementedOnly: true, ids: true, kinds: true, types: true, checks: true }],
       external: [{ ontology: "e.md", checks: "ec.md" }],
