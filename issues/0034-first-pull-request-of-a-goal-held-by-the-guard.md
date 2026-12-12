@@ -6,6 +6,8 @@ The guard holds the first pull request of every goal, here and in an adopting pr
 
 What an adopting project proposed, to be decided by the owner: count the permission of a goal when the goal's entry in the configuration is added by the same pull request or is on the base; and not count as work of a task the commits that change only the goal's statement and its records, made before the approval of that statement.
 
+The owner's answer, 2026-12-12: the approach is not changed for this now; the adopting project merged the first pull request of its goal once around the guard, by an administrator's merge, and its later tasks pass the guard in the usual way. The ticket stays open as a finding for later.
+
 ## Slice
 
 IDs: `rule.merge-by-task-state`, `inv.gate-path-in-approval`.
