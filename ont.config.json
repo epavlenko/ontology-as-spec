@@ -35,6 +35,9 @@
     "check.task-statement.task-next-later-branches",
     "check.task-statement.task-next-later-conditions",
     "check.task-statement.task-next-later-priority",
+    "derived.adoption-problem",
+    "check.merge-gate.adoption-problem",
+    "check.merge-gate.adoption-priority",
     "derived.statement-problem",
     "derived.source-problem",
     "derived.source-note",
@@ -466,6 +469,13 @@
       "pilot-task-next-branches-b",
       "pilot-task-next-code",
       "pilot-task-next-report"
+    ],
+    "adoption-gates": [
+      "adoption-gates-meaning",
+      "adoption-gates-check",
+      "adoption-gates-install",
+      "adoption-gates-hooks",
+      "adoption-gates-docs"
     ],
     "source-register": [
       "source-register-meaning",
