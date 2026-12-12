@@ -179,7 +179,7 @@ test("[check.test-report.apart-checks] the report gate needs no proof in its rep
 
 // A pull request that brings a suite left out of the report narrows the configuration of its base (D-262): it carries
 // the accepted entry with a source that names the narrowing on its line Narrows:, as such a pull request must.
-const AUDIT_NARROWS = `### D-14 · The audit suite runs apart from the report
+const AUDIT_NARROWS = (n) => `### D-${n} · The audit suite runs apart from the report
 
 - Date: 2026-12-03 · Status: accepted
 - Source: the owner's answer of 2026-12-03 to question 70, "a".
@@ -190,10 +190,12 @@ const AUDIT_NARROWS = `### D-14 · The audit suite runs apart from the report
 - Concepts: \`action.checkout\`.
 
 `;
+// The entry takes the next number of the example's log, whatever entries the example has.
 const withAuditEntry = (dir) => {
   const log = join(dir, "example/decisions.md");
   const text = readFileSync(log, "utf8");
-  writeFileSync(log, text.replace("## Open questions", `${AUDIT_NARROWS}## Open questions`));
+  const next = Math.max(...[...text.matchAll(/^### D-(\d+) ·/gm)].map((m) => Number(m[1]))) + 1;
+  writeFileSync(log, text.replace("## Open questions", `${AUDIT_NARROWS(next)}## Open questions`));
 };
 
 // (c) with the base of a pull request, as CI judges it: a pull request that brings a suite left out of the report, whose

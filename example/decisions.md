@@ -74,6 +74,15 @@ Log rules:
 - Rejected: hiding the button (looks broken); leaving it enabled and refusing on the press (the member learns the rule only by trying).
 - Concepts: `view.member.loans`, `action.renew`, `rule.renewal`.
 
+### D-14 · The notes of the branch staff are a source of requirements
+
+- Date: 2026-12-11 · Status: accepted
+- Source: the owner's message of 2026-10-16: read the notes of the branch staff from the opening meeting as requirements, each line kept or turned down for a reason.
+- Decision: the notes of the branch staff from the opening meeting, 2026-10-15, are a source of the library's requirements, `S-1` of [sources.md](./sources.md), with its verbatim copy in `sources/branch-notes.txt`; each of its statements has its outcome there. What the notes asked that this log turned down stays turned down by its own entry, as the fines of D-03.
+- Why: the staff's words are not the owner's decision; recognized as a source, they are kept whole with what became of each, so that a statement nobody wrote down shows as a gap.
+- Rejected: copying the notes into the ontology line by line (the owner decides what the library does, the staff ask); no record of them (a turned-down request comes back with nothing to say why).
+- Concepts: `rule.loan-period`, `rule.pickup-window`, `action.renew`.
+
 ## Tentative
 
 ### D-05 · A reserved item waits three days

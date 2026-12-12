@@ -8,6 +8,7 @@ A library lends books, games and tools. Members borrow items, wait in a queue fo
 | ------------------------------------------------------ | ---------------------------------------------------------- |
 | [ontology.md](./ontology.md)                           | the ontology: one definition table per entity and one for screens, with the formal forms of its rows in behavior blocks for the oracle, the implementation table, known divergences and retired IDs |
 | [decisions.md](./decisions.md)                         | the decision log                                           |
+| [sources.md](./sources.md)                             | the register of sources: the staff's notes, kept whole in `sources/`, each statement with its outcome, all six of them, and a second reader's processed mark in `source-marks/` |
 | [mockup/index.html](./mockup/index.html)               | the mockup with `data-ont`; tooltips come from `mockup/ontology.js` |
 | [mockup/ontology-map.md](./mockup/ontology-map.md)     | the UI-to-ontology map                                     |
 | [checks.md](./checks.md)                               | the check catalogue: what must hold, for any implementation, and a trace of each check for the oracle |

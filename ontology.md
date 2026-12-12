@@ -2172,6 +2172,7 @@ The stage of each key of the list of the audit's keys, `tools/ont-check/test/aud
 
 ## Revision history
 
+- 2026-12-11: task source-register-adoption: no definition changes; the templates and the example carry the register of sources, `rule.source-before-ontology` is a row of the agents' section of the templates, and the register is a step of adoption (D-311).
 - 2026-12-11: task adoption-gates-meaning: a project with records of rounds or tasks must name its CI workflow and turn its merge gate on (`inv.ci-workflow-present`, by the form of `derived.adoption-problem` over `ent.adoption-state`); the install command `action.install-checks` and the pre-commit hook of the templates `rule.template-pre-commit` are added; D-310; the marks of the audit are revised by task adoption-gates-check, which brings the gate they name.
 - 2026-12-11: task source-register-statement: `action.mark-source`, the writer of the processed mark, which refuses as `derived.sources-refusal` would refuse a statement naming the source alone once the mark were written; `ent.source-mark` says where the mark is kept and its lines (D-309).
 - 2026-12-11: task source-register-check: `inv.source-register-readable`, the form of the register the tool reads it by and the codes of a register it cannot read (D-308); `field.source.copy` says what its path is relative to.
