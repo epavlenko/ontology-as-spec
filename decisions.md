@@ -3047,10 +3047,23 @@ The approach applied to itself: decisions about how the approach is described an
 - Rejected (the executor's choices): a form of its own for the writer's refusal, a second copy of the rule of a processed source; the marks in the directory of the records of tasks, which a project with a register and no records of tasks does not have; a mark current by the hash of the whole register, which every new source would make stale.
 - Concepts: `action.mark-source`, `ent.source-mark`, `field.source-mark.reader`, `field.source-mark.time`, `field.source-mark.section-hash`, `field.task-statement.requirement-sources`, `field.source-register.from`, `derived.sources-refusal`
 
+### D-311 · The register of sources in the templates, the example and the steps of adoption
+
+- Date: 2026-12-11 · Status: tentative
+- Why tentative: the executor's choices in task source-register-adoption, the fourth task of goal source-register, under its approved statement, version 1, items 1 to 3; the thread of the goal accepts or changes them at the review of the result.
+- Course: adds to D-306 and D-309.
+  - The templates have `sources.md`, its rules and the form of a source in a fenced block, which the check does not read, and no source of its own. Their `ont.config.json` does not name it: a project names it on `sources.file` when its first source outside arrives, as their README and the last step of adoption say, so that a project with no such source writes no line `Requirement-sources:` on its statements; `agents-section.md` has the row of a requirement from a source outside, naming `rule.source-before-ontology`.
+  - The example has one source, the notes of the library's staff, fictional, with its verbatim copy in `example/sources/`, recognized by its own entry D-14, seven statements with each of the six outcomes, and the processed mark the writer wrote for a second reader in `example/source-marks/`. Its `ont.config.json` names the register and sets `sources.from` to the time the example adopted it, as a project with tasks in flight does, so that the records of tasks reviewed before it, which the tests of the tool build on the example, need no line `Requirement-sources:`.
+  - The register is the last step of "Adopting the approach" in `docs/lifecycle.md`, after the oracle, so that the steps before it keep their numbers, which other texts name; the skill names it in its step of the decision log.
+- Why: a template that holds the form with no data of its own, and an example that shows every outcome, are how the approach's other files are adopted (D-04).
+- Rejected (the executor's choices): a source in the template, which every project would have to delete; the key `sources.file` in the templates' configuration from the start, which would make every statement of a project with no source outside carry `Requirement-sources: none — …`; a step of adoption between the decision log and the check, which would renumber the steps other texts name.
+- Concepts: `rule.source-before-ontology`, `field.source-register.file`, `action.mark-source`
+
 ## Open questions
 
 ## History
 
+- 2026-12-11: D-311: the register of sources in the templates, the example and the steps of adoption (tentative).
 - 2026-12-11: D-309: the processed mark, its writer, and the line of a statement the tool refuses by (tentative).
 - 2026-12-11: D-308: how the tool reads the register of sources and reports what its forms give (tentative).
 - 2026-12-11: D-307: the formats of the register of sources and the facts its forms read (tentative).
