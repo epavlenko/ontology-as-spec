@@ -1586,7 +1586,7 @@
     },
     "round-brief": {
       "title": "Round brief",
-      "description": "The brief of one round of review that round.mjs brief gives: its lines, kept once in ont-briefs/ of the Git directory of the working copy, never in the tree, so that a linked worktree keeps its own; the executor puts them first in the reviewer's brief, and the reviewer's reply begins with them word for word.",
+      "description": "The brief of one round of review that round.mjs brief gives: its lines, kept once in ont-briefs/ of the Git directory of the working copy, never in the tree, so that a linked worktree keeps its own; the executor puts them first in the reviewer's brief, and the reviewer's reply begins with them word for word. One asked for again on the same version is the same brief, Brief-time: included (action.brief-round, D-313).",
       "x-ont": "ent.round-brief",
       "type": "object",
       "properties": {

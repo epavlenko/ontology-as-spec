@@ -401,6 +401,92 @@ test("[check.round-brief.allowed] the first round after done is briefed from a l
   assert.match(afterCause.out, new RegExp(`^Commits: ${d3}$`, "m"));
 });
 
+// The directory of the briefs of a project's clone, and the text of one kept, or null.
+const keptText = (p, name) => (existsSync(join(p.dir, ".git/ont-briefs", name)) ? readFileSync(join(p.dir, ".git/ont-briefs", name), "utf8") : null);
+// The lines of a brief as round.mjs brief printed them, before its line BRIEF.
+const linesOf = (out) => out.split("\nBRIEF ")[0];
+
+test("[check.round-brief.done-when-required] a statement of a task or of a goal with no command of done is refused at either step, and briefed once it has one", () => {
+  for (const task of ["t", "g"]) {
+    const p = project({ fromLogs: false });
+    const file = join(temp("ont-statement-"), "statement.md");
+    const brief = (step = "statement") => p.tool("round.mjs", ["brief", task, "--step", step, "--statement", file]);
+    for (const line of ["", "Done-when:\n", "Done when: true\n"]) {
+      writeFileSync(file, `# A statement\n\n## What to do\n\n1. one\n\n${line}`);
+      for (const step of ["statement", "result"]) {
+        const r = brief(step);
+        assert.equal(r.code, 1, r.out);
+        assert.match(r.out, /no brief written: the statement .* has no line Done-when: with a command of done/);
+      }
+      assert.equal(keptText(p, `${task}-statement-review.brief`), null);
+    }
+    writeFileSync(file, "# A statement\n\n## What to do\n\n1. one\n\nDone-when: true\n");
+    const ok = brief();
+    assert.equal(ok.code, 0, ok.out);
+    assert.match(ok.out, new RegExp(`^Task: ${task}$`, "m"));
+  }
+});
+
+test("[check.round-brief.repeat-kept] a brief asked for again on the same version is the one given before, of a statement and of a result, and its reply is recorded; another version, another result or a kept file with no time gives a new one", () => {
+  // A brief kept is dated back by hand, so that a new one could not carry its time by chance.
+  const dateBack = (p, name) => {
+    const f = join(p.dir, ".git/ont-briefs", name);
+    writeFileSync(f, readFileSync(f, "utf8").replace(/^Brief-time: .*$/m, "Brief-time: 2026-11-02T10:00:00Z"));
+    return readFileSync(f, "utf8");
+  };
+  const sName = "t-statement-review.brief";
+  const p = project({ fromLogs: false });
+  const st = statement();
+  const brief = () => p.tool("round.mjs", ["brief", "t", "--step", "statement", "--statement", st.file]);
+  assert.equal(brief().code, 0);
+  const first = dateBack(p, sName);
+  p.put("app.mjs", "// a commit of other work while the review runs\n");
+  p.commit("other work");
+  const again = brief();
+  assert.equal(again.code, 0, again.out);
+  assert.equal(`${linesOf(again.out)}\n`, first);
+  assert.match(again.out, /given before, at 2026-11-02T10:00:00Z, on the same version/);
+  assert.equal(keptText(p, sName), first);
+  // A kept file with no time it can read is no brief given before.
+  writeFileSync(join(p.dir, ".git/ont-briefs", sName), first.replace(/^Brief-time: .*\n/m, ""));
+  assert.doesNotMatch(brief().out, /given before/);
+  assert.match(keptText(p, sName), /^Brief-time: \d{4}-/m);
+  // The statement changed: a new brief of the new version.
+  dateBack(p, sName);
+  writeFileSync(st.file, `${readFileSync(st.file, "utf8")}\nOne more line.\n`);
+  const changed = brief();
+  assert.doesNotMatch(changed.out, /given before/);
+  assert.match(changed.out, new RegExp(`^Statement-hash: ${sha256(readFileSync(st.file))}$`, "m"));
+  assert.doesNotMatch(keptText(p, sName), /2026-11-02T10:00:00Z/);
+  // The reply to the first brief is recorded after the repeat.
+  const sent = dateBack(p, sName);
+  assert.equal(brief().code, 0);
+  const rec = p.tool("round.mjs", ["record", "t", "--from", writeFile(`${sent}By: a model (a provider)\n\nNo findings.\n`)]);
+  assert.equal(rec.code, 0, rec.out);
+  assert.equal(keptText(p, sName), null);
+
+  // The round of a result: the same record of done gives the same brief, a newer one on a new tree a new one.
+  const rName = "t-result-review.brief";
+  const { p: q, st: s2 } = approved();
+  const result = () => q.tool("round.mjs", ["brief", "t", "--step", "result", "--statement", s2.file]);
+  const c1 = q.git("rev-parse", "HEAD");
+  doneRecord(q, c1, s2, at(10));
+  q.commit("done");
+  assert.equal(result().code, 0);
+  const given = dateBack(q, rName);
+  const repeat = result();
+  assert.equal(`${linesOf(repeat.out)}\n`, given, repeat.out);
+  assert.equal(keptText(q, rName), given);
+  q.put("app.mjs", "// more work\n");
+  const c2 = q.commit("more work");
+  doneRecord(q, c2, s2, at(20));
+  q.commit("done again");
+  const next = result();
+  assert.equal(next.code, 0, next.out);
+  assert.doesNotMatch(next.out, /given before/);
+  assert.match(next.out, new RegExp(`^Commits: ${c2}$`, "m"));
+});
+
 // A task whose rounds of the result stagnate: full round 1 and narrow round 1 find the same important class,
 // on two results, the owner's answer to the gate of the narrow round giving one round, full round 2 (D-210, D-213); with
 // condition, the second is full round 2 and C, the reviewer having confirmed the goal's condition. The next action

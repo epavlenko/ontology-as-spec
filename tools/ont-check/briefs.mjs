@@ -2,7 +2,7 @@
 // not yet recorded, in the directory ont-briefs/ of the Git directory of the working copy, so that a
 // linked worktree keeps its own, and nothing of it is in the tree. A brief is used once: the record of
 // its round removes it.
-// ont: ent.round-brief, field.round-brief.lines, edge.round-brief.round, edge.round-brief.statement
+// ont: ent.round-brief, action.brief-round, field.round-brief.lines, edge.round-brief.round, edge.round-brief.statement
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
@@ -45,6 +45,15 @@ export function readBrief(base, task, step) {
   const dir = briefsDir(base);
   const f = dir && join(dir, fileOf(task, step));
   return f && existsSync(f) ? { file: f, brief: parseBrief(readFileSync(f, "utf8")), text: readFileSync(f, "utf8").trimEnd() } : null;
+}
+// The brief kept of the same round on the same version as b, or null (action.brief-round, D-313): every line
+// but Brief-time: is b's, and Commits: too on a round of the statement, whose version is the hash of its file,
+// wherever HEAD stands. A kept file with no time to read is no brief given before.
+export function keptBrief(base, b) {
+  const kept = readBrief(base, b.Task, b.Step);
+  if (!kept || !Number.isFinite(Date.parse(kept.brief["Brief-time"] ?? ""))) return null;
+  const free = b.Step === "statement-review" ? ["Brief-time", "Commits"] : ["Brief-time"];
+  return BRIEF_FIELDS.every((k) => free.includes(k) || (kept.brief[k] ?? null) === (b[k] ?? null)) ? kept : null;
 }
 export const removeBrief = (file) => rmSync(file, { force: true });
 // Every brief kept and not yet recorded, as the start of a unit reads them: task, step, number and time,

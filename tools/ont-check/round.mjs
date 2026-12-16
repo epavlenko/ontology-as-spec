@@ -12,7 +12,8 @@
 // has none or one the tool refuses. When the next action names stagnation, it needs --cause FILE, the
 // analysis of the cause (D-182), whose SHA-256 the brief carries on Cause: and whose text it prints after the
 // lines; --cause is refused elsewhere (D-183). It writes the brief into ont-briefs/ of the Git directory and
-// prints its lines, which the executor puts at the top of the reviewer's brief.
+// prints its lines, which the executor puts at the top of the reviewer's brief. It refuses a statement with no
+// command of done, and asked again on the same version it prints the kept brief and writes nothing (D-313).
 // record takes the brief, used once, and the reviewer's reply, whose first lines are the brief's word for
 // word, Cause: among them, which it copies into the record, then By:, for a round of the result Condition: and Acceptance: clean, or refused with its findings
 // under it, and the table of the findings on merging, as skills/change-review asks for them (D-172); the
@@ -35,7 +36,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { briefText, readBrief, removeBrief, writeBrief } from "./briefs.mjs";
+import { briefText, keptBrief, readBrief, removeBrief, writeBrief } from "./briefs.mjs";
 import { gitEnv, loadConfig } from "./lib.mjs";
 import { CLASS_SEP, NEVER_CARRIED, latestRecordTime, outsideRecord, parseRuns } from "./manual-runs.mjs";
 import { APPROVAL_RULES, CAUSE, GOAL_REVIEW, LATER_DIR, LIMITATIONS_FILE, ONE_REVIEW, TASK_NAME, evidenceNamed, filesAtCommit, isClean } from "./review-rounds.mjs";
@@ -389,6 +390,8 @@ function main(argv) {
     const file = value("--statement");
     if (!file || !existsSync(file)) return refuse("give the statement with --statement FILE");
     const statement = readStatement(file);
+    // A statement whose result nothing can check is not reviewed, a task's or a goal's (action.brief-round, D-313).
+    if (!statement.doneWhen.length) return refuse(`the statement ${file} has no line Done-when: with a command of done: write one before its review (field.task-statement.done-when)`);
     // The spend first, from the logs where the configuration counts it so (D-169), by the version in force,
     // as --task counts it (D-175): spend that cannot be counted refuses; spend itself refuses nothing (D-209).
     const sp = spendOf({ cfg, task, statement, inputs });
@@ -433,11 +436,14 @@ function main(argv) {
       // After every record kept, so that no verdict given before the brief reads as given for its round (D-194).
       "Brief-time": timeAfter(latestRecordTime(cfg)),
     };
-    const at = writeBrief(cfg.base, brief);
-    console.log(briefText(brief));
+    // Asked again on the same version, the brief is the one given before, byte for byte, so that a reply to it
+    // is recorded (action.brief-round, D-313).
+    const given = keptBrief(cfg.base, brief);
+    const at = given ? given.file : writeBrief(cfg.base, brief);
+    console.log(given ? given.text : briefText(brief));
     // The analysis goes into the reviewer's brief after the lines, which alone the reply repeats.
     if (cause) console.log(`\n## The analysis of the cause (Cause: ${brief.Cause})\n\n${cause.toString("utf8").trimEnd()}\n`);
-    console.log(`BRIEF ${task}: ${ok.narrow ? "narrow" : "full"} round ${ok.number} of the ${step === "result-review" ? "result" : "statement"}${ok.acceptanceOnly ? ", for the verdict of acceptance alone on the same result" : ""}${cause ? ", after the analysis of the cause printed above, which goes into the reviewer's brief too" : ""}; the lines above go first in the reviewer's brief, and its reply begins with them word for word (kept in ${at})`);
+    console.log(`BRIEF ${task}: ${ok.narrow ? "narrow" : "full"} round ${ok.number} of the ${step === "result-review" ? "result" : "statement"}${ok.acceptanceOnly ? ", for the verdict of acceptance alone on the same result" : ""}${cause ? ", after the analysis of the cause printed above, which goes into the reviewer's brief too" : ""}; the lines above go first in the reviewer's brief, and its reply begins with them word for word (${given ? `given before, at ${given.brief["Brief-time"]}, on the same version, and kept as it was` : "kept"} in ${at})`);
     return 0;
   }
   // record

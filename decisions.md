@@ -3080,10 +3080,21 @@ The approach applied to itself: decisions about how the approach is described an
 - Rejected (the executor's choices): turning the key into a gate of its own with a test of its prose, since the step's breach is the very configuration the check now refuses, which a gate of its own would test again.
 - Concepts: `inv.ci-workflow-present`, `field.merge-gate.ci-workflow`, `ent.audit-key`
 
+### D-313 · The review of a statement is asked for when it is finished, and its brief is refused without a command of done and given again on the same version
+
+- Date: 2026-12-16 · Status: accepted
+- Source: the owner's answers to registry questions 1619 and 1620, 2026-12-16, given by voice and translated from Russian: "I confirm the questions so that the work starts and", and "I allow the merge". Question 1619 asked to fix the obligatory start of the review right after a statement is written, in the protocol too; question 1620 asked to allow three changes of the protocol: "require the review when the statement is written, refuse a brief with no condition Done-when, give the earlier brief back on a repeat of the same version". Each answer took the recommended option, read so by the executor, since neither names its letter.
+- Course: adds to D-183, D-194 and D-219; edits no entry.
+- Decision: `rule.work-under-approval` says also that the executor asks for the review of a statement in the same action that finishes it, for work put off too, and that a review which approves the version is no permission of the owner where the work needs one. `round.mjs brief` refuses a statement, a task's or a goal's, with no line `Done-when:` that holds a command. Asked again for the same round on the same version, it prints the brief kept in the working copy, `Brief-time:` included, and leaves its file as it was.
+- Why: a review asked for only when the work starts holds the start; a draft with no condition of done was briefed and reviewed for nothing; and a second brief on the same version, with a new time, made `round.mjs record` refuse the reply to the first one.
+- Rejected (the executor's choices): a record that the brief was sent, with a link of the thread it went to (the tool knows no orchestrator, and whoever runs the threads keeps it); one brief shared by the linked worktrees (`ent.round-brief` gives each its own); a new brief of a statement when only `Commits:` differs (the version is the hash of the file, and a commit made while the review runs would refuse its reply).
+- Concepts: `rule.work-under-approval`, `action.brief-round`, `ent.round-brief`, `field.task-statement.done-when`
+
 ## Open questions
 
 ## History
 
+- 2026-12-16: D-313: the review of a statement is asked for when it is finished, and its brief is refused without a command of done and given again on the same version (accepted, the owner's answers to questions 1619 and 1620).
 - 2026-12-12: D-312: the marks of the audit on an adopter's CI name the check that refuses a project without it (tentative).
 - 2026-12-11: D-311: the register of sources in the templates, the example and the steps of adoption (tentative).
 - 2026-12-11: D-310: a project with records of rounds or tasks names its CI and merge gate, and one command installs them (accepted, the owner's answers 1540 a and 1546 a).
