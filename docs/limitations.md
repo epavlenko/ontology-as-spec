@@ -263,6 +263,11 @@ The owner's answers are kept in a registry outside the repository, which CI does
 
 The guard refuses a commit of the work made before the task's first approval by the time its committer gave it (D-260). Git takes that time from the committer's clock or from what the committer sets, so a commit dated after the approval passes whenever it was written; the owner accepted that the gate does not stop a deliberate forgery of records or times (his answer to question 1036, a).
 
+<!-- ont: rule.work-under-approval@a14b00 -->
+### A review asked for late is not refused
+
+The review of a statement is asked for in the action that finishes it, for work put off too (`rule.work-under-approval`, D-313). The tool sees a statement only when it is given the file, so neither it nor the guard knows when the statement was finished: a review asked for later, just before the work, passes like one asked for at once. Two working copies that brief the same version each give a brief of their own, with its own time, since each keeps its own. Whoever runs the threads of work sees to the first and keeps one brief a version.
+
 <!-- ont: derived.statement-state@36e909 -->
 ### A statement edited after its approval is seen only where its file is given
 
