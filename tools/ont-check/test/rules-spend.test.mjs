@@ -308,7 +308,9 @@ test("[check.task-statement.old-budget-history] lines Budget-, an unreadable Bud
 test("[check.task-statement.no-done-command] an approved version with no line Done-when: is the question of branch no command of done, and done.mjs refuses", () => {
   const p = base();
   const st = statement({ done: null });
-  statementRound(p, st);
+  // Approved before round.mjs brief refused such a statement (D-313): the record of its one review.
+  p.put("reviews/rounds/20261101T100000Z-t-statement-1.md", ["Task: t", "Step: statement-review", "Narrow: false", "Number: 1", "Time: 2026-11-01T10:00:00Z", "By: m (p)", `Statement-hash: ${st.hash}`, "Approval-rule: one-review", ""].join("\n"));
+  p.commit("a round of the statement");
   const n = p.next(st);
   assert.equal(n.branch, "no command of done", n.say);
   assert.equal(n.kind, "question");
