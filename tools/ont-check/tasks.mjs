@@ -487,19 +487,38 @@ export const reportingFrom = (records, env = process.env) => ({ records: records
 // scope, a goal of the configuration's goals or a task, By: owner, the question of the registry, the source and
 // the time; it names no version of a statement and approves none.
 // ont: ent.publish-permission, field.publish-permission.scope, field.publish-permission.question, field.publish-permission.by, field.publish-permission.source, field.publish-permission.time
+// Of the origin order (D-314), the owner's order of one task under his standing rule: no Question:, the two
+// messages, Site: none and the repository whose conditions were checked; a record with no Origin: is of the
+// origin question, as every record written before.
+// ont: field.publish-permission.origin, field.publish-permission.rule-message, field.publish-permission.order-message, field.publish-permission.site, field.publish-permission.repository
+export const ORIGINS = ["question", "order"];
+export const MESSAGE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$/;
+export const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 export function publicationOf(field) {
   const [scope, by, question, source, time] = ["Scope", "By", "Question", "Source", "Time"].map(field);
+  const origin = field("Origin") ?? "question";
+  const [rule, order, site, repository] = ["Rule-message", "Order-message", "Site", "Repository"].map(field);
+  const ofOrder = origin === "order";
   const wrong = [
+    !ORIGINS.includes(origin) && `origin ${origin} is neither question nor order`,
     !scope && "no scope: the goal or the task whose work it allows to publish",
     scope && !TASK_NAME.test(scope) && `scope ${scope} is not lower-case letters, digits and hyphens`,
     field("Statement-hash") !== null && "a permission to publish names no version of a statement",
     field("Task") !== null && "a permission to publish names its scope on Scope:, not a task on Task:",
     by !== "owner" && `by ${by ?? "(none)"}, not by owner: only the owner allows to publish`,
-    !/^\d+$/.test(question ?? "") && `question ${question ?? "(none)"} is not the number of a question of the registry`,
+    !ofOrder && !/^\d+$/.test(question ?? "") && `question ${question ?? "(none)"} is not the number of a question of the registry`,
+    !ofOrder && [rule, order, site, repository].some((x) => x !== null) && "a permission of the origin question names no messages, site or repository",
+    ofOrder && question !== null && "a permission of the origin order carries no question: it claims no answer the owner did not give",
+    ofOrder && !MESSAGE_ID.test(rule ?? "") && `rule message ${rule ?? "(none)"} is not the ID of a message`,
+    ofOrder && !MESSAGE_ID.test(order ?? "") && `order message ${order ?? "(none)"} is not the ID of a message`,
+    ofOrder && rule && rule === order && "the rule message and the order message are the same message",
+    ofOrder && site !== "none" && `site ${site ?? "(none)"} is not none`,
+    ofOrder && !REPOSITORY.test(repository ?? "") && `repository ${repository ?? "(none)"} is not <owner>/<repo>`,
+    ofOrder && scope && /^(?:product-)?release-\d+-\d+-\d+$/.test(scope) && `a permission of the origin order covers one task, never the release ${scope}`,
     !source && "no source: the owner's answer it rests on, with the date",
     !realTime(time) && `time ${time ?? "(none)"} is not a UTC time to the second`,
   ].filter(Boolean);
-  return { wrong, record: { kind: "publish", scope, by, question, source, time } };
+  return { wrong, record: { kind: "publish", origin, scope, by, question, source, time, ...(ofOrder ? { ruleMessage: rule, orderMessage: order, site, repository } : {}) } };
 }
 
 // A snapshot of spend (D-169): the three sums of a unit of spend, of its task and of one round, from the

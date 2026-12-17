@@ -1071,7 +1071,7 @@
     },
     "publish-permission": {
       "title": "Publish permission",
-      "description": "The owner's permission to publish the work of a goal or of a task, in his own words: one file <time>-<scope>-publish.md in the directory the configuration names under taskRecords, Record: approval with Kind: publish; no approval of a version of a statement, and it names none.",
+      "description": "The owner's permission to publish the work of a goal or of a task, in his own words: one file <time>-<scope>-publish.md in the directory the configuration names under taskRecords, Record: approval with Kind: publish; no approval of a version of a statement, and it names none. It has one of two origins (field.publish-permission.origin): his answer to a question of the registry, or his order of one task under his standing rule (D-314).",
       "x-ont": "ent.publish-permission",
       "type": "object",
       "properties": {
@@ -1080,8 +1080,38 @@
           "x-ont": "field.publish-permission.scope",
           "type": "string"
         },
+        "origin": {
+          "description": "question, the default, which every record with no line has, as every record written before D-314: the owner's answer to a question of the registry. order: the owner's order of one task under his standing rule that allows the merge of a task he set after its acceptance where the project has no open public site, proved by his two messages; its scope is a task, never a goal or a release (D-314).",
+          "x-ont": "field.publish-permission.origin",
+          "enum": [
+            "question",
+            "order"
+          ]
+        },
+        "ruleMessage": {
+          "description": "On the origin order, required: the ID of the owner's message that holds his standing rule, which the registry's command marks as that rule.",
+          "x-ont": "field.publish-permission.rule-message",
+          "type": "string"
+        },
+        "orderMessage": {
+          "description": "On the origin order, required: the ID of the owner's message that orders the task, another than the rule message, named whole by the version of the task's statement approved in force when the record was written; the reviewer of that statement compared it with the order.",
+          "x-ont": "field.publish-permission.order-message",
+          "type": "string"
+        },
+        "site": {
+          "description": "On the origin order, required: none, the registry's command having answered that the project has no open public site when the record was written.",
+          "x-ont": "field.publish-permission.site",
+          "enum": [
+            "none"
+          ]
+        },
+        "repository": {
+          "description": "On the origin order, required: <owner>/<repo>, the GitHub repository of the working copy the record was written in, whose conditions were checked; the guard counts the record only in that repository.",
+          "x-ont": "field.publish-permission.repository",
+          "type": "string"
+        },
         "question": {
-          "description": "The number of the question of the registry whose answer the record carries; the question names the scope.",
+          "description": "On the origin question, required: the number of the question of the registry whose answer the record carries; the question names the scope. A record of the origin order carries none, so that it claims no answer the owner did not give (D-314).",
           "x-ont": "field.publish-permission.question",
           "type": "integer"
         },
@@ -1091,7 +1121,7 @@
           "type": "string"
         },
         "source": {
-          "description": "The number of the question, the date of the answer, the option chosen, whose value is publish, and the English translation of the owner's words, marked translated from Russian.",
+          "description": "On the origin question: the number of the question, the date of the answer, the option chosen, whose value is publish, and the English translation of the owner's words, marked translated from Russian. On the origin order: the IDs and dates of the two messages and the English translation of the owner's words, marked translated (D-314).",
           "x-ont": "field.publish-permission.source",
           "type": "string"
         },
@@ -1102,7 +1132,7 @@
           "format": "date-time"
         },
         "guard": {
-          "description": "The gate whose guard reads the permission, on the base of a pull request or added by it, for the merge by the state of the task (rule.merge-by-task-state).",
+          "description": "The gate whose guard reads the permission, on the base of a pull request or added by it, for the merge by the state of the task (rule.merge-by-task-state); a permission of the origin order only as rule.order-permission-held says (D-314).",
           "x-ont": "edge.publish-permission.guard",
           "type": "string",
           "x-ont-ref": "ent.merge-gate"
@@ -1110,6 +1140,10 @@
       },
       "required": [
         "scope",
+        "ruleMessage",
+        "orderMessage",
+        "site",
+        "repository",
         "question",
         "by",
         "source",

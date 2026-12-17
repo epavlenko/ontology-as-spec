@@ -895,3 +895,124 @@ test("[check.merge-gate.rules-drift-workflow] the guard compares the token's fie
   assert.doesNotMatch(drift, /secrets\.|write/);
   assert.match(drift, /run: node tools\/ont-check\/merge-gate\.mjs rules --repo "\$REPO" --fields all\n/);
 });
+
+// ── The origin order (D-314) ───────────────────────────────────────────────────────────────────────
+
+// A registry's command that answers "message <id>" and "site <owner>/<repo>" from a file of entries, keyed by
+// its arguments joined by a space; a missing key fails.
+function orderRegistry(entries) {
+  const d = temp("ont-registry-order-");
+  writeFileSync(join(d, "entries.json"), JSON.stringify(entries));
+  writeFileSync(join(d, "registry.mjs"), `import { readFileSync } from "node:fs";\nconst e = JSON.parse(readFileSync(${JSON.stringify(join(d, "entries.json"))}, "utf8"))[process.argv.slice(2).join(" ")];\nif (!e) process.exit(1);\nconsole.log(JSON.stringify(e));\n`);
+  return `${process.execPath} ${join(d, "registry.mjs")}`;
+}
+const RULE_ID = "msg-rule-1";
+const ORDER_ID = "msg-order-1";
+const ownerMessages = (edit = (e) => e) =>
+  edit({
+    [`message ${RULE_ID}`]: { id: RULE_ID, by: "owner", date: "2026-12-17", rule: "merge-after-acceptance-no-public-site" },
+    [`message ${ORDER_ID}`]: { id: ORDER_ID, by: "owner", date: "2026-12-16", rule: null },
+    "site o/r": { repo: "o/r", publicSite: null },
+  });
+// A base with no permission, its remote origin o/r on GitHub, and task t approved by a clean round of a
+// statement that names the order.
+function orderBase() {
+  const p = base({ publish: null });
+  p.git("remote", "add", "origin", "https://github.com/o/r.git");
+  const st = statement({ extra: `The owner's order: message ${ORDER_ID}.\n\n` });
+  statementRound(p, st);
+  return { p, st };
+}
+const byOrder = (p, st, { scope = "t", registry: reg = ownerMessages(), gh = { "repos/o/r": { private: true } }, rule = RULE_ID, order = ORDER_ID, repo = "o/r", file = st.file, more = [] } = {}) =>
+  p.tool("approve.mjs", ["--kind", "publish", "--scope", scope, "--rule-message", rule, "--order-message", order, "--repo", repo, "--statement", file, "--english", ENGLISH, ...more], { ONT_REGISTRY_CMD: orderRegistry(reg), ONT_GH_CMD: ghStub(gh) });
+
+test("[check.publish-permission.by-order] the owner's order under his standing rule writes a permission of one task with both messages and no question; a goal, a release, a question, one ID twice, a message not his, a rule not marked, no site, a public repository, another repository and another version write nothing", () => {
+  const { p, st } = orderBase();
+  const none = () => readdirSync(join(p.dir, "reviews/tasks")).filter((f) => f.endsWith("-publish.md")).length;
+  const refusals = [
+    [{ scope: "g" }, /never the goal g/],
+    [{ scope: "release-0-2-1" }, /never the release release-0-2-1/],
+    [{ more: ["--question", "3"] }, /no answer to a question/],
+    [{ order: RULE_ID }, /the same message/],
+    [{ registry: ownerMessages((e) => ({ ...e, [`message ${ORDER_ID}`]: { ...e[`message ${ORDER_ID}`], by: "agent" } })) }, /does not give message msg-order-1 as the owner's/],
+    [{ registry: ownerMessages((e) => ({ ...e, [`message ${RULE_ID}`]: { ...e[`message ${RULE_ID}`], rule: null } })) }, /does not mark message msg-rule-1 as the owner's standing rule/],
+    [{ registry: ownerMessages((e) => (delete e["site o/r"], e)) }, /registry's command failed/],
+    [{ registry: ownerMessages((e) => ({ ...e, "site o/r": { repo: "o/r", publicSite: "https://example.org" } })) }, /has no open public site: https:\/\/example\.org/],
+    [{ gh: { "repos/o/r": { private: false } } }, /does not answer that o\/r is private/],
+    [{ gh: {} }, /did not answer whether o\/r is private/],
+    [{ repo: "o/other" }, /not the repository of the working copy, o\/r/],
+    [{ file: statement({ extra: `The owner's order: message ${ORDER_ID}.\n\nAnother line.\n` }).file }, /not version .* which is approved in force/],
+  ];
+  for (const [opts, why] of refusals) {
+    const r = byOrder(p, st, opts);
+    assert.notEqual(r.code, 0, r.out);
+    assert.match(r.out, why);
+  }
+  // An approved statement that does not name the order.
+  const q = base({ publish: null });
+  q.git("remote", "add", "origin", "git@github.com:o/r.git");
+  const plain = statement();
+  statementRound(q, plain);
+  assert.match(byOrder(q, plain).out, /does not name the order message msg-order-1/);
+  assert.equal(none(), 0);
+  const ok = byOrder(p, st);
+  assert.equal(ok.code, 0, ok.out);
+  const file = readdirSync(join(p.dir, "reviews/tasks")).find((f) => f.endsWith("-t-publish.md"));
+  const text = readFileSync(join(p.dir, "reviews/tasks", file), "utf8");
+  assert.match(text, /^Seal: v1 /);
+  assert.match(text, /^Record: approval\nKind: publish\nOrigin: order\nScope: t\nBy: owner\nRule-message: msg-rule-1\nOrder-message: msg-order-1\nSite: none\nRepository: o\/r\nSource: the owner's standing rule, message msg-rule-1 of 2026-12-17, and his order of the task, message msg-order-1 of 2026-12-16: "yes" \(translated\)\nTime: /m);
+  assert.doesNotMatch(text, /^(Question|Statement-hash):/m);
+  const records = readTaskInputs(p.config()).records;
+  assert.deepEqual(records.publications.map((x) => [x.origin, x.scope, x.repository]), [["order", "t", "o/r"]]);
+  assert.deepEqual(records.malformed, []);
+  // A record of the origin question with no Origin: line reads as before.
+  const old = base();
+  assert.deepEqual(readTaskInputs(old.config()).records.publications.map((x) => [x.origin, x.scope]), [["question", "g"]]);
+});
+
+test("[check.publish-permission.order-counted] a permission of the owner's order counts for its own task in its own private repository by the event of the run, and for nothing else", () => {
+  const { p, st } = orderBase();
+  workAndDone(p, st);
+  resultRound(p, st);
+  const ok = byOrder(p, st);
+  assert.equal(ok.code, 0, ok.out);
+  p.commit("the permission of the owner's order");
+  const event = (repository) => writeFile(JSON.stringify({ action: "synchronize", repository }));
+  const gate = (q, path) => {
+    const r = spawnSync(process.execPath, [join(q.dir, "tools/ont-check/merge-gate.mjs"), "guard", "--base", q.git("rev-parse", "main"), "--head", q.git("rev-parse", "HEAD"), "--config", join(q.dir, "ont.config.json")], { encoding: "utf8", env: { ...GIT_ENV, GITHUB_EVENT_PATH: path } });
+    return { code: r.status, out: r.stdout, codes: [...r.stdout.matchAll(/^CODE (\S+)$/gm)].map((m) => m[1]) };
+  };
+  const passed = gate(p, event({ full_name: "o/r", private: true }));
+  assert.equal(passed.code, 0, passed.out);
+  assert.deepEqual(passed.codes, []);
+  for (const [path, why] of [
+    [event({ full_name: "o/r", private: false }), /the repository o\/r is public/],
+    [event({ full_name: "o/other", private: true }), /it is of the repository o\/r, and the run is of o\/other/],
+    ["", /has no event of GitHub/],
+    [writeFile("not json"), /cannot be read/],
+    [event({ full_name: "o/r" }), /no repository with its full_name and private/],
+  ]) {
+    const g = gate(p, path);
+    assert.deepEqual(g.codes, ["MERGE_UNPERMITTED"], g.out);
+    assert.match(g.out, why);
+  }
+  // The permission of the order of another task does not count for this one.
+  const other = orderBase();
+  workAndDone(other.p, other.st);
+  resultRound(other.p, other.st);
+  other.p.put("reviews/tasks/20261217T120000Z-u-publish.md", sealed(`Record: approval\nKind: publish\nOrigin: order\nScope: u\nBy: owner\nRule-message: ${RULE_ID}\nOrder-message: ${ORDER_ID}\nSite: none\nRepository: o/r\nSource: the owner's order\nTime: 2026-12-17T12:00:00Z\n`));
+  other.p.commit("a permission of task u");
+  assert.deepEqual(gate(other.p, event({ full_name: "o/r", private: true })).codes, ["MERGE_UNPERMITTED"]);
+  // A pull request of records alone on a base whose only permission is of the origin order.
+  const rec = base({ publish: null });
+  rec.git("checkout", "-q", "main");
+  rec.put("reviews/tasks/20261217T120000Z-t-publish.md", sealed(`Record: approval\nKind: publish\nOrigin: order\nScope: t\nBy: owner\nRule-message: ${RULE_ID}\nOrder-message: ${ORDER_ID}\nSite: none\nRepository: o/r\nSource: the owner's order\nTime: 2026-12-17T12:00:00Z\n`));
+  rec.commit("a permission of the owner's order on main");
+  rec.git("checkout", "-q", "task");
+  rec.git("merge", "-q", "--ff-only", "main");
+  rec.put("reviews/tasks/20261124T120000Z-t-gate-proof.md", sealed("Record: gate-proof\nGate: t\nTime: 2026-11-24T12:00:00Z\n"));
+  rec.commit("a record");
+  const alone = gate(rec, event({ full_name: "o/r", private: true }));
+  assert.deepEqual(alone.codes, ["MERGE_UNPERMITTED"], alone.out);
+  assert.match(alone.out, /a permission of his order covering its own task alone/);
+});
