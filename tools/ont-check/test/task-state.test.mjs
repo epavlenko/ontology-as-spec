@@ -895,3 +895,219 @@ test("[check.merge-gate.rules-drift-workflow] the guard compares the token's fie
   assert.doesNotMatch(drift, /secrets\.|write/);
   assert.match(drift, /run: node tools\/ont-check\/merge-gate\.mjs rules --repo "\$REPO" --fields all\n/);
 });
+
+// ── The origin order (D-314) ───────────────────────────────────────────────────────────────────────
+
+// A registry's command that answers "message <id>" and "site <owner>/<repo>" from a file of entries, keyed by
+// its arguments joined by a space; a missing key fails.
+function orderRegistry(entries) {
+  const d = temp("ont-registry-order-");
+  writeFileSync(join(d, "entries.json"), JSON.stringify(entries));
+  writeFileSync(join(d, "registry.mjs"), `import { readFileSync } from "node:fs";\nconst e = JSON.parse(readFileSync(${JSON.stringify(join(d, "entries.json"))}, "utf8"))[process.argv.slice(2).join(" ")];\nif (!e) process.exit(1);\nconsole.log(JSON.stringify(e));\n`);
+  return `${process.execPath} ${join(d, "registry.mjs")}`;
+}
+const RULE_ID = "msg-rule-1";
+const ORDER_ID = "msg-order-1";
+const ownerMessages = (edit = (e) => e) =>
+  edit({
+    [`message ${RULE_ID}`]: { id: RULE_ID, by: "owner", date: "2026-12-17", rule: "merge-after-acceptance-no-public-site" },
+    [`message ${ORDER_ID}`]: { id: ORDER_ID, by: "owner", date: "2026-12-16", rule: null },
+    "site o/r": { repo: "o/r", publicSite: null },
+  });
+// A base with no permission, its remote origin o/r on GitHub, and task t approved by a clean round of a
+// statement that names the order.
+function orderBase() {
+  const p = base({ publish: null });
+  p.git("remote", "add", "origin", "https://github.com/o/r.git");
+  const st = statement({ extra: `The owner's order: message ${ORDER_ID}.\n\n` });
+  statementRound(p, st);
+  return { p, st };
+}
+const byOrder = (p, st, { scope = "t", registry: reg = ownerMessages(), gh = { "repos/o/r": { private: true } }, rule = RULE_ID, order = ORDER_ID, repo = "o/r", file = st.file, more = [] } = {}) =>
+  p.tool("approve.mjs", ["--kind", "publish", "--scope", scope, "--rule-message", rule, ...[].concat(order).flatMap((o) => ["--order-message", o]), "--repo", repo, "--statement", file, "--english", ENGLISH, ...more], { ONT_REGISTRY_CMD: orderRegistry(reg), ONT_GH_CMD: ghStub(gh) });
+
+test("[check.publish-permission.by-order] the owner's order under his standing rule writes a permission of one task with both messages and no question; a goal, a release, a question, one ID twice, a message not his, a rule not marked, no site, a public repository, another repository and another version write nothing", () => {
+  const { p, st } = orderBase();
+  const none = () => readdirSync(join(p.dir, "reviews/tasks")).filter((f) => f.endsWith("-publish.md")).length;
+  const refusals = [
+    [{ scope: "g" }, /never the goal g/],
+    [{ scope: "release-0-2-1" }, /never the release release-0-2-1/],
+    [{ more: ["--question", "3"] }, /no answer to a question/],
+    [{ order: RULE_ID }, /the same message/],
+    [{ registry: ownerMessages((e) => ({ ...e, [`message ${ORDER_ID}`]: { ...e[`message ${ORDER_ID}`], by: "agent" } })) }, /does not give message msg-order-1 as the owner's/],
+    [{ registry: ownerMessages((e) => ({ ...e, [`message ${RULE_ID}`]: { ...e[`message ${RULE_ID}`], rule: null } })) }, /does not mark message msg-rule-1 as the owner's standing rule/],
+    [{ registry: ownerMessages((e) => (delete e["site o/r"], e)) }, /registry's command failed/],
+    [{ registry: ownerMessages((e) => ({ ...e, "site o/r": { repo: "o/r", publicSite: "https://example.org" } })) }, /has no open public site: https:\/\/example\.org/],
+    [{ gh: { "repos/o/r": { private: false } } }, /does not answer that o\/r is private/],
+    [{ gh: {} }, /did not answer whether o\/r is private/],
+    [{ repo: "o/other" }, /not the repository of the working copy, o\/r/],
+    [{ file: statement({ extra: `The owner's order: message ${ORDER_ID}.\n\nAnother line.\n` }).file }, /not version .* which is approved in force/],
+  ];
+  for (const [opts, why] of refusals) {
+    const r = byOrder(p, st, opts);
+    assert.notEqual(r.code, 0, r.out);
+    assert.match(r.out, why);
+  }
+  // An approved statement that does not name the order.
+  const q = base({ publish: null });
+  q.git("remote", "add", "origin", "git@github.com:o/r.git");
+  const plain = statement();
+  statementRound(q, plain);
+  assert.match(byOrder(q, plain).out, /does not name the order message msg-order-1/);
+  assert.equal(none(), 0);
+  const ok = byOrder(p, st);
+  assert.equal(ok.code, 0, ok.out);
+  const file = readdirSync(join(p.dir, "reviews/tasks")).find((f) => f.endsWith("-t-publish.md"));
+  const text = readFileSync(join(p.dir, "reviews/tasks", file), "utf8");
+  assert.match(text, /^Seal: v1 /);
+  assert.match(text, /^Record: approval\nKind: publish\nOrigin: order\nScope: t\nBy: owner\nRule-message: msg-rule-1\nOrder-message: msg-order-1\nBinding: statement\nSite: none\nRepository: o\/r\nSource: the owner's standing rule, message msg-rule-1 of 2026-12-17, and his order of the task, message msg-order-1 of 2026-12-16: "yes" \(translated\)\nTime: /m);
+  assert.doesNotMatch(text, /^(Question|Statement-hash):/m);
+  const records = readTaskInputs(p.config()).records;
+  assert.deepEqual(records.publications.map((x) => [x.origin, x.scope, x.repository]), [["order", "t", "o/r"]]);
+  assert.deepEqual(records.malformed, []);
+  // A record of the origin question with no Origin: line reads as before.
+  const old = base();
+  assert.deepEqual(readTaskInputs(old.config()).records.publications.map((x) => [x.origin, x.scope]), [["question", "g"]]);
+});
+
+// The contract of a permission requires only the fields a record of each origin carries: a field of one
+// origin alone is optional in its Type cell, so that a valid record of either origin is valid by the
+// generated contract, whatever field the next origin adds.
+test("[check.publish-permission.by-order] the generated contract of a permission requires only the fields that records of both origins carry, and each value they carry is of its field's type", () => {
+  const def = JSON.parse(readFileSync(join(TOP, "contracts/approach.schema.json"), "utf8")).$defs["publish-permission"];
+  const fields = Object.entries(def.properties).filter(([, v]) => /^field\./.test(v["x-ont"] ?? "")).map(([k]) => k);
+  assert.ok(fields.length >= 10, fields.join(", "));
+  const { p, st } = orderBase();
+  const ok = byOrder(p, st);
+  assert.equal(ok.code, 0, ok.out);
+  const [order] = readTaskInputs(p.config()).records.publications;
+  const [question] = readTaskInputs(base().config()).records.publications;
+  assert.deepEqual([order.origin, question.origin], ["order", "question"]);
+  for (const rec of [order, question]) {
+    for (const k of def.required.filter((r) => fields.includes(r))) assert.notEqual(rec[k] ?? null, null, `the contract requires ${k}, which a record of the origin ${rec.origin} does not carry`);
+    for (const k of fields.filter((f) => (rec[f] ?? null) !== null)) {
+      const s = def.properties[k];
+      if (s.enum) assert.ok(s.enum.includes(rec[k]), `${rec.origin}: ${k} ${rec[k]} is none of ${s.enum.join(", ")}`);
+      if (s.type === "integer") assert.match(String(rec[k]), /^\d+$/, `${rec.origin}: ${k}`);
+    }
+  }
+});
+
+// Two messages of the owner's order in one conversation, his order and his answer to a question asked back,
+// each with its time and conversation (D-315).
+const ORDER2_ID = "msg-order-2";
+const conversation = (edit = (e) => e) =>
+  ownerMessages((e) =>
+    edit({
+      ...e,
+      [`message ${ORDER_ID}`]: { ...e[`message ${ORDER_ID}`], time: "2026-12-16T11:14:44.573Z", conversation: "voice:c1" },
+      [`message ${ORDER2_ID}`]: { id: ORDER2_ID, by: "owner", date: "2026-12-16", rule: null, time: "2026-12-16T11:14:56.199Z", conversation: "voice:c1" },
+    }),
+  );
+
+test("[check.publish-permission.order-conversation] an order of several messages of the owner in one conversation, in the order of their times, is written with all of them; two conversations, another order, one twice, the rule among them or an agent's words write nothing", () => {
+  const p = base({ publish: null });
+  p.git("remote", "add", "origin", "https://github.com/o/r.git");
+  const st = statement({ extra: `The owner's order: messages ${ORDER_ID} and ${ORDER2_ID}.\n\n` });
+  statementRound(p, st);
+  const two = [ORDER_ID, ORDER2_ID];
+  for (const [opts, why] of [
+    [{ registry: conversation((e) => ({ ...e, [`message ${ORDER2_ID}`]: { ...e[`message ${ORDER2_ID}`], conversation: "voice:c2" } })) }, /more than one conversation/],
+    [{ order: [ORDER2_ID, ORDER_ID] }, /not given in the order of their times/],
+    [{ registry: conversation((e) => ({ ...e, [`message ${ORDER2_ID}`]: { ...e[`message ${ORDER2_ID}`], time: e[`message ${ORDER_ID}`].time } })) }, /not given in the order of their times/],
+    [{ registry: conversation((e) => ({ ...e, [`message ${ORDER2_ID}`]: { ...e[`message ${ORDER2_ID}`], conversation: undefined } })) }, /no conversation or no time/],
+    [{ order: [ORDER_ID, ORDER_ID] }, /given twice/],
+    [{ order: [ORDER_ID, RULE_ID] }, /the same message/],
+    [{ registry: conversation((e) => ({ ...e, [`message ${ORDER2_ID}`]: { ...e[`message ${ORDER2_ID}`], by: "agent" } })) }, /does not give message msg-order-2 as the owner's/],
+  ]) {
+    const r = byOrder(p, st, { order: two, registry: conversation(), ...opts });
+    assert.notEqual(r.code, 0, r.out);
+    assert.match(r.out, why);
+  }
+  assert.equal(readdirSync(join(p.dir, "reviews/tasks")).filter((f) => f.endsWith("-publish.md")).length, 0);
+  const ok = byOrder(p, st, { order: two, registry: conversation() });
+  assert.equal(ok.code, 0, ok.out);
+  const text = readFileSync(join(p.dir, "reviews/tasks", readdirSync(join(p.dir, "reviews/tasks")).find((f) => f.endsWith("-t-publish.md"))), "utf8");
+  assert.match(text, /^Order-message: msg-order-1, msg-order-2\nBinding: statement$/m);
+  assert.match(text, /his order of the task, messages msg-order-1 of 2026-12-16, msg-order-2 of 2026-12-16:/);
+  const [rec] = readTaskInputs(p.config()).records.publications;
+  assert.deepEqual([rec.orderMessages, rec.binding], [two, "statement"]);
+});
+
+test("[check.publish-permission.order-bound] an order the approved statement does not name is bound by the registry to the repository, the task and the whole hash of that version with its reviewer; another task, repository, hash or prefix, other messages or their order, no reviewer or no binding write nothing", () => {
+  const p = base({ publish: null });
+  p.git("remote", "add", "origin", "https://github.com/o/r.git");
+  const st = statement();
+  statementRound(p, st);
+  const bound = (edit = (b) => b) => conversation((e) => ({ ...e, "order o/r t": edit({ repository: "o/r", task: "t", statementHash: st.hash, messages: [ORDER_ID, ORDER2_ID], reviewer: "a reviewer (another provider)" }) }));
+  const two = [ORDER_ID, ORDER2_ID];
+  for (const [opts, why] of [
+    [{ registry: conversation() }, /does not name the order message msg-order-1, msg-order-2, and the registry gives no binding/],
+    [{ registry: bound((b) => ({ ...b, task: "u" })) }, /binding of the order is of the task u, not t/],
+    [{ registry: bound((b) => ({ ...b, repository: "o/other" })) }, /binding of the order is of the repository o\/other, not o\/r/],
+    [{ registry: bound((b) => ({ ...b, statementHash: "f".repeat(64) })) }, /not the whole hash of version/],
+    [{ registry: bound((b) => ({ ...b, statementHash: st.hash.slice(0, 12) })) }, /not the whole hash of version/],
+    [{ registry: bound((b) => ({ ...b, messages: [ORDER_ID] })) }, /names the messages msg-order-1, not msg-order-1, msg-order-2 in that order/],
+    [{ registry: bound((b) => ({ ...b, messages: [ORDER2_ID, ORDER_ID] })) }, /names the messages msg-order-2, msg-order-1, not/],
+    [{ registry: bound((b) => ({ ...b, reviewer: "" })) }, /names no reviewer/],
+  ]) {
+    const r = byOrder(p, st, { order: two, ...opts });
+    assert.notEqual(r.code, 0, r.out);
+    assert.match(r.out, why);
+  }
+  assert.equal(readdirSync(join(p.dir, "reviews/tasks")).filter((f) => f.endsWith("-publish.md")).length, 0);
+  const before = readFileSync(st.file, "utf8");
+  const ok = byOrder(p, st, { order: two, registry: bound() });
+  assert.equal(ok.code, 0, ok.out);
+  assert.equal(readFileSync(st.file, "utf8"), before);
+  const text = readFileSync(join(p.dir, "reviews/tasks", readdirSync(join(p.dir, "reviews/tasks")).find((f) => f.endsWith("-t-publish.md"))), "utf8");
+  assert.match(text, /^Order-message: msg-order-1, msg-order-2\nBinding: registry$/m);
+  assert.equal(readTaskInputs(p.config()).records.publications[0].binding, "registry");
+});
+
+test("[check.publish-permission.order-counted] a permission of the owner's order counts for its own task in its own private repository by the event of the run, and for nothing else", () => {
+  const { p, st } = orderBase();
+  workAndDone(p, st);
+  resultRound(p, st);
+  const ok = byOrder(p, st);
+  assert.equal(ok.code, 0, ok.out);
+  p.commit("the permission of the owner's order");
+  const event = (repository) => writeFile(JSON.stringify({ action: "synchronize", repository }));
+  const gate = (q, path) => {
+    const r = spawnSync(process.execPath, [join(q.dir, "tools/ont-check/merge-gate.mjs"), "guard", "--base", q.git("rev-parse", "main"), "--head", q.git("rev-parse", "HEAD"), "--config", join(q.dir, "ont.config.json")], { encoding: "utf8", env: { ...GIT_ENV, GITHUB_EVENT_PATH: path } });
+    return { code: r.status, out: r.stdout, codes: [...r.stdout.matchAll(/^CODE (\S+)$/gm)].map((m) => m[1]) };
+  };
+  const passed = gate(p, event({ full_name: "o/r", private: true }));
+  assert.equal(passed.code, 0, passed.out);
+  assert.deepEqual(passed.codes, []);
+  for (const [path, why] of [
+    [event({ full_name: "o/r", private: false }), /the repository o\/r is public/],
+    [event({ full_name: "o/other", private: true }), /it is of the repository o\/r, and the run is of o\/other/],
+    ["", /has no event of GitHub/],
+    [writeFile("not json"), /cannot be read/],
+    [event({ full_name: "o/r" }), /no repository with its full_name and private/],
+  ]) {
+    const g = gate(p, path);
+    assert.deepEqual(g.codes, ["MERGE_UNPERMITTED"], g.out);
+    assert.match(g.out, why);
+  }
+  // The permission of the order of another task does not count for this one.
+  const other = orderBase();
+  workAndDone(other.p, other.st);
+  resultRound(other.p, other.st);
+  other.p.put("reviews/tasks/20261217T120000Z-u-publish.md", sealed(`Record: approval\nKind: publish\nOrigin: order\nScope: u\nBy: owner\nRule-message: ${RULE_ID}\nOrder-message: ${ORDER_ID}\nBinding: statement\nSite: none\nRepository: o/r\nSource: the owner's order\nTime: 2026-12-17T12:00:00Z\n`));
+  other.p.commit("a permission of task u");
+  assert.deepEqual(gate(other.p, event({ full_name: "o/r", private: true })).codes, ["MERGE_UNPERMITTED"]);
+  // A pull request of records alone on a base whose only permission is of the origin order.
+  const rec = base({ publish: null });
+  rec.git("checkout", "-q", "main");
+  rec.put("reviews/tasks/20261217T120000Z-t-publish.md", sealed(`Record: approval\nKind: publish\nOrigin: order\nScope: t\nBy: owner\nRule-message: ${RULE_ID}\nOrder-message: ${ORDER_ID}\nBinding: statement\nSite: none\nRepository: o/r\nSource: the owner's order\nTime: 2026-12-17T12:00:00Z\n`));
+  rec.commit("a permission of the owner's order on main");
+  rec.git("checkout", "-q", "task");
+  rec.git("merge", "-q", "--ff-only", "main");
+  rec.put("reviews/tasks/20261124T120000Z-t-gate-proof.md", sealed("Record: gate-proof\nGate: t\nTime: 2026-11-24T12:00:00Z\n"));
+  rec.commit("a record");
+  const alone = gate(rec, event({ full_name: "o/r", private: true }));
+  assert.deepEqual(alone.codes, ["MERGE_UNPERMITTED"], alone.out);
+  assert.match(alone.out, /a permission of his order covering its own task alone/);
+});

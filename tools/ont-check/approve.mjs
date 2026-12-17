@@ -3,6 +3,7 @@
 // publish the work of a goal or of a task (D-260).
 //   node tools/ont-check/approve.mjs <task> --statement FILE --question N --kind approval|gate [--round FILE] --english FILE [--config ont.config.json]
 //   node tools/ont-check/approve.mjs --kind publish --scope <goal|task> --question N --english FILE [--config ont.config.json]
+//   node tools/ont-check/approve.mjs --kind publish --scope <task> --rule-message <id> --order-message <id> [--order-message <id> ...] --repo <owner>/<repo> --statement FILE --english FILE [--config ont.config.json]
 // The owner's answer is taken from the registry of questions by the command the environment names,
 // ONT_REGISTRY_CMD, run with the number of the question; the repository names no such command. The command
 // prints one object of JSON: { "number": N, "question": "<text>", "options": [{ "key": "a", "meaning":
@@ -27,14 +28,15 @@
 // ont: action.record-publication, ent.publish-permission, field.publish-permission.scope, field.publish-permission.question, field.publish-permission.by, field.publish-permission.source, field.publish-permission.time, field.task-statement.gate-paths
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { basename, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { loadConfig } from "./lib.mjs";
+import { gitEnv, loadConfig } from "./lib.mjs";
 import { outsideRecord } from "./manual-runs.mjs";
 import { ACCEPT_GOAL, TASK_NAME, ceilingOf } from "./review-rounds.mjs";
 import { RELEASE_SCOPE } from "./releases.mjs";
 import { writeSealed } from "./seal.mjs";
-import { countedRounds, gatePathsLine, readStatement, readTaskInputs } from "./tasks.mjs";
+import { MESSAGE_ID, REPOSITORY, approvalInForce, countedRounds, gatePathsLine, readStatement, readTaskInputs } from "./tasks.mjs";
+import { ghApi } from "./merge-gate.mjs";
 import { sourcesWrong } from "./sources.mjs";
 
 export const REGISTRY_ENV = "ONT_REGISTRY_CMD";
@@ -172,6 +174,7 @@ function registryEntry(n) {
 function publish({ argv, value, refuse }) {
   const cfg = loadConfig(value("--config") ?? "ont.config.json");
   if (!cfg.taskRecords) return refuse("the configuration names no taskRecords");
+  if (argv.includes("--rule-message") || argv.includes("--order-message")) return publishByOrder({ cfg, argv, value, refuse });
   if (argv.includes("--statement")) return refuse("a permission to publish names no statement: give --scope <goal|task> alone");
   const scope = value("--scope");
   if (!TASK_NAME.test(scope ?? "")) return refuse("give the goal or the task whose work it allows to publish with --scope <goal|task>");
@@ -202,6 +205,123 @@ function publish({ argv, value, refuse }) {
   ].join("\n");
   const name = writeSealed(cfg.taskRecords.dir, (i) => `${time.replace(/[-:]/g, "")}-${scope}-publish${i > 1 ? `-${i}` : ""}.md`, body);
   console.log(`RECORDED the owner's permission to publish the work of ${scope} in ${relative(process.cwd(), join(cfg.taskRecords.dir, name))}`);
+  return 0;
+}
+
+// The owner's permission to publish one task by his order under his standing rule (D-314,
+// field.publish-permission.origin): his two messages and the conditions of his rule, each confirmed when the
+// record is written, by the registry's command, GitHub and the approved statement; no Question:, so that the
+// record claims no answer of his. The registry's command, run with "message <id>", prints { "id", "by":
+// "owner", "date": "YYYY-MM-DD", "rule": "merge-after-acceptance-no-public-site" or null }, the mark given
+// only to a message that holds the owner's standing rule; run with "site <owner>/<repo>", it prints {
+// "repo": "<owner>/<repo>", "publicSite": null or the address of an open site }, null only when no open
+// public site is proved. The order of the dates of the rule and of the order is not checked: an order may come
+// first. The order is one message or several of one conversation, --order-message once for each, in the order of
+// their times; "message <id>" then also prints "time" (an ISO time) and "conversation" (an ID), whatever the
+// medium, typed or a transcript of the owner's voice (D-315). When the approved version does not name every order
+// message whole, the command run with "order <owner>/<repo> <task>" prints { "repository", "task",
+// "statementHash": the full SHA-256 of the version, "messages": [the IDs, in order], "reviewer" }, the binding
+// it keeps and checked against the source of the messages, with the verdict of the reviewer who found an
+// unambiguous order of that task, never a phrase of consent alone; Binding: says statement or registry.
+// ont: action.record-publication, field.publish-permission.origin, field.publish-permission.rule-message, field.publish-permission.order-message, field.publish-permission.site, field.publish-permission.repository, field.publish-permission.binding
+export const STANDING_RULE = "merge-after-acceptance-no-public-site";
+// The GitHub repository of a remote's address, <owner>/<repo>, or null.
+export const repoOfRemote = (url) => String(url ?? "").trim().match(/github\.com[:/]([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+?)(?:\.git)?\/?$/)?.[1] ?? null;
+function publishByOrder({ cfg, argv, value, refuse }) {
+  const scope = value("--scope");
+  if (!TASK_NAME.test(scope ?? "")) return refuse("give the task whose work it allows to publish with --scope <task>");
+  if (argv.includes("--question")) return refuse("a permission of the origin order is no answer to a question: give --rule-message and --order-message, or --question alone");
+  const goals = cfg.goals ?? {};
+  if (RELEASE_SCOPE.test(scope)) return refuse(`a permission of the origin order covers one task, never the release ${scope}`);
+  if (Object.hasOwn(goals, scope)) return refuse(`a permission of the origin order covers one task, never the goal ${scope}`);
+  const inputs = cfg.reviewRounds ? readTaskInputs(cfg) : null;
+  const known = Object.values(goals).some((ts) => (ts ?? []).includes(scope)) || inputs?.rounds.some((r) => r.task === scope);
+  if (!known) return refuse(`${scope} is no task a goal of the configuration's goals lists or a record names`);
+  const [rule, repo] = ["--rule-message", "--repo"].map(value);
+  // The order is one message or several of one conversation, in the order of their times (D-315).
+  const orders = argv.flatMap((a, i) => (a === "--order-message" ? [argv[i + 1] ?? ""] : []));
+  if (!MESSAGE_ID.test(rule ?? "")) return refuse("give the ID of the owner's message that holds his standing rule with --rule-message <id>");
+  if (orders.length === 0 || orders.some((o) => !MESSAGE_ID.test(o))) return refuse("give the ID of each of the owner's messages that order the task with --order-message <id>");
+  if (orders.includes(rule)) return refuse("the rule message and the order message are the same message: the proof is two messages");
+  if (new Set(orders).size !== orders.length) return refuse("an order message is given twice");
+  if (!REPOSITORY.test(repo ?? "")) return refuse("give the repository whose task it is with --repo <owner>/<repo>");
+  // The repository checked is the working copy's, so that another private repository with no site proves nothing.
+  const remote = spawnSync("git", ["-C", dirname(cfg.file), "remote", "get-url", "origin"], { encoding: "utf8", env: gitEnv() });
+  const own = remote.status === 0 ? repoOfRemote(remote.stdout) : null;
+  if (!own) return refuse("the working copy has no remote origin on GitHub: the repository of the task is not known");
+  if (own.toLowerCase() !== repo.toLowerCase()) return refuse(`--repo ${repo} is not the repository of the working copy, ${own}`);
+  // The version of the task's statement approved in force names the order, which its reviewer compared it with.
+  const file = value("--statement");
+  if (!file || !existsSync(file)) return refuse("give the task's statement, the version approved in force, with --statement FILE");
+  const statement = readStatement(file);
+  const inForce = inputs ? approvalInForce(inputs.rounds, scope, null, inputs.records.approvals) : null;
+  if (!inForce?.hash) return refuse(`no version of the statement of ${scope} is approved in force`);
+  if (inForce.hash !== statement.hash) return refuse(`${file} is version ${statement.hash.slice(0, 12)}, not version ${inForce.hash.slice(0, 12)} of ${scope}, which is approved in force`);
+  // The approved version names every order message whole, or the registry binds them to the task (D-315).
+  const text = readFileSync(file, "utf8");
+  const unnamed = orders.filter((o) => !namesWhole(text, o));
+  let binding = "statement";
+  if (unnamed.length > 0) {
+    const got = registryEntry(`order '${repo.replace(/'/g, "")}' '${scope}'`);
+    if (got.why) return refuse(`the approved statement of ${scope} does not name the order message ${unnamed.join(", ")}, and the registry gives no binding of the order: ${got.why}`);
+    const b = got.entry;
+    if (!b || typeof b !== "object") return refuse(`the approved statement of ${scope} does not name the order message ${unnamed.join(", ")}, and the registry gives no binding of the order`);
+    if (String(b.repository ?? "").toLowerCase() !== repo.toLowerCase()) return refuse(`the registry's binding of the order is of the repository ${b.repository}, not ${repo}`);
+    if (b.task !== scope) return refuse(`the registry's binding of the order is of the task ${b.task}, not ${scope}`);
+    if (b.statementHash !== inForce.hash) return refuse(`the registry's binding of the order is of the version ${String(b.statementHash ?? "(none)").slice(0, 12)}, not the whole hash of version ${inForce.hash.slice(0, 12)} approved in force`);
+    if (!Array.isArray(b.messages) || b.messages.join(",") !== orders.join(",")) return refuse(`the registry's binding of the order names the messages ${Array.isArray(b.messages) ? b.messages.join(", ") : "(none)"}, not ${orders.join(", ")} in that order`);
+    if (typeof b.reviewer !== "string" || !b.reviewer.trim()) return refuse("the registry's binding of the order names no reviewer who compared the messages with the task");
+    binding = "registry";
+  }
+  const english = englishOf(value("--english"));
+  if (english.why) return refuse(english.why);
+  const messages = { order: [] };
+  for (const [what, id] of [["rule", rule], ...orders.map((o) => ["order", o])]) {
+    const got = registryEntry(`message '${id.replace(/'/g, "")}'`);
+    if (got.why) return refuse(got.why);
+    const m = got.entry;
+    if (!m || typeof m !== "object" || m.id !== id) return refuse(`the registry gave no message ${id}`);
+    if (m.by !== "owner") return refuse(`the registry does not give message ${id} as the owner's`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(m.date ?? "")) return refuse(`the registry gives message ${id} with no date YYYY-MM-DD`);
+    if (what === "rule" && m.rule !== STANDING_RULE) return refuse(`the registry does not mark message ${id} as the owner's standing rule of the merge after acceptance in a project with no open public site`);
+    if (what === "rule") messages.rule = m;
+    else messages.order.push(m);
+  }
+  if (orders.length > 1) {
+    const [first] = messages.order;
+    if (messages.order.some((m) => typeof m.conversation !== "string" || !m.conversation || Number.isNaN(Date.parse(m.time ?? "")))) return refuse("the registry gives an order message with no conversation or no time: the messages of one order are of one conversation in the order of their times");
+    if (messages.order.some((m) => m.conversation !== first.conversation)) return refuse("the order messages are of more than one conversation");
+    if (messages.order.some((m, i) => i > 0 && !(Date.parse(m.time) > Date.parse(messages.order[i - 1].time)))) return refuse("the order messages are not given in the order of their times");
+  }
+  const site = registryEntry(`site '${repo.replace(/'/g, "")}'`);
+  if (site.why) return refuse(site.why);
+  if (!site.entry || typeof site.entry !== "object" || String(site.entry.repo ?? "").toLowerCase() !== repo.toLowerCase()) return refuse(`the registry gave no answer of site for ${repo}`);
+  if (site.entry.publicSite !== null) return refuse(`the registry does not answer that ${repo} has no open public site${site.entry.publicSite ? `: ${site.entry.publicSite}` : ""}`);
+  let gh;
+  try {
+    gh = ghApi(`repos/${repo}`);
+  } catch (e) {
+    return refuse(`GitHub did not answer whether ${repo} is private: ${e.message}`);
+  }
+  if (gh?.private !== true) return refuse(`GitHub does not answer that ${repo} is private`);
+  const time = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+  const body = [
+    "Record: approval",
+    "Kind: publish",
+    "Origin: order",
+    `Scope: ${scope}`,
+    "By: owner",
+    `Rule-message: ${rule}`,
+    `Order-message: ${orders.join(", ")}`,
+    `Binding: ${binding}`,
+    "Site: none",
+    `Repository: ${repo}`,
+    `Source: the owner's standing rule, message ${rule} of ${messages.rule.date}, and his order of the task, ${messages.order.length > 1 ? "messages" : "message"} ${messages.order.map((m) => `${m.id} of ${m.date}`).join(", ")}: "${english.text}" (translated)`,
+    `Time: ${time}`,
+    "",
+  ].join("\n");
+  const name = writeSealed(cfg.taskRecords.dir, (i) => `${time.replace(/[-:]/g, "")}-${scope}-publish${i > 1 ? `-${i}` : ""}.md`, body);
+  console.log(`RECORDED the owner's permission to publish the work of ${scope} by his order in ${relative(process.cwd(), join(cfg.taskRecords.dir, name))}`);
   return 0;
 }
 

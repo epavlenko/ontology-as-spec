@@ -482,13 +482,41 @@ export function prTask({ done = [], gateChanges = [] }) {
 // What the merge by the state of the task refuses in the pull request from b to h, with merge base mb, each
 // with its code (rule.merge-by-task-state, rule.records-only-pr, D-260), where the configuration at the base,
 // baseCfg, sets mergeGate.taskState: changed is its paths, at the records at the head, read by recordsAt.
-function taskStateProblems({ cfg, top, b, h, mb, changed, at, baseCfg, tmp, out = {} }) {
+// The repository of the run on GitHub, by its event, the file GITHUB_EVENT_PATH names: its top-level repository,
+// the base repository of a pull request, never the head's; { why } when there is no event or it cannot be read
+// (rule.order-permission-held, D-314).
+// ont: rule.order-permission-held
+export function runRepository(path = process.env.GITHUB_EVENT_PATH) {
+  if (!path) return { why: "the run has no event of GitHub, GITHUB_EVENT_PATH, which says whether the repository is private" };
+  let e;
+  try {
+    e = JSON.parse(readFileSync(path, "utf8"));
+  } catch (err) {
+    return { why: `the event of the run, ${path}, cannot be read: ${err.message.split("\n")[0]}` };
+  }
+  const r = e?.repository;
+  if (!r || typeof r.full_name !== "string" || typeof r.private !== "boolean") return { why: "the event of the run holds no repository with its full_name and private" };
+  return { fullName: r.full_name, private: r.private };
+}
+// Why a permission of the origin order does not count on this run, or null (rule.order-permission-held).
+export function orderPermissionWhy(x, run) {
+  if (run.why) return run.why;
+  if (run.fullName.toLowerCase() !== String(x.repository ?? "").toLowerCase()) return `it is of the repository ${x.repository}, and the run is of ${run.fullName}`;
+  if (run.private !== true) return `the repository ${run.fullName} is public`;
+  return null;
+}
+const ofQuestion = (x) => (x.origin ?? "question") !== "order";
+
+function taskStateProblems({ cfg, top, b, h, mb, changed, at, baseCfg, tmp, out = {}, run = runRepository() }) {
   const dirs = recordDirs(cfg, top);
   const taskPaths = changed.filter((p) => !isRecordPath(p, dirs));
   const recordsPath = at.recordsPath;
   const addedBy = (list) => list.filter((x) => recordsPath && changed.includes(`${recordsPath}/${x.file}`));
   // The permissions to publish the base holds, read from Git's objects as data.
-  const basePubs = recordsPath ? parseTaskRecords(filesAt(top, b, recordsPath, join(tmp, "base")), { latinOnly: cfg.records.latinOnly }).publications : [];
+  const baseAll = recordsPath ? parseTaskRecords(filesAt(top, b, recordsPath, join(tmp, "base")), { latinOnly: cfg.records.latinOnly }).publications : [];
+  // A permission of the origin order covers its own task alone: no release, judged records or pull request of
+  // records alone (rule.order-permission-held, D-314).
+  const basePubs = baseAll.filter(ofQuestion);
   const problems = [];
   // A pull request that changes nothing publishes nothing.
   if (!changed.length) return problems;
@@ -500,7 +528,7 @@ function taskStateProblems({ cfg, top, b, h, mb, changed, at, baseCfg, tmp, out 
   }
   if (!taskPaths.length) {
     // A pull request of records alone: no chain, and a permission to publish of any goal or task on the base.
-    if (!basePubs.length) problems.push({ code: "MERGE_UNPERMITTED", why: "a pull request of records alone passes on a permission to publish of the owner that the base holds, of a goal or of a task, and the base holds none" });
+    if (!basePubs.length) problems.push({ code: "MERGE_UNPERMITTED", why: `a pull request of records alone passes on a permission to publish of the owner that the base holds, of a goal or of a task, and the base holds none${baseAll.length ? ", a permission of his order covering its own task alone" : ""}` });
     return problems;
   }
   const named = prTask({ done: addedBy(at.records.done), gateChanges: addedBy(at.records.gateChanges) });
@@ -555,9 +583,12 @@ function taskStateProblems({ cfg, top, b, h, mb, changed, at, baseCfg, tmp, out 
   // The permission to publish: on the base or added by the pull request, of the task or of a goal the
   // configuration at the base lists it under.
   const goals = Object.entries(baseCfg.goals ?? {}).filter(([, ts]) => Array.isArray(ts) && ts.includes(task)).map(([g]) => g);
-  const pubs = [...basePubs, ...addedBy(at.records.publications ?? [])];
-  if (!pubs.some((x) => x.scope === task || goals.includes(x.scope)))
-    problems.push({ code: "MERGE_UNPERMITTED", why: `no permission of the owner to publish ${task}${goals.length ? ` or its goal ${goals.join(", ")}` : ""} is on the base or added by the pull request` });
+  const added = addedBy(at.records.publications ?? []);
+  const pubs = [...basePubs, ...added.filter(ofQuestion)];
+  const orders = [...baseAll, ...added].filter((x) => !ofQuestion(x) && x.scope === task);
+  const orderWhy = orders.map((x) => [x, orderPermissionWhy(x, run)]);
+  if (!pubs.some((x) => x.scope === task || goals.includes(x.scope)) && !orderWhy.some(([, why]) => !why))
+    problems.push({ code: "MERGE_UNPERMITTED", why: `no permission of the owner to publish ${task}${goals.length ? ` or its goal ${goals.join(", ")}` : ""} is on the base or added by the pull request${orderWhy.length ? `; the permission of his order does not count: ${orderWhy.map(([x, why]) => `${x.file}: ${why}`).join("; ")}` : ""}` });
   return problems;
 }
 
@@ -598,7 +629,7 @@ function releaseRoute({ cfg, top, b, h, mb, changed, taskPaths, at, baseCfg, bas
   const strangers = taskPaths.filter((p) => !(kind === "release" ? ofRelease(p) : ofJudged(p)));
   const recordsPath = at.recordsPath;
   const added = (x) => recordsPath && changed.includes(`${recordsPath}/${x.file}`);
-  const pubsAdded = (at.records.publications ?? []).filter(added);
+  const pubsAdded = (at.records.publications ?? []).filter(added).filter(ofQuestion);
   const runsRel = cfg.manualRuns ? relative(top, cfg.manualRuns.dir).split("\\").join("/") : null;
   // The records of the root the pull request changes, other than its permission and, for a release, its verdicts.
   const records = changed.filter((p) => isRecordPath(p, dirs));
