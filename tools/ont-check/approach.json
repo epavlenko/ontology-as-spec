@@ -354,6 +354,7 @@
     "field.protocol-release.date",
     "field.protocol-release.verified",
     "field.protocol-release.version",
+    "field.publish-permission.binding",
     "field.publish-permission.by",
     "field.publish-permission.order-message",
     "field.publish-permission.origin",

@@ -3,7 +3,7 @@
 // publish the work of a goal or of a task (D-260).
 //   node tools/ont-check/approve.mjs <task> --statement FILE --question N --kind approval|gate [--round FILE] --english FILE [--config ont.config.json]
 //   node tools/ont-check/approve.mjs --kind publish --scope <goal|task> --question N --english FILE [--config ont.config.json]
-//   node tools/ont-check/approve.mjs --kind publish --scope <task> --rule-message <id> --order-message <id> --repo <owner>/<repo> --statement FILE --english FILE [--config ont.config.json]
+//   node tools/ont-check/approve.mjs --kind publish --scope <task> --rule-message <id> --order-message <id> [--order-message <id> ...] --repo <owner>/<repo> --statement FILE --english FILE [--config ont.config.json]
 // The owner's answer is taken from the registry of questions by the command the environment names,
 // ONT_REGISTRY_CMD, run with the number of the question; the repository names no such command. The command
 // prints one object of JSON: { "number": N, "question": "<text>", "options": [{ "key": "a", "meaning":
@@ -215,8 +215,15 @@ function publish({ argv, value, refuse }) {
 // "owner", "date": "YYYY-MM-DD", "rule": "merge-after-acceptance-no-public-site" or null }, the mark given
 // only to a message that holds the owner's standing rule; run with "site <owner>/<repo>", it prints {
 // "repo": "<owner>/<repo>", "publicSite": null or the address of an open site }, null only when no open
-// public site is proved. The order of the dates of the two messages is not checked: an order may come first.
-// ont: action.record-publication, field.publish-permission.origin, field.publish-permission.rule-message, field.publish-permission.order-message, field.publish-permission.site, field.publish-permission.repository
+// public site is proved. The order of the dates of the rule and of the order is not checked: an order may come
+// first. The order is one message or several of one conversation, --order-message once for each, in the order of
+// their times; "message <id>" then also prints "time" (an ISO time) and "conversation" (an ID), whatever the
+// medium, typed or a transcript of the owner's voice (D-315). When the approved version does not name every order
+// message whole, the command run with "order <owner>/<repo> <task>" prints { "repository", "task",
+// "statementHash": the full SHA-256 of the version, "messages": [the IDs, in order], "reviewer" }, the binding
+// it keeps and checked against the source of the messages, with the verdict of the reviewer who found an
+// unambiguous order of that task, never a phrase of consent alone; Binding: says statement or registry.
+// ont: action.record-publication, field.publish-permission.origin, field.publish-permission.rule-message, field.publish-permission.order-message, field.publish-permission.site, field.publish-permission.repository, field.publish-permission.binding
 export const STANDING_RULE = "merge-after-acceptance-no-public-site";
 // The GitHub repository of a remote's address, <owner>/<repo>, or null.
 export const repoOfRemote = (url) => String(url ?? "").trim().match(/github\.com[:/]([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+?)(?:\.git)?\/?$/)?.[1] ?? null;
@@ -230,10 +237,13 @@ function publishByOrder({ cfg, argv, value, refuse }) {
   const inputs = cfg.reviewRounds ? readTaskInputs(cfg) : null;
   const known = Object.values(goals).some((ts) => (ts ?? []).includes(scope)) || inputs?.rounds.some((r) => r.task === scope);
   if (!known) return refuse(`${scope} is no task a goal of the configuration's goals lists or a record names`);
-  const [rule, order, repo] = ["--rule-message", "--order-message", "--repo"].map(value);
+  const [rule, repo] = ["--rule-message", "--repo"].map(value);
+  // The order is one message or several of one conversation, in the order of their times (D-315).
+  const orders = argv.flatMap((a, i) => (a === "--order-message" ? [argv[i + 1] ?? ""] : []));
   if (!MESSAGE_ID.test(rule ?? "")) return refuse("give the ID of the owner's message that holds his standing rule with --rule-message <id>");
-  if (!MESSAGE_ID.test(order ?? "")) return refuse("give the ID of the owner's message that orders the task with --order-message <id>");
-  if (rule === order) return refuse("the rule message and the order message are the same message: the proof is two messages");
+  if (orders.length === 0 || orders.some((o) => !MESSAGE_ID.test(o))) return refuse("give the ID of each of the owner's messages that order the task with --order-message <id>");
+  if (orders.includes(rule)) return refuse("the rule message and the order message are the same message: the proof is two messages");
+  if (new Set(orders).size !== orders.length) return refuse("an order message is given twice");
   if (!REPOSITORY.test(repo ?? "")) return refuse("give the repository whose task it is with --repo <owner>/<repo>");
   // The repository checked is the working copy's, so that another private repository with no site proves nothing.
   const remote = spawnSync("git", ["-C", dirname(cfg.file), "remote", "get-url", "origin"], { encoding: "utf8", env: gitEnv() });
@@ -247,11 +257,26 @@ function publishByOrder({ cfg, argv, value, refuse }) {
   const inForce = inputs ? approvalInForce(inputs.rounds, scope, null, inputs.records.approvals) : null;
   if (!inForce?.hash) return refuse(`no version of the statement of ${scope} is approved in force`);
   if (inForce.hash !== statement.hash) return refuse(`${file} is version ${statement.hash.slice(0, 12)}, not version ${inForce.hash.slice(0, 12)} of ${scope}, which is approved in force`);
-  if (!namesWhole(readFileSync(file, "utf8"), order)) return refuse(`the approved statement of ${scope} does not name the order message ${order}`);
+  // The approved version names every order message whole, or the registry binds them to the task (D-315).
+  const text = readFileSync(file, "utf8");
+  const unnamed = orders.filter((o) => !namesWhole(text, o));
+  let binding = "statement";
+  if (unnamed.length > 0) {
+    const got = registryEntry(`order '${repo.replace(/'/g, "")}' '${scope}'`);
+    if (got.why) return refuse(`the approved statement of ${scope} does not name the order message ${unnamed.join(", ")}, and the registry gives no binding of the order: ${got.why}`);
+    const b = got.entry;
+    if (!b || typeof b !== "object") return refuse(`the approved statement of ${scope} does not name the order message ${unnamed.join(", ")}, and the registry gives no binding of the order`);
+    if (String(b.repository ?? "").toLowerCase() !== repo.toLowerCase()) return refuse(`the registry's binding of the order is of the repository ${b.repository}, not ${repo}`);
+    if (b.task !== scope) return refuse(`the registry's binding of the order is of the task ${b.task}, not ${scope}`);
+    if (b.statementHash !== inForce.hash) return refuse(`the registry's binding of the order is of the version ${String(b.statementHash ?? "(none)").slice(0, 12)}, not the whole hash of version ${inForce.hash.slice(0, 12)} approved in force`);
+    if (!Array.isArray(b.messages) || b.messages.join(",") !== orders.join(",")) return refuse(`the registry's binding of the order names the messages ${Array.isArray(b.messages) ? b.messages.join(", ") : "(none)"}, not ${orders.join(", ")} in that order`);
+    if (typeof b.reviewer !== "string" || !b.reviewer.trim()) return refuse("the registry's binding of the order names no reviewer who compared the messages with the task");
+    binding = "registry";
+  }
   const english = englishOf(value("--english"));
   if (english.why) return refuse(english.why);
-  const messages = {};
-  for (const [what, id] of [["rule", rule], ["order", order]]) {
+  const messages = { order: [] };
+  for (const [what, id] of [["rule", rule], ...orders.map((o) => ["order", o])]) {
     const got = registryEntry(`message '${id.replace(/'/g, "")}'`);
     if (got.why) return refuse(got.why);
     const m = got.entry;
@@ -259,7 +284,14 @@ function publishByOrder({ cfg, argv, value, refuse }) {
     if (m.by !== "owner") return refuse(`the registry does not give message ${id} as the owner's`);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(m.date ?? "")) return refuse(`the registry gives message ${id} with no date YYYY-MM-DD`);
     if (what === "rule" && m.rule !== STANDING_RULE) return refuse(`the registry does not mark message ${id} as the owner's standing rule of the merge after acceptance in a project with no open public site`);
-    messages[what] = m;
+    if (what === "rule") messages.rule = m;
+    else messages.order.push(m);
+  }
+  if (orders.length > 1) {
+    const [first] = messages.order;
+    if (messages.order.some((m) => typeof m.conversation !== "string" || !m.conversation || Number.isNaN(Date.parse(m.time ?? "")))) return refuse("the registry gives an order message with no conversation or no time: the messages of one order are of one conversation in the order of their times");
+    if (messages.order.some((m) => m.conversation !== first.conversation)) return refuse("the order messages are of more than one conversation");
+    if (messages.order.some((m, i) => i > 0 && !(Date.parse(m.time) > Date.parse(messages.order[i - 1].time)))) return refuse("the order messages are not given in the order of their times");
   }
   const site = registryEntry(`site '${repo.replace(/'/g, "")}'`);
   if (site.why) return refuse(site.why);
@@ -280,10 +312,11 @@ function publishByOrder({ cfg, argv, value, refuse }) {
     `Scope: ${scope}`,
     "By: owner",
     `Rule-message: ${rule}`,
-    `Order-message: ${order}`,
+    `Order-message: ${orders.join(", ")}`,
+    `Binding: ${binding}`,
     "Site: none",
     `Repository: ${repo}`,
-    `Source: the owner's standing rule, message ${rule} of ${messages.rule.date}, and his order of the task, message ${order} of ${messages.order.date}: "${english.text}" (translated)`,
+    `Source: the owner's standing rule, message ${rule} of ${messages.rule.date}, and his order of the task, ${messages.order.length > 1 ? "messages" : "message"} ${messages.order.map((m) => `${m.id} of ${m.date}`).join(", ")}: "${english.text}" (translated)`,
     `Time: ${time}`,
     "",
   ].join("\n");

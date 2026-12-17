@@ -1094,7 +1094,7 @@
           "type": "string"
         },
         "orderMessage": {
-          "description": "On the origin order, required: the ID of the owner's message that orders the task, another than the rule message, named whole by the version of the task's statement approved in force when the record was written; the reviewer of that statement compared it with the order.",
+          "description": "On the origin order, required: the IDs of the owner's messages that order the task, one or more, comma-separated, of one conversation in the order of their times, typed or a transcript of his voice, each another than the rule message, such as his order and his answer to a question the agent asked back; they are bound to the task by the version of the task's statement approved in force when the record was written, which names each whole and whose reviewer compared it with the order, or by the registry (field.publish-permission.binding).",
           "x-ont": "field.publish-permission.order-message",
           "type": "string"
         },
@@ -1109,6 +1109,14 @@
           "description": "On the origin order, required: <owner>/<repo>, the GitHub repository of the working copy the record was written in, whose conditions were checked; the guard counts the record only in that repository.",
           "x-ont": "field.publish-permission.repository",
           "type": "string"
+        },
+        "binding": {
+          "description": "On the origin order, required: statement, the version of the task's statement approved in force names every order message whole; or registry, it does not, as a version approved before the order had an ID, and ONT_REGISTRY_CMD order <owner>/<repo> <task> answered a binding of the same order messages, in the same order, to that repository, that task and the full SHA-256 hash of that version, never a prefix, with the reviewer, not the executor, who read the source conversation and found an unambiguous order of that task, never a phrase of consent alone or an agent's words; the tool takes that verdict, as it takes the registry's word that a message is the owner's (D-315).",
+          "x-ont": "field.publish-permission.binding",
+          "enum": [
+            "statement",
+            "registry"
+          ]
         },
         "question": {
           "description": "On the origin question, required: the number of the question of the registry whose answer the record carries; the question names the scope. A record of the origin order carries none, so that it claims no answer the owner did not give (D-314).",

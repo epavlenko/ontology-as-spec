@@ -3100,10 +3100,23 @@ The approach applied to itself: decisions about how the approach is described an
 - Rejected (the executor's choices): a permission of a goal by an order (the answer allows one task); taking the visibility from the configuration (an agent writes it) instead of GitHub's answer and the event of the run; the dates of the two messages in order (an order may come before the rule); the registry's code in this repository (the command stays outside it, as for questions).
 - Concepts: `ent.publish-permission`, `field.publish-permission.origin`, `field.publish-permission.rule-message`, `field.publish-permission.order-message`, `field.publish-permission.site`, `field.publish-permission.repository`, `field.publish-permission.question`, `field.publish-permission.source`, `action.record-publication`, `edge.publish-permission.guard`, `rule.order-permission-held`
 
+### D-315 · An order of the owner given in a conversation, and an order bound to the task by the registry
+
+- Date: 2026-12-17 · Status: tentative
+- Why tentative: the executor's choices in task owner-order-merge under its approved statement, version 5, items 6 and 7, at the request of the thread that runs the center's processes (an agent's request, not the owner's words) under the owner's answer to registry question 1629, "1629 a" of 2026-12-17, which D-314 took; the owner has not approved these forms himself.
+- Course: adds to D-314; edits no entry.
+  - The order may be several messages of the owner in one conversation, such as his order and his answer to a question the agent asked back, typed or a transcript of his voice: `--order-message` is given once for each, `ONT_REGISTRY_CMD message <id>` answers each with its time and its conversation besides its author and date, and the writer refuses messages of two conversations, messages not in the order of their times, a message given twice, the rule message among them, and any message the registry does not give as the owner's, an agent's words among them. `Order-message:` lists them, comma-separated, in that order.
+  - When the version of the task's statement approved in force does not name every order message whole, as a version approved before the order had an ID, the writer takes the binding of `ONT_REGISTRY_CMD order <owner>/<repo> <task>` only when it names that repository, that task, the full SHA-256 hash of that version, never a prefix, the same messages in the same order, and its reviewer; the statement is not changed. `Binding:` says which bound the order, `statement` or `registry`.
+  - The registry keeps and checks the binding: the exact words of each message against its source, their author and conversation, and the verdict of a reviewer, not the executor, who read the source conversation, the agent's words around the messages included, and found an unambiguous order of that task, refusing a phrase of consent alone and another task. The tool does not detect consent itself: it takes that verdict, as it takes the registry's word that a message is the owner's.
+- Why: an order given by voice is a conversation, in which a bare yes means something only with the question it answers, and a version approved before the order had an ID cannot name it without a change of a statement already reviewed; a binding the registry keeps, checked against its source by a reviewer, keeps the proof of the order beside the source the tool cannot read.
+- Rejected (the executor's choices): changing the approved statement to name the order (it would need a new review of what the owner already had reviewed); taking one message of consent alone (it names no task); reading the sources of the messages in this repository (they are private, and the command stays outside it, as for questions); a prefix of the hash (two versions may share it).
+- Concepts: `field.publish-permission.order-message`, `field.publish-permission.binding`, `action.record-publication`
+
 ## Open questions
 
 ## History
 
+- 2026-12-17: D-315: an order of the owner given in a conversation, and an order bound to the task by the registry (tentative).
 - 2026-12-17: D-314: a permission to publish one task by the owner's order under his standing rule, in a private repository with no open site (accepted, the owner's answer 1629 a).
 - 2026-12-16: D-313: the review of a statement is asked for when it is finished, and its brief is refused without a command of done and given again on the same version (accepted, the owner's answers to questions 1619 and 1620).
 - 2026-12-12: D-312: the marks of the audit on an adopter's CI name the check that refuses a project without it (tentative).
