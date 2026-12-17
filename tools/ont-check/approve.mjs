@@ -30,7 +30,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { loadConfig } from "./lib.mjs";
+import { gitEnv, loadConfig } from "./lib.mjs";
 import { outsideRecord } from "./manual-runs.mjs";
 import { ACCEPT_GOAL, TASK_NAME, ceilingOf } from "./review-rounds.mjs";
 import { RELEASE_SCOPE } from "./releases.mjs";
@@ -236,7 +236,7 @@ function publishByOrder({ cfg, argv, value, refuse }) {
   if (rule === order) return refuse("the rule message and the order message are the same message: the proof is two messages");
   if (!REPOSITORY.test(repo ?? "")) return refuse("give the repository whose task it is with --repo <owner>/<repo>");
   // The repository checked is the working copy's, so that another private repository with no site proves nothing.
-  const remote = spawnSync("git", ["-C", dirname(cfg.file), "remote", "get-url", "origin"], { encoding: "utf8" });
+  const remote = spawnSync("git", ["-C", dirname(cfg.file), "remote", "get-url", "origin"], { encoding: "utf8", env: gitEnv() });
   const own = remote.status === 0 ? repoOfRemote(remote.stdout) : null;
   if (!own) return refuse("the working copy has no remote origin on GitHub: the repository of the task is not known");
   if (own.toLowerCase() !== repo.toLowerCase()) return refuse(`--repo ${repo} is not the repository of the working copy, ${own}`);

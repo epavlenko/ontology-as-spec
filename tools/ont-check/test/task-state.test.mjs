@@ -970,6 +970,29 @@ test("[check.publish-permission.by-order] the owner's order under his standing r
   assert.deepEqual(readTaskInputs(old.config()).records.publications.map((x) => [x.origin, x.scope]), [["question", "g"]]);
 });
 
+// The contract of a permission requires only the fields a record of each origin carries: a field of one
+// origin alone is optional in its Type cell, so that a valid record of either origin is valid by the
+// generated contract, whatever field the next origin adds.
+test("[check.publish-permission.by-order] the generated contract of a permission requires only the fields that records of both origins carry, and each value they carry is of its field's type", () => {
+  const def = JSON.parse(readFileSync(join(TOP, "contracts/approach.schema.json"), "utf8")).$defs["publish-permission"];
+  const fields = Object.entries(def.properties).filter(([, v]) => /^field\./.test(v["x-ont"] ?? "")).map(([k]) => k);
+  assert.ok(fields.length >= 10, fields.join(", "));
+  const { p, st } = orderBase();
+  const ok = byOrder(p, st);
+  assert.equal(ok.code, 0, ok.out);
+  const [order] = readTaskInputs(p.config()).records.publications;
+  const [question] = readTaskInputs(base().config()).records.publications;
+  assert.deepEqual([order.origin, question.origin], ["order", "question"]);
+  for (const rec of [order, question]) {
+    for (const k of def.required.filter((r) => fields.includes(r))) assert.notEqual(rec[k] ?? null, null, `the contract requires ${k}, which a record of the origin ${rec.origin} does not carry`);
+    for (const k of fields.filter((f) => (rec[f] ?? null) !== null)) {
+      const s = def.properties[k];
+      if (s.enum) assert.ok(s.enum.includes(rec[k]), `${rec.origin}: ${k} ${rec[k]} is none of ${s.enum.join(", ")}`);
+      if (s.type === "integer") assert.match(String(rec[k]), /^\d+$/, `${rec.origin}: ${k}`);
+    }
+  }
+});
+
 test("[check.publish-permission.order-counted] a permission of the owner's order counts for its own task in its own private repository by the event of the run, and for nothing else", () => {
   const { p, st } = orderBase();
   workAndDone(p, st);

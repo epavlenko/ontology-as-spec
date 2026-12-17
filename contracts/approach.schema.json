@@ -1140,11 +1140,6 @@
       },
       "required": [
         "scope",
-        "ruleMessage",
-        "orderMessage",
-        "site",
-        "repository",
-        "question",
         "by",
         "source",
         "time",
