@@ -62,6 +62,7 @@ import { CLASS_SEP, CODE_CHECK, NEVER_CARRIED, originOf, parseRuns, reasonOf, ru
 import { LATER_DIR, LIMITATIONS_FILE, parseRounds, ticketOf } from "./review-rounds.mjs";
 import { RELEASE_RUN_FILE, RELEASE_SCOPE, START_VERSION, appendEntry, compareVersions, fileAt, parseReleasesFile, protocolChecks, releaseCommitOf, releaseFileName, releaseHold, releaseRunsAt, releaseScope, repoPath, runProofWrong } from "./releases.mjs";
 import { recordTime, sealState, sealsStart } from "./seal.mjs";
+import { providersOf } from "./spend.mjs";
 import { CRITIQUE_CHECK } from "./review.mjs";
 import { CAUSE_ROUND_CHECK, FINDINGS_CHECK, unjudgedFindings, approvalEvents, causeFailures, approvalInForce, approvedHash, fixesRange, parseTaskRecords, readTaskInputs, reviewedCommit, roundWindow, taskNext } from "./tasks.mjs";
 
@@ -882,13 +883,9 @@ function classDecision(cls, { rounds, fixes, passed, root = null, ticketed = () 
   return tests.some((t) => passed.has(`${t.file} · ${t.test}`)) ? "tested" : "untested";
 }
 
-// The providers of agents a text names, by the words a provider's agents go by (D-292).
-const PROVIDERS = [
-  ["Anthropic", /anthropic|claude/i],
-  ["OpenAI", /openai|codex|\bgpt/i],
-  ["Google", /google|gemini/i],
-];
-export const providersOf = (text) => PROVIDERS.filter(([, re]) => re.test(text ?? "")).map(([p]) => p);
+// The providers of agents a text names, by the words a provider's agents go by, from the one list of spend.mjs,
+// xAI among them (derived.agent-provider, D-292, D-314).
+export { providersOf };
 // The reviewer of a change of a rule is not its writer (action.critique-change, skills/change-review, D-292): the
 // writers of the change are the providers its commits outside the records name, by their author and their
 // Co-Authored-By: trailers, from the base of the list to the checked commit, the first of them the executor's;
@@ -896,7 +893,7 @@ export const providersOf = (text) => PROVIDERS.filter(([, re]) => re.test(text ?
 // one, and no commit of the change names the reviewer's: the executor's provider is VERDICT_MISSING, any later
 // commit of the reviewer's provider, an edit of the reviewer before its verdict, VERDICT_NOT_OF_CHANGE. A By:
 // line or a trailer written falsely is not caught (answer 1036 a).
-// ont: action.critique-change, rule.reviewed-before-merge
+// ont: action.critique-change, rule.reviewed-before-merge, derived.agent-provider
 function independence({ top, from, end, dirs, v }) {
   if (!v.current || v.current.verdict !== "pass") return null;
   const by = providersOf(v.current.by);

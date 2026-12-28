@@ -23,7 +23,8 @@
 // finding without the executor's triage, "class · usual path: <step>", "class · not fixable", "class ·
 // limitation" or "class · later: issues/NNNN.md", a filed finding whose file does not hold its class, and a
 // finding of acceptance filed. Where spend is counted from the logs, it finds the reviewer's session by the
-// brief, refusing when none holds it, and writes a snapshot of spend with the round, which names it.
+// brief, refusing when none holds it, when none that holds it is of a provider the reply's By: names and none
+// of the executor's, or when the reviewer's is broken (D-314), and writes a snapshot of spend with the round, which names it.
 // fixes writes a record of the tests that hold the fixes of a round's findings, by class.
 //   node tools/ont-check/round.mjs corrected <task> --round FILE --statement FILE [--fixed FILE] [--config ont.config.json]
 // corrected writes the record of corrections (D-219): after the one review of a task's statement, or the
@@ -31,7 +32,7 @@
 // made, one a line in --fixed; it approves that version. Record writes Approval-rule: on every round of a
 // statement, one-review on a task's and full-and-narrow on a goal's, by the configuration's goals when it
 // writes it; its findings carry the reviewer's kind: a fix, a suggestion or a question.
-// ont: action.record-correction, derived.statement-next, field.review-round.approval-rule, field.review-round.gate-paths, field.task-statement.gate-paths, field.review-round.brief-time, field.review-round.done, field.review-round.spend-record, action.brief-round, action.record-round, action.record-fixes, ent.round-brief, ent.fixes-record, field.review-round.cause, rule.records-by-tool, rule.executor-triage, rule.findings-filed
+// ont: derived.agent-provider, action.record-correction, derived.statement-next, field.review-round.approval-rule, field.review-round.gate-paths, field.task-statement.gate-paths, field.review-round.brief-time, field.review-round.done, field.review-round.spend-record, action.brief-round, action.record-round, action.record-fixes, ent.round-brief, ent.fixes-record, field.review-round.cause, rule.records-by-tool, rule.executor-triage, rule.findings-filed
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
@@ -511,8 +512,10 @@ function main(argv) {
     if (sp.errors?.length) return refuse(sp.errors.join("; "));
     if (sp.missing?.length) return refuse(`the spend cannot be counted: the environment does not give ${sp.missing.join("; ")}`);
     const b = { task, step, number: brief.Number, briefTime: brief["Brief-time"] };
-    const r = roundSpend(sp.sessions, b);
+    // Only the reviewer's sessions count: of a provider the reply's By: names, none of the executor's (D-314).
+    const r = roundSpend(sp.sessions, b, { by: reply.by ?? "", executor: sp.executor ?? [] });
     if (!r.found) return refuse(`no session of the logs holds the brief of the round (${brief["Brief-time"]}): the reviewer's session is not in ${sp.unit}'s logs, or it was not given the brief's lines`);
+    if (r.why) return refuse(`${r.why} (the brief of the round, ${brief["Brief-time"]})`);
     roundSum = r.sum;
   }
   const kind = step === "result-review" ? "result" : "statement";

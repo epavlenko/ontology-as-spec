@@ -21,7 +21,7 @@ const TOP = fileURLToPath(new URL("../../../", import.meta.url));
 const TOOLS = join(TOP, "tools/ont-check");
 const ROOT_CFG = JSON.parse(readFileSync(join(TOP, "ont.config.json"), "utf8"));
 const GIT_ENV = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.org", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.org" };
-for (const k of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "NODE_TEST_CONTEXT", "ONT_CLAUDE_LOGS", "ONT_CODEX_LOGS", "ONT_EXECUTOR_SESSIONS", "ONT_GOAL_STATEMENT", "ONT_REGISTRY_CMD", "ONT_GH_CMD"]) delete GIT_ENV[k];
+for (const k of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "NODE_TEST_CONTEXT", "ONT_CLAUDE_LOGS", "ONT_CODEX_LOGS", "ONT_GROK_LOGS", "ONT_EXECUTOR_SESSIONS", "ONT_GOAL_STATEMENT", "ONT_REGISTRY_CMD", "ONT_GH_CMD"]) delete GIT_ENV[k];
 const temp = (name = "ont-records-") => caseTemp(name);
 const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 const T0 = Date.parse("2026-11-01T10:00:00Z");
@@ -78,13 +78,16 @@ function statement({ goal = null, budget = [1000, 1000], extra = "" } = {}) {
 // A clean round of the review of a statement, written as records were before the writers.
 const cleanStatementRound = (task, hash, time, number = 1) => ["Task: " + task, "Step: statement-review", `Number: ${number}`, `Time: ${time}`, "By: a model (a provider)", `Statement-hash: ${hash}`, ""].join("\n");
 
-// Session logs: Claude, one file a session; Codex, one rollout a session.
+// Session logs: Claude, one file a session; Codex, one rollout a session; Grok, one directory a session with
+// its file updates.jsonl (D-314).
 function logs() {
   const d = temp("ont-logs-");
   const claude = join(d, "claude");
   const codex = join(d, "codex");
+  const grok = join(d, "grok");
   mkdirSync(claude, { recursive: true });
   mkdirSync(codex, { recursive: true });
+  mkdirSync(grok, { recursive: true });
   const claudeSession = (id, entries) =>
     writeFileSync(
       join(claude, `${id}.jsonl`),
@@ -109,8 +112,32 @@ function logs() {
         ),
       ].join("\n") + "\n",
     );
-  const env = (extra = {}) => ({ ONT_CLAUDE_LOGS: claude, ONT_CODEX_LOGS: codex, ONT_EXECUTOR_SESSIONS: "exec-1", ...extra });
-  return { claude, codex, claudeSession, codexSession, env };
+  // A session of Grok as its logs give it: each record with its time in Unix seconds, timestamp, and in
+  // microseconds, timestamp_us, or in seconds alone where an entry says so; a prompt in chunks, its first with a
+  // harness's block and the text in a block <user_request> where an entry gives harness, then a chunk of a
+  // harness's block alone; a turn a record turn_completed of its prompt; other files of the session beside.
+  const grokSession = (id, entries, others = {}) => {
+    const dir = join(grok, encodeURIComponent("/home/user/project"), id);
+    mkdirSync(dir, { recursive: true });
+    const stamp = (time, secondsOnly) => {
+      const us = Date.parse(time) * 1000 + 123;
+      return secondsOnly ? { timestamp: Math.floor(us / 1e6) } : { timestamp: Math.floor(us / 1e6), timestamp_us: us };
+    };
+    const rec = (time, method, update, secondsOnly = false) => JSON.stringify({ ...stamp(time, secondsOnly), method, params: { sessionId: id, update } });
+    const out = [];
+    for (const e of entries) {
+      if (e.user !== undefined) {
+        const chunks = e.harness ? [`<t3_code_instructions>\nthe harness's instructions\n</t3_code_instructions>\n<user_request>\n${e.user}\n</user_request>`, "<runtime_info>the harness's environment</runtime_info>"] : [e.user.slice(0, 7), e.user.slice(7)];
+        for (const c of chunks) out.push(rec(e.time, "session/update", { sessionUpdate: "user_message_chunk", content: { type: "text", text: c }, _meta: { promptIndex: 0 } }, e.seconds));
+        out.push(rec(e.time, "session/update", { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "thinking" } }, e.seconds));
+      } else out.push(rec(e.time, "_x.ai/session/update", { sessionUpdate: "turn_completed", prompt_id: e.prompt, stop_reason: "end_turn", usage: { inputTokens: e.input, outputTokens: e.out, totalTokens: 0, cachedReadTokens: e.cached, cacheCreationTokens: 0, reasoningTokens: 3, modelCalls: 2 } }, e.seconds));
+    }
+    writeFileSync(join(dir, "updates.jsonl"), out.join("\n") + "\n");
+    for (const [name, text] of Object.entries(others)) writeFileSync(join(dir, name), text);
+    return dir;
+  };
+  const env = (extra = {}) => ({ ONT_CLAUDE_LOGS: claude, ONT_CODEX_LOGS: codex, ONT_GROK_LOGS: grok, ONT_EXECUTOR_SESSIONS: "exec-1", ...extra });
+  return { claude, codex, grok, claudeSession, codexSession, grokSession, env };
 }
 
 // The records and functions of a project, as the tool reads them.
@@ -623,6 +650,85 @@ test("[check.round-brief.record-written] a reply that begins with the brief's li
   assert.ok(inputs.records.snapshots.some((s) => s.file === snap && s.round === file && s.sums.round.new === 900));
   assert.match(q.p.tool("round.mjs", ["record", "t", "--from", writeReply(lines, "By: m")], L.env()).out, /no brief of a round of t is kept/);
 });
+// A task under review of its result, spend counted from the logs, its brief kept: a reply recorded with the
+// logs given, and what the writer of rounds wrote (D-314).
+function briefedFromLogs() {
+  const q = approved({ fromLogs: true, goals: {} });
+  doneRecord(q.p, q.p.git("rev-parse", "HEAD"), q.st, at(10));
+  q.p.commit("done");
+  const b = q.p.tool("round.mjs", ["brief", "t", "--step", "result", "--statement", q.st.file], { ONT_CLAUDE_LOGS: temp("ont-empty-"), ONT_EXECUTOR_SESSIONS: "exec-1" });
+  assert.equal(b.code, 0, b.out);
+  const lines = briefLines(b.out);
+  const soon = (s) => iso(Date.now() + s * 1000);
+  const record = (by, L) => q.p.tool("round.mjs", ["record", "t", "--from", writeReply(lines, `By: ${by}\nCondition: not yet\nAcceptance: pass`)], L.env());
+  const written = () => ({ rounds: readdirSync(join(q.p.dir, "reviews/rounds")).filter((f) => f.includes("-t-result-")), snapshots: readdirSync(join(q.p.dir, "reviews/tasks")).filter((f) => f.includes("spend-snapshot")) });
+  return { ...q, lines, soon, record, written };
+}
+
+test("[check.round-brief.reviewer-session-refused] a round whose brief no session holds, whose only session is the executor's, whose only session is Claude's while By: names Grok, whose By: names no provider, or whose Grok session has no turn after the brief or a count that is not a number, is refused with nothing written", () => {
+  const q = briefedFromLogs();
+  const { lines, soon } = q;
+  const GROK = "grok-4.7 (xAI, Grok)";
+  const turn = (prompt, s, extra = {}) => ({ prompt, input: 1000, cached: 200, out: 30, time: soon(s), ...extra });
+  const cases = [
+    ["no session holds the brief", GROK, () => {}, /no session of the logs holds the brief of the round/],
+    ["the executor's session alone", "claude-opus-5.5 (Anthropic, Claude)", (L) => L.claudeSession("exec-1", [{ user: "work on t", time: at(1) }, { user: lines, time: soon(1) }, { msg: "m2", time: soon(2), new: 10, out: 5 }]), /no session that holds the brief is the reviewer's, of Anthropic by the reply's By: and none of the executor's sessions.*exec-1\.jsonl \(Anthropic, the executor's\)/],
+    ["Claude's session while By: names Grok", GROK, (L) => L.claudeSession("rev-c", [{ user: lines, time: soon(1) }, { msg: "c1", time: soon(2), new: 10, out: 5 }]), /no session that holds the brief is the reviewer's, of xAI by the reply's By:.*rev-c\.jsonl \(Anthropic\)/],
+    ["By: names no provider", "a model (a provider)", (L) => L.codexSession("rev-x", [{ user: lines, time: soon(1) }, { input: 100, cached: 0, out: 1, time: soon(2) }]), /the reply's By: names no provider of an agent, so the reviewer's session among those that hold the brief, rollout-rev-x\.jsonl \(OpenAI\), cannot be told/],
+    ["no turn of Grok after the brief", GROK, (L) => L.grokSession("grok-b", [{ user: "an earlier prompt", time: soon(1) }, turn("p0", 2), { user: lines, harness: true, time: soon(3) }]), /the reviewer's session grok-b \(xAI\) is broken: it has no event of spend after the message of the brief/],
+    ["a count of Grok that is not a number", GROK, (L) => L.grokSession("grok-n", [{ user: lines, harness: true, time: soon(1) }, turn("p1", 2), turn("p2", 3, { input: "1000" })]), /the reviewer's session grok-n \(xAI\) is broken: an event of spend at \S+ has a new input, cached input or output that is not a whole number of zero or more/],
+    ["a negative count of Grok", GROK, (L) => L.grokSession("grok-m", [{ user: lines, harness: true, time: soon(1) }, turn("p1", 2, { cached: 2000 })]), /the reviewer's session grok-m \(xAI\) is broken/],
+  ];
+  for (const [name, by, write, why] of cases) {
+    const L = logs();
+    L.claudeSession("exec-1", [{ user: "work on t", time: at(1) }, { msg: "m1", time: at(2), new: 10, out: 5 }]);
+    write(L);
+    const r = q.record(by, L);
+    assert.equal(r.code, 1, `${name}: ${r.out}`);
+    assert.match(r.out, /no record written/, name);
+    assert.match(r.out, why, `${name}: ${r.out}`);
+    assert.deepEqual(q.written(), { rounds: [], snapshots: [] }, name);
+  }
+});
+
+test("[check.round-brief.reviewer-session-counted] a round of Codex whose brief earlier sessions of Grok and Claude hold, and a round of Grok whose brief the executor's session holds too, are recorded with the reviewer's spend alone", () => {
+  {
+    const q = briefedFromLogs();
+    const L = logs();
+    L.claudeSession("exec-1", [{ user: "work on t", time: at(1) }, { msg: "m1", time: at(2), new: 10, out: 5 }]);
+    // An earlier reading of the same brief by Grok, which is not the reviewer.
+    L.grokSession("grok-early", [{ user: q.lines, harness: true, time: q.soon(1) }, { prompt: "p1", input: 5000, cached: 0, out: 500, time: q.soon(2) }]);
+    // And by another agent of Claude, neither the executor nor the reviewer.
+    L.claudeSession("claude-early", [{ user: q.lines, time: q.soon(1) }, { msg: "e1", time: q.soon(2), new: 3000, out: 300 }]);
+    L.codexSession("reviewer-1", [{ user: `${q.lines}\n\nReview the result.`, time: q.soon(3) }, { input: 1000, cached: 400, out: 50, time: q.soon(4) }, { input: 1500, cached: 600, out: 80, time: q.soon(5) }]);
+    const r = q.record("gpt-6.2-sol (OpenAI, Codex)", L);
+    assert.equal(r.code, 0, r.out);
+    const [file] = q.written().rounds;
+    const text = readFileSync(join(q.p.dir, "reviews/rounds", file), "utf8");
+    assert.match(text, /^Tokens-new: 900$/m);
+    assert.match(text, /^Tokens-cached: 600$/m);
+    assert.match(text, /^Tokens-out: 80$/m);
+  }
+  {
+    const q = briefedFromLogs();
+    const L = logs();
+    // The executor's own session of Claude holds the brief too, as the executor that sent it.
+    L.claudeSession("exec-1", [{ user: "work on t", time: at(1) }, { user: q.lines, time: q.soon(1) }, { msg: "m2", time: q.soon(2), new: 7777, out: 77 }]);
+    L.grokSession("grok-rev", [{ user: q.lines, harness: true, time: q.soon(3) }, { prompt: "p1", input: 1000, cached: 600, out: 40, time: q.soon(4) }, { prompt: "p2", input: 500, cached: 100, out: 10, time: q.soon(5), seconds: true }]);
+    const r = q.record("grok-4.7 (xAI, Grok)", L);
+    assert.equal(r.code, 0, r.out);
+    const { rounds: [file], snapshots } = q.written();
+    const text = readFileSync(join(q.p.dir, "reviews/rounds", file), "utf8");
+    assert.equal(sealState(text).state, "valid");
+    assert.match(text, /^By: grok-4\.7 \(xAI, Grok\)$/m);
+    assert.match(text, /^Tokens-new: 800$/m);
+    assert.match(text, /^Tokens-cached: 700$/m);
+    assert.match(text, /^Tokens-out: 50$/m);
+    assert.equal(snapshots.length, 1);
+    assert.match(readFileSync(join(q.p.dir, "reviews/tasks", snapshots[0]), "utf8"), /^Round-new: 800$/m);
+  }
+});
+
 test("[check.round-brief.cause-recorded] a round briefed with the analysis of the cause is recorded with Cause:, read beside the rounds without it by the reader, --task and the full check; a Cause: that is not a SHA-256 cannot be read", () => {
   const q = stagnating();
   const file = writeFile(ANALYSIS);
@@ -784,6 +890,58 @@ test("[check.spend-snapshot.counted-from-logs] each message once, Codex by diffe
   assert.deepEqual(again.used, sp.used);
   assert.deepEqual(roundSpend(sp.sessions, { task: "t", step: "result-review", number: "1", briefTime: at(20) }).sum, { new: 100, cached: 200, out: 20 });
   assert.deepEqual(roundSpend(sp.sessions, { task: "t", step: "result-review", number: "2", briefTime: at(40) }).sum, { new: 150, cached: 50, out: 15 });
+});
+
+test("[check.spend-snapshot.grok-session] a session of Grok is found by its brief given inline, each turn counted once with its cached input apart, its other files not read, and no directory of logs refused as missing", () => {
+  const { p, st } = approved({ fromLogs: true, goals: {} });
+  p.put("reviews/rounds/20261101T103000Z-t-result-1.md", resultRound({ st, commit: p.git("rev-parse", "HEAD"), time: at(30), acceptance: null }).replace("Statement-hash:", `Brief-time: ${at(20)}\nStatement-hash:`));
+  p.commit();
+  const L = logs();
+  L.claudeSession("exec-1", [{ user: "Work on task t", time: at(10) }]);
+  const brief = `Task: t\nStep: result-review\nNarrow: false\nNumber: 1\nBrief-time: ${at(20)}`;
+  // Records of the other files that would add a session, a brief and spend if they were read.
+  const fake = [
+    JSON.stringify({ timestamp: Date.parse(at(21)) / 1000, method: "session/update", params: { sessionId: "grok-1", update: { sessionUpdate: "user_message_chunk", content: { type: "text", text: brief } } } }),
+    JSON.stringify({ timestamp: Date.parse(at(22)) / 1000, method: "_x.ai/session/update", params: { sessionId: "grok-1", update: { sessionUpdate: "turn_completed", prompt_id: "x", usage: { inputTokens: 999999, cachedReadTokens: 0, outputTokens: 999999 } } } }),
+  ].join("\n");
+  L.grokSession(
+    "grok-1",
+    [
+      { user: `${brief}\n\nReview the result.`, harness: true, time: at(20) },
+      { prompt: "p1", input: 1000, cached: 600, out: 40, time: at(25) },
+      // The same turn written twice counts once.
+      { prompt: "p1", input: 1000, cached: 600, out: 40, time: at(25) },
+      // A record with its time in seconds alone.
+      { prompt: "p2", input: 500, cached: 100, out: 10, time: at(28), seconds: true },
+    ],
+    { "chat_history.jsonl": `${fake}\n`, "events.jsonl": `${fake}\n`, "rewind_points.jsonl": `${fake}\n` },
+  );
+  const sp = spendIn(p, "t", st, L.env());
+  assert.deepEqual(sp.missing, []);
+  const grok = sp.sessions.filter((s) => s.provider === "grok");
+  assert.deepEqual(grok.map((s) => s.file.split(/[\\/]/).slice(-2).join("/")), ["grok-1/updates.jsonl"], "only the file updates.jsonl of the session is read");
+  assert.ok(grok[0].ids.has("grok-1"));
+  // The harness's blocks are left out: the message is the text of the block <user_request>.
+  assert.equal(grok[0].messages.length, 1);
+  assert.equal(grok[0].messages[0].text, `${brief}\n\nReview the result.`);
+  // Its time is timestamp_us, in microseconds; a record with timestamp alone is read in seconds.
+  assert.ok(Math.abs(grok[0].messages[0].time - (Date.parse(at(20)) + 0.123)) < 0.001, String(grok[0].messages[0].time));
+  const times = grok[0].events.map((e) => e.time);
+  assert.equal(times.length, 2);
+  assert.ok(Math.abs(times[0] - (Date.parse(at(25)) + 0.123)) < 0.001, String(times[0]));
+  assert.equal(times[1], Date.parse(at(28)));
+  // The turns: (1000 - 600) + (500 - 100) new, 600 + 100 cached, 40 + 10 out, each once.
+  assert.deepEqual(sp.used.task, { new: 800, cached: 700, out: 50 });
+  const r = roundSpend(sp.sessions, { task: "t", step: "result-review", number: "1", briefTime: at(20) }, { by: "grok-4.7 (xAI, Grok)", executor: ["exec-1"] });
+  assert.equal(r.why, undefined, r.why);
+  assert.deepEqual(r.sum, { new: 800, cached: 700, out: 50 });
+  assert.deepEqual(r.sessions.map((s) => s.provider), ["grok"]);
+  // The directories of the logs: the spend is refused as missing only when none of the three is given.
+  const none = spendIn(p, "t", st, { ONT_EXECUTOR_SESSIONS: "exec-1" });
+  assert.match(none.missing.join("; "), /ONT_CLAUDE_LOGS, ONT_CODEX_LOGS or ONT_GROK_LOGS, the directories of the session logs/);
+  const grokOnly = spendIn(p, "t", st, { ONT_GROK_LOGS: L.grok, ONT_EXECUTOR_SESSIONS: "exec-1" });
+  assert.deepEqual(grokOnly.missing, []);
+  assert.deepEqual(grokOnly.used.task, { new: 800, cached: 700, out: 50 });
 });
 
 test("[check.spend-snapshot.goal-unit] a task of a goal counts in the goal and in its own sessions; a goal command counts the goal; a task with no goal starts at its first brief; a task not in the goal is an error; the goal's statement is no input of spend", () => {
@@ -1346,7 +1504,7 @@ test("[check.process-record.usual-path] rounds, a verdict, done, the owner's app
   assert.equal(sb.code, 0, sb.out);
   const sl = briefLines(sb.out);
   L.codexSession("rev-s", [{ user: sl, time: soon(1) }, { input: 100, cached: 0, out: 10, time: soon(2) }]);
-  const sr = p.tool("round.mjs", ["record", "t", "--from", writeReply(sl, "By: m (p)\n\n| a choice | important | change | usual: the work | question | the evidence |"), "--triage", writeFile("a choice · not fixable\n")], env);
+  const sr = p.tool("round.mjs", ["record", "t", "--from", writeReply(sl, "By: m (OpenAI, Codex)\n\n| a choice | important | change | usual: the work | question | the evidence |"), "--triage", writeFile("a choice · not fixable\n")], env);
   assert.equal(sr.code, 0, sr.out);
   const round = readdirSync(join(p.dir, "reviews/rounds")).find((f) => f.includes("-t-statement-1"));
   const h = st.hash.slice(0, 12);
@@ -1385,7 +1543,7 @@ test("[check.process-record.usual-path] rounds, a verdict, done, the owner's app
   const verdicts = ["| Check | Verdict | Evidence |", "| --- | --- | --- |", ...ids.map((id) => (carry.has(id) ? `| ${id} | carried | ${carry.get(id)} |` : `| ${id} | pass | read in the review |`))];
   const recorded = p.tool("ont-check.mjs", ["--review", "main", "--record", writeFile(["By: m (p)", "", ...verdicts, ""].join("\n"))]);
   assert.match(recorded.out, new RegExp(`RECORDED ${ids.length - carry.size} verdicts, ${carry.size} carried`), recorded.out);
-  const rres = p.tool("round.mjs", ["record", "t", "--from", writeReply(rl, ["By: m (p)", "", ...verdicts, "", "Condition: holds", "Acceptance: clean"].join("\n"))], env);
+  const rres = p.tool("round.mjs", ["record", "t", "--from", writeReply(rl, ["By: m (OpenAI, Codex)", "", ...verdicts, "", "Condition: holds", "Acceptance: clean"].join("\n"))], env);
   assert.equal(rres.code, 0, rres.out);
   // Every snapshot of the task is of its goal, with the goal's part, and no limit (D-209).
   const snaps = readdirSync(join(p.dir, "reviews/tasks")).filter((f) => f.includes("-t-spend-snapshot"));
