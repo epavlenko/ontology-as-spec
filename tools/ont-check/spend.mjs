@@ -148,6 +148,13 @@ export function readCodex(file) {
 // turn_completed, once by its session and its prompt, with new input inputTokens - cachedReadTokens.
 const grokTime = (o) => (Number.isFinite(o.timestamp_us) ? o.timestamp_us / 1000 : Number.isFinite(o.timestamp) ? o.timestamp * 1000 : NaN);
 const userRequest = (t) => t.match(/<user_request>\n?([\s\S]*?)\n?<\/user_request>/)?.[1];
+// The text of a prompt with the blocks a harness puts before it left out: each closed block <tag>…</tag> at
+// its start, whatever the boundaries of its chunks; a text that still begins as a harness's is none.
+const harnessOff = (t) => {
+  let s = t;
+  for (let m; (m = s.match(/^\s*<([a-z_-]+)>[\s\S]*?<\/\1>/i)); ) s = s.slice(m[0].length);
+  return injected(s) ? "" : s;
+};
 export function readGrok(file) {
   const ids = new Set([basename(dirname(file))]);
   const messages = [];
@@ -157,7 +164,7 @@ export function readGrok(file) {
     if (!prompt) return;
     const whole = prompt.chunks.join("");
     const asked = userRequest(whole);
-    const text = asked ?? prompt.chunks.filter((c) => !injected(c)).join("");
+    const text = asked ?? harnessOff(whole);
     if (text.trim()) messages.push({ time: prompt.time, text });
     prompt = null;
   };
@@ -211,6 +218,7 @@ function readFresh(env, since) {
 export const names = (text, name) => new RegExp(`(?<![a-z0-9-])${name.replace(/[-]/g, "\\-")}(?![a-z0-9]|-[a-z0-9])`).test(text ?? "");
 
 const zero = () => ({ new: 0, cached: 0, out: 0 });
+const count = (n) => Number.isSafeInteger(n) && n >= 0;
 // The sum of the events of sessions within [from, to): each event once, by its key.
 export function sumEvents(sessions, from = -Infinity, to = Infinity) {
   const seen = new Set();
@@ -218,6 +226,9 @@ export function sumEvents(sessions, from = -Infinity, to = Infinity) {
   for (const x of sessions)
     for (const e of x.events) {
       if (!(e.time > from && e.time < to) || seen.has(e.key)) continue;
+      // An event whose counts are not whole numbers of zero or more adds nothing; in a reviewer's session
+      // roundSpend refuses the round for it (D-314).
+      if (!(count(e.new) && count(e.cached) && count(e.out))) continue;
       seen.add(e.key);
       s.new += e.new;
       s.cached += e.cached;
@@ -239,7 +250,6 @@ const isBriefText = (text) => /^Brief-time:\s*\S/m.test(text) && /^Task:\s*\S/m.
 // those of a provider by names, by their kind of log, and none of the executor's sessions; why says what
 // refuses the round, when none of them is the reviewer's or one of the reviewer's is broken, with no event
 // after the message of its brief or an event whose counts are not whole numbers of zero or more.
-const count = (n) => Number.isSafeInteger(n) && n >= 0;
 export function roundSpend(sessions, brief, { by, executor = [] } = {}) {
   const parts = [];
   for (const s of sessions) {

@@ -127,7 +127,7 @@ function logs() {
     const out = [];
     for (const e of entries) {
       if (e.user !== undefined) {
-        const chunks = e.harness ? [`<t3_code_instructions>\nthe harness's instructions\n</t3_code_instructions>\n<user_request>\n${e.user}\n</user_request>`, "<runtime_info>the harness's environment</runtime_info>"] : [e.user.slice(0, 7), e.user.slice(7)];
+        const chunks = e.chunks ?? (e.harness ? [`<t3_code_instructions>\nthe harness's instructions\n</t3_code_instructions>\n<user_request>\n${e.user}\n</user_request>`, "<runtime_info>the harness's environment</runtime_info>"] : [e.user.slice(0, 7), e.user.slice(7)]);
         for (const c of chunks) out.push(rec(e.time, "session/update", { sessionUpdate: "user_message_chunk", content: { type: "text", text: c }, _meta: { promptIndex: 0 } }, e.seconds));
         out.push(rec(e.time, "session/update", { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "thinking" } }, e.seconds));
       } else out.push(rec(e.time, "_x.ai/session/update", { sessionUpdate: "turn_completed", prompt_id: e.prompt, stop_reason: "end_turn", usage: { inputTokens: e.input, outputTokens: e.out, totalTokens: 0, cachedReadTokens: e.cached, cacheCreationTokens: 0, reasoningTokens: 3, modelCalls: 2 } }, e.seconds));
@@ -942,6 +942,38 @@ test("[check.spend-snapshot.grok-session] a session of Grok is found by its brie
   const grokOnly = spendIn(p, "t", st, { ONT_GROK_LOGS: L.grok, ONT_EXECUTOR_SESSIONS: "exec-1" });
   assert.deepEqual(grokOnly.missing, []);
   assert.deepEqual(grokOnly.used.task, { new: 800, cached: 700, out: 50 });
+});
+
+test("[check.spend-snapshot.grok-session] a prompt whose harness blocks come before the brief with no block <user_request> keeps its own text at any boundary of its chunks, and a count that is not a whole number in a session not the reviewer's adds nothing to the sums", () => {
+  const { p, st } = approved({ fromLogs: true, goals: {} });
+  p.put("reviews/rounds/20261101T103000Z-t-result-1.md", resultRound({ st, commit: p.git("rev-parse", "HEAD"), time: at(30), acceptance: null }).replace("Statement-hash:", `Brief-time: ${at(20)}\nStatement-hash:`));
+  p.commit();
+  const L = logs();
+  L.claudeSession("exec-1", [{ user: "Work on task t", time: at(10) }]);
+  const brief = `Task: t\nStep: result-review\nNarrow: false\nNumber: 1\nBrief-time: ${at(20)}`;
+  const asked = `${brief}\n\nReview the result.`;
+  const harness = "<runtime_info>the harness's environment</runtime_info>\n";
+  // The same prompt cut at three boundaries: the harness's block and the brief in one chunk, apart, and the
+  // block itself cut in two.
+  const cuts = [[`${harness}${asked}`], [harness, asked], [harness.slice(0, 10), harness.slice(10) + asked.slice(0, 5), asked.slice(5)]];
+  cuts.forEach((chunks, i) => L.grokSession(`grok-${i}`, [{ user: asked, chunks, time: at(20) }, { prompt: "p1", input: 100, cached: 0, out: 1, time: at(21) }]));
+  // A session of Grok that is not the reviewer's, with a count that is not a number.
+  L.grokSession("grok-bad", [{ user: "another prompt", time: at(20) }, { prompt: "p1", input: "1000", cached: 0, out: 1, time: at(22) }]);
+  const sp = spendIn(p, "t", st, L.env());
+  for (let i = 0; i < cuts.length; i++) {
+    const s = sp.sessions.find((x) => x.ids.has(`grok-${i}`));
+    assert.deepEqual(s.messages.map((m) => m.text.trim()), [asked], `the cut ${i}`);
+  }
+  for (const k of ["new", "cached", "out"]) {
+    assert.ok(Number.isSafeInteger(sp.used.unit[k]) && sp.used.unit[k] >= 0, `the unit's ${k} is ${sp.used.unit[k]}`);
+    assert.ok(Number.isSafeInteger(sp.used.task[k]) && sp.used.task[k] >= 0, `the task's ${k} is ${sp.used.task[k]}`);
+  }
+  // Each reviewer's session is found by the brief; the broken one adds nothing.
+  for (let i = 0; i < cuts.length; i++) {
+    const r = roundSpend(sp.sessions.filter((x) => !x.ids.has("grok-bad") && (x.provider !== "grok" || x.ids.has(`grok-${i}`))), { task: "t", step: "result-review", number: "1", briefTime: at(20) }, { by: "grok-4.7 (xAI, Grok)", executor: ["exec-1"] });
+    assert.equal(r.why, undefined, r.why);
+    assert.deepEqual(r.sum, { new: 100, cached: 0, out: 1 }, `the cut ${i}`);
+  }
 });
 
 test("[check.spend-snapshot.goal-unit] a task of a goal counts in the goal and in its own sessions; a goal command counts the goal; a task with no goal starts at its first brief; a task not in the goal is an error; the goal's statement is no input of spend", () => {
