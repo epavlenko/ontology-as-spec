@@ -957,8 +957,10 @@ test("[check.spend-snapshot.grok-session] a prompt whose harness blocks come bef
   // block itself cut in two.
   const cuts = [[`${harness}${asked}`], [harness, asked], [harness.slice(0, 10), harness.slice(10) + asked.slice(0, 5), asked.slice(5)]];
   cuts.forEach((chunks, i) => L.grokSession(`grok-${i}`, [{ user: asked, chunks, time: at(20) }, { prompt: "p1", input: 100, cached: 0, out: 1, time: at(21) }]));
-  // A session of Grok that is not the reviewer's, with a count that is not a number.
-  L.grokSession("grok-bad", [{ user: "another prompt", time: at(20) }, { prompt: "p1", input: "1000", cached: 0, out: 1, time: at(22) }]);
+  // A session of Grok on the same task that is not the reviewer's, with a count that is not a number: it
+  // names the task, so it is counted in the unit and the task, and only the check of each count keeps the
+  // sums whole.
+  L.grokSession("grok-bad", [{ user: "Task: t\nanother check of the task", time: at(20) }, { prompt: "p1", input: "1000", cached: 0, out: 1, time: at(22) }]);
   const sp = spendIn(p, "t", st, L.env());
   for (let i = 0; i < cuts.length; i++) {
     const s = sp.sessions.find((x) => x.ids.has(`grok-${i}`));
