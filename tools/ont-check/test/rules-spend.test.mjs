@@ -18,7 +18,7 @@ const TOOLS = join(TOP, "tools/ont-check");
 const ROOT_CFG = JSON.parse(readFileSync(join(TOP, "ont.config.json"), "utf8"));
 const RULES = JSON.parse(readFileSync(join(TOP, ".github/merge-gate.json"), "utf8"));
 const GIT_ENV = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.org", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.org" };
-for (const k of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMITTER_DATE", "GIT_AUTHOR_DATE", "NODE_TEST_CONTEXT", "ONT_CLAUDE_LOGS", "ONT_CODEX_LOGS", "ONT_EXECUTOR_SESSIONS", "ONT_GOAL_STATEMENT", "ONT_REGISTRY_CMD", "ONT_GH_CMD"]) delete GIT_ENV[k];
+for (const k of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMITTER_DATE", "GIT_AUTHOR_DATE", "NODE_TEST_CONTEXT", "ONT_CLAUDE_LOGS", "ONT_CODEX_LOGS", "ONT_GROK_LOGS", "ONT_EXECUTOR_SESSIONS", "ONT_GOAL_STATEMENT", "ONT_REGISTRY_CMD", "ONT_GH_CMD"]) delete GIT_ENV[k];
 const temp = (name = "ont-rules-spend-") => caseTemp(name);
 const writeFile = (text) => {
   const f = join(temp("ont-file-"), "file.txt");
@@ -817,7 +817,7 @@ for (const goal of ["g", null])
       assert.equal(b.code, 0, b.out);
       assert.doesNotMatch(b.out, /^Budget-/m);
       L.reviewer(b.out);
-      const r = q.tool("round.mjs", ["record", "t", "--from", reply(briefLines(b.out), "By: m (p)\n\nCondition: holds\nAcceptance: clean")], L.env);
+      const r = q.tool("round.mjs", ["record", "t", "--from", reply(briefLines(b.out), "By: m (Anthropic, Claude)\n\nCondition: holds\nAcceptance: clean")], L.env);
       assert.equal(r.code, 0, r.out);
       q.commit("the round");
       assert.match(q.tool("ont-check.mjs", ["--task", "t", "--statement", s.file], L.env).stdout, /^NEXT t: done: /m);
@@ -1052,7 +1052,7 @@ for (const goal of ["g", null])
       assert.equal(b.code, 0, b.out);
       assert.doesNotMatch(b.out, /^Budget-/m);
       L.reviewer(b.out);
-      const r = q.tool("round.mjs", ["record", "t", "--from", reply(briefLines(b.out), "By: m (p)\n\nCondition: holds\nAcceptance: clean")], L.env);
+      const r = q.tool("round.mjs", ["record", "t", "--from", reply(briefLines(b.out), "By: m (Anthropic, Claude)\n\nCondition: holds\nAcceptance: clean")], L.env);
       assert.equal(r.code, 0, r.out);
       q.commit("the round");
       assert.match(q.tool("ont-check.mjs", ["--task", "t", "--statement", s.file], L.env).stdout, /^NEXT t: done: /m);
@@ -1081,7 +1081,7 @@ test("[check.task-statement.no-token-stop-next] [check.task-statement.no-token-s
     const b = q.tool("round.mjs", ["brief", "t", "--step", "result", "--statement", s.file], L.env);
     assert.equal(b.code, 0, b.out);
     L.reviewer(b.out);
-    const r = q.tool("round.mjs", ["record", "t", "--from", reply(briefLines(b.out), "By: m (p)\n\nCondition: holds\nAcceptance: clean")], L.env);
+    const r = q.tool("round.mjs", ["record", "t", "--from", reply(briefLines(b.out), "By: m (Anthropic, Claude)\n\nCondition: holds\nAcceptance: clean")], L.env);
     assert.equal(r.code, 0, r.out);
     q.commit("the round");
     assert.match(q.tool("ont-check.mjs", ["--task", "t", "--statement", s.file], L.env).stdout, /^NEXT t: done: /m);

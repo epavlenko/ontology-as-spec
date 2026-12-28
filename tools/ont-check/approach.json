@@ -47,6 +47,7 @@
     "concept.product-layer",
     "concept.transition",
     "derived.adoption-problem",
+    "derived.agent-provider",
     "derived.approval",
     "derived.change-list",
     "derived.change-verdict",

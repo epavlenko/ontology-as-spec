@@ -512,7 +512,7 @@
           "type": "string"
         },
         "by": {
-          "description": "Who reviewed: a model and its provider, or a person.",
+          "description": "Who reviewed: a model and its provider, or a person; the providers of agents it names are read by the words their agents go by (derived.agent-provider).",
           "x-ont": "field.review-round.by",
           "type": "string"
         },

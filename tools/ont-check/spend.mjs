@@ -4,7 +4,7 @@
 // done.mjs ask it first; it is a line of the report, never a stop (rule.spend-reported, D-209).
 //   node tools/ont-check/spend.mjs <task> --statement FILE [--config ont.config.json]
 // The inputs come from the environment and never from the repository: the directories of the logs,
-// ONT_CLAUDE_LOGS and ONT_CODEX_LOGS, each one or more directories separated as PATH separates them; the
+// ONT_CLAUDE_LOGS, ONT_CODEX_LOGS and ONT_GROK_LOGS, each one or more directories separated as PATH separates them; the
 // sessions of the executor of the unit, ONT_EXECUTOR_SESSIONS, IDs separated by commas or white space. The
 // statement of a goal is no input (D-209).
 // The unit of spend is the goal the task's line Goal: names, read from the statement given or else from
@@ -13,21 +13,36 @@
 // brief of a round, or, for the rounds before the writers, at its first record of a round of the review of
 // its statement; the logs are read whole and the events after the start counted. An event is a message of Claude, once by its ID, or a
 // record token_count of Codex, whose part is the difference of its running totals with the record before it
-// in the same session; each gives new input, cached input and output. The spend of the unit is the events
+// in the same session, or a record turn_completed of Grok, once by its session and its prompt; each gives new
+// input, cached input and output. The spend of the unit is the events
 // after its start in the executor's sessions and in the sessions whose first message names the unit or one
 // of its tasks; the spend of a task of a goal is only the sessions whose first message names that task; the
-// spend of a round is the reviewer's session from the message that holds its brief up to the next brief.
-// ont: derived.log-spend, field.task-statement.goal, field.spend-snapshot.unit, derived.spend-line, rule.spend-reported, inv.contributions-apart
+// spend of a round is the reviewer's sessions, of a provider its By: names and none of the executor's, each from
+// the message that holds its brief up to the next brief (D-314).
+// ont: derived.agent-provider, derived.log-spend, field.task-statement.goal, field.spend-snapshot.unit, derived.spend-line, rule.spend-reported, inv.contributions-apart
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { basename, delimiter, join, resolve } from "node:path";
+import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-export const ENV = { claude: "ONT_CLAUDE_LOGS", codex: "ONT_CODEX_LOGS", executor: "ONT_EXECUTOR_SESSIONS" };
+export const ENV = { claude: "ONT_CLAUDE_LOGS", codex: "ONT_CODEX_LOGS", grok: "ONT_GROK_LOGS", executor: "ONT_EXECUTOR_SESSIONS" };
+
+// The providers of agents the tool tells apart, by the words their agents go by, and the provider of a session
+// by its kind of log (derived.agent-provider, D-292, D-314): the one list the guard of verdicts and the writer
+// of rounds read.
+// ont: derived.agent-provider
+export const PROVIDERS = [
+  ["Anthropic", /anthropic|claude/i],
+  ["OpenAI", /openai|codex|\bgpt/i],
+  ["Google", /google|gemini/i],
+  ["xAI", /\bxai\b|grok/i],
+];
+export const providersOf = (text) => PROVIDERS.filter(([, re]) => re.test(text ?? "")).map(([p]) => p);
+export const SESSION_PROVIDER = { claude: "Anthropic", codex: "OpenAI", grok: "xAI" };
 const ms = (t) => (t ? Date.parse(t) : NaN);
 
-// The files of logs under the directories, each a .jsonl file, those last changed before since left out:
-// a file not written to after the start holds no event after it.
-function logFiles(dirs, since) {
+// The files of logs under the directories, each a .jsonl file, or each a file the name given, those last
+// changed before since left out: a file not written to after the start holds no event after it.
+function logFiles(dirs, since, only = null) {
   const out = [];
   const walk = (d) => {
     let entries;
@@ -39,7 +54,7 @@ function logFiles(dirs, since) {
     for (const e of entries) {
       const p = join(d, e.name);
       if (e.isDirectory()) walk(p);
-      else if (e.name.endsWith(".jsonl")) {
+      else if (only ? e.name === only : e.name.endsWith(".jsonl")) {
         // A file that cannot be read, such as a link to a file removed, holds no event.
         let mtime;
         try {
@@ -125,13 +140,66 @@ export function readCodex(file) {
   return { file, provider: "codex", ids, messages, events };
 }
 
+// A session of Grok: the directory that holds the file updates.jsonl, by its name and the session's own ID, no
+// other file of it read (D-314). A record is read by its kind, params.update.sessionUpdate, whatever its
+// method, at timestamp_us, in microseconds, or else timestamp, in seconds. A message is one prompt: its chunks
+// user_message_chunk up to the next record of another kind, joined, the blocks a harness puts before it left
+// out and, where the text holds a block <user_request>, that block's text taken. An event is a record
+// turn_completed, once by its session and its prompt, with new input inputTokens - cachedReadTokens.
+const grokTime = (o) => (Number.isFinite(o.timestamp_us) ? o.timestamp_us / 1000 : Number.isFinite(o.timestamp) ? o.timestamp * 1000 : NaN);
+const userRequest = (t) => t.match(/<user_request>\n?([\s\S]*?)\n?<\/user_request>/)?.[1];
+// The text of a prompt with the blocks a harness puts before it left out: each closed block <tag>…</tag> at
+// its start, whatever the boundaries of its chunks; a text that still begins as a harness's is none.
+const harnessOff = (t) => {
+  let s = t;
+  for (let m; (m = s.match(/^\s*<([a-z_-]+)>[\s\S]*?<\/\1>/i)); ) s = s.slice(m[0].length);
+  return injected(s) ? "" : s;
+};
+export function readGrok(file) {
+  const ids = new Set([basename(dirname(file))]);
+  const messages = [];
+  const byKey = new Map();
+  let prompt = null;
+  const end = () => {
+    if (!prompt) return;
+    const whole = prompt.chunks.join("");
+    const asked = userRequest(whole);
+    const text = asked ?? harnessOff(whole);
+    if (text.trim()) messages.push({ time: prompt.time, text });
+    prompt = null;
+  };
+  lines(file).forEach((o, i) => {
+    const sid = o.params?.sessionId;
+    if (typeof sid === "string" && sid) ids.add(sid);
+    const u = o.params?.update ?? {};
+    const kind = u.sessionUpdate;
+    if (kind === "user_message_chunk") {
+      const t = typeof u.content === "string" ? u.content : u.content?.type === "text" && typeof u.content.text === "string" ? u.content.text : "";
+      if (!prompt) prompt = { time: grokTime(o), chunks: [] };
+      prompt.chunks.push(t);
+      return;
+    }
+    end();
+    if (kind !== "turn_completed") return;
+    const x = u.usage ?? {};
+    const key = `grok:${sid ?? file}:${u.prompt_id ?? `#${i}`}`;
+    if (byKey.has(key)) return;
+    const whole = (n) => (Number.isSafeInteger(n) && n >= 0 ? n : NaN);
+    const input = whole(x.inputTokens);
+    const cached = whole(x.cachedReadTokens);
+    byKey.set(key, { key, time: grokTime(o), new: input - cached, cached, out: whole(x.outputTokens) });
+  });
+  end();
+  return { file, provider: "grok", ids, messages, events: [...byKey.values()] };
+}
+
 const dirsOf = (v) => (v ?? "").split(delimiter).map((x) => x.trim()).filter(Boolean);
 // The sessions of the logs the environment names, each with its first message.
 // One read serves the calls of one run, such as --rounds over every task: a read from an earlier start holds
 // every file a later start needs, and the sums filter the events by time.
 let cache = null;
 export function readSessions(env = process.env, since = null) {
-  const key = `${env[ENV.claude] ?? ""}\0${env[ENV.codex] ?? ""}`;
+  const key = `${env[ENV.claude] ?? ""}\0${env[ENV.codex] ?? ""}\0${env[ENV.grok] ?? ""}`;
   const from = since ?? -Infinity;
   if (cache && cache.key === key && cache.from <= from) return cache.sessions;
   const sessions = readFresh(env, since);
@@ -141,7 +209,8 @@ export function readSessions(env = process.env, since = null) {
 function readFresh(env, since) {
   const claude = logFiles(dirsOf(env[ENV.claude]), since).map(readClaude);
   const codex = logFiles(dirsOf(env[ENV.codex]), since).map(readCodex);
-  return [...claude, ...codex].map((s) => ({ ...s, first: s.messages.slice().sort((a, b) => a.time - b.time)[0]?.text ?? "" }));
+  const grok = logFiles(dirsOf(env[ENV.grok]), since, "updates.jsonl").map(readGrok);
+  return [...claude, ...codex, ...grok].map((s) => ({ ...s, first: s.messages.slice().sort((a, b) => a.time - b.time)[0]?.text ?? "" }));
 }
 
 // Whether a text names a task or a goal: the name as a word of its own, never as a part of a longer name,
@@ -149,6 +218,7 @@ function readFresh(env, since) {
 export const names = (text, name) => new RegExp(`(?<![a-z0-9-])${name.replace(/[-]/g, "\\-")}(?![a-z0-9]|-[a-z0-9])`).test(text ?? "");
 
 const zero = () => ({ new: 0, cached: 0, out: 0 });
+const count = (n) => Number.isSafeInteger(n) && n >= 0;
 // The sum of the events of sessions within [from, to): each event once, by its key.
 export function sumEvents(sessions, from = -Infinity, to = Infinity) {
   const seen = new Set();
@@ -156,6 +226,9 @@ export function sumEvents(sessions, from = -Infinity, to = Infinity) {
   for (const x of sessions)
     for (const e of x.events) {
       if (!(e.time > from && e.time < to) || seen.has(e.key)) continue;
+      // An event whose counts are not whole numbers of zero or more adds nothing; in a reviewer's session
+      // roundSpend refuses the round for it (D-314).
+      if (!(count(e.new) && count(e.cached) && count(e.out))) continue;
       seen.add(e.key);
       s.new += e.new;
       s.cached += e.cached;
@@ -173,8 +246,11 @@ const holdsBrief = (text, b) => {
 const isBriefText = (text) => /^Brief-time:\s*\S/m.test(text) && /^Task:\s*\S/m.test(text);
 // The spend of one round: in each session with a message that holds its brief, the events from that
 // message up to the next message of that session that holds any brief. found is false when no session
-// holds it.
-export function roundSpend(sessions, brief) {
+// holds it. Given the reply's By: line, by, only the reviewer's sessions count (action.record-round, D-314):
+// those of a provider by names, by their kind of log, and none of the executor's sessions; why says what
+// refuses the round, when none of them is the reviewer's or one of the reviewer's is broken, with no event
+// after the message of its brief or an event whose counts are not whole numbers of zero or more.
+export function roundSpend(sessions, brief, { by, executor = [] } = {}) {
   const parts = [];
   for (const s of sessions) {
     const at = s.messages.filter((m) => holdsBrief(m.text, brief));
@@ -184,14 +260,29 @@ export function roundSpend(sessions, brief) {
     parts.push({ s, from, to: next.length ? Math.min(...next) : Infinity });
   }
   if (!parts.length) return { found: false, sum: zero() };
+  let counted = parts;
+  if (by !== undefined) {
+    const named = providersOf(by);
+    const isExecutor = (s) => executor.some((id) => s.ids.has(id));
+    const say = (p) => `${basename(p.s.provider === "grok" ? dirname(p.s.file) : p.s.file)} (${SESSION_PROVIDER[p.s.provider]}${isExecutor(p.s) ? ", the executor's" : ""})`;
+    if (!named.length) return { found: true, sum: zero(), why: `the reply's By: names no provider of an agent, so the reviewer's session among those that hold the brief, ${parts.map(say).join(", ")}, cannot be told: name the reviewer's provider on By:, as "a model (OpenAI, Codex)"` };
+    counted = parts.filter((p) => named.includes(SESSION_PROVIDER[p.s.provider]) && !isExecutor(p.s));
+    if (!counted.length) return { found: true, sum: zero(), why: `no session that holds the brief is the reviewer's, of ${named.join(", ")} by the reply's By: and none of the executor's sessions, ONT_EXECUTOR_SESSIONS: those that hold it are ${parts.map(say).join(", ")}` };
+    for (const p of counted) {
+      const own = p.s.events.filter((e) => e.time > p.from - 1 && e.time < p.to);
+      if (!own.length) return { found: true, sum: zero(), why: `the reviewer's session ${say(p)} is broken: it has no event of spend after the message of the brief` };
+      const bad = own.find((e) => !(count(e.new) && count(e.cached) && count(e.out)));
+      if (bad) return { found: true, sum: zero(), why: `the reviewer's session ${say(p)} is broken: an event of spend${Number.isFinite(bad.time) ? ` at ${new Date(bad.time).toISOString()}` : ""} has a new input, cached input or output that is not a whole number of zero or more` };
+    }
+  }
   const sum = zero();
-  for (const p of parts) {
+  for (const p of counted) {
     const x = sumEvents([p.s], p.from - 1, p.to);
     sum.new += x.new;
     sum.cached += x.cached;
     sum.out += x.out;
   }
-  return { found: true, sum, sessions: parts.map((p) => p.s) };
+  return { found: true, sum, sessions: counted.map((p) => p.s) };
 }
 
 // The unit of the budget of a task (field.task-statement.goal, D-179): the goal its line Goal: names, line,
@@ -244,7 +335,7 @@ export function logSpend({ cfg, task, goalLine = {}, rounds, pending = [], versi
   if (u.error) return { errors: [u.error], missing: [] };
   const members = [...new Set([...u.members, u.unit])];
   const missing = [];
-  if (!dirsOf(env[ENV.claude]).length && !dirsOf(env[ENV.codex]).length) missing.push(`${ENV.claude} or ${ENV.codex}, the directories of the session logs`);
+  if (![ENV.claude, ENV.codex, ENV.grok].some((k) => dirsOf(env[k]).length)) missing.push(`${ENV.claude}, ${ENV.codex} or ${ENV.grok}, the directories of the session logs`);
   const executor = (env[ENV.executor] ?? "").split(/[\s,]+/).filter(Boolean);
   if (!executor.length) missing.push(`${ENV.executor}, the sessions of the executor`);
   if (missing.length) return { unit: u.unit, goal: u.goal, missing, errors: [] };
@@ -255,7 +346,7 @@ export function logSpend({ cfg, task, goalLine = {}, rounds, pending = [], versi
   const ofUnit = all.filter((s) => isExecutor(s) || members.some((t) => names(s.first, t)));
   const ofTask = u.goal && !u.isGoal ? all.filter((s) => names(s.first, task)) : ofUnit;
   const used = { unit: sumEvents(ofUnit, from), task: sumEvents(ofTask, from) };
-  return { unit: u.unit, goal: u.goal, isGoal: u.isGoal === true, members, start, used, version, missing: [], errors: [], sessions: all };
+  return { unit: u.unit, goal: u.goal, isGoal: u.isGoal === true, members, start, used, version, missing: [], errors: [], sessions: all, executor };
 }
 
 // The state of spend a snapshot gives, for a reader that has no logs, as CI (D-169); its limits, of a

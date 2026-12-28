@@ -19,7 +19,7 @@ const TOOLS = join(TOP, "tools/ont-check");
 const ROOT_CFG = JSON.parse(readFileSync(join(TOP, "ont.config.json"), "utf8"));
 const RULES = JSON.parse(readFileSync(join(TOP, ".github/merge-gate.json"), "utf8"));
 const GIT_ENV = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.org", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.org" };
-for (const k of ["ONT_CLAUDE_LOGS", "ONT_CODEX_LOGS", "ONT_EXECUTOR_SESSIONS", "ONT_GOAL_STATEMENT", "NODE_TEST_CONTEXT"]) delete GIT_ENV[k];
+for (const k of ["ONT_CLAUDE_LOGS", "ONT_CODEX_LOGS", "ONT_GROK_LOGS", "ONT_EXECUTOR_SESSIONS", "ONT_GOAL_STATEMENT", "NODE_TEST_CONTEXT"]) delete GIT_ENV[k];
 
 const temp = (name = "ont-verdicts-") => caseTemp(name);
 const writeFile = (text) => {
@@ -1971,6 +1971,40 @@ test("[check.merge-gate.reviewer-independent] the critique of a change is held o
     resultRound(p, st);
     const g = p.gate();
     assert.deepEqual(g.codes, [], g.out);
+  }
+});
+
+test("[check.merge-gate.reviewer-xai] a verdict of Grok holds the critique of a change of an executor of Anthropic, and is refused on a change with a commit that names Grok", () => {
+  const BY_GROK = "grok-4.7 (xAI, Grok)";
+  const start = (done = true) => {
+    const { p, st } = approved({ approach: true });
+    const w = workBy(p);
+    if (done) {
+      recordDone(p, st);
+      p.commit("done");
+    }
+    return { p, st, w };
+  };
+  // A reviewer of xAI on a change of an executor of Anthropic: passed.
+  {
+    const { p, st, w } = start();
+    forgeAll(p, w, [], "main", BY_GROK);
+    p.commit("the verdicts");
+    resultRound(p, st);
+    const g = p.gate();
+    assert.deepEqual(g.codes, [], g.out);
+  }
+  // A commit of the change that names Grok by its trailer, then Grok's verdict: refused.
+  {
+    const { p, st } = start(false);
+    const e = workBy(p, "Co-Authored-By: Grok 4.7 <noreply@x.ai>", "export const tidied = 1;\n");
+    recordDone(p, st);
+    p.commit("done after the edit of Grok");
+    forgeAll(p, e, [], "main", BY_GROK);
+    p.commit("the verdicts");
+    resultRound(p, st);
+    const g = p.gate();
+    assert.ok(g.codes.includes("VERDICT_NOT_OF_CHANGE") && g.out.split("\n").some((l) => l.includes(CRITIQUE) && /given by xAI/.test(l)), g.out);
   }
 });
 
